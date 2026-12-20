@@ -313,28 +313,30 @@
   white-space: nowrap;
 }
 
-/* The task's pull request as one pill on the composer, opening the panel that reads it. */
+/* The task's pull request as one small tag on the composer, opening the panel that reads it. */
 .agt-pr-chip {
   display: inline-flex;
   align-self: flex-start;
   align-items: center;
-  gap: var(--space-2);
-  margin: 0 0 var(--space-2);
-  padding: var(--space-1) var(--space-3);
+  gap: var(--space-1);
+  height: 24px;
+  box-sizing: border-box;
+  margin: 0 0 var(--space-1-5);
+  padding: 0 var(--space-2);
   border: 1px solid var(--border);
-  border-radius: var(--radius-full);
+  border-radius: var(--radius-sm);
   background: var(--background);
   color: var(--foreground);
   font: inherit;
-  font-size: var(--ui-font-size);
+  font-size: var(--font-size-sm);
+  line-height: 16px;
   cursor: pointer;
   max-width: 100%;
 }
 
-.agt-pr-chip:hover { background: var(--accent); }
-.agt-pr-chip[aria-pressed="true"] { background: var(--accent); }
+/* Never filled; a green edge says its panel is open. */
+.agt-pr-chip:is(:hover, [aria-pressed="true"]) { border-color: var(--brand-border); }
 .agt-pr-chip > svg, .agt-pr-chip__number { flex-shrink: 0; }
-.agt-pr-chip__number { color: var(--muted-foreground); }
 
 .agt-pr-chip:focus-visible {
   outline: 2px solid var(--ring);
@@ -1256,28 +1258,6 @@
   padding: 0 0 var(--space-2);
   border-bottom: 1px solid var(--border);
   cursor: pointer;
-}
-
-/*
- * Under the composer: what the task has done and used so far. Wrapped rows take no gap of their own
- * because the body's 20px line height already spaces them.
- */
-.agt-compose__stats {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: 0 var(--space-2-5);
-  width: 100%;
-  max-width: 760px;
-  margin: 0 auto;
-  padding: var(--space-2) var(--space-3-5) 0;
-  font-size: var(--font-size-sm);
-  color: var(--muted-foreground);
-}
-
-.agt-compose__sep {
-  color: var(--muted-foreground);
 }
 
 .agt-turn__label {

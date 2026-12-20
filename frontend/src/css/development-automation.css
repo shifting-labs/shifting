@@ -1,23 +1,30 @@
 .agt-auto { position: relative; display: inline-flex; flex: none; }
 
-/* Icons only: their names are on hover and in the list. */
-.agt-auto-chip { gap: var(--space-2); }
-.agt-auto-chip.is-locked { gap: var(--space-1); padding: 0 var(--space-1); }
-.agt-auto-chip.is-locked .agt-auto-chip__step, .agt-auto-card .agt-auto-chip__step { width: 22px; height: 22px; flex: none; border-radius: var(--radius-sm); }
+/* One icon: its name is on hover and in the list. */
 .agt-auto-chip .chev { color: var(--muted-foreground); }
-.agt-auto-chip__step { display: flex; align-items: center; justify-content: center; }
-/* Done is a green tile, running a yellow one with a passing shine, not started a grey icon. */
-.agt-auto-chip__step.is-done { background: var(--success-subtle); color: var(--success-text); }
-.agt-auto-chip__step.is-pending { color: var(--muted-foreground); }
-.agt-auto-chip__step.is-attention { background: var(--destructive-subtle); color: var(--destructive); }
-.agt-auto-chip__step.is-running {
-  position: relative;
-  overflow: hidden;
-  background: var(--warning-subtle);
-  color: var(--warning-text);
-  animation: skeleton-pulse 2s cubic-bezier(.4, 0, .6, 1) infinite;
+.agt-auto-card__step { display: flex; flex: none; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: var(--radius-sm); }
+/* Done is a green tile, at work a yellow one, needing the user a red one, not started a grey icon. */
+:is(.agt-auto-chip, .agt-auto-card__step).is-done { background: var(--success-subtle); color: var(--success-text); }
+:is(.agt-auto-chip, .agt-auto-card__step).is-running { background: var(--warning-subtle); color: var(--warning-text); }
+:is(.agt-auto-chip, .agt-auto-card__step).is-attention { background: var(--destructive-subtle); color: var(--destructive); }
+:is(.agt-auto-chip, .agt-auto-card__step).is-pending { color: var(--muted-foreground); }
+/* While any step is at work a light runs around the composer's icon. */
+.agt-auto-chip.is-running { position: relative; overflow: hidden; }
+.agt-auto-chip.is-running::before {
+  content: "";
+  position: absolute;
+  inset: -6px;
+  background: conic-gradient(color-mix(in oklab, var(--warning) 25%, transparent) 50%, var(--warning) 92%, color-mix(in oklab, var(--warning) 25%, transparent));
+  animation: sh-spin 1.6s linear infinite;
 }
-.agt-auto-chip__step.is-running svg { position: relative; }
+.agt-auto-chip.is-running::after {
+  content: "";
+  position: absolute;
+  inset: 1.5px;
+  border-radius: 4.5px;
+  background: linear-gradient(var(--warning-subtle), var(--warning-subtle)), var(--background);
+}
+.agt-auto-chip.is-running svg { position: relative; z-index: 1; }
 
 /* The row above the composer: what automation is doing on the left, the pull request on the right. */
 .agt-auto-row {
@@ -26,7 +33,7 @@
   gap: var(--space-2);
   width: 100%;
   max-width: 760px;
-  margin: 0 auto var(--space-2);
+  margin: 0 auto var(--space-1-5);
 }
 .agt-auto-row .agt-pr-chip { margin: 0 0 0 auto; }
 /* While this task waits for a split's merge: what it waits on, Continue now, and Stop waiting. */
@@ -41,19 +48,19 @@
   display: inline-flex;
   align-items: stretch;
   min-width: 0;
+  height: 24px;
   overflow: hidden;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-sm);
   font-size: var(--font-size-sm);
-  font-weight: 500;
 }
 .agt-auto-pill.is-blue { --pill-line: var(--border); background: var(--muted); color: var(--foreground); }
 .agt-auto-pill.is-amber { --pill-line: color-mix(in oklab, var(--warning) 40%, transparent); background: var(--warning-subtle); color: var(--warning-text); }
-.agt-auto-pill__label { display: flex; align-items: center; gap: var(--space-2); min-width: 0; padding: var(--space-1) var(--space-2); white-space: nowrap; }
+.agt-auto-pill__label { display: flex; align-items: center; min-width: 0; padding: 0 var(--space-2); white-space: nowrap; }
 .agt-auto-pill__stop {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
+  width: 24px;
   padding: 0;
   border: 0;
   border-left: 1px solid var(--pill-line);
@@ -61,7 +68,7 @@
   color: inherit;
   cursor: pointer;
 }
-.agt-auto-pill__stop span { width: 9px; height: 9px; border-radius: 2px; background: currentColor; }
+.agt-auto-pill__stop span { width: 8px; height: 8px; border-radius: 2px; background: currentColor; }
 .agt-auto-pill__stop:disabled { cursor: default; opacity: 0.45; }
 
 .agt-auto-card {
@@ -69,7 +76,7 @@
   bottom: calc(100% + var(--space-1-5));
   left: 0;
   z-index: 30;
-  width: 260px;
+  width: 320px;
   box-sizing: border-box;
   padding: var(--space-1);
   border: 1px solid var(--border);
@@ -79,7 +86,7 @@
   color: var(--foreground);
   font: var(--menu-font);
 }
-.agt-compose .agt-auto-card { --list-width: 260px; }
+.agt-compose .agt-auto-card { --list-width: 320px; }
 .agt-auto-card__row, .agt-auto-card__reset { position: relative; display: flex; width: 100%; min-height: 32px; box-sizing: border-box; align-items: center; gap: var(--space-2); border: 0; border-radius: var(--radius-sm); background: none; color: var(--muted-foreground); padding: 0 var(--space-2); font: inherit; text-align: left; }
 .agt-auto-card__row.is-on { color: var(--foreground); }
 label.agt-auto-card__row:has(:enabled), .agt-auto-card__reset { cursor: pointer; }
@@ -87,8 +94,11 @@ label.agt-auto-card__row:has(:enabled):hover, .agt-auto-card__reset:hover { back
 label.agt-auto-card__row:has(:focus-visible) { outline: 2px solid var(--ring); outline-offset: -2px; }
 /* The row is the button; its radio gives it the arrow keys. */
 .agt-auto-card__row input { position: absolute; opacity: 0; pointer-events: none; }
+.agt-auto-card__row > span:not([class]) { flex: none; }
 .agt-auto-card__check { margin-left: auto; }
 .agt-auto-card__note { min-width: 0; margin-left: auto; overflow: hidden; color: var(--muted-foreground); font-size: var(--font-size-sm); text-overflow: ellipsis; white-space: nowrap; }
+.agt-auto-card__note::first-letter { text-transform: uppercase; }
+.agt-auto-card__step.is-running ~ .agt-auto-card__note { color: var(--warning-text); }
 .agt-auto-card__reset { margin-top: var(--space-1); border-top: 1px solid var(--border); border-radius: 0 0 var(--radius-sm) var(--radius-sm); }
 
 /* Stops sit 18px in from each end; stop i is at 18px + i/stops of the remaining width. */
@@ -156,7 +166,7 @@ label.agt-auto-card__row:has(:focus-visible) { outline: 2px solid var(--ring); o
 
 @media (prefers-reduced-motion: reduce) {
   .agt-auto-slider__fill, .agt-auto-slider__knob { transition: none; }
-  .agt-auto-chip__step.is-running, .agt-auto-chip__step.is-running::before { animation: none; }
+  .agt-auto-chip.is-running::before { animation: none; background: var(--warning); }
 }
 
 /* Settings and onboarding show the slider inline beside the chosen step. */

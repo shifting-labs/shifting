@@ -1500,7 +1500,7 @@ export function ConversationComposer({
   value, onChange, onSend, onStop, onSteer, onQueue, onEditQueued, running, sending, disabled,
   sendEnabled, steerEnabled, queueEnabled, models, model, effort, serviceTier, provider = '',
   onSelectModel, providers, laneId, onSelectProvider, onAttach, attachEnabled = false,
-  attachTitle = 'Image attachments are unavailable', attachments = [], previews = {}, onRemoveAttachment, footer, automation, mcp,
+  attachTitle = 'Image attachments are unavailable', attachments = [], previews = {}, onRemoveAttachment, automation, mcp,
   composerRef, onPaste, connection, closing = false, mentions = false, onOpenMcp, routedToCi = false, ciMessageHint,
   placeholder,
   steerTitle = 'Sends into the running turn now', queueTitle = 'Runs after this turn finishes',
@@ -1534,7 +1534,6 @@ export function ConversationComposer({
   attachments?: AgentAttachmentDto[];
   previews?: Record<string, AttachmentPreview>;
   onRemoveAttachment?: (attachmentId: string) => void;
-  footer?: React.ReactNode;
   automation?: React.ReactNode;
   mcp?: React.ReactNode;
   composerRef?: React.Ref<HTMLTextAreaElement>;
@@ -1676,21 +1675,20 @@ export function ConversationComposer({
             <button type="button" className="agt-send is-label agt-steer" disabled={!steerEnabled || value.trim() === ''} title={steerTitle} onClick={onSteer}>
               <CornerDownRight size={16} aria-hidden="true" />Steer</button>
             <button type="button" className="agt-compose__chip" disabled={!queueEnabled || value.trim() === ''} title={queueTitle} onClick={onQueue}>
-              <ListEnd size={16} aria-hidden="true" />Run next</button>
+              <ListEnd size={16} aria-hidden="true" /><span className="agt-compose__word is-last">Run next</span></button>
           </>}
           {/* A development turn reads as running during its baseline capture, before it can be stopped cleanly. */}
           <StopButton variant="thin" label={stopLabel} title={stopTitle} disabled={sending} onStop={onStop} />
         </>}
+        add={turnControls && <AttachButton title={attachTitle} enabled={attachEnabled && !sending && !disabled && !closing} onAttach={onAttach} />}
         end={turnControls && <ComposerModelControls models={models} model={model} effort={effort} serviceTier={serviceTier} provider={provider}
           providers={providers} laneId={laneId} onSelectProvider={onSelectProvider} onSelectModel={onSelectModel}
           disabled={sending || disabled || closing} modelLabel="Model and effort for the next message" />}>
         {turnControls && <>
-          <AttachButton title={attachTitle} enabled={attachEnabled && !sending && !disabled && !closing} onAttach={onAttach} />
           {automation}
           {mcp}
         </>}
       </Composer>
-      {footer}
     </div>
   );
 }

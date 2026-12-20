@@ -146,7 +146,7 @@ async function longCommandConversation(): Promise<void> {
     ...initialAgentTaskState(), task: previewTask('workspace', 'scroll-fixture'), turn, turns: { turn }, connection: 'open',
   }, { type: 'history/loaded', page: read(7010), earlier: [read(5010), read(6010)], direction: 'latest' });
   const { host, root, dispose } = createFixtureRoot();
-  host.style.cssText = 'height: 560px; width: 760px; font: 14px -apple-system, sans-serif';
+  host.style.cssText = 'height: 520px; width: 760px; font: 14px -apple-system, sans-serif';
   const requests: string[] = [];
   let respond = (): void => { throw new Error('No pending history read'); };
   function Conversation() {

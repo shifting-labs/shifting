@@ -19,7 +19,6 @@ import { Pill } from '@shifting/ui/cards';
 import { plural, shortDate } from '@shifting/ui/displayText';
 import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
 import { AgentConversation, ConversationComposer, Spinner, useConversationHistory, type ConversationHistory } from '../agents/AgentConversation';
-import { TaskStats } from '../agents/TaskStats';
 import TaskPaneDivider from '../agents/TaskPaneDivider';
 import TaskHeader from '../agents/TaskHeader';
 import { executionTitle } from '../agents/taskList';
@@ -29,7 +28,7 @@ import { mergePull } from '../assistant/pullActions';
 import { PullRequestChip } from '../pulls/PullRequestChip';
 import { usePullRequestDetail } from '../pulls/usePullRequestDetail';
 import { errorMessage } from '../errorMessage';
-import type { AgentApprovalDecision, AgentMetricsDto, AgentPendingApprovalDto, AgentTurnDto, CherryPickExecution, CiAutofixRunDto, ModelOptionDto, PullRequestDetailDto } from '../types';
+import type { AgentApprovalDecision, AgentPendingApprovalDto, AgentTurnDto, CherryPickExecution, CiAutofixRunDto, ModelOptionDto, PullRequestDetailDto } from '../types';
 import { useNow } from '../useNow';
 import { useResizablePane } from '../useResizablePane';
 import {
@@ -162,7 +161,6 @@ function CherryPickTask({ execution, onChange, error, onBack, headerAction, onOp
   const waits = cherryPickWaitsFor(execution, rounds);
   const held = execution.status === 'PAUSED' || lifecycle.hold != null;
   const paused = lifecycle.hold?.reason === 'USER';
-  const metrics = useMemo(() => turnMetrics(Object.values(durableTurns)), [durableTurns]);
   const latestSettings = Object.values(durableTurns).findLast(turn => turn.taskId === execution.agentTaskId)?.settings ?? null;
   const cards = milestoneCards(execution, rounds);
   const lastTurnId = turns.at(-1)?.turnId ?? null;
@@ -203,8 +201,7 @@ function CherryPickTask({ execution, onChange, error, onBack, headerAction, onOp
             {!finished && <ConversationComposer value={draft} onChange={setDraft} onSend={send} onStop={() => {}} onSteer={() => {}} onQueue={() => {}}
               running={false} sending={busy} disabled={busy} sendEnabled={!busy && draft.trim() !== ''} steerEnabled={false} queueEnabled={false}
               models={models} model={latestSettings?.model ?? null} effort={latestSettings?.effort ?? null}
-              connection="open" placeholder="Message the agent — it reads messages between steps"
-              footer={<TaskStats metrics={metrics} turns={turns} now={now} />} />}
+              connection="open" placeholder="Message the agent — it reads messages between steps" />}
           </AgentConversation>
         </section>
         <TaskPaneDivider pane={pane} />
@@ -670,16 +667,6 @@ function mergedTurns(states: AgentTaskState[], pending: ReadonlySet<string>): Tr
   return states
     .flatMap(state => withApprovalAuthority(projectTranscript(state.events, null, state.turns, historyBefore(state) === null, true), pending))
     .sort((left, right) => turnTime(left).localeCompare(turnTime(right)));
-}
-
-function turnMetrics(turns: Array<{ metrics: AgentMetricsDto }>): AgentMetricsDto | null {
-  if (turns.length === 0) return null;
-  return turns.reduce<AgentMetricsDto>((total, turn) => ({
-    ...total,
-    inputTokens: total.inputTokens + turn.metrics.inputTokens,
-    cachedInputTokens: total.cachedInputTokens + turn.metrics.cachedInputTokens,
-    outputTokens: total.outputTokens + turn.metrics.outputTokens,
-  }), { inputTokens: 0, cachedInputTokens: 0, outputTokens: 0, cost: null, elapsed: '' });
 }
 
 function repoName(repository: string): string {

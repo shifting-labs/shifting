@@ -51,7 +51,6 @@ import TaskPaneDivider, { useTaskPane } from './TaskPaneDivider';
 import { NO_PULL_REQUEST_CHANGES, NO_PULL_REQUEST_DETAIL, samePullRequest, taskPullRequest, type TaskPullRequestChanges, type TaskPullRequestDetail } from './TaskPullRequestPanel';
 import { ProviderRecoveryCard, RecoveryCard, TerminalSummary } from './TaskRecovery';
 import TaskSidePanel, { type PanelTab, type UtilityTab } from './TaskSidePanel';
-import { TaskStats } from './TaskStats';
 import { ciActivity, ciMessage, ciMessageUnavailable, ciWaitsWithoutYou } from './ciAutofix';
 import { pasteImage } from './clipboard';
 import { cacheJiraLinks } from '../githubReference';
@@ -488,7 +487,6 @@ export function AgentTaskBody({
   const providerStartBlocked = providerBlocked || (authenticationFailure && !providerStatusFresh);
   const authenticationRetry = authenticationFailure ? retryableInput(state) : null;
   const archived = state.task !== null && taskArchived(state.task);
-  const stats = <TaskStats metrics={state.task?.metrics ?? null} turns={turns} now={now} />;
   const context = <>
     {state.task && <TaskSourceAttachment workspaceId={state.task.workspaceId} issue={state.task.issueSource} jira={state.task.jiraSource} workItem={workItem} />}
 
@@ -688,8 +686,7 @@ export function AgentTaskBody({
               attachments={state.attachments} previews={previews} onRemoveAttachment={onRemoveAttachment}
               onAttach={onAttach} attachEnabled={!routedToCi && imagesAccepted} attachTitle={routedToCi ? 'CI Autofix accepts text only' : attachTitle}
               models={models} provider={provider} model={state.task?.defaults.model ?? null}
-              effort={state.task?.defaults.effort} serviceTier={state.task?.defaults.serviceTier} onSelectModel={onSelectModel}
-              footer={stats} />
+              effort={state.task?.defaults.effort} serviceTier={state.task?.defaults.serviceTier} onSelectModel={onSelectModel} />
           )}
         </>;
       }}</DraftControls>

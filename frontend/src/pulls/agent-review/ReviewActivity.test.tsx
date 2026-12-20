@@ -65,7 +65,7 @@ describe('the unified review conversation', () => {
     const review = { ...props.review, task: { ...props.review.task, laneId: 'claude-cli', laneLabel: 'Claude', steering: true } };
     const html = render({ review, composer: 'Docker started now' });
     expect(html).toMatch(/class="agt-send is-label agt-steer"(?![^>]*disabled)/);
-    expect(html).toContain('Run next</button>');
+    expect(html).toContain('Run next</span></button>');
   });
 
   it('offers queued steering without requiring a composer draft', () => {
@@ -125,7 +125,7 @@ describe('the unified review conversation', () => {
     expect(html).toMatch(/aria-label="Attach an image"[^>]*disabled=""/);
     expect(html).toMatch(/aria-label="Model and effort for the next message"[^>]*disabled=""/);
     expect(html).toContain('agt-steer" disabled=""');
-    expect(html).toContain('Run next</button>');
+    expect(html).toContain('Run next</span></button>');
     expect(html).toContain('aria-label="Stop this turn"');
     expect(html).not.toContain('agr-compose');
     expect(html).not.toContain('no subagents');

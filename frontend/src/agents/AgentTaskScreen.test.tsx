@@ -250,12 +250,13 @@ describe('agent task layout', () => {
     expect(markup).toContain('placeholder="Describe a task…"');
   });
 
-  it('puts every control of a task\'s conversation under its one line of words', () => {
+  it('puts a task\'s buttons under its one line of words, with only the + in it', () => {
     const markup = body({ connection: 'open' });
     expect(markup).toContain('class="agt-compose is-thin"');
     const box = markup.slice(markup.indexOf('class="agt-compose__box"'), markup.indexOf('class="agt-compose__row"'));
     expect(box).toContain('<textarea');
-    expect(box).not.toContain('<button');
+    expect(box.match(/<button/g)).toHaveLength(1);
+    expect(box.indexOf('aria-label="Attach an image"')).toBeLessThan(box.indexOf('<textarea'));
     // What the agent runs on stands at the row's right end.
     const row = markup.slice(markup.indexOf('class="agt-compose__row"'));
     expect(row.indexOf('aria-label="Send message"')).toBeLessThan(row.indexOf('class="agt-compose__end"'));
@@ -635,9 +636,9 @@ describe('agent task side panel', () => {
     expect(chip({ panelOpen: true, panelTab: 'changes' })).toContain('class="agt-pr-chip" aria-pressed="false"');
     // A branch without a pull request has nothing to open.
     expect(renderBody(state)).not.toContain('agt-pr-chip');
-    // The pill keeps its own width and ring; the dock's flex column would otherwise stretch it.
+    // The tag keeps its own width and ring; the dock's flex column would otherwise stretch it.
     expect(declarations('.agt-pr-chip')).toContain('align-self: flex-start');
-    expect(declarations('.agt-pr-chip')).toContain('border-radius: var(--radius-full)');
+    expect(declarations('.agt-pr-chip')).toContain('border-radius: var(--radius-sm)');
     expect(declarations('.agt-pr-chip:focus-visible')).toContain('outline: 2px solid var(--ring)');
   });
 
@@ -1070,7 +1071,7 @@ describe('agent task detail', () => {
     // CP10 has replaced both placeholders with real, capability-gated controls.
     const drafting = body({ task: vision, turn: turn('RUNNING'), connection: 'open', composer: 'also check the tests', capabilities: CAPABILITIES });
     expect(drafting).toMatch(/<button[^>]*class="agt-send is-label agt-steer"(?![^>]*disabled)[^>]*><svg[^]*?<\/svg>Steer<\/button>/);
-    expect(drafting).toMatch(/<button[^>]*class="agt-compose__chip"(?![^>]*disabled)[^>]*><svg[^]*?<\/svg>Run next<\/button>/);
+    expect(drafting).toMatch(/<button[^>]*class="agt-compose__chip"(?![^>]*disabled)[^>]*><svg[^]*?<\/svg><span[^>]*>Run next<\/span><\/button>/);
     expect(drafting).not.toContain('CP10');
   });
 
@@ -1396,8 +1397,6 @@ describe('agent task detail', () => {
     expect(markup).toContain('class="agt-answer"');
     expect(markup).toContain('I found one authentication regression.');
     expect(markup).not.toContain('agt-usage__tokens');
-    expect(markup).toMatch(/class="agt-compose__stats"[^>]*><span>\d+ turns? · \d+ activit(?:y|ies)<\/span><span class="agt-compose__sep"/);
-    expect(markup).toMatch(/Input \d[\d.]*[kM]? tok · Cached \d[\d.]*[kM]? tok · Output \d[\d.]*[kM]? tok/);
   });
 
   it('folds each completed turn independently while keeping the current turn open', () => {

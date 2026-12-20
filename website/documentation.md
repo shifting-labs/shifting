@@ -1496,10 +1496,11 @@ key, and Antigravity each use their own connection and their own sign-in.
    why, such as the server refusing the client ID; fix the server's settings and
    choose **Sign in** again. Antigravity can't sign in through a browser, so it uses
    servers with a header token, no sign-in, or a local command.
-5. In a task, open **MCP** in the composer or type `/mcp`, and tick the server.
-   The list shows what the task's account can use, with **Sign in** where it
-   still needs one. Changes apply from your next message. Tool calls follow the
-   agent's own approval settings, like its other tools.
+5. In a task, click the plug under the composer or type `/mcp`, and tick the
+   server. The number beside the plug says how many are on. The list shows what
+   the task's account can use, with **Sign in** where it still needs one. Changes
+   apply from your next message. Tool calls follow the agent's own approval
+   settings, like its other tools.
 
 On the server's page, **Reconnect** checks an account again, **Sign out** ends
 its sign-in, and a connected account shows its tools. **Edit** changes the
@@ -1701,9 +1702,11 @@ To keep an older task in the work list, pin it from its menu, its title menu or
 
 ## Deliver changes and repair CI
 
-The icons under the composer show how far Shifting takes a new task on its own,
-between your messages. Click them for the list of steps and pick the last one it
-should do. Each step includes the ones before it:
+The icon under the composer shows how far Shifting takes a new task on its own,
+between your messages. Click it for the list of steps and pick the last one it
+should do. Each step includes the ones before it. Once the task starts, a light
+runs around the icon while any step works; it turns green when every step is
+done and red when one needs you. Click it to see how each step stands:
 
 - **Auto-Draft PR:** commits on the task’s branch, pushes and opens a draft PR.
   Every task goes at least this far.

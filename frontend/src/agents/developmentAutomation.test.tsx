@@ -15,7 +15,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { AutomationControl, AutomationSlider, CiProviderSelect } from './AutomationControl';
-import { automationSteps, includesLevel, LOCAL_COMMITS_ONLY, developmentQuestion, mergeLabel, stoppingEndsDevelopment } from './developmentAutomation';
+import { automationNow, automationSteps, includesLevel, LOCAL_COMMITS_ONLY, developmentQuestion, mergeLabel, stoppingEndsDevelopment } from './developmentAutomation';
 import { parseAgentTask, parseAgentTurn, parseDevelopmentAutomation, parseDevelopmentResult } from './contracts';
 import { parseAgentEventSequence } from './events';
 import { canComplete, canQueue, canSend, canSteer, createTaskCreationTracker, initialAgentTaskState, runtimeStatus } from './model';
@@ -110,12 +110,21 @@ it('counts down a waiting merge in the status pill, whose square stops it', () =
   expect(merging).toMatch(/<button[^>]*aria-label="Stop auto-merge"[^>]*disabled/);
 });
 
-it('shows a started task’s steps as status tiles with their meaning on hover', () => {
-  const html = renderToStaticMarkup(<AutomationControl value={defaults} status={{
-    COMMIT: { state: 'done', note: 'committed' }, DRAFT_PR: { state: 'done', note: 'PR opened' }, CI_FIX: { state: 'running', note: 'Fixing CI 2/3' } }} />);
-  expect(html).toContain('<span class="agt-auto-chip__step is-done" title="Auto-Commit · committed">');
-  expect(html).toContain('<span class="agt-auto-chip__step is-running" title="Auto-CI fix · Fixing CI 2/3">');
-  expect(html).toContain('agt-auto-chip is-locked');
+it('says how a started task’s whole run stands with its last step’s icon', () => {
+  const now = (status: Parameters<typeof automationNow>[1]) => automationNow('REVIEW_FIX', status);
+  const done = { state: 'done', note: 'done' } as const;
+  const pending = { state: 'pending', note: 'not started' } as const;
+  // Any step at work moves the icon, also over one that needs the user.
+  expect(now({ COMMIT: done, DRAFT_PR: { state: 'running', note: 'creating the draft PR' }, CI_FIX: pending, REVIEW_FIX: pending }))
+    .toEqual({ state: 'running', title: 'Auto-Draft PR · creating the draft PR' });
+  expect(now({ COMMIT: done, DRAFT_PR: done, CI_FIX: { state: 'attention', note: 'Stopped' }, REVIEW_FIX: { state: 'running', note: 'fixing 2 comments' } }).state).toBe('running');
+  expect(now({ COMMIT: done, DRAFT_PR: done, CI_FIX: { state: 'attention', note: 'Stopped' }, REVIEW_FIX: pending })).toEqual({ state: 'attention', title: 'Auto-CI fix · Stopped' });
+  expect(now({ COMMIT: done, DRAFT_PR: done, CI_FIX: done, REVIEW_FIX: pending }).state).toBe('pending');
+  expect(now({ COMMIT: done, DRAFT_PR: done, CI_FIX: done, REVIEW_FIX: done }).state).toBe('done');
+  expect(now({ COMMIT: done, DRAFT_PR: done, CI_FIX: pending, REVIEW_FIX: done }).state).toBe('pending');
+  const html = renderToStaticMarkup(<AutomationControl value={defaults} status={{ COMMIT: done, DRAFT_PR: done, CI_FIX: { state: 'running', note: 'Fixing CI 2/3' } }} />);
+  expect(html).toContain('agt-auto-chip is-icon is-locked is-running');
+  expect(html).toContain('title="Auto-CI fix · Fixing CI 2/3"');
 });
 
 it('changes request identity when automation changes', () => {
@@ -259,15 +268,15 @@ it('shows the chosen step with its slider and keeps CI repair for CI steps', () 
   expect(merging).toContain('2 hours');
 });
 
-it('draws one composer icon per step that is on, and locks a started task', () => {
+it('draws the last step that is on as the composer’s one icon, and locks a started task', () => {
   const composer = renderToStaticMarkup(<AutomationControl value={defaults} defaultValue={LOCAL_COMMITS_ONLY} onChange={() => {}} />);
   expect(composer).toContain('aria-label="Automation: Auto-CI fix"');
-  expect(composer.match(/agt-auto-chip__step/g)).toHaveLength(3);
+  expect(composer.match(/lucide-(?!chevron)[a-z-]+/g)).toEqual(['lucide-wrench']);
   expect(composer).toContain('lucide-chevron-right');
   expect(composer).not.toContain('is-locked');
   const started = renderToStaticMarkup(<AutomationControl value={{ level: 'MERGE', ciLaneId: null }} />);
-  expect(started).toContain('agt-auto-chip is-locked');
-  expect(started.match(/agt-auto-chip__step/g)).toHaveLength(5);
+  expect(started).toContain('is-locked');
+  expect(started.match(/lucide-(?!chevron)[a-z-]+/g)).toEqual(['lucide-git-merge']);
   expect(started).not.toContain('lucide-chevron-right');
 });
 

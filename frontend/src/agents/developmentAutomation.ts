@@ -108,6 +108,17 @@ export function automationSteps({ level, generated, delivered, failure, pullRequ
   return steps;
 }
 
+/** What a started task's one automation icon says: the step at work, else the one that needs the user, else the last that is on. */
+export function automationNow(level: AutomationLevel, status: Partial<Record<AutomationLevel, StepStatus>>): { state: StepState; title: string } {
+  const on = AUTOMATION_STEPS.slice(0, levelIndex(level) + 1);
+  const step = on.find(each => status[each.level]?.state === 'running') ?? on.find(each => status[each.level]?.state === 'attention') ?? on[on.length - 1];
+  const said = status[step.level];
+  return {
+    state: said?.state === 'done' && on.some(each => status[each.level]?.state !== 'done') ? 'pending' : said?.state ?? 'pending',
+    title: said === undefined ? step.title : `${step.title} · ${said.note}`,
+  };
+}
+
 /** What the review before publishing is doing; null when it has not started or is over. */
 function roundNote(round: ReviewRoundSummaryDto | null): string | null {
   switch (round?.stage) {

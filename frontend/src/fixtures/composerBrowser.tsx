@@ -14,9 +14,11 @@
 import { createRef, type ComponentProps } from 'react';
 import { flushSync } from 'react-dom';
 import { createFixtureRoot } from './reactFixture';
-import Composer from '../Composer';
+import Composer, { ThinComposer } from '../Composer';
+import { Button } from '@shifting/ui/slate';
 import { assert, changeInput, element } from './harness';
 import { errorMessage } from '../errorMessage';
+import '../css/tailwind.css';
 import '../css/base.css';
 import '../css/assistant.css';
 
@@ -106,6 +108,13 @@ export function run(): { name: string; error?: string }[] {
           assert(mirror.scrollTop === input.scrollTop && input.scrollTop > 0, 'Highlights scroll with the editable text');
         }
       }
+    });
+    test('Every button of a thin composer is one size', () => {
+      flushSync(() => root.render(<ThinComposer field={<textarea className="agt-compose__input" aria-label="Reply" />}
+        end={<button type="button" className="agt-compose__chip is-icon" aria-label="Preview" />}>
+        <Button size="sm">Reply</Button><button type="button" className="agt-compose__chip">Cancel</button></ThinComposer>));
+      const sizes = [...host.querySelectorAll('button')].map(button => `${button.offsetHeight} ${getComputedStyle(button).fontSize}`);
+      assert(sizes.length === 3 && sizes.every(size => size === '24 12px'), `Slate's own button sizes must not win: ${sizes.join(', ')}`);
     });
     return results;
   } finally { disposeRoot(); }

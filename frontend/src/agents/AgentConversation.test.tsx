@@ -242,7 +242,7 @@ describe('the queue behind a running turn', () => {
 
     const noSteering = body({ turn: turn('RUNNING'), composer: 'also check the tests', capabilities: { ...NO_AGENT_CAPABILITIES, steering: false } });
     expect(noSteering).toMatch(/<button[^>]*class="agt-send is-label agt-steer"[^>]*disabled[^>]*title="This provider cannot take input into a running turn"/);
-    expect(noSteering).toMatch(/<button[^>]*class="agt-compose__chip"(?![^>]*disabled)[^>]*>(?:<svg[^]*?<\/svg>)Run next</);
+    expect(noSteering).toMatch(/<button[^>]*class="agt-compose__chip"(?![^>]*disabled)[^>]*>(?:<svg[^]*?<\/svg>)<span[^>]*>Run next</);
 
     // With nothing typed both stay in place, off, so no button moves as the words come.
     const empty = body({ turn: turn('RUNNING'), composer: '', capabilities: { ...NO_AGENT_CAPABILITIES, steering: true } });

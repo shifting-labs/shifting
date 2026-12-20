@@ -88,7 +88,7 @@ async function createLocalTask(): Promise<{ name: string; error?: string }[]> {
     element<HTMLButtonElement>('[aria-label="Fast mode"]', host, 'Fast mode available').click(); await settle();
     const chip = element<HTMLButtonElement>('.agt-auto-chip', host, 'Automation must be visible before Send is enabled');
     assert(chip.getAttribute('aria-label') === 'Automation: Auto-Review fix', 'The chip must show the previous workspace automation');
-    assert(chip.querySelectorAll('.agt-auto-chip__step').length === 4, 'The chip must draw one icon per step that is on');
+    assert(chip.querySelector('.lucide-message-square-check') !== null && chip.querySelectorAll('svg:not(.chev)').length === 1, 'The chip must draw only the last step that is on');
     chip.click();
     await settle();
     const draftPr = () => element<HTMLInputElement>('.agt-auto-card input[aria-label="Auto-Draft PR"]', host, 'A new task must list its automation steps');
@@ -96,7 +96,7 @@ async function createLocalTask(): Promise<{ name: string; error?: string }[]> {
     assert(element<HTMLInputElement>('.agt-auto-card input[aria-label="Auto-Commit"]', host, 'Every step is listed').disabled, 'A new task cannot stop before its draft PR');
     draftPr().click();
     await settle();
-    assert(chip.getAttribute('aria-label') === 'Automation: Auto-Draft PR' && chip.querySelectorAll('.agt-auto-chip__step').length === 2,
+    assert(chip.getAttribute('aria-label') === 'Automation: Auto-Draft PR' && chip.querySelector('.lucide-git-pull-request') !== null,
       'The first step must be Auto-Draft PR, which includes Auto-Commit');
     element<HTMLButtonElement>('.agt-auto-card__reset', host, 'A changed step must offer reset').click();
     await settle();

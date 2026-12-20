@@ -21,7 +21,7 @@ export function PullRequestChip({ pullRequest, pressed, onClick }: {
 }) {
   return <button type="button" className="agt-pr-chip" aria-pressed={pressed}
     title={`#${pullRequest.number} ${pullRequest.title}`} onClick={onClick}>
-    <PullRequestStateIcon pullRequest={pullRequest} size={16} />
+    <PullRequestStateIcon pullRequest={pullRequest} size={14} />
     PR <span className="agt-pr-chip__number">#{pullRequest.number}</span>
   </button>;
 }

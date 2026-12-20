@@ -40,7 +40,7 @@ testBrowserScenarios([
   },
   {
     name: 'shares safe keyboard submission across message composers',
-    expected: 4, timeout: 120_000,
+    expected: 5, timeout: 120_000,
     fixture: {
       prefix: 'shifting-composer-', entry: 'src/fixtures/composerBrowser.tsx', global: 'ComposerTests', styles: true, timeoutMs: 60_000,
     },

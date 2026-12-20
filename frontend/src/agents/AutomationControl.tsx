@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { Check, GitCommitHorizontal, GitMerge, GitPullRequest, LoaderCircle, Lock, MessageSquareCheck, RotateCcw, Wrench, type LucideIcon } from 'lucide-react';
+import { Check, GitCommitHorizontal, GitMerge, GitPullRequest, Lock, MessageSquareCheck, RotateCcw, Wrench, type LucideIcon } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type CSSProperties } from 'react';
 import '../css/development-automation.css';
 import { Chevron } from '../Chevron';
@@ -19,7 +19,7 @@ import type { AutomationLevel, DevelopmentAutomationDto, ModelProviderDto } from
 import { providerAvailable } from '../settings/model';
 import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
 import { AUTOMATION_LEVELS } from './contracts';
-import { AUTOMATION_STEPS, levelIndex, levelTitle, type StepStatus } from './developmentAutomation';
+import { AUTOMATION_STEPS, automationNow, levelIndex, levelTitle, type StepStatus } from './developmentAutomation';
 
 export function CiProviderSelect({ value, providers, disabled, onChange }: {
   value: string | null;
@@ -94,24 +94,16 @@ export function AutomationPill({ label, title, tone, stopLabel, stopTitle, stopD
   onStop: () => void;
 }) {
   return <span className={`agt-auto-pill is-${tone}`}>
-    <span className="agt-auto-pill__label" role="status" title={title}><span className="sh-spinner is-spinning"><LoaderCircle className="agt-auto-pill__spin" size={12} aria-hidden="true" /></span>{label}</span>
+    <span className="agt-auto-pill__label" role="status" title={title}>{label}</span>
     <button type="button" className="agt-auto-pill__stop" aria-label={stopLabel} title={stopTitle} disabled={stopDisabled} onClick={onStop}>
       <span aria-hidden="true" />
     </button>
   </span>;
 }
 
-/** A step's icon on a tile coloured by its status; the hover text says the status in words. */
-function StepTile({ level, status }: { level: AutomationLevel; status?: StepStatus }) {
-  return <span className={`agt-auto-chip__step${status === undefined ? '' : ` is-${status.state}`}`}
-    title={status === undefined ? undefined : `${levelTitle(level)} · ${status.note}`}>
-    <StepIcon level={level} size={status === undefined ? 16 : 14} />
-  </span>;
-}
-
 /**
- * A composer's automation: one icon per step that is on. A new task's opens the list of steps, where one brings every step before it along;
- * a started task's automation is fixed, so its icons carry each step's status and its list says it in words.
+ * A composer's automation: the last step that is on, as one icon. A new task's opens the list of steps, where one brings every step before
+ * it along; a started task's automation is fixed, so its icon says how the whole run stands and its list how each step does.
  */
 export function AutomationControl({ value, defaultValue, disabled = false, status, onChange }: {
   value: DevelopmentAutomationDto;
@@ -131,18 +123,19 @@ export function AutomationControl({ value, defaultValue, disabled = false, statu
   const locked = onChange === undefined;
   const title = levelTitle(value.level);
   const last = levelIndex(value.level);
+  const now = locked ? automationNow(value.level, status ?? {}) : null;
   useEffect(() => { if (open) ref.current?.querySelector<HTMLInputElement>('input:checked')?.focus(); }, [open, ref]);
   return <div ref={ref} className="agt-auto" onMouseDown={event => event.stopPropagation()}>
-    <button ref={triggerRef} type="button" className={`agt-compose__chip agt-auto-chip${locked ? ' is-locked' : ''}`}
-      aria-label={`Automation: ${title}`} title={title} aria-expanded={open} aria-controls={open ? cardId : undefined}
+    <button ref={triggerRef} type="button" className={`agt-compose__chip agt-auto-chip${now === null ? '' : ` is-icon is-locked is-${now.state}`}`}
+      aria-label={`Automation: ${title}`} title={now?.title ?? title} aria-expanded={open} aria-controls={open ? cardId : undefined}
       disabled={disabled} onClick={() => setOpen(current => !current)}>
-      {AUTOMATION_STEPS.slice(0, last + 1).map(step => <StepTile key={step.level} level={step.level} status={status?.[step.level]} />)}
+      <StepIcon level={value.level} size={16} />
       {!locked && <Chevron open size={12} />}
     </button>
     {open && <div id={cardId} className="agt-auto-card" role={locked ? 'group' : 'radiogroup'} aria-label="Automation">
       {AUTOMATION_STEPS.map((step, index) => locked
         ? index <= last && <div key={step.level} className="agt-auto-card__row is-on" title={step.description}>
-          <StepTile level={step.level} status={status?.[step.level]} /><span>{step.title}</span><span className="agt-auto-card__note">{status?.[step.level]?.note}</span>
+          <span className={`agt-auto-card__step is-${status?.[step.level]?.state ?? 'pending'}`}><StepIcon level={step.level} /></span><span>{step.title}</span><span className="agt-auto-card__note">{status?.[step.level]?.note}</span>
         </div>
         : <label key={step.level} className={`agt-auto-card__row${index <= last ? ' is-on' : ''}`} title={step.description}>
           {/* Every task publishes at least a draft PR; only one that already stops at Commit, such as on someone else's PR, can go back to it. */}

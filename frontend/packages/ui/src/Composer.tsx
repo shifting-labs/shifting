@@ -25,6 +25,8 @@ export type ComposerProps = Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'c
   /** What goes with the words, over them in the box. */
   header?: ReactNode;
   notice?: ReactNode;
+  /** The + at the left end of a thin composer's line; a fat one's is the first of its buttons. */
+  add?: ReactNode;
   /** The buttons: in a fat box, or after a thin one's first button. */
   children?: ReactNode;
   /** Under a fat box: where the message runs. */
@@ -51,7 +53,7 @@ export type InlineHighlight = { start: number; end: number; className: string; t
 
 /** Shared message entry, keyboard submission and controls; hosts own drafts and delivery. */
 export default function Composer({
-  variant, className = '', inputRef, destination, header, notice, children, under, end, mic, trailingActions, busy = false,
+  variant, className = '', inputRef, destination, header, notice, add, children, under, end, mic, trailingActions, busy = false,
   onSubmit, submitEnabled, showSubmit = true, submitLabel = 'Send message', submitTitle = submitLabel,
   submitContent, submitShortcut = 'enter', inlineHighlights = [], onKeyDown, onCompositionStart, onCompositionEnd, onChange, onScroll, rows = 1, ...input
 }: ComposerProps) {
@@ -89,6 +91,7 @@ export default function Composer({
     <div className="agt-compose__box" onMouseDown={toField}>
       {header}
       <div className={`agt-compose__field${parts.length > 1 || highlighted.length > 0 ? ' has-keywords' : ''}`}>
+        {add && <div className="agt-compose__add">{add}</div>}
         <div ref={highlights} className="agt-compose__highlights" aria-hidden={linked ? undefined : true} style={input.style}>
           {highlighted.length > 0 ? <>{segments}<span aria-hidden="true">{keywords(text.slice(at))}{'\n'}</span></> : <>{keywords(text)}{'\n'}</>}
         </div>
@@ -166,7 +169,7 @@ export function StopButton({ variant, label, title = label, disabled = false, on
   onStop: () => void;
 }) {
   return <button type="button" className={`${variant === 'fat' ? 'agt-send' : 'agt-compose__chip'} is-stop`} aria-label={label} title={title} disabled={disabled} onClick={onStop}>
-    <span className="agt-stop-square" aria-hidden="true" />{variant === 'thin' && 'Stop'}</button>;
+    <span className="agt-stop-square" aria-hidden="true" />{variant === 'thin' && <span className="agt-compose__word is-last">Stop</span>}</button>;
 }
 
 export function ComposerAttachments({ items, disabled, onRemove }: {
