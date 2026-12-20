@@ -481,6 +481,18 @@ class TestPullRequestRefreshControllers
     }
 
     @Test
+    void reopensAClosedPullRequest()
+            throws Exception
+    {
+        PullRequestService pullRequests = pullRequests();
+
+        routed(new PullRequestController(pullRequests, mock(PullRequestRefreshService.class))).build()
+                .perform(post("/prs/reopen").queryParam("repo", "owner/repo").queryParam("number", "7")).andExpect(status().isNoContent());
+
+        verify(pullRequests).reopenPullRequest(read("owner/repo", 7));
+    }
+
+    @Test
     void dashboardRefreshCompletesBeforeTheRequestReturns()
     {
         PullRequestService pullRequests = pullRequests();

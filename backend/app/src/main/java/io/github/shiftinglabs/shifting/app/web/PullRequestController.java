@@ -346,6 +346,13 @@ public class PullRequestController
         pullRequests.closePullRequest(pullRequests.prepareRead(route, repo, number));
     }
 
+    @PostMapping("/prs/reopen")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void reopen(@RequestParam("repo") String repo, @RequestParam("number") int number, PullRequestRoute route)
+    {
+        pullRequests.reopenPullRequest(pullRequests.prepareRead(route, repo, number));
+    }
+
     @PostMapping("/prs/ready-for-review")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void readyForReview(@RequestParam("repo") String repo, @RequestParam("number") int number, PullRequestRoute route)
