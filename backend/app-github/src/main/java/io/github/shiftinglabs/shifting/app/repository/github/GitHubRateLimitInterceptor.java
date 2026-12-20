@@ -39,6 +39,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InterruptedIOException;
 import java.io.PushbackInputStream;
+import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.DateTimeException;
@@ -52,6 +53,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Pattern;
@@ -183,14 +185,28 @@ public final class GitHubRateLimitInterceptor
             throws IOException
     {
         try {
-            return execution.execute(request, body);
+            return execute(request, body, execution);
         }
         catch (IOException failure) {
             if (!background || failure instanceof InterruptedIOException || Thread.currentThread().isInterrupted() || !read(request, body)) {
                 throw failure;
             }
             log.info("Retrying GitHub {} {} once after: {}", request.getMethod(), endpoint(request.getURI().getPath()), failure.getMessage());
+            return execute(request, body, execution);
+        }
+    }
+
+    /** Spring cancels a request that runs out of time, and some of those cancellations escape it as "get" instead of a timeout. */
+    private static ClientHttpResponse execute(HttpRequest request, byte[] body, ClientHttpRequestExecution execution)
+            throws IOException
+    {
+        try {
             return execution.execute(request, body);
+        }
+        catch (CancellationException failure) {
+            HttpTimeoutException timeout = new HttpTimeoutException("Request timed out");
+            timeout.initCause(failure);
+            throw timeout;
         }
     }
 

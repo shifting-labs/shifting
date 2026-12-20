@@ -41,6 +41,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -316,6 +317,20 @@ class TestGitHubRateLimitInterceptor
             }
             assertThat(attempts).hasValue(2);
         }
+        assertThat(interceptor.snapshot("pat").inFlight()).isZero();
+    }
+
+    @Test
+    void aTimeoutThatEscapesAsACancellationIsATimeout()
+            throws Exception
+    {
+        GitHubRateLimitInterceptor interceptor = interceptor(1);
+        AtomicInteger attempts = new AtomicInteger();
+        assertThatThrownBy(() -> interceptor.intercept(request("/repos/owner/repo/issues", "pat"), new byte[0], (request, body) -> {
+            attempts.incrementAndGet();
+            throw new CancellationException("get");
+        })).isInstanceOf(HttpTimeoutException.class).hasMessage("Request timed out");
+        assertThat(attempts).hasValue(2);
         assertThat(interceptor.snapshot("pat").inFlight()).isZero();
     }
 
