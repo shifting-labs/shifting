@@ -104,8 +104,8 @@ On app pages, **⌘K** opens Recent search and **⌘[ / ⌘]** goes back or
 forward. **⌥⌘1–6** selects PR list filters; **⌥⌘1–4** selects Circle tabs.
 
 **⌘L** opens your starred pages from anywhere, a web page or the code editor
-included. Star a page with the star next to its title: a pull request, a task,
-a workspace, a circle, or the Gmail or Calendar page. You can star up to
+included. Star a page with the star next to its title: a pull request, an issue,
+a task, a workspace, a circle, or the Gmail or Calendar page. You can star up to
 8; with 8 starred, the next star asks you to remove one, and the new page takes
 its place. In the box, **1–8** opens a page, the arrow keys move, and **⌫**
 removes the chosen one. Each card shows how long ago you starred it and last
@@ -2153,6 +2153,20 @@ repository. They search every stored open issue, not only the ones on screen.
 5. **Push to remote…** publishes a local item as an issue or a Jira ticket.
 
 **Link work item** in an item's **Context** references other work.
+
+An issue's page looks like a pull request's. The button under its title is its
+status on GitHub, from **Draft** and **Backlog** to **In review** and **Done**.
+**Done**, **Not planned** and **Duplicate** close the issue, and **Duplicate** asks
+which issue it repeats. GitHub lets people with triage access change it, and moves
+it itself when a pull request is linked. A repository without statuses, and an
+issue you may only close, offer **Open** and the three ways to close. On GitLab an
+issue is **Open** or **Closed**.
+
+Its details list who it is for, who took part, its task, labels, linked work items
+and pull requests, type, milestone and Epic. On a narrow page the main ones are
+under the title. Linking a pull request adds **Closes #123** to that pull
+request's description; linking a work item stays in Shifting. **Start task** opens
+the task with the issue in a tab beside it.
 
 <a id="epics"></a>
 

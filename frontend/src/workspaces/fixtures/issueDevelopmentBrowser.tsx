@@ -40,7 +40,7 @@ import '../../css/issues.css';
 import '../../css/home.css';
 import '../../css/pulls.css';
 import '../../css/reference-card.css';
-import { assert, runScenarios, changeInput, settle, element, button as findButton } from '../../fixtures/harness';
+import { assert, runScenarios, changeInput, settle, element, headerChoice, button as findButton } from '../../fixtures/harness';
 
 const button = (host: HTMLElement, label: string) => findButton(label, host);
 function dialogSelect(host: HTMLElement, label: string): HTMLSelectElement {
@@ -68,7 +68,7 @@ function fixture() {
     repositoryId: 40, repository: { owner: 'upstream', repo: 'app' }, issues: [{ ...issue }],
     page: 0, pageSize: 50, totalIssues: 1, hasMore: false, syncedAt: issue.updatedAt,
   });
-  const detail = (): WorkspaceIssueDetailDto => ({ repositoryId: 40, issueNumber: 7, timeline: [], currentType: null, availableTypes: [], refreshedAt: issue.updatedAt });
+  const detail = (): WorkspaceIssueDetailDto => ({ repositoryId: 40, issueNumber: 7, timeline: [], currentType: null, availableTypes: [], refreshedAt: issue.updatedAt, standing: null });
   const bridge = {
     ...preview,
     listWorkspaces: async () => [WORKSPACE],
@@ -116,19 +116,19 @@ async function issueToTask(): Promise<void> {
   try {
     showIssue(); await settle();
     setCached('home:issues', [{ title: 'stale suggestion' }]);
-    button(host, 'Mark as Epic').click(); await settle();
+    (await headerChoice('Mark as Epic', host)).click(); await settle();
     assert(f.epicWrites === 1 && host.querySelector('.issues-epic-badge') !== null, 'Mark must persist and display Epic');
-    assert(!host.querySelector('[aria-label="Start development"]') && f.created.length === 0, 'Epic must remove launch without creating a task');
+    assert(!host.textContent?.includes('Start task') && f.created.length === 0, 'Epic must remove launch without creating a task');
     assert((getCached<unknown[]>('home:issues') ?? []).length === 0, 'Epic invalidation must clear Home seeds');
-    button(host, 'Unmark as Epic').click(); await settle();
+    (await headerChoice('Unmark as Epic', host)).click(); await settle();
     assert(Number(f.epicWrites) === 2, 'Unmark must use the same durable classification');
-    button(host, 'Start development').click(); await settle();
+    button(host, 'Start task').click(); await settle();
     assert(dialogSelect(host, 'Agent provider').value === 'codex' && dialogSelect(host, 'Model').value === 'gpt-5.6-codex' && dialogSelect(host, 'Effort').value === 'high',
       'Launch must ask which provider, model and effort, offered on the workspace development agent');
     assert(window.location.hash !== workspaceIssueTaskRoute(f.workspaceId, 7), 'Asking must not route before it is confirmed');
     button(host, 'Cancel').click(); await settle();
     assert(host.querySelector('.sh-confirm-dialog') === null && window.location.hash !== workspaceIssueTaskRoute(f.workspaceId, 7), 'Cancel must leave the issue as it was');
-    button(host, 'Start development').click(); await settle();
+    button(host, 'Start task').click(); await settle();
     choose(dialogSelect(host, 'Agent provider'), 'claude'); await settle();
     choose(dialogSelect(host, 'Model'), 'gpt-5.6-codex-mini'); await settle();
     assert(dialogSelect(host, 'Effort').value === 'medium', 'A model that drops the chosen effort must fall back to its own');
@@ -173,10 +173,10 @@ async function issueToTask(): Promise<void> {
       && request.itemSettings.closeRule?.mode === 'ASK', 'The selected automation and issue updates survive editing and retry');
     assert(window.location.hash === workspaceAgentTaskRoute('linked-workspace', request.taskId), 'Returned task workspace controls navigation');
     showIssue(); await settle();
-    button(host, 'Mark as Epic').click(); await settle();
-    button(host, 'View task').click();
+    (await headerChoice('Mark as Epic', host)).click(); await settle();
+    button(host, 'Open task').click();
     assert(window.location.hash === workspaceAgentTaskRoute('linked-workspace', request.taskId), 'Epic marking must retain access to existing task');
-    assert(!host.querySelector('[aria-label="Start development"]'), 'Linked task must not offer a duplicate launch');
+    assert(!host.textContent?.includes('Start task'), 'Linked task must not offer a duplicate launch');
   }
   finally { flushSync(() => root.unmount()); host.remove(); }
 }
@@ -189,12 +189,12 @@ async function startIssueFromDetail(): Promise<void> {
   try {
     flushSync(() => root.render(<WorkspaceIssuesScreen workspaceId={f.workspaceId} repository="upstream/app" initialIssueNumber={7} />));
     await settle();
-    button(host, 'Start development').click(); await settle();
+    button(host, 'Start task').click(); await settle();
     choose(dialogSelect(host, 'Agent provider'), 'claude'); await settle();
     choose(dialogSelect(host, 'Automation'), 'DRAFT_PR'); await settle();
     choose(dialogSelect(host, 'Close issue'), 'ASK'); await settle();
     host.querySelectorAll<HTMLInputElement>('.start-item__updates input')[1].click();
-    button(host, 'Start task').click(); await settle();
+    button(element<HTMLElement>('dialog', host), 'Start task').click(); await settle();
     const pending = takeEpicStart(f.workspaceId);
     assert(pending && 'issue' in pending && pending.issue === 7 && pending.send && pending.launch, 'An issue detail can start directly');
     flushSync(() => root.render(<AgentTasksView workspaceId={f.workspaceId} sourceIssueNumber={pending.issue} launch={pending.launch}
@@ -206,13 +206,13 @@ async function startIssueFromDetail(): Promise<void> {
       'The direct start keeps the prepared instructions, issue and confirmed automation');
     flushSync(() => root.render(<WorkspaceIssuesScreen workspaceId={f.workspaceId} repository="upstream/app" initialIssueNumber={7} />));
     await settle();
-    button(host, 'Start development').click(); await settle();
+    button(host, 'Start task').click(); await settle();
     assert(dialogSelect(host, 'Agent provider').value === 'claude' && dialogSelect(host, 'Automation').value === 'DRAFT_PR'
       && dialogSelect(host, 'Close issue').value === 'ASK' && host.querySelectorAll<HTMLInputElement>('.start-item__updates input')[1].checked,
       'A new start restores the accepted agent and issue actions');
     choose(dialogSelect(host, 'Agent provider'), 'codex'); await settle();
     button(host, 'Cancel').click(); await settle();
-    button(host, 'Start development').click(); await settle();
+    button(host, 'Start task').click(); await settle();
     assert(dialogSelect(host, 'Agent provider').value === 'claude', 'Cancel does not change the last agent');
   }
   finally { flushSync(() => root.unmount()); host.remove(); window.location.hash = ''; }

@@ -30,10 +30,10 @@ export type DetailsToggle = {
 };
 
 /** A choice of the header's one menu, under the heading of what it is about. */
-export type WorkChoice = MoreChoice & { section: 'Pull request' | 'Task'; title?: string };
+export type WorkChoice = MoreChoice & { section: 'Pull request' | 'Issue' | 'Task'; title?: string };
 
 /**
- * The header over a pull request, which stays put while the page scrolls. On a page of its own it names the work, and the title
+ * The header over a pull request or an issue, which stays put while the page scrolls. On a page of its own it names the work, and the title
  * heads the page itself. Beside a task it holds the title too, and `compact` folds it to that one line once the page is scrolled.
  */
 export default function WorkHeader({ beside, compact, mark, lead, title, facts, act, star, menu, details, actions, views, heading, point = null }: {

@@ -309,6 +309,7 @@ const bridge: Bridge = {
   refreshWorkspaceIssueDetail: invoke('workspaces:issues:detail:refresh'),
   commentWorkspaceIssue: invoke('workspaces:issues:comment'),
   closeWorkspaceIssue: invoke('workspaces:issues:close'),
+  updateWorkspaceIssueStatus: invoke('workspaces:issues:status:update'),
   updateWorkspaceIssueType: invoke('workspaces:issues:type:update'),
   updateWorkspaceIssueMetadata: invoke('workspaces:issues:metadata:update'),
   syncWorkspace: invoke('workspaces:sync'),

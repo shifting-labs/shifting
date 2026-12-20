@@ -35,6 +35,11 @@ export function pullCard(pr: PullRequestDto, title: string, workspaceId?: string
   };
 }
 
+/** An issue's card, with its author. */
+export function issueCard(repo: string, issue: { number: number; title: string; author: string; authorAvatarUrl: string }, workspaceId: string): StarCard {
+  return { target: { kind: 'issue', repo, number: issue.number, workspaceId }, title: issue.title, meta: `${repo} #${issue.number}`, author: { login: issue.author, avatarUrl: issue.authorAvatarUrl || null } };
+}
+
 /** A workspace's card, the same from its own bar and from its card on Workspaces. */
 export function workspaceCard(workspace: WorkspaceDto): StarCard {
   return { target: { kind: 'workspace', workspaceId: workspace.id }, title: workspace.name.slice(workspace.name.lastIndexOf('/') + 1), meta: `Workspace · ${workspace.monitoredOwner}` };

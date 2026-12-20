@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ZoomedReference } from '../githubReference';
 import type { PanelTab } from './TaskSidePanel';
 
@@ -29,14 +29,35 @@ export const pullPage = (repo: string, number: number, title?: string): OpenPage
 export const issuePage = (target: Extract<ZoomedReference, { kind: 'issue' }>, title?: string): OpenPage =>
   ({ key: `issue:${target.repo.toLowerCase()}#${target.number}`, label: `#${target.number}`, title, target });
 
+/** The issue whose task was just opened or started from its page, so that the page comes along in a tab. */
+let coming: string | null = null;
+export const bringIssue = (repo: string, number: number): void => { coming = `issue:${repo.toLowerCase()}#${number}`; };
+
 /**
  * The pages open beside a conversation. A page shows over the view it was opened on, so moving to another of the task's own views, from
- * anywhere, leaves the page in its tab. `source` is the issue the task was started from.
+ * anywhere, leaves the page in its tab. `source` is the issue the task was started from, and `onBrought` runs when it came along.
  */
-export function useOpenPages(taskId: string | undefined, view: PanelTab, source: OpenPage | null) {
-  const [state, setState] = useState<{ pages: OpenPage[]; shown: { key: string; over: PanelTab } | null; own: boolean }>({ pages: [], shown: null, own: true });
-  useEffect(() => setState({ pages: [], shown: null, own: true }), [taskId]);
-  const shown = state.shown?.over === view ? state.pages.find(page => page.key === state.shown?.key) ?? null : null;
+export function useOpenPages(taskId: string | undefined, view: PanelTab, source: OpenPage | null, onBrought: () => void) {
+  const [state, setState] = useState<{ pages: OpenPage[]; shown: { key: string; over: PanelTab | null } | null; own: boolean }>({ pages: [], shown: null, own: true });
+  const latest = useRef({ source, onBrought });
+  latest.current = { source, onBrought };
+  useEffect(() => {
+    const { source: issue } = latest.current;
+    const brought = taskId !== undefined && issue !== null && issue.key === coming;
+    setState({ pages: brought ? [issue] : [], shown: brought ? { key: issue.key, over: null } : null, own: true });
+    if (brought) {
+      coming = null;
+      latest.current.onBrought();
+    }
+  }, [taskId]);
+  // The page that came along stays in front while the task finds its pull request and moves to it by itself; any other move is the user's.
+  const previous = useRef(view);
+  useEffect(() => {
+    const moved = previous.current !== view && !(previous.current === 'changes' && view === 'pr');
+    previous.current = view;
+    if (moved) setState(current => current.shown?.over === null ? { ...current, shown: null } : current);
+  }, [view]);
+  const shown = state.shown !== null && (state.shown.over ?? view) === view ? state.pages.find(page => page.key === state.shown?.key) ?? null : null;
   return {
     pages: state.pages,
     /** The issue the task was started from, whose tab comes first. */

@@ -655,6 +655,8 @@ export type RepositoryIssueSnapshotDto = {
     commentCount: number;
     createdAt: string;
     updatedAt: string;
+    /** Its planning status' name, where its repository has them. */
+    status?: string | null;
   }>;
   page: number;
   pageSize: number;
@@ -687,7 +689,22 @@ export type WorkspaceIssueDetailDto = {
   currentType: string | null;
   availableTypes: string[];
   refreshedAt: string | null;
+  /** Null until the first read from the hosting server, and when it could not say. */
+  standing: IssueStandingDto | null;
 };
+
+/** A step an issue can be at; `category` is the server's key for that kind of step. */
+export type IssueStatusDto = { name: string; category: string };
+/** Where an issue stands on its hosting server, and what it is tied to there. `choices` are the statuses this user can give it. */
+export type IssueStandingDto = {
+  status: IssueStatusDto;
+  choices: IssueStatusDto[];
+  milestone: string | null;
+  parent: LinkedIssueDto | null;
+  children: LinkedIssueDto[];
+  pullRequests: { repository: string; number: number; title: string; url: string; state: 'draft' | 'open' | 'merged' | 'closed' }[];
+};
+export type LinkedIssueDto = { repository: string; number: number; title: string; url: string; status: IssueStatusDto };
 
 export type UserProfileDto = {
   login: string;
@@ -784,12 +801,13 @@ export type BookmarkList = { items: Bookmark[]; lastFolder: string | null };
 /** What a star opens: a pull request or task, a workspace or circle, or the Gmail, Calendar or Slack page as a whole. */
 export type StarTarget =
   | { kind: 'pull'; repo: string; number: number; workspaceId?: string }
+  | { kind: 'issue'; repo: string; number: number; workspaceId: string }
   | { kind: 'task'; workspaceId: string; taskId: string }
   | { kind: 'workspace'; workspaceId: string }
   | { kind: 'circle'; accountId: number; circleId: string }
   | { kind: 'page'; page: 'gmail' | 'calendar' };
 export type PullState = 'open' | 'draft' | 'merged' | 'closed';
-/** A starred page's card as the page last described itself; a pull request adds its author and state. */
+/** A starred page's card as the page last described itself; a pull request adds its author and state, an issue its author. */
 export type StarCard = { target: StarTarget; title: string; meta: string; author?: { login: string; avatarUrl: string | null }; state?: PullState };
 /** A card in its slot: when it was starred and last opened, and whether its page is gone. */
 export type StarredPage = StarCard & { key: string; starredAt: string; openedAt: string; gone?: boolean };
@@ -2971,6 +2989,8 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   refreshWorkspaceIssueDetail: (workspaceId: string, issueNumber: number) => Promise<WorkspaceIssueDetailDto>;
   commentWorkspaceIssue: (workspaceId: string, issueNumber: number, body: string) => Promise<WorkspaceIssueTimelineEventDto>;
   closeWorkspaceIssue: (workspaceId: string, issueNumber: number) => Promise<void>;
+  /** Gives the issue one of the statuses its standing offers; `duplicateOf` names the issue a duplicate repeats. */
+  updateWorkspaceIssueStatus: (workspaceId: string, issueNumber: number, status: string, duplicateOf: number | null) => Promise<IssueStandingDto>;
   updateWorkspaceIssueType: (workspaceId: string, issueNumber: number, type: string | null) => Promise<WorkspaceIssueTypeDto>;
   updateWorkspaceIssueMetadata: (
     workspaceId: string,

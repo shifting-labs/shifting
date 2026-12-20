@@ -45,7 +45,9 @@ button.pull-details__row:disabled { opacity: .5; cursor: default; }
 .pull-details__state.is-issue { color: var(--success-text); }
 .pull-details__state.is-issue.is-closed { color: var(--merged-text); }
 .pull-details__state.is-jira { color: var(--info-text); }
-.pull-details .agt-pr-icon.pull-details__state { display: block; }
+.pull-details :is(.agt-pr-icon, .issue-mark).pull-details__state { display: block; }
+.pull-details .issue-mark.pull-details__state.is-open { color: var(--success-text); }
+.pull-details .issue-mark.pull-details__state.is-merged { color: var(--merged-text); }
 .pull-details__row > .slate-wstatus { width: 16px; flex: none; justify-content: center; }
 .pull-details__mark { display: grid; width: 16px; height: 16px; flex: none; place-items: center; border-radius: var(--radius-full); }
 .pull-details__mark > svg { width: 10px; height: 10px; stroke-width: 3.5; }

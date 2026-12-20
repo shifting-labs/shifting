@@ -24,6 +24,7 @@ const PULL_STATES: readonly PullState[] = ['open', 'draft', 'merged', 'closed'];
 export function starKey(target: StarTarget): string {
   switch (target.kind) {
     case 'pull': return `pull:${target.repo}#${target.number}`;
+    case 'issue': return `issue:${target.repo}#${target.number}`;
     case 'task': return `task:${target.workspaceId}:${target.taskId}`;
     case 'workspace': return `workspace:${target.workspaceId}`;
     case 'circle': return `circle:${target.accountId}:${target.circleId}`;
@@ -36,8 +37,9 @@ const text = (value: unknown): value is string => typeof value === 'string' && v
 function parseTarget(value: unknown): StarTarget {
   const target = value && typeof value === 'object' ? value as Record<string, unknown> : {};
   const { kind, repo, number, workspaceId, taskId, accountId, circleId, page } = target;
-  if (kind === 'pull' && text(repo) && /^[^/\s]+\/[^/\s]+$/.test(repo) && Number.isInteger(number) && (number as number) > 0) {
-    return { kind, repo, number: number as number, ...(text(workspaceId) ? { workspaceId } : {}) };
+  if ((kind === 'pull' || kind === 'issue') && text(repo) && /^[^/\s]+\/[^/\s]+$/.test(repo) && Number.isInteger(number) && (number as number) > 0) {
+    if (kind === 'pull') return { kind, repo, number: number as number, ...(text(workspaceId) ? { workspaceId } : {}) };
+    if (text(workspaceId)) return { kind, repo, number: number as number, workspaceId };
   }
   if (kind === 'task' && text(workspaceId) && text(taskId)) return { kind, workspaceId, taskId };
   if (kind === 'workspace' && text(workspaceId)) return { kind, workspaceId };
@@ -58,7 +60,7 @@ export function parseCard(value: unknown): StarCard {
     target,
     title: card.title.trim().slice(0, TEXT_LIMIT),
     meta,
-    ...(target.kind === 'pull' && author && text(author.login)
+    ...((target.kind === 'pull' || target.kind === 'issue') && author && text(author.login)
       ? { author: { login: author.login, avatarUrl: typeof author.avatarUrl === 'string' ? author.avatarUrl : null } }
       : {}),
     ...(target.kind === 'pull' && state ? { state } : {}),

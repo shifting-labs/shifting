@@ -241,7 +241,7 @@ export async function contextLinks() {
     openContext('Local design notes'); openContext('GitHub regression request'); openContext('Jira compatibility request');
     assert(JSON.stringify(zooms.slice(-3)) === JSON.stringify([
       { kind: 'work', workspaceId: workspace.id, itemId: 'local-reference' },
-      { kind: 'issue', workspaceId: workspace.id, repo: 'other/repository', number: 43 },
+      { kind: 'issue', repo: 'other/repository', number: 43, workspaceId: workspace.id },
       { kind: 'jira', connectionId: 'connection', cloudId: 'site', issueId: '7' },
     ]), `Each source opens the correct native detail: ${JSON.stringify(zooms.slice(-3))}`);
     document.querySelector<HTMLButtonElement>('[aria-label="Unlink Published local reference"]')?.click();
@@ -701,7 +701,7 @@ export async function homeIssues() {
   const chips = [...document.querySelectorAll('.wi-filters select')].map(value => value.getAttribute('aria-label')).join('|');
   assert(chips === 'State|Repository|Label|Assignee|Kind|Epic', `Every repository adds a Repository filter: ${chips}`);
   rows().find(row => row.textContent?.includes('Issue 9 of other-repo'))?.click();
-  await until(() => document.querySelector('.wi-detail .issues-page--pane .issue-overview h1')?.textContent?.trim() === 'Issue 9 of other-repo #9',
+  await until(() => document.querySelector('.wi-detail .issues-page--pane .work-head h1')?.textContent?.trim() === 'Issue 9 of other-repo #9',
     'An issue opens in the issue view its repository uses');
   assert(document.querySelector('.wi-detail .issues-list') === null && document.querySelector('.wi-detail')?.textContent?.includes('Cached description') === true,
     'The pane shows that one issue, not another list');

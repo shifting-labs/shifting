@@ -2872,6 +2872,11 @@ function registerIpc(): void {
     backendJson(workspaceUrl(workspaceId, `/issues/${encodeURIComponent(issueNumber)}/close`), {
       method: 'POST',
     }));
+  ipcMain.handle('workspaces:issues:status:update', (_event, workspaceId: string, issueNumber: number, status: string, duplicateOf: number | null) =>
+    backendJson(
+      workspaceUrl(workspaceId, `/issues/${encodeURIComponent(issueNumber)}/status`),
+      jsonInit('PUT', { status, duplicateOf }),
+    ));
   ipcMain.handle('workspaces:issues:type:update', (_event, workspaceId: string, issueNumber: number, type: string | null) =>
     backendJson(
       workspaceUrl(workspaceId, `/issues/${encodeURIComponent(issueNumber)}/type`),

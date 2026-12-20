@@ -11,48 +11,53 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { Button, nearestLabelColor, Prose } from '@shifting/ui/slate';
+import { Button, Prose } from '@shifting/ui/slate';
 import { useAgentAvailability } from '../agents/availability';
-import { CircleCheck, ExternalLink, LoaderCircle, Plus } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import Avatar from '../Avatar';
-import CopyLinkButton from '@shifting/ui/CopyLinkButton';
-import { useZoom, ZoomActions, ZoomScrim } from '../Zoom';
+import { CodeXml, ExternalLink, Flag, Link, LoaderCircle, Maximize2, Pin, PinOff, RefreshCw } from 'lucide-react';
+import { useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { PageInTab, useZoom, ZoomActions, ZoomAsPage, ZoomScrim } from '../Zoom';
 import { StartItemDialog } from '../agents/StartItemDialog';
-import { workspaceAgentTaskRoute } from './model';
 import '../css/issues.css';
-import PinButton from '../home/PinButton';
+import { bringIssue } from '../agents/useOpenPages';
 import { issueAttentionItem, issueAttentionKey, loadHandled } from '../home/attention';
+import { setPinned, usePinnedItems } from '../home/pinned';
 import { completeAttentionVisit, recordAttentionAction, useAttentionVisit } from '../home/useAttentionVisit';
 import { SkeletonTimeline } from '../pulls/DetailSkeleton';
 import MarkdownBody, { linkIssueNumbers } from '../pulls/MarkdownBody';
+import { PullColumns, usePullDetails } from '../pulls/PullDetails';
 import { ActivityLine, CardHeader, DiscussionComposer, groupTimelineActivities, onRails, type QuoteRequest } from '../pulls/PullOverview';
+import { useProviderName } from '../pulls/PullRequestWorkspace';
 import { useViewer } from '../pulls/useViewer';
-import { MetadataPicker, toggleSelection } from '../pulls/PullMetadata';
 import { reactionEmoji } from '../pulls/PullReactions';
+import { useDevelopmentTask } from '../pulls/usePullWork';
 import type { MentionCandidate } from '../pulls/useMentions';
+import { zoomReference } from '../githubReference';
 import { errorMessage } from '../errorMessage';
-import { RefreshIcon } from '../pulls/PullsScreen';
+import RepoCrumb from '../RepoCrumb';
 import { useRecentTouch } from '../recent/useRecentTouch';
 import { relativeTime } from '@shifting/ui/relativeTime';
+import { issueCard } from '../starred/StarButton';
 import type {
   Bridge,
   IssueDevelopmentTaskDto,
+  IssueStandingDto,
   PullReactionDto,
-  RepoLabelDto,
   RepositoryIssueSnapshotDto,
   RepositoryMetadataDto,
-  RepoUserDto,
   WorkspaceIssueDetailDto,
   WorkspaceIssueTimelineEventDto,
   WorkspaceIssueTypeDto,
 } from '../types';
-import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
+import UserAvatar from '../UserAvatar';
+import { openInPlace } from '../workListOpening';
+import WorkHeader, { DetailsButton, useScrolled, type WorkChoice } from '../WorkHeader';
 import { EpicTabs, workProgress } from './EpicTabs';
 import { EpicWork } from './EpicView';
 import { epicIdentity, startEpicWork, useWorkItems } from './epics';
 import { notifyIssueDevelopmentChanged } from './issueDevelopment';
-import { EpicBadge, IssueDevelopmentActions, IssueIcon, type Issue } from './IssueRow';
+import IssueDetails, { IssueChips, openLinkedIssue, type IssuePerson } from './IssueDetails';
+import { EpicBadge, type Issue } from './IssueRow';
+import { CLOSED_STATUS, IssueMark, IssueStatus, statusCloses, storedStatus } from './IssueStatus';
 import { useUnmarkEpic } from './useUnmarkEpic';
 
 const PAGE_SIZE = 50;
@@ -71,6 +76,11 @@ export async function loadWorkspaceIssueDetail(
   return !refresh && detail.refreshedAt === null
     ? bridge.refreshWorkspaceIssueDetail(workspaceId, issueNumber)
     : detail;
+}
+
+/** Whether a stored detail is older than its issue, or was stored before it held where the issue stands. */
+export function detailIsBehind(detail: Pick<WorkspaceIssueDetailDto, 'refreshedAt' | 'standing'>, updatedAt: string | undefined): boolean {
+  return detail.standing === null || (updatedAt !== undefined && detail.refreshedAt !== null && Date.parse(detail.refreshedAt) < Date.parse(updatedAt));
 }
 
 export default function WorkspaceIssuesScreen({ workspaceId, repository, initialIssueNumber, onViewTask, onChanged, synced = 0, onClose, openOnWork = false }: {
@@ -101,6 +111,8 @@ export default function WorkspaceIssuesScreen({ workspaceId, repository, initial
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [timeline, setTimeline] = useState<WorkspaceIssueTimelineEventDto[]>([]);
   const [issueType, setIssueType] = useState<WorkspaceIssueTypeDto | null>(null);
+  const [standing, setStanding] = useState<IssueStandingDto | null>(null);
+  const [changingStatus, setChangingStatus] = useState(false);
   const [loading, setLoading] = useState(true);
   const [detailLoading, setDetailLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -151,7 +163,7 @@ export default function WorkspaceIssuesScreen({ workspaceId, repository, initial
       : null);
   }, []);
 
-  const loadDetail = useCallback(async (issueNumber: number, refresh = false) => {
+  const loadDetail = useCallback(async (issueNumber: number, refresh = false): Promise<WorkspaceIssueDetailDto | null> => {
     const request = ++detailRequest.current;
     setDetailLoading(true);
     setDetailError(null);
@@ -160,7 +172,9 @@ export default function WorkspaceIssuesScreen({ workspaceId, repository, initial
       if (request === detailRequest.current) {
         setTimeline(detail.timeline);
         setIssueType({ current: detail.currentType, available: detail.availableTypes });
+        setStanding(detail.standing);
         await refreshIssueRow(issueNumber);
+        return request === detailRequest.current ? detail : null;
       }
     }
     catch (failure) {
@@ -171,6 +185,7 @@ export default function WorkspaceIssuesScreen({ workspaceId, repository, initial
     finally {
       if (request === detailRequest.current) setDetailLoading(false);
     }
+    return null;
   }, [workspaceId, refreshIssueRow]);
 
   const updateIssueType = async (issueNumber: number, type: string | null) => {
@@ -245,19 +260,35 @@ export default function WorkspaceIssuesScreen({ workspaceId, repository, initial
     else void toggleEpic(issue);
   };
 
-  const closeIssue = async (issue: Issue) => {
+  /** `write` answers with the issue's new standing, or with nothing when it only closes it. */
+  const changeStatus = async (issue: Issue, write: () => Promise<IssueStandingDto | void>) => {
     setMutationError(null);
+    setChangingStatus(true);
     try {
-      await window.bridge.closeWorkspaceIssue(workspaceId, issue.number);
+      const next = await write();
       recordAttentionAction(issueAttentionKey(repository, issue.number, workspaceId), 'update');
       notifyIssueDevelopmentChanged();
-      // The store has already dropped the issue, so reloading the list here would swap the issue being read.
-      setClosedIssueId(issue.id);
       onChanged?.();
+      if (live.current.selectedId !== issue.id) return;
+      setStanding(current => next ?? (current && { ...current, status: CLOSED_STATUS }));
+      // The store drops a closed issue, so reloading the list here would swap the issue being read.
+      if (!next || statusCloses(next.status)) setClosedIssueId(issue.id);
+      else {
+        setClosedIssueId(null);
+        const stored = await window.bridge.fetchWorkspaceIssue(workspaceId, issue.number).catch((): null => null);
+        // One read from its server alone is stored again once it is open.
+        if (stored !== null && live.current.selectedId === issue.id) {
+          setPreviewIssue(null);
+          setSnapshot(current => current && { ...current, issues: [stored, ...current.issues.filter(candidate => candidate.number !== stored.number)] });
+          setSelectedId(stored.id);
+        }
+      }
+      await loadDetail(issue.number, true);
     }
     catch (failure) {
       setMutationError(errorMessage(failure));
     }
+    finally { setChangingStatus(false); }
   };
 
   useEffect(() => {
@@ -341,15 +372,20 @@ export default function WorkspaceIssuesScreen({ workspaceId, repository, initial
   useEffect(() => {
     setTimeline([]);
     setIssueType(null);
+    setStanding(null);
     setMutationError(null);
-    if (selectedNumber !== null && selectedId !== previewIssue?.id) {
-      void loadDetail(selectedNumber);
+    if (selectedNumber !== null) {
+      // What is stored shows at once; a read that fell behind its issue is then made again.
+      void loadDetail(selectedNumber).then(detail => {
+        const row = live.current.snapshot?.issues.find(issue => issue.number === selectedNumber);
+        if (detail !== null && detailIsBehind(detail, row?.updatedAt)) void loadDetail(selectedNumber, true);
+      });
     }
     else {
       detailRequest.current += 1;
       setDetailLoading(false);
     }
-  }, [loadDetail, selectedNumber, selectedId, previewIssue?.id]);
+  }, [loadDetail, selectedNumber]);
 
   // A reread row that changed on the provider brings its timeline up to date.
   const selectedVersion = selected !== null && selected !== previewIssue ? `${selected.id}:${selected.updatedAt}` : null;
@@ -371,7 +407,9 @@ export default function WorkspaceIssuesScreen({ workspaceId, repository, initial
   });
 
   const refreshSelected = () => {
-    if (selected !== null) void (selected === previewIssue ? refreshPreview(selected.number) : loadDetail(selected.number, true));
+    if (selected === null) return;
+    if (selected === previewIssue) void refreshPreview(selected.number);
+    void loadDetail(selected.number, true);
   };
   const seenSync = useRef(synced);
   useEffect(() => {
@@ -383,10 +421,70 @@ export default function WorkspaceIssuesScreen({ workspaceId, repository, initial
     ...issueAttentionItem(selected, repository, workspaceId),
     issueState: selected === previewIssue ? previewIssue.state : closedIssueId === selected.id ? 'closed' : 'open',
   }, selected !== null);
-  const developmentActions = (issue: Issue) => <IssueDevelopmentActions issue={issue}
-    onStart={availability.any ? () => setStartingIssue(issue) : undefined}
-    onViewTask={onViewTask ?? (link => { window.location.hash = workspaceAgentTaskRoute(link.workspaceId, link.taskId); })}
-    onToggleEpic={() => requestEpic(issue)} changingEpic={changingEpic !== null} />;
+  const provider = useProviderName();
+  const inTab = useContext(PageInTab);
+  const asPage = useContext(ZoomAsPage);
+  // In a list's pane and in a tab beside a task the header holds the title; on a page of its own the page does.
+  const beside = !overlay || inTab;
+  const [heading, setHeading] = useState<HTMLElement | null>(null);
+  const details = usePullDetails('overview', `${repository}#${selectedNumber ?? ''}`);
+  const { scrolled, onScrollCapture } = useScrolled(`${selectedNumber ?? ''}`);
+  const openTask = onViewTask ?? ((link: IssueDevelopmentTaskDto) => openInPlace({ kind: 'task', ...link }, asPage));
+  const link = selected?.developmentTask ?? null;
+  const { row: taskRow } = useDevelopmentTask(link);
+  const closed = selected !== null && (standing === null ? selected.id === closedIssueId : statusCloses(standing.status));
+  const readOnly = selected === previewIssue;
+  const pinKey = `${repository}#${selectedNumber ?? ''}`;
+  const pinned = usePinnedItems().some(item => item.key === pinKey);
+
+  const header = (issue: Issue) => {
+    const status = standing?.status ?? (closed ? CLOSED_STATUS : storedStatus(issue.status));
+    const showTask = () => { if (link !== null) { bringIssue(repository, issue.number); openTask(link); } };
+    const start = link !== null || closed || readOnly || issue.isEpic || !availability.any ? undefined : () => setStartingIssue(issue);
+    const menu: WorkChoice[] = [
+      { id: 'open', label: `Open on ${provider}`, icon: <ExternalLink aria-hidden="true" />, hint: '', run: () => { void window.bridge.openInAppBrowser(issue.htmlUrl); } },
+      { id: 'copy', label: 'Copy link', icon: <Link aria-hidden="true" />, hint: '', run: () => { void navigator.clipboard.writeText(issue.htmlUrl); } },
+      { id: 'pin', label: pinned ? 'Unpin' : 'Pin to the work list', icon: pinned ? <PinOff aria-hidden="true" /> : <Pin aria-hidden="true" />, hint: '',
+        run: () => setPinned({ key: pinKey, title: issue.title, reference: `${repository} #${issue.number}`, target: { kind: 'issue', repo: repository, number: issue.number, workspaceId } }, !pinned) },
+      ...readOnly ? [] : [{ id: 'epic', label: issue.isEpic ? 'Unmark as Epic' : 'Mark as Epic', icon: <Flag aria-hidden="true" />, hint: '', disabled: changingEpic !== null, run: () => requestEpic(issue) }],
+      { id: 'refresh', label: 'Refresh', icon: <RefreshCw aria-hidden="true" />, hint: detailLoading ? 'Refreshing…' : '', disabled: detailLoading, run: refreshSelected },
+    ].map(choice => ({ ...choice, section: 'Issue' as const }));
+    const mark = <IssueMark status={status} />;
+    const parent = standing?.parent ?? null;
+    return <WorkHeader beside={beside} compact={scrolled || workShown} heading={workShown ? null : heading} mark={mark}
+      star={issueCard(repository, issue, workspaceId)} menu={menu}
+      title={<h1 className="work-head__title"><span title={issue.title}>{linkIssueNumbers(issue.title, repository, true)}</span><span className="work-head__number">{` #${issue.number}`}</span></h1>}
+      lead={beside ? <span className="work-head__lead">
+        <UserAvatar login={issue.author} avatarUrl={issue.authorAvatarUrl} size={20} />
+        <RepoCrumb repo={repository} size={16} radius={4} className="work-fact work-fact--repo" workspaceId={workspaceId} />
+        {issue.createdAt !== '' && <time dateTime={issue.createdAt} title={issue.createdAt}>{relativeTime(issue.createdAt)}</time>}
+      </span> : <span className="work-head__where">
+        {mark}<RepoCrumb repo={repository} label={repository.slice(repository.lastIndexOf('/') + 1)} size={16} className="work-head__repo" workspaceId={workspaceId} />
+        <span className="work-head__here" title={issue.title}>{issue.title}</span>
+      </span>}
+      facts={<>
+        <IssueStatus key={issue.number} status={status} standing={standing} workspaceId={workspaceId} number={issue.number} busy={changingStatus}
+          onChange={(next, duplicateOf) => { void changeStatus(issue, () => window.bridge.updateWorkspaceIssueStatus(workspaceId, issue.number, next, duplicateOf)); }} />
+        {issue.isEpic && <EpicBadge />}
+        {parent !== null && <span className="work-fact">Parent <button type="button" className="work-sum issue-parent" title={parent.title} onClick={() => openLinkedIssue(parent, workspaceId, repository)}>
+          <IssueMark status={parent.status} size={14} /><span>{parent.title}</span></button></span>}
+        {!details.shown && <IssueChips issue={issue} metadata={metadata} issueType={issueType} standing={standing} workspaceId={workspaceId} repository={repository} onDetails={details.onToggle} />}
+      </>}
+      // Beside its task the conversation is already open.
+      act={inTab ? null : link !== null ? <Button variant="outline" size="sm" type="button" onClick={showTask}>
+        {taskRow?.status === 'running' ? <i className="task-buttons__mark is-running issue-task-mark" aria-hidden="true" /> : <CodeXml aria-hidden="true" />}{taskRow?.status === 'running' ? 'Working' : 'Open task'}</Button>
+        : start !== undefined && <Button variant="outline" size="sm" type="button" onClick={start}><CodeXml aria-hidden="true" />Start task</Button>}
+      details={workShown ? undefined : details}
+      views={epic !== null && <div className="pull-detail__views"><EpicTabs source="Overview" progress={workProgress(work, epicIdentity(epic))} work={workShown}
+        onWork={shown => setWorkFor(shown ? issue.number : null)} /></div>}
+      actions={<>
+        {beside && !workShown && <DetailsButton shown={details.shown} onToggle={details.onToggle} />}
+        {!overlay && <Button variant="ghost" size="icon-sm" type="button" title="Open on its own page" aria-label="Open on its own page"
+          onClick={() => zoomReference({ kind: 'issue', repo: repository, number: issue.number, workspaceId })}><Maximize2 aria-hidden="true" /></Button>}
+        {overlay && !asPage && <ZoomActions {...zoom} label="issue details" className="work-head__action" />}
+      </>} />;
+  };
+  const participants = selected === null ? [] : issueParticipants(selected, timeline);
 
   return (
     <div className={`pulls-page issues-page${overlay ? ' pulls-page--overlay' : ' issues-page--pane'}`}
@@ -408,19 +506,8 @@ export default function WorkspaceIssuesScreen({ workspaceId, repository, initial
       )}
 
       {selected && (
-        <section className={`pull-detail issues-detail${overlay ? ` ${zoom.cardClass}` : ''}`}>
-          {/* In a page's pane the page's header syncs; the row stays for an Epic's tabs and for the zoom's own actions. */}
-          {(epic !== null || overlay) && <header className="pull-detail__header pull-detail__header--tabs">
-            <div className="pull-detail__toolbar">
-              {epic !== null && <EpicTabs source={<><IssueIcon /> Issue #{selected.number}</>} progress={workProgress(work, epicIdentity(epic))} work={workShown}
-                onWork={(shown) => setWorkFor(shown ? selected.number : null)} />}
-              {overlay && <div className="pull-detail__header-actions">
-                <Button variant="ghost" size="icon-sm" className="pull-detail__icon-action" type="button" title="Refresh" aria-label="Refresh" disabled={detailLoading}
-                  onClick={refreshSelected}><RefreshIcon /></Button>
-                <ZoomActions {...zoom} label="issue details" className="pull-detail__icon-action" />
-              </div>}
-            </div>
-          </header>}
+        <section className={`pull-detail issues-detail${overlay ? ` ${zoom.cardClass}` : ''}`} onScrollCapture={onScrollCapture}>
+          {header(selected)}
           {detailError && !workShown && (
             <div className="pull-detail__error" role="alert">
               Could not load issue details. {detailError}
@@ -430,13 +517,16 @@ export default function WorkspaceIssuesScreen({ workspaceId, repository, initial
           {workShown && <div className="pull-detail__body">
             <EpicWork epic={epic} workspaceId={workspaceId} repository={repository} work={work} onShowSource={() => setWorkFor(null)} />
           </div>}
-          <div className="pull-detail__body" hidden={workShown}>
-            <IssueOverview key={selected.id} issue={selected} closed={selected.id === closedIssueId} readOnly={selected === previewIssue} metadata={metadata} timeline={timeline} issueType={issueType}
-              repository={repository} workspaceId={workspaceId}
-              actions={selected === previewIssue ? undefined : developmentActions(selected)}
-              timelineLoading={detailLoading} onTypeChange={type => updateIssueType(selected.number, type)}
-              onMetadataChange={(assignees, labels) => updateIssueMetadata(selected.number, assignees, labels)}
-              onClose={() => closeIssue(selected)}
+          <PullColumns details={details} hidden={workShown} aside={<IssueDetails key={selected.id} issue={selected} repository={repository} workspaceId={workspaceId} readOnly={readOnly} standing={standing}
+            participants={participants} metadata={metadata} issueType={issueType} over={details.over}
+            work={{ tasks: taskRow === null || link === null ? [] : [{ ...taskRow, open: false, onOpen: () => { bringIssue(repository, selected.number); openTask(link); } }],
+              start: link !== null || closed || readOnly || selected.isEpic || !availability.any ? [] : [{ id: 'development', label: 'Start development', icon: <CodeXml aria-hidden="true" />, hint: '', run: () => setStartingIssue(selected) }] }}
+            onMetadataChange={(assignees, labels) => updateIssueMetadata(selected.number, assignees, labels)} onTypeChange={type => updateIssueType(selected.number, type)}
+            onLinked={() => { void loadDetail(selected.number, true); }} />}>
+            <div className="pull-detail__body">
+            <IssueOverview key={selected.id} issue={selected} readOnly={readOnly} metadata={metadata} timeline={timeline} participants={participants}
+              repository={repository} workspaceId={workspaceId} heading={beside ? null : <div className="work-heading" ref={setHeading} />}
+              timelineLoading={detailLoading} onClose={closed ? undefined : () => changeStatus(selected, () => window.bridge.closeWorkspaceIssue(workspaceId, selected.number))}
               onComment={async body => {
                 const created = await window.bridge.commentWorkspaceIssue(workspaceId, selected.number, body);
                 visit.onAction('comment');
@@ -450,7 +540,8 @@ export default function WorkspaceIssuesScreen({ workspaceId, repository, initial
                 // Reconcile the stored history without keeping an accepted comment in "Posting…".
                 void loadDetail(selected.number);
               }} />
-          </div>
+            </div>
+          </PullColumns>
         </section>
       )}
 
@@ -467,195 +558,38 @@ export function IssueStartDialog({ workspaceId, repository, number, title, onCan
   return <StartItemDialog itemRef={issueAttentionKey(repository, number, workspaceId)} title={title} allowEdit onCancel={onCancel}
     onStart={(launch, send) => {
       onCancel();
+      bringIssue(repository, number);
       startEpicWork({ workspaceId, issue: number, launch, send });
     }} />;
 }
 
-type IssueMetadataPickerKind = 'participants' | 'assignees' | 'labels';
-
-export function IssueOverview({
-  issue,
-  closed = false,
-  readOnly = false,
-  metadata,
-  timeline,
-  issueType,
-  repository,
-  workspaceId,
-  timelineLoading,
-  onTypeChange,
-  onMetadataChange,
-  onClose,
-  onComment,
-  actions,
-}: {
+/** An issue's page: its description, what happened to it, and the box that answers. */
+export function IssueOverview({ issue, readOnly = false, metadata, timeline, participants, repository, workspaceId, heading = null, timelineLoading, onClose, onComment }: {
   issue: Issue;
-  closed?: boolean;
   readOnly?: boolean;
   metadata: RepositoryMetadataDto | null;
   timeline: WorkspaceIssueTimelineEventDto[];
-  issueType: WorkspaceIssueTypeDto | null;
+  participants: IssuePerson[];
   repository: string;
   workspaceId: string;
+  /** Where the title shows, on a page that keeps it above the description. */
+  heading?: ReactNode;
   timelineLoading: boolean;
-  onTypeChange: (type: string | null) => Promise<void>;
-  onMetadataChange: (assignees: string[], labels: string[]) => Promise<void>;
-  onClose: () => Promise<void>;
+  onClose?: () => Promise<void>;
   onComment: (body: string) => Promise<void>;
-  actions?: React.ReactNode;
 }) {
-  const [open, setOpen] = useState<IssueMetadataPickerKind | null>(null);
-  const [repoUsers, setRepoUsers] = useState<RepoUserDto[]>([]);
-  const [repoLabels, setRepoLabels] = useState<RepoLabelDto[]>([]);
-  const [loadingOptions, setLoadingOptions] = useState(false);
-  const [updating, setUpdating] = useState(false);
-  const [pickerError, setPickerError] = useState<string | null>(null);
-  const [query, setQuery] = useState('');
   const [quotedReply, setQuotedReply] = useState<QuoteRequest>();
   const viewer = useViewer(!readOnly, { workspaceId, repository });
   const colors = Object.fromEntries((metadata?.labels ?? []).map(label => [label.name, label.color]));
-  const participants = issueParticipants(issue, timeline);
   const activities = timeline.filter(({ event }) => event !== 'comment_deleted').map(({ event, actor, payload, ...rest }) => (
     { ...rest, actor: actor ?? 'github', eventType: event, payload: { ...payload, labelColor: payload.labelColor ?? colors[payload.label ?? ''] ?? null } }));
   const candidates: MentionCandidate[] = participants.map(({ login, avatarUrl }) => ({ login, avatarUrl }));
   const description = issue.body || 'No description provided.';
   const quote = (body: string) => setQuotedReply(current => ({ id: (current?.id ?? 0) + 1, body }));
 
-  const root = usePopoverDismiss(() => setOpen(null), false, open !== null);
-
-  const togglePicker = (kind: IssueMetadataPickerKind) => {
-    setQuery('');
-    setPickerError(null);
-    setOpen(current => current === kind ? null : kind);
-    if (kind === 'participants' || loadingOptions
-      || (kind === 'labels' ? repoLabels.length > 0 : repoUsers.length > 0)) return;
-    setLoadingOptions(true);
-    const request = kind === 'labels'
-      ? window.bridge.fetchRepoLabels(repository).then(setRepoLabels)
-      : window.bridge.fetchRepoUsers(repository, workspaceId).then(setRepoUsers);
-    void request
-      .catch(failure => setPickerError(errorMessage(failure)))
-      .finally(() => setLoadingOptions(false));
-  };
-
-  const updateMetadata = async (assignees: string[], labels: string[]) => {
-    setUpdating(true);
-    setPickerError(null);
-    try {
-      await onMetadataChange(assignees, labels);
-      setOpen(null);
-    }
-    catch {
-      // The parent renders the backend's permission or validation message.
-    }
-    finally {
-      setUpdating(false);
-    }
-  };
-
-  const normalizedQuery = query.trim().toLowerCase();
-  const participantOptions = participants
-    .filter(person => person.login.toLowerCase().includes(normalizedQuery))
-    .map(person => ({
-      key: person.login,
-      label: person.login,
-      login: person.login,
-      avatarUrl: person.avatarUrl,
-      selected: true,
-      disabled: true,
-      disabledReason: 'Participants are derived from issue activity',
-    }));
-  const assigneeOptions = issueAssigneeOptions(issue.assignees, repoUsers)
-    .filter(user => user.login.toLowerCase().includes(normalizedQuery));
-  const selectedLabels = new Set(issue.labels.map(label => label.toLowerCase()));
-  const labelOptions = repoLabels
-    .filter(label => label.name.toLowerCase().includes(normalizedQuery))
-    .map(label => ({
-      key: label.name,
-      label: label.name,
-      color: labelColor(label.color),
-      selected: selectedLabels.has(label.name.toLowerCase()),
-    }));
-
   return (
     <div className="pr-overview issue-overview">
-      <section className="pr-overview__summary">
-        <div className="pr-overview__title">
-          <h1>{linkIssueNumbers(issue.title, repository, true)} <span>#{issue.number}</span></h1>
-          {issue.isEpic && <EpicBadge />}
-          <PinButton className="pull-detail__icon-action" item={{ key: `${repository}#${issue.number}`, title: issue.title,
-            reference: `${repository} #${issue.number}`, target: { kind: 'issue', repo: repository, number: issue.number, workspaceId } }} />
-          <CopyLinkButton value={issue.htmlUrl} label="issue link" />
-        </div>
-        <div className="pr-overview__branches">
-          {closed
-            ? <span className="pr-state is-closed"><CircleCheck size={16} aria-hidden="true" /> Closed</span>
-            : <span className="pr-state"><IssueIcon /> Open</span>}
-          <span>opened by <strong>{issue.author}</strong> {relativeTime(issue.createdAt)}</span>
-          <span>· updated {relativeTime(issue.updatedAt)}</span>
-          <span className="issues-development-actions">
-            <Button variant="ghost" size="icon-sm" className="pulls-toolbar-button" type="button" title="Open in browser" aria-label="Open in browser"
-              onClick={() => { void window.bridge.openInAppBrowser(issue.htmlUrl); }}><ExternalLink size={16} aria-hidden="true" /></Button>
-            {actions}
-          </span>
-        </div>
-      </section>
-
-      <div className="pr-overview__rule" />
-      <div className="pr-meta" ref={root}>
-        <div className="pr-meta__picker">
-          <button type="button" className={`pr-meta__chip${open === 'participants' ? ' is-open' : ''}`}
-            aria-expanded={open === 'participants'} aria-haspopup="listbox" onClick={() => togglePicker('participants')}>
-            <small>Participants</small>
-            {participants.length === 0
-              ? 'None'
-              : participants.length < 3
-                ? participants.map(person => (
-                  <span className="pr-meta__reviewer" key={person.login}>
-                    <Avatar login={person.login} avatarUrl={person.avatarUrl} size={18} />{person.login}
-                  </span>
-                ))
-                : `${participants.length} people`}
-          </button>
-          {open === 'participants' && <MetadataPicker ariaLabel="participants" placeholder="Search participants..."
-            query={query} setQuery={setQuery} options={participantOptions} loading={false} updating={updating}
-            loadingText="" emptyText="No participants found"
-            onToggle={() => {}} />}
-        </div>
-        <div className="pr-meta__picker">
-          <button type="button" className={`pr-meta__chip${open === 'assignees' ? ' is-open' : ''}`}
-            disabled={readOnly}
-            aria-label={!readOnly && issue.assignees.length === 0 ? 'Add assignees' : undefined}
-            aria-expanded={open === 'assignees'} aria-haspopup="listbox" onClick={() => togglePicker('assignees')}>
-            {issue.assignees.length === 0 && !readOnly && <Plus size={14} aria-hidden="true" />}
-            <small>Assignees</small>{issue.assignees.length > 0 ? issue.assignees.length : readOnly ? 'None' : null}
-          </button>
-          {open === 'assignees' && <MetadataPicker ariaLabel="assignees" placeholder="Search users..."
-            query={query} setQuery={setQuery} options={assigneeOptions} loading={loadingOptions} updating={updating}
-            loadingText="Loading repository users…" emptyText="No users found"
-            onToggle={option => { void updateMetadata(toggleSelection(issue.assignees, option.key), issue.labels); }} />}
-        </div>
-        <div className="pr-meta__picker">
-          <button type="button" className={`pr-meta__chip${open === 'labels' ? ' is-open' : ''}`}
-            disabled={readOnly}
-            aria-label={!readOnly && issue.labels.length === 0 ? 'Add labels' : undefined}
-            aria-expanded={open === 'labels'} aria-haspopup="listbox" onClick={() => togglePicker('labels')}>
-            {issue.labels.length === 0 && !readOnly && <Plus size={14} aria-hidden="true" />}
-            {issue.labels.length > 0 && <span className="pr-meta__label-dots" aria-hidden="true">
-              {issue.labels.slice(0, 2).map(label => <i className="pr-meta__label-dot" style={{ background: labelColor(colors[label]) }} key={label} />)}
-            </span>}
-            {issue.labels.length === 0 ? <small>{readOnly ? 'No labels' : 'Labels'}</small>
-              : issue.labels.length === 1 ? issue.labels[0] : `${issue.labels.length} labels`}
-          </button>
-          {open === 'labels' && <MetadataPicker ariaLabel="labels" placeholder="Search labels..."
-            query={query} setQuery={setQuery} options={labelOptions} loading={loadingOptions} updating={updating}
-            loadingText="Loading repository labels…" emptyText="No labels found"
-            onToggle={option => { void updateMetadata(issue.assignees, toggleSelection(issue.labels, option.key)); }} />}
-        </div>
-        {!readOnly && <IssueTypeChip issueType={issueType} onChange={onTypeChange} />}
-        {pickerError && <div className="pr-meta__error" role="alert">Could not load metadata options. {pickerError}</div>}
-      </div>
-
+      {heading}
       <main className="issue-conversation">
         <section className="pr-timeline" aria-label="Issue conversation and activity">
           <article className="pr-card pr-description">
@@ -677,7 +611,7 @@ export function IssueOverview({
         </section>
         {!readOnly && <DiscussionComposer betterWords viewer={viewer} workspaceId={workspaceId}
           candidates={candidates} repository={repository} quotedReply={quotedReply} closeLabel="Close issue"
-          onClose={closed ? undefined : onClose} onSubmit={onComment} />}
+          onClose={onClose} onSubmit={onComment} />}
       </main>
     </div>
   );
@@ -712,40 +646,8 @@ function ReactionCounts({ reactions }: { reactions: PullReactionDto[] }) {
   ))}</div>;
 }
 
-function IssueTypeChip({ issueType, onChange }: {
-  issueType: WorkspaceIssueTypeDto | null;
-  onChange: (type: string | null) => Promise<void>;
-}) {
-  const [updating, setUpdating] = useState(false);
-  const options = issueType?.current && !issueType.available.includes(issueType.current)
-    ? [issueType.current, ...issueType.available]
-    : issueType?.available ?? [];
-  const update = async (type: string) => {
-    setUpdating(true);
-    try {
-      await onChange(type || null);
-    }
-    catch {
-      // The parent renders the backend's permission or validation message.
-    }
-    finally {
-      setUpdating(false);
-    }
-  };
-  return (
-    <label className="pr-meta__chip issue-type-chip" data-type={issueType?.current?.toLowerCase()}>
-      <IssueIcon /> <small>Type</small>
-      <select aria-label="Issue type" value={issueType?.current ?? ''} disabled={!issueType || updating}
-        onChange={event => { void update(event.target.value); }}>
-        <option value="">{issueType ? 'No type' : 'Loading…'}</option>
-        {options.map(type => <option value={type} key={type}>{type}</option>)}
-      </select>
-    </label>
-  );
-}
-
-export function issueParticipants(issue: Issue, timeline: WorkspaceIssueTimelineEventDto[]) {
-  const participants = new Map<string, { login: string; avatarUrl: string | null }>();
+export function issueParticipants(issue: Issue, timeline: WorkspaceIssueTimelineEventDto[]): IssuePerson[] {
+  const participants = new Map<string, IssuePerson>();
   const add = (login: string | null | undefined, avatarUrl: string | null = null) => {
     if (!login?.trim()) return;
     const key = login.toLowerCase();
@@ -758,33 +660,3 @@ export function issueParticipants(issue: Issue, timeline: WorkspaceIssueTimeline
   timeline.forEach(event => add(event.actor, event.payload.actorAvatarUrl));
   return [...participants.values()];
 }
-
-export function issueAssigneeOptions(
-  assignees: string[],
-  repoUsers: RepoUserDto[],
-) {
-  const repositoryUsers = new Map(repoUsers.map(user => [user.login.toLowerCase(), user] as const));
-  const selectedLogins = new Set(assignees.map(login => login.toLowerCase()));
-  const selected = assignees.map(login => {
-    const repositoryUser = repositoryUsers.get(login.toLowerCase());
-    return {
-      key: login,
-      label: login,
-      login,
-      avatarUrl: repositoryUser?.avatarUrl ?? null,
-      bot: repositoryUser?.bot ?? login.toLowerCase().endsWith('[bot]'),
-      selected: true,
-    };
-  });
-  return [
-    ...selected,
-    ...repoUsers
-      .filter(user => !selectedLogins.has(user.login.toLowerCase()))
-      .map(user => ({ key: user.login, label: user.login, login: user.login, avatarUrl: user.avatarUrl, bot: user.bot, selected: false })),
-  ];
-}
-
-function labelColor(color?: string | null) {
-  return `var(--label-${nearestLabelColor(color)})`;
-}
-

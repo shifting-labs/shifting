@@ -534,7 +534,8 @@ export function AgentTaskBody({
   const talkShown = talkOpen || !panelOpen;
   const related = useRelatedPullRequests(task?.interactive === true ? task.workspaceId : undefined, task?.interactive === true ? task.id : undefined);
   const source = task === null ? null : taskInputs(task).find(input => input.target?.kind === 'issue') ?? null;
-  const pages = useOpenPages(task?.id, visiblePanelTab, source?.target?.kind === 'issue' ? issuePage(source.target, source.title) : null);
+  const pages = useOpenPages(task?.id, visiblePanelTab, source?.target?.kind === 'issue' ? issuePage(source.target, source.title) : null,
+    () => { if (!panelOpen) onTogglePanel(); });
   const [privateThreadsChoice, setPrivateThreadsChoice] = useState<PrivateThreadsChoice | null>(null);
   // Another pull request opens in a tab of its own; a linked task without one opens over this task.
   const pickRelated = (item: RelatedPullRequestDto): void => {

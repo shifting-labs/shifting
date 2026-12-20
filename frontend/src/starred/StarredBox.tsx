@@ -13,7 +13,7 @@
  */
 import { Button } from '@shifting/ui/slate';
 import {
-  Calendar, Eye, FolderGit2, GitMerge, GitPullRequest, GitPullRequestClosed, GitPullRequestDraft, Mail, SquareCheck, Star, Users, X,
+  Calendar, CircleDot, Eye, FolderGit2, GitMerge, GitPullRequest, GitPullRequestClosed, GitPullRequestDraft, Mail, SquareCheck, Star, Users, X,
 } from 'lucide-react';
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import Avatar from '../Avatar';
@@ -25,13 +25,14 @@ import type { StarCard, StarredList, StarredPage, StarTarget, WorkspaceDto } fro
 import { useModalDialog } from '../useModalDialog';
 import { workspaceAgentTaskRoute, workspaceRoute } from '../workspaces/model';
 import { STAR_SLOTS, fadeOf, longAge, shortAge } from './model';
-import { pullCard } from './StarButton';
+import { issueCard, pullCard } from './StarButton';
 import '../css/starred.css';
 
-/** Where a star leads: a pull request opens over the page, everything else is a page of its own. */
+/** Where a star leads: a pull request or an issue opens over the page, everything else is a page of its own. */
 function starLink(target: StarTarget): ZoomedReference | string {
   switch (target.kind) {
     case 'pull': return { kind: 'pull', repo: target.repo, number: target.number, ...(target.workspaceId ? { workspaceId: target.workspaceId } : {}) };
+    case 'issue': return target;
     case 'task': return workspaceAgentTaskRoute(target.workspaceId, target.taskId);
     case 'workspace': return workspaceRoute(target.workspaceId);
     case 'circle': return `#/teams?account=${target.accountId}&circle=${encodeURIComponent(target.circleId)}`;
@@ -40,7 +41,7 @@ function starLink(target: StarTarget): ZoomedReference | string {
 }
 
 const GONE: Record<StarTarget['kind'], string> = {
-  pull: 'Pull request not found', task: 'Task deleted', workspace: 'Workspace removed', circle: 'Circle deleted', page: 'Page unavailable',
+  pull: 'Pull request not found', issue: 'Issue not found', task: 'Task deleted', workspace: 'Workspace removed', circle: 'Circle deleted', page: 'Page unavailable',
 };
 
 const refresh = (page: StarredPage, changes: { card?: StarCard; gone?: boolean }) => {
@@ -59,6 +60,11 @@ function refreshCards(slots: Array<StarredPage | null>, onWorkspaces: (workspace
     if (target.kind === 'pull') {
       void window.bridge.findStoredPullRequest(target.repo, target.number)
         .then(pr => { if (pr) refresh(page, { card: pullCard(pr, pr.title, target.workspaceId), gone: false }); }).catch(() => {});
+    }
+    if (target.kind === 'issue') {
+      // A closed issue leaves the store and keeps the card it has.
+      void window.bridge.fetchWorkspaceIssue(target.workspaceId, target.number)
+        .then(issue => { if (issue) refresh(page, { card: issueCard(target.repo, issue, target.workspaceId), gone: false }); }).catch(() => {});
     }
     if (target.kind === 'task') {
       // ponytail: the reason crosses IPC as text, so a missing task is told by the backend's words; any other failure leaves the card as it was.
@@ -90,6 +96,14 @@ function Mark({ page, workspace }: { page: StarredPage; workspace: WorkspaceDto 
       </span>
     );
   }
+  if (target.kind === 'issue' && page.author) {
+    return (
+      <span className="starred-mark">
+        <Avatar login={page.author.login} avatarUrl={page.author.avatarUrl} size={28} />
+        <span className="starred-mark__badge is-open" aria-hidden="true"><CircleDot size={11} strokeWidth={2.5} /></span>
+      </span>
+    );
+  }
   if (target.kind === 'workspace' && workspace) {
     return (
       <span className="starred-mark">
@@ -97,7 +111,8 @@ function Mark({ page, workspace }: { page: StarredPage; workspace: WorkspaceDto 
       </span>
     );
   }
-  const icon: ReactNode = target.kind === 'task' ? <SquareCheck size={16} aria-hidden="true" />
+  const icon: ReactNode = target.kind === 'issue' ? <CircleDot size={16} aria-hidden="true" />
+    : target.kind === 'task' ? <SquareCheck size={16} aria-hidden="true" />
     : target.kind === 'circle' ? <Users size={16} aria-hidden="true" />
     : target.kind === 'workspace' ? <FolderGit2 size={16} aria-hidden="true" />
     : target.page === 'gmail' ? <Mail size={16} aria-hidden="true" />

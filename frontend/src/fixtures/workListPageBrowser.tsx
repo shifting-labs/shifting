@@ -198,6 +198,28 @@ export async function run(): Promise<{ name: string }[]> {
     button('Back', element('.window-bar')).click();
     await until(() => pages().length === 0 && recent(), 'Back returns to the page under it');
 
+    // An issue's task takes its place, and the issue comes along in the first tab, in front.
+    const source = { id: 9, epicId: 'ISSUE:github.com:9', number: 9, title: titles[9], body: 'It answers after 30 seconds.', author: 'carol', authorAvatarUrl: '', htmlUrl: `https://github.com/${repo}/issues/9`,
+      labels: [], assignees: [], commentCount: 0, createdAt: '2026-09-20T00:00:00Z', updatedAt: '2026-09-21T00:00:00Z', developmentTask: { workspaceId: workspace.id, taskId } };
+    const getAgentTask = preview.getAgentTask;
+    Object.assign(stubs, {
+      fetchWorkspaceIssues: async () => ({ repositoryId: 1, repository: { owner: workspace.monitoredOwner, repo: workspace.monitoredRepo }, issues: [source], page: 0, pageSize: 50, totalIssues: 1, hasMore: false, syncedAt: null }),
+      fetchWorkspaceIssue: async () => source,
+      fetchWorkspaceIssueDetail: async () => ({ repositoryId: 1, issueNumber: 9, timeline: [], currentType: null, availableTypes: [], refreshedAt: source.updatedAt, standing: null }),
+      getAgentTask: async (...args: Parameters<typeof getAgentTask>) => ({ ...await getAgentTask(...args), issueSource: { initialTurnId: 'turn', instructions: '', host: 'github.com', repo, issueId: 9, number: 9, title: titles[9], body: source.body,
+        url: source.htmlUrl, updatedAt: source.updatedAt } }),
+    });
+    openPin(9);
+    await until(() => shown(9) && pages()[0].querySelector('.work-head h1, .work-heading h1') !== null, 'The issue opens as the page');
+    [...pages()[0].querySelectorAll('button')].find(item => item.textContent === 'Open task')?.click();
+    await until(() => pages()[0]?.ariaLabel === 'Task' && pages()[0].querySelector('.page-in-tab .issues-page h1') !== null, 'Its task opens with the issue beside the conversation');
+    const open = [...pages()[0].querySelectorAll<HTMLElement>('[aria-label="Open pages"] [role="tab"]')];
+    assert(open.length === 2 && open[0].textContent?.includes('#9') === true && open[0].ariaSelected === 'true', `The issue has the first tab, in front: ${open.map(item => item.textContent).join('|')}`);
+    assert(![...pages()[0].querySelectorAll('.page-in-tab button')].some(item => item.textContent === 'Open task'), 'Beside its own task the issue does not offer to open it');
+    button('Back', element('.window-bar')).click(); await settle();
+    if (pages().length > 0) button('Back', element('.window-bar')).click();
+    await until(() => pages().length === 0 && recent(), 'Back leaves the task and the issue');
+
     saveWorkListOpening('card');
     openPin(7);
     await until(() => floating().length === 1 && pages().length === 0 && document.querySelector('.zoom-scrim') !== null, 'With Card, the row opens a card');

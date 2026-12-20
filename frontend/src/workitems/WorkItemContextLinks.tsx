@@ -18,7 +18,7 @@ import { useEffect, useState } from 'react';
 import { Link2, X } from 'lucide-react';
 import type { WorkItemDto, UnifiedWorkItem, WorkItemContextLink, WorkSource } from './contracts';
 import { GOALS_CHANGED } from './changes';
-import { zoomReference } from '../githubReference';
+import { openContextLink } from './open';
 import { useProviderName } from '../pulls/PullRequestWorkspace';
 import { errorMessage } from '../errorMessage';
 
@@ -62,19 +62,7 @@ export default function WorkItemContextLinks({ work, catalog, onChanged }: {
     await onChanged();
     window.dispatchEvent(new CustomEvent(GOALS_CHANGED, { detail: work.workspaceId }));
   });
-  const open = (link: WorkItemContextLink) => {
-    // A resolved alias is local even if the catalog was read before the target was imported or published.
-    const local = catalog.find(item => item.id === link.id)?.work;
-    if (local || link.source === 'LOCAL' || link.id !== link.targetId) zoomReference({ kind: 'work', workspaceId: work.workspaceId, itemId: local?.id ?? link.id });
-    else if (link.reference?.kind === 'ISSUE') {
-      const split = link.reference.key.lastIndexOf('#');
-      zoomReference({ kind: 'issue', workspaceId: work.workspaceId, repo: link.reference.key.slice(0, split), number: Number(link.reference.key.slice(split + 1)) });
-    }
-    else if (link.reference?.kind === 'JIRA') {
-      const [connectionId, cloudId, issueId] = link.reference.key.split(':');
-      zoomReference({ kind: 'jira', connectionId, cloudId, issueId });
-    }
-  };
+  const open = (link: WorkItemContextLink) => openContextLink(link, work.workspaceId, catalog);
   const linked = new Set([...work.contextLinks.map(link => link.targetId), ...(links ?? []).map(link => link.id), work.id]);
   const search = query.trim().toLowerCase();
   const choices = (available ?? catalog).filter(item => !linked.has(item.id)

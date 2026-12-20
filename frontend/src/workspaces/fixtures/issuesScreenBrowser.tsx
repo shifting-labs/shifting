@@ -15,12 +15,12 @@
 import '../../css/tokens.css';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
-import type { Bridge, RepositoryIssueSnapshotDto, RepositoryMetadataDto, WorkspaceIssueDetailDto, WorkspaceIssueTimelineEventDto } from '../../types';
+import type { Bridge, IssueStandingDto, IssueStatusDto, RepositoryIssueSnapshotDto, RepositoryMetadataDto, WorkspaceIssueDetailDto, WorkspaceIssueTimelineEventDto } from '../../types';
 import type { WorkItemDecision, WorkItemDto } from '../../workitems/contracts';
 import { lendEpicWorkspace, takeEpicStart } from '../epics';
 import { workspaceRoute } from '../model';
 import WorkspaceIssuesScreen from '../WorkspaceIssuesScreen';
-import { assert, changeInput, settle, until, element, button } from '../../fixtures/harness';
+import { assert, changeInput, settle, until, element, button, headerChoice } from '../../fixtures/harness';
 import { handledEntry, issueAttentionItem, loadHandled, saveHandled, visibleAttention } from '../../home/attention';
 import { refreshSnoozedItem } from '../../home/useSnoozedAttention';
 import { LayerCovered } from '../../Zoom';
@@ -30,6 +30,8 @@ import { EMPTY_TIMELINE_PAYLOAD } from '../../pulls/model';
 
 type Issue = RepositoryIssueSnapshotDto['issues'][number];
 
+
+const standingOf = (status: IssueStatusDto): IssueStandingDto => ({ status, choices: [], milestone: null, parent: null, children: [], pullRequests: [] });
 
 /** What the issue screen reads, from these cached issues. */
 export function issueReads(issues: () => Issue[], repository = { owner: 'upstream', repo: 'app' }) {
@@ -43,6 +45,7 @@ export function issueReads(issues: () => Issue[], repository = { owner: 'upstrea
     }),
     fetchWorkspaceIssueDetail: async (_workspace: string, number: number): Promise<WorkspaceIssueDetailDto> => ({
       repositoryId: 40, issueNumber: number, timeline: [], currentType: null, availableTypes: [], refreshedAt: '2026-09-02T00:00:00Z',
+      standing: standingOf(issues().some(issue => issue.number === number) ? { name: 'Open', category: 'open' } : { name: 'Closed', category: 'completed' }),
     }),
     recordRecentTouch: async () => {},
   };
@@ -91,8 +94,9 @@ async function closeKeepsIssue(): Promise<void> {
   try {
     open(7, 0);
     // The issue loads before its title row draws; a slow runner takes more than one frame.
-    await until(() => host.querySelector('.pr-overview__title [aria-label="Pin Issue 7"]') !== null && host.querySelector('.pull-detail__header') === null,
-      'In a page\'s pane the issue has no toolbar row, and Pin sits beside Copy link at the title');
+    await until(() => host.querySelector('.work-head.is-beside h1')?.textContent === 'Issue 7 #7' && host.querySelector('.issue-overview h1') === null,
+      'In a page\'s pane the issue\'s title is in its header');
+    assert(host.querySelector('[aria-label="Close issue details"]') === null && button('Open on its own page', host) !== null, 'The pane has nothing to close, and leads to the issue\'s own page');
     open(7); await settle();
     assert(refreshes === 1, `The page's Sync rereads the open issue from its provider: ${refreshes}`);
     assert(host.querySelector('.attention-visit-status') === null && loadHandled()['issue:workspace-1:upstream/app#7'] === undefined,
@@ -102,7 +106,7 @@ async function closeKeepsIssue(): Promise<void> {
     assert(close?.textContent === 'Close with comment', 'A typed draft turns Close into Close with comment');
     close.click(); await settle();
     assert(writes.join() === 'comment #7: Fixed in #30786,close #7', 'Closing with a draft posts it before closing');
-    assert(host.querySelector('.issues-detail h1')?.textContent?.trim() === 'Issue 7 #7' && host.querySelector('.pr-state')?.textContent?.trim() === 'Closed',
+    assert(host.querySelector('.issues-detail h1')?.textContent?.trim() === 'Issue 7 #7' && host.querySelector('.status-menu__button')?.textContent === 'Closed',
       'The closed issue stays open and shows its new state');
     assert(composer().value === '' && host.querySelector('.pr-composer__close') === null, 'The posted draft clears and a closed issue offers no close');
     assert(host.querySelector('.attention-visit-status') === null,
@@ -127,7 +131,7 @@ async function commentsUsePostResponse(): Promise<void> {
     remoteId: 99, event: 'commented', actor: 'alice', timestamp: '2026-09-03T00:00:00Z', body: 'A confirmed comment', payload: EMPTY_TIMELINE_PAYLOAD,
   };
   const detail = (number: number, timeline: WorkspaceIssueTimelineEventDto[] = []): WorkspaceIssueDetailDto => ({
-    repositoryId: 40, issueNumber: number, timeline, currentType: null, availableTypes: [], refreshedAt: '2026-09-02T00:00:00Z',
+    repositoryId: 40, issueNumber: number, timeline, currentType: null, availableTypes: [], refreshedAt: '2026-09-02T00:00:00Z', standing: standingOf({ name: 'Open', category: 'open' }),
   });
   let post = Promise.withResolvers<WorkspaceIssueTimelineEventDto>();
   let refresh = Promise.withResolvers<WorkspaceIssueDetailDto>();
@@ -168,27 +172,27 @@ async function commentsUsePostResponse(): Promise<void> {
 
     post = Promise.withResolvers<WorkspaceIssueTimelineEventDto>();
     button('Comment', host).click(); await settle();
-    button('Refresh', host).click(); await settle();
+    (await headerChoice('Refresh', host)).click(); await settle();
     refresh.resolve(detail(7, [created])); await settle();
     assert(comments().join() === created.body && button('Posting…', host).disabled,
       'A concurrent refresh may see the comment before its POST finishes');
     refresh = Promise.withResolvers<WorkspaceIssueDetailDto>();
-    button('Refresh', host).click(); await settle();
+    (await headerChoice('Refresh', host)).click(); await settle();
     const readsBeforePost = reads;
     const refreshesBeforePost = refreshes;
     reconcile = true;
     post.resolve(created); await settle();
     assert(composer().value === '' && !composer().disabled && comments().join() === created.body,
       'The POST response clears the draft and displays the confirmed comment exactly once while reconciliation remains pending');
-    assert(reads === readsBeforePost + 1 && refreshes === refreshesBeforePost && button('Refresh', host).disabled,
+    assert(reads === readsBeforePost + 1 && refreshes === refreshesBeforePost && (await headerChoice('Refresh', host)).disabled,
       'The stored detail reload runs in the background without delaying the composer or starting another remote refresh');
     refresh.resolve(detail(7)); await settle();
     assert(comments().join() === created.body, 'An older in-flight refresh cannot erase the confirmed comment');
     reconcile = false;
     reconciliation.resolve({ ...detail(7, [{ ...created, remoteId: 98, body: 'Earlier discussion' }, created]), currentType: 'Bug', availableTypes: ['Bug'] });
     await settle();
-    assert(comments().join('|') === 'Earlier discussion|A confirmed comment' && !button('Refresh', host).disabled
-      && host.querySelector('[aria-label="Issue type"]')?.textContent?.includes('Bug'),
+    assert(comments().join('|') === 'Earlier discussion|A confirmed comment' && !(await headerChoice('Refresh', host)).disabled
+      && [...host.querySelectorAll('.issue-chip')].some(chip => chip.textContent === 'Bug'),
     'The background reload restores complete history and metadata without duplicating the confirmed comment');
 
     post = Promise.withResolvers<WorkspaceIssueTimelineEventDto>();
@@ -219,7 +223,7 @@ async function commandOnlyCommentReloadsDetail(): Promise<void> {
     ...issueReads(() => [issue]),
     fetchWorkspaceIssueDetail: async (): Promise<WorkspaceIssueDetailDto> => {
       reads++;
-      return { repositoryId: 40, issueNumber: 7, currentType: null, availableTypes: [], refreshedAt: '2026-09-02T00:00:00Z',
+      return { repositoryId: 40, issueNumber: 7, currentType: null, availableTypes: [], refreshedAt: '2026-09-02T00:00:00Z', standing: standingOf({ name: 'Open', category: 'open' }),
         timeline: posted ? [{ remoteId: 100, event: 'system', actor: 'alice', timestamp: null, body: 'Command applied', payload: EMPTY_TIMELINE_PAYLOAD }] : [] };
     },
     commentWorkspaceIssue: async (): Promise<WorkspaceIssueTimelineEventDto> => {
@@ -272,8 +276,7 @@ async function zoomsOneIssue(): Promise<void> {
     const body = card.querySelector<HTMLElement>('.pull-detail__body');
     assert(body !== null && body.getBoundingClientRect().bottom <= Math.ceil(box.bottom),
       'The issue body scrolls inside the card instead of running past it');
-    const pin = element<HTMLButtonElement>('[aria-label="Pin Issue 8"]', card, 'An issue zoom offers a pin action');
-    pin.click(); await settle();
+    (await headerChoice('Pin to the work list', card)).click(); await settle();
     assert(loadPinned().some(item => item.key === 'upstream/app#8' && item.target.kind === 'issue' && item.target.workspaceId === 'workspace-1'),
       'The issue pin keeps its workspace route');
     window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
@@ -316,6 +319,59 @@ async function zoomReadsOnlyItsIssue(): Promise<void> {
   finally { flushSync(() => root.unmount()); host.remove(); }
 }
 
+/** The status button changes the issue on its server, which may close it or open it again; a duplicate first names what it repeats. */
+async function changesStatus(): Promise<void> {
+  const issue: Issue = {
+    id: 7007, epicId: 'ISSUE:github.com:7007', number: 7, title: 'Issue 7', body: 'Details', author: 'alice', authorAvatarUrl: '',
+    htmlUrl: 'https://github.com/upstream/app/issues/7', labels: ['bug'], assignees: ['bob'], commentCount: 0,
+    createdAt: '2026-09-01T00:00:00Z', updatedAt: '2026-09-02T00:00:00Z', status: 'Todo',
+  };
+  const choices = [['Todo', 'planned'], ['In review', 'started'], ['Done', 'completed'], ['Duplicate', 'duplicate']].map(([name, category]) => ({ name, category }));
+  let status = choices[0];
+  let refuse = false;
+  const writes: string[] = [];
+  const detail = async (): Promise<WorkspaceIssueDetailDto> => ({ repositoryId: 40, issueNumber: 7, timeline: [], currentType: null, availableTypes: [], refreshedAt: '2026-09-02T00:00:00Z',
+    standing: { status, choices, milestone: null, parent: null, children: [], pullRequests: [{ repository: 'upstream/app', number: 12, title: 'The fix', url: 'https://github.com/upstream/app/pull/12', state: 'open' }] } });
+  window.bridge = {
+    ...issueReads(() => [issue]),
+    fetchWorkspaceIssueDetail: detail, refreshWorkspaceIssueDetail: detail,
+    updateWorkspaceIssueStatus: async (_workspace: string, number: number, name: string, duplicateOf: number | null) => {
+      if (refuse) throw new Error('You cannot set this status');
+      writes.push(`${number}: ${name}${duplicateOf === null ? '' : ` of ${duplicateOf}`}`);
+      status = choices.find(choice => choice.name === name) ?? status;
+      return (await detail()).standing;
+    },
+  } as unknown as Bridge;
+  const host = document.createElement('div'); host.style.cssText = 'position:relative;width:1300px;height:800px;display:grid'; document.body.append(host);
+  const root = createRoot(host);
+  const shown = () => host.querySelector('.status-menu__button')?.textContent;
+  const pick = async (name: string) => {
+    button('Status: ' + shown(), host).click(); await settle();
+    [...host.querySelectorAll<HTMLButtonElement>('.status-menu__list button')].find(item => item.textContent === name)?.click(); await settle();
+  };
+  try {
+    flushSync(() => root.render(<WorkspaceIssuesScreen workspaceId="workspace-1" repository="upstream/app" initialIssueNumber={7} />));
+    await until(() => shown() === 'Todo' && host.querySelector('.pull-details') !== null, 'An issue opens on its own step, with its details beside it');
+    button('Hide details', host).click(); await settle();
+    assert(/bob\|bug\|.*#12$/.test([...host.querySelectorAll('.issue-chip')].map(chip => chip.textContent).join('|')), 'Put away, the details leave one line under the title');
+    button('Show details', host).click(); await settle();
+    assert(host.querySelector('.issue-chip') === null && host.querySelector('.pull-details') !== null, 'They come back with the same button');
+    await pick('In review');
+    assert(writes.join() === '7: In review' && shown() === 'In review' && host.querySelector('.pr-composer__close') !== null, `A step moves the open issue: ${writes.join()}`);
+    await pick('Duplicate');
+    assert(writes.length === 1, 'A duplicate waits for the issue it repeats');
+    changeInput(element<HTMLInputElement>('.status-menu input', host), '#41'); await settle();
+    element<HTMLButtonElement>('.status-menu [role="option"]', host).click(); await settle();
+    assert(writes.at(-1) === '7: Duplicate of 41' && shown() === 'Duplicate' && host.querySelector('.pr-composer__close') === null, `A duplicate closes the issue and names the other: ${writes.join()}`);
+    await pick('Todo');
+    assert(shown() === 'Todo' && host.querySelector('.pr-composer__close') !== null, 'An open step opens it again');
+    refuse = true;
+    await pick('Done');
+    assert(shown() === 'Todo' && host.querySelector('[role="alert"]')?.textContent?.includes('You cannot set this status') === true, 'A refusal says why and keeps the step');
+  }
+  finally { flushSync(() => root.unmount()); host.remove(); }
+}
+
 async function epicTabs(): Promise<void> {
   const issues = [24, 25].map((number): Issue => ({
     id: 7000 + number, epicId: `ISSUE:github.com:${7000 + number}`, number, title: number === 24 ? 'Migrate every connector to MemoryContext' : 'Not an Epic', body: 'Follows #23', author: 'alice',
@@ -351,12 +407,12 @@ async function epicTabs(): Promise<void> {
   const root = createRoot(host);
   const tabs = (): HTMLButtonElement[] => [...host.querySelectorAll<HTMLButtonElement>('.epic-tabs button')];
   // Read again after each click, so an earlier assertion cannot narrow it.
-  const overviewHidden = (): boolean | undefined => host.querySelector<HTMLElement>('.issue-overview')?.closest<HTMLElement>('.pull-detail__body')?.hidden;
+  const overviewHidden = (): boolean | undefined => host.querySelector<HTMLElement>('.issue-overview')?.closest<HTMLElement>('.pull-columns')?.hidden;
   try {
     flushSync(() => root.render(<WorkspaceIssuesScreen workspaceId="workspace-1" repository="upstream/app" initialIssueNumber={24} onClose={() => { closed += 1; }} openOnWork />));
     await settle(); await settle();
     const labels = tabs().map(tab => tab.textContent?.trim()).join('|');
-    assert(labels === 'Issue #24|Work1/3', `The card's tabs name the issue and its work's progress: ${labels}`);
+    assert(labels === 'Overview|Work1/3', `The card's tabs name the issue and its work's progress: ${labels}`);
     assert(tabs()[1].getAttribute('aria-pressed') === 'true' && host.querySelector('.epic-view') !== null && overviewHidden() === true,
       'Opened from the drawer, an Epic shows its work, with its issue behind the other tab');
     const waiting = [...host.querySelectorAll<HTMLElement>('.epic-row')].find(row => row.textContent?.includes('Port the Delta reader'));
@@ -400,6 +456,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     ['A command-only issue comment reloads its resulting state', commandOnlyCommentReloadsDetail],
     ['An issue reference zooms that issue over the page it came from', zoomsOneIssue],
     ['A zoomed issue reads only itself and survives a reread', zoomReadsOnlyItsIssue],
+    ['An issue takes the status its server offers, and its details fold to one line', changesStatus],
     ['An Epic switches between its issue and its work in one card', epicTabs],
     ['A closed issue reminder opens the latest read-only preview', closedIssueReminder],
   ];
@@ -423,6 +480,8 @@ async function closedIssueReminder(): Promise<void> {
   window.bridge = {
     fetchWorkspaceIssues: async (): Promise<RepositoryIssueSnapshotDto> => ({ repositoryId: 40, repository, issues: [], page: 0, pageSize: 50, totalIssues: 0, hasMore: false, syncedAt: null }),
     fetchWorkspaceIssue: async (): Promise<null> => null,
+    fetchWorkspaceIssueDetail: async (): Promise<WorkspaceIssueDetailDto> => ({ repositoryId: 40, issueNumber: 99, timeline: [{ remoteId: 5, event: 'commented', actor: 'bob', timestamp: '2026-09-25T10:00:00Z', body: 'Fixed by the new reader', payload: EMPTY_TIMELINE_PAYLOAD }],
+      currentType: null, availableTypes: [], refreshedAt: '2026-09-25T10:00:00Z', standing: standingOf({ name: 'Closed', category: 'completed' }) }),
     fetchWorkspaceIssuePreview: async (workspaceId: string, number: number) => {
       assert(workspaceId === 'workspace-1' && number === 99, 'The fallback reads the exact original issue');
       previewReads++; return preview;
@@ -442,14 +501,15 @@ async function closedIssueReminder(): Promise<void> {
     await settle();
     assert(host.querySelector('.issues-detail h1')?.textContent?.trim() === `${preview.title} #99` && host.textContent?.includes(preview.body),
       'The closed issue displays the latest title and description');
-    assert(host.querySelector('.pr-state.is-closed')?.textContent?.includes('Closed') && host.textContent?.includes('fixed'),
-      'The preview preserves the latest source state and labels');
-    assert(host.querySelector('.pr-composer, [aria-label="Start development"], [aria-label="Mark as Epic"], [aria-label="Issue type"]') === null,
+    assert(host.querySelector('span.status-menu__button.is-merged')?.textContent === 'Closed' && host.textContent?.includes('fixed') && host.textContent.includes('Fixed by the new reader'),
+      'The preview preserves the latest source state, labels and conversation');
+    assert(host.querySelector('.pr-composer, [aria-label="Issue type"]') === null && ![...host.querySelectorAll('button')].some(item => /Start (task|development)/.test(item.textContent ?? ''))
+      && host.querySelector('[aria-label="Add labels"], [aria-label="Add assignees"]') === null,
       'The read-only preview offers no source mutations or development');
-    assert(host.querySelector('[aria-label="Pin Closed issue title"]') !== null && host.querySelector('.attention-visit-status') === null,
+    assert(await headerChoice('Pin to the work list', host) !== null && host.querySelector('.attention-visit-status') === null,
       'Closed issue previews retain pinning without a visit label');
     preview = { ...preview, title: 'Updated closed issue', body: 'Description changed after closure', updatedAt: '2026-09-26T10:00:00Z' };
-    host.querySelector<HTMLButtonElement>('[aria-label="Refresh"]')?.click(); await settle();
+    (await headerChoice('Refresh', host)).click(); await settle();
     assert(previewReads === 2 && host.textContent?.includes(preview.body), 'Manual refresh updates the closed issue preview');
     host.querySelector<HTMLButtonElement>('[aria-label="Close issue details"]')?.click(); await settle();
     assert(loadHandled()['issue:workspace-1:upstream/app#99']?.label === 'Viewed' && loadHandled()['issue:workspace-1:upstream/app#99']?.seenUpdatedAt === preview.updatedAt,

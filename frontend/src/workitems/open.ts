@@ -13,7 +13,7 @@
  */
 
 import { zoomReference } from '../githubReference';
-import type { GoalItemDto } from './contracts';
+import type { GoalItemDto, UnifiedWorkItem, WorkItemContextLink } from './contracts';
 
 /**
  * Opens a Jira ticket's development composer over the page, with an instruction the user reviews and sends; `replaces` starts
@@ -43,4 +43,11 @@ export function openGoalItem(item: Pick<GoalItemDto, 'kind' | 'key'>, workspaceI
 export function numberedKey(key: string): { repo: string; number: number } {
   const hash = key.lastIndexOf('#');
   return { repo: key.slice(0, hash), number: Number(key.slice(hash + 1)) };
+}
+
+/** Opens work linked to a work item. A resolved alias is local even if `catalog` was read before the target was imported or published. */
+export function openContextLink(link: Pick<WorkItemContextLink, 'id' | 'targetId' | 'source' | 'reference'>, workspaceId: string, catalog: UnifiedWorkItem[]): void {
+  const local = catalog.find(item => item.id === link.id)?.work;
+  if (local || link.source === 'LOCAL' || link.id !== link.targetId) zoomReference({ kind: 'work', workspaceId, itemId: local?.id ?? link.id });
+  else if (link.reference !== null) openGoalItem(link.reference, workspaceId, () => {});
 }

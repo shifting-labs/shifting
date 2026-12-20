@@ -14,7 +14,8 @@
 
 import { Button, LabelChip, nearestLabelColor } from '@shifting/ui/slate';
 import { relativeTime } from '@shifting/ui/relativeTime';
-import { CircleDot, Flag, ListTodo, Play } from 'lucide-react';
+import { Flag, ListTodo, Play } from 'lucide-react';
+import { IssueMark, storedStatus } from './IssueStatus';
 import type { ReactNode } from 'react';
 import Avatar from '../Avatar';
 import { CommentIcon } from '../pulls/PullsScreen';
@@ -99,7 +100,7 @@ export function IssueRow({ issue, repository, labelColors, labelFilter, onFilter
   actions: ReactNode;
 }) {
   const owner = repository.split('/')[0] ?? repository;
-  return <ListCard selected={selected} onPick={onPick} state={<IssueIcon />} openLabel={`Open issue #${issue.number}`}
+  return <ListCard selected={selected} onPick={onPick} state={<IssueMark status={storedStatus(issue.status)} />} openLabel={`Open issue #${issue.number}`}
     title={<>{issue.title} <small>#{issue.number}</small> {issue.isEpic && <EpicBadge />}</>}
     labels={issue.labels.length > 0 && (
       <span className="pull-row__labels">
@@ -122,8 +123,4 @@ export function IssueRow({ issue, repository, labelColors, labelFilter, onFilter
       <span className="pull-row__comments"><CommentIcon />{issue.commentCount}</span>
     </>}
     actions={actions} />;
-}
-
-export function IssueIcon() {
-  return <CircleDot size={16} aria-hidden="true" />;
 }

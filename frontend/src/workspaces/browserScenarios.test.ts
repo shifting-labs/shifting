@@ -49,7 +49,7 @@ testBrowserScenarios([
   },
   {
     name: 'keeps a closed issue in view, posts comments and zooms a named issue in Chromium',
-    expected: 7, timeout: 30_000,
+    expected: 8, timeout: 30_000,
     fixture: {
       prefix: 'shifting-issues-screen-',
       entry: 'src/workspaces/fixtures/issuesScreenBrowser.tsx',

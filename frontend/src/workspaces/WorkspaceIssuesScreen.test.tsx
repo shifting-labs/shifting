@@ -17,7 +17,9 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { RepositoryMetadataDto, WorkspaceIssueDetailDto, WorkspaceIssueTimelineEventDto } from '../types';
 import { IssueDevelopmentActions } from './IssueRow';
-import { IssueOverview, issueAssigneeOptions, issueParticipants, loadWorkspaceIssueDetail } from './WorkspaceIssuesScreen';
+import IssueDetails, { issueAssigneeOptions } from './IssueDetails';
+import { IssueMark, storedStatus } from './IssueStatus';
+import { detailIsBehind, IssueOverview, issueParticipants, loadWorkspaceIssueDetail } from './WorkspaceIssuesScreen';
 import { EMPTY_TIMELINE_PAYLOAD as payload } from '../pulls/model';
 
 
@@ -80,6 +82,7 @@ describe('WorkspaceIssuesScreen', () => {
       currentType: null,
       availableTypes: [],
       refreshedAt: null,
+      standing: null,
     };
     const remote = {
       ...local,
@@ -98,31 +101,53 @@ describe('WorkspaceIssuesScreen', () => {
   });
 
   it('renders the PR discussion style with GitHub issue metadata and activity', () => {
-    const html = renderToStaticMarkup(<IssueOverview issue={issue} metadata={metadata} timeline={timeline}
-      issueType={{ current: 'Task', available: ['Task', 'Bug'] }}
+    const participants = issueParticipants(issue, timeline);
+    const html = renderToStaticMarkup(<IssueOverview issue={issue} metadata={metadata} timeline={timeline} participants={participants}
       repository="owner/repo" workspaceId="workspace-1" timelineLoading={false}
-      onTypeChange={async () => {}} onMetadataChange={async () => {}}
       onClose={async () => {}} onComment={async () => {}} />);
 
     expect(html).toContain('class="pr-overview issue-overview"');
-    expect(html).toContain('Example issue <span>#7</span>');
     expect(html).toContain('class="pr-card pr-description"');
     expect(html).toContain('<h3>Description</h3>');
     expect(html).toContain('I can reproduce this.');
     expect(html).toContain('assigned <strong>bob</strong>');
     expect(html).toContain('unassigned <strong>bob</strong>');
-    expect(html).toContain('Assignees');
-    expect(html).toContain('Participants');
-    expect(html).toContain('aria-label="Issue type"');
-    expect(html).toContain('data-type="task"');
-    expect(html).toContain('value="Task" selected=""');
-    expect(html).toContain('class="pr-copy-button"');
-    expect(html).toContain('aria-label="Copy issue link"');
     expect(html).not.toContain('issue-rail');
     expect(html).not.toContain('aria-label="Add reaction"');
     expect(html).toContain('class="pr-composer"');
     expect(html).toContain('>Close issue</button>');
     expect(html).toMatch(/pr-better-words" type="button" disabled="" aria-busy="false" aria-label="Better words"/);
+  });
+
+  it('lists in its details who the issue is for and what it is tied to', () => {
+    const progress = { name: 'In progress', category: 'started' };
+    const html = renderToStaticMarkup(<IssueDetails issue={issue} repository="owner/repo" workspaceId="workspace-1" readOnly={false} metadata={metadata} participants={issueParticipants(issue, timeline)}
+      issueType={{ current: 'Task', available: ['Task', 'Bug'] }} over={false} work={{ tasks: [], start: [] }} onMetadataChange={async () => {}} onTypeChange={async () => {}} onLinked={() => {}}
+      standing={{ status: progress, choices: [], milestone: '1.8', parent: null,
+        children: [{ repository: 'owner/repo', number: 9, title: 'A part of it', url: 'https://github.com/owner/repo/issues/9', status: progress }],
+        pullRequests: [{ repository: 'owner/repo', number: 12, title: 'The fix', url: 'https://github.com/owner/repo/pull/12', state: 'draft' }] }} />);
+
+    expect([...html.matchAll(/<section class="pull-details__section" aria-label="([^"]+)"/g)].map(match => match[1]))
+      .toEqual(['Assignees', 'Participants', 'Task', 'Labels', 'Linked work items', 'Linked pull requests', 'Properties']);
+    expect(html).toContain('A part of it<small>repo #9 · In progress</small>');
+    expect(html).toContain('The fix<small>repo #12 · closes this issue</small>');
+    expect(html).toContain('<dd>1.8</dd>');
+    expect(html).toContain('data-type="task"');
+    expect(html).toContain('value="Task" selected=""');
+  });
+
+  it('reads a stored detail again when the issue changed after it, or when it never held a status', () => {
+    const standing = { status: { name: 'Open', category: 'open' }, choices: [], milestone: null, parent: null, children: [], pullRequests: [] };
+    const read = { refreshedAt: '2026-09-05T10:00:00Z', standing };
+    expect(detailIsBehind(read, '2026-09-05T09:00:00Z')).toBe(false);
+    expect(detailIsBehind(read, '2026-09-05T11:00:00Z')).toBe(true);
+    expect(detailIsBehind({ ...read, standing: null }, '2026-09-05T09:00:00Z')).toBe(true);
+  });
+
+  it('draws a stored issue by its step, and one without steps as open', () => {
+    const mark = (name: string | null) => renderToStaticMarkup(<IssueMark status={storedStatus(name)} />);
+    expect(new Set(['Backlog', 'Todo', 'In progress', 'In review'].map(mark)).size).toBe(4);
+    expect(mark(null)).toBe(mark('Backlog'));
   });
 
   it('uses the pull-request heading treatment for issue-form sections', () => {
@@ -166,11 +191,10 @@ describe('WorkspaceIssuesScreen', () => {
     const about = (event: string, actor: string, number: number, at: string): WorkspaceIssueTimelineEventDto => ({ remoteId: number * 10 + event.length, event, actor, timestamp: at, body: null,
       payload: { ...payload, sourceTitle: `Part ${number}`, sourceUrl: `https://github.com/owner/repo/issues/${number}`, sourceNumber: number } });
     const numbers = [21, 22, 23, 24];
-    const html = renderToStaticMarkup(<IssueOverview issue={issue} metadata={metadata} issueType={null}
+    const html = renderToStaticMarkup(<IssueOverview issue={issue} metadata={metadata} participants={[]}
       timeline={[...numbers.map(number => about('cross-referenced', 'alice', number, '2026-08-21T11:00:00Z')), ...numbers.map(number => about('sub_issue_added', 'alice', number, '2026-08-21T11:01:00Z')),
         about('cross-referenced', 'bob', 30, '2026-08-21T12:00:00Z'), { ...about('closed', 'bob', 1, '2026-08-21T13:00:00Z'), payload }]}
-      repository="owner/repo" workspaceId="workspace-1" timelineLoading={false}
-      onTypeChange={async () => {}} onMetadataChange={async () => {}} onClose={async () => {}} onComment={async () => {}} />);
+      repository="owner/repo" workspaceId="workspace-1" timelineLoading={false} onClose={async () => {}} onComment={async () => {}} />);
 
     const lines = html.split('data-slot="timeline-item"').slice(1).map(line => line.replace(/<svg.*?<\/svg>/gs, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' '));
     expect(lines).toHaveLength(3);
@@ -195,9 +219,8 @@ describe('WorkspaceIssuesScreen', () => {
       },
     };
 
-    const html = renderToStaticMarkup(<IssueOverview issue={issue} metadata={metadata} timeline={[crossReference]}
-      issueType={null} repository="owner/repo" workspaceId="workspace-1" timelineLoading={false}
-      onTypeChange={async () => {}} onMetadataChange={async () => {}}
+    const html = renderToStaticMarkup(<IssueOverview issue={issue} metadata={metadata} timeline={[crossReference]} participants={[]}
+      repository="owner/repo" workspaceId="workspace-1" timelineLoading={false}
       onClose={async () => {}} onComment={async () => {}} />);
 
     expect(html).toContain('mentioned this in <a class="md-reference is-pull"');

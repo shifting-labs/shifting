@@ -21,12 +21,8 @@
 .issues-row__stats { justify-content: space-between; }
 .issues-row__assignees { min-width: 0; overflow: hidden; color: var(--muted-foreground); font-size: var(--font-size-sm); text-overflow: ellipsis; white-space: nowrap; }
 
-.issues-detail .pull-detail__toolbar { justify-content: flex-end; }
 .issues-page--pane > .issues-detail { flex: 1; }
-.pr-overview.issue-overview { max-width: 1120px; padding: var(--space-4) var(--space-6) var(--space-14); }
-.issue-overview .pr-overview__branches strong { color: var(--foreground); font-weight: 500; }
-.issue-overview .pr-state svg { width: 16px; height: 16px; }
-.issue-overview .pr-state.is-closed { background: var(--merged); }
+.pr-overview.issue-overview { max-width: 896px; padding: var(--space-4) var(--space-6) var(--space-14); }
 .issue-conversation { min-width: 0; }
 .issue-comment .pr-reactions { padding-top: 0; }
 .issues-activity-loading { color: var(--muted-foreground); }
@@ -35,10 +31,30 @@
 .issue-type-chip select { max-width: 130px; border: 0; outline: 0; background: transparent; color: var(--foreground); font: inherit; font-weight: 500; }
 .issue-type-chip select:enabled { cursor: pointer; }
 .issue-type-chip:has(select:enabled):hover { background: var(--control-hover); }
-.issue-type-chip[data-type="task"] select { color: var(--warning-text); }
-.issue-type-chip[data-type="bug"] select { color: var(--destructive); }
-.issue-type-chip[data-type="feature"] select { color: var(--foreground); }
 .issue-type-chip select:disabled { color: var(--muted-foreground); opacity: 1; }
+.issue-mark { flex: none; color: var(--muted-foreground); }
+.issue-mark.is-open { color: var(--success-text); }
+.issue-mark.is-merged { color: var(--merged-text); }
+.status-menu__button .issue-mark { color: inherit; }
+.issue-type { display: inline-flex; min-width: 0; align-items: center; gap: var(--space-1-5); }
+.issue-type::before { width: 8px; height: 8px; flex: none; border-radius: var(--radius-full); background: var(--label-gray); content: ''; }
+.issue-type[data-type="task"]::before { background: var(--label-amber); }
+.issue-type[data-type="bug"]::before { background: var(--label-red); }
+.issue-type[data-type="feature"]::before { background: var(--label-blue); }
+.issue-type:not([data-type])::before { display: none; }
+.issue-type select { min-width: 0; max-width: 150px; height: 28px; margin-left: calc(-1 * var(--space-1)); border: 0; border-radius: var(--radius-sm); background: transparent; color: inherit; font: inherit; }
+.issue-type select:enabled { cursor: pointer; }
+.issue-type select:enabled:hover { background: var(--accent); }
+.issue-parent { max-width: 320px; color: var(--foreground); }
+.issue-parent > span { overflow: hidden; text-overflow: ellipsis; }
+.issue-task-mark { position: static; width: 8px; height: 8px; border: 0; }
+/* What the details hold, in one line under the title while they are put away. */
+.issue-chips { display: flex; flex: 1 0 100%; flex-wrap: wrap; gap: var(--space-1); margin-top: var(--space-1); }
+.issue-chip { display: inline-flex; max-width: 240px; height: 28px; align-items: center; gap: var(--space-1-5); padding: 0 var(--space-2-5) 0 var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-full); background: none; color: var(--foreground); font: inherit; line-height: 20px; white-space: nowrap; cursor: pointer; }
+.issue-chip:hover { background: var(--accent); }
+.issue-chip:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+.issue-chip > small { color: var(--muted-foreground); font-size: inherit; }
+.issue-chip > svg { flex: none; }
 
 .issues-row__select { display: block; width: 100%; border: 0; padding: 0; background: none; color: inherit; text-align: left; cursor: pointer; }
 .issues-development-actions { display: inline-flex; flex: none; align-items: center; gap: var(--space-1); }
