@@ -3855,8 +3855,7 @@ async function growsForAnOpenFold(): Promise<void> {
     assert(aboutStyle.fontWeight === draftStyle.fontWeight, 'The subject is as regular as the draft');
     const actions = () => element<HTMLElement>('.upfront-pick .decision-answer .assistant-actions', view.host, 'The card has its actions').getBoundingClientRect();
     const composer = () => element<HTMLElement>('.assistant-home__box', view.host, 'Home has its composer').getBoundingClientRect();
-    // The answer's arrival tint reaches past it, into the card's padding, which is not a scroll of the middle's own.
-    assert(frame().height > innerHeight && text.scrollHeight <= text.clientHeight + 1 && main.scrollHeight <= main.clientHeight + 13 && getComputedStyle(main).overflowY === 'visible',
+    assert(frame().height > innerHeight && text.scrollHeight <= text.clientHeight + 1 && main.scrollHeight <= main.clientHeight + 1 && getComputedStyle(main).overflowY === 'visible',
       `Open, the card grows to the whole description, with no scroll of its own: ${Math.round(frame().height)} of ${innerHeight}, `
         + `${text.scrollHeight}/${text.clientHeight} ${main.scrollHeight}/${main.clientHeight}`);
     // Home's column is as tall as the window and scrolls as one; the answer ends the card's activity, and while it is below the window a
@@ -3868,7 +3867,12 @@ async function growsForAnOpenFold(): Promise<void> {
     assert(composer().bottom <= innerHeight + 1 && actions().top > innerHeight, `The answer waits at the card's end: ${Math.round(actions().top)} of ${innerHeight}`);
     await until(() => view.host.querySelector('.upfront-pick .decision-jump button') !== null, 'A button jumps to the answer below the window');
     const jump = element<HTMLElement>('.upfront-pick .decision-jump button', view.host, 'The jump shows');
-    assert(jump.dataset.variant === 'default', `It is filled, so it stands out over the card: ${jump.dataset.variant}`);
+    const waits = element<HTMLElement>('.upfront-pick .decision-box', view.host, 'What waits on the user has its box');
+    assert(jump.textContent === waits.querySelector('.slate-tl-action')?.textContent && style(jump).backgroundColor !== style(frameNode()).backgroundColor,
+      `It asks what the box asks, and stands out over the card: ${jump.textContent} ${style(jump).backgroundColor}`);
+    // The box's amber edge waits to be seen: out of sight, none of it is drawn.
+    const left = () => parseFloat(style(element('.decision-box__edge > rect', view.host, 'The box has its edge')).strokeDashoffset);
+    const seen = () => view.host.querySelector('.decision-box [data-arrived]') !== null;
     // The card's head scrolls away with it; only then do its title and its ask stay at the top, over the card, so nothing moves when they show.
     const bar = element<HTMLElement>('.upfront-pick .decision-card__bar > div', view.host, 'The card keeps its title and ask');
     const head = () => element<HTMLElement>('.upfront-pick .decision-card__head', view.host, 'The card has its head').getBoundingClientRect();
@@ -3889,12 +3893,15 @@ async function growsForAnOpenFold(): Promise<void> {
     assert(head().bottom <= line.top && Math.round(line.top) === Math.round(top) && line.height < 120
       && page.scrollHeight === length && Math.round(main0 - main.getBoundingClientRect().top) === past,
       `The bar stays at the top, and the card keeps its place: ${Math.round(line.top)} ${line.height} ${page.scrollHeight}/${length} ${Math.round(main0 - main.getBoundingClientRect().top)}/${past}`);
+    assert(!seen() && left() > 100, `Out of sight, the box's edge is not drawn: ${left()}`);
     page.scrollTop = page.scrollHeight;
     await settle();
-    // In place, the buttons keep the frame's 8px padding and 1px border under them.
-    assert(Math.abs(frame().bottom - actions().bottom - 9) <= 2 && composer().top >= frame().bottom,
+    // In place, the buttons keep the box's 12px padding and 1px border under them, then the frame's 8px and 1px.
+    assert(Math.abs(frame().bottom - actions().bottom - 22) <= 2 && composer().top >= frame().bottom,
       `At the card's end its buttons are in place, and the composer follows the card: ${Math.round(actions().bottom)}/${Math.round(frame().bottom)} ${Math.round(composer().top)}`);
     await until(() => view.host.querySelector('.upfront-pick .decision-jump button') === null, 'The jump goes once the answer is on screen');
+    await until(seen, 'The answer has come into view');
+    await until(() => left() === 0, 'and its edge is drawn');
     page.scrollTop = 0;
     page.style.height = '';
     more('Show less')?.click();
@@ -3917,6 +3924,12 @@ async function growsForAnOpenFold(): Promise<void> {
     const opens = element<HTMLButtonElement>('.decision-card__name > button', view.host, 'The title can be clicked');
     const arrow = element<HTMLButtonElement>('.decision-card__title > button', view.host, 'So can its arrow');
     assert(opens.getAttribute('aria-description') === arrow.getAttribute('aria-label') && opens.textContent === QUEUE_REVIEW.item.title, 'They open the same thing');
+    // Seen once, the card comes back with its edge drawn.
+    element<HTMLButtonElement>('[aria-label="Next card"]', view.host, 'There is another card').click();
+    await until(() => view.host.querySelector('.decision-card__name')?.textContent !== QUEUE_REVIEW.item.title, 'It shows');
+    element<HTMLButtonElement>('[aria-label="Previous card"]', view.host, 'The first is behind it').click();
+    await until(() => view.host.querySelector('.decision-card__name')?.textContent === QUEUE_REVIEW.item.title, 'The first card is back');
+    assert(seen() && left() === 0, `It does not draw its edge again: ${left()}`);
   }
   finally { view.dispose(); window.bridge = base; }
 }

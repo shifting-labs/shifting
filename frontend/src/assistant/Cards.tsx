@@ -14,11 +14,11 @@
 import { Button, TimelineItem, WorkLineage } from '@shifting/ui/slate';
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import {
-  Activity, AlarmClock, ArrowUpRight, Bot, Check, ChevronDown, ChevronRight, Circle, CircleArrowUp, CircleCheck, CircleDot, CirclePause, CircleQuestionMark, Clock, Eye, EyeOff, FolderPen, GitCommitHorizontal, Globe, ListChecks, ListTodo, LoaderCircle, MessageCircle,
+  Activity, AlarmClock, ArrowDown, ArrowUpRight, Bot, Check, ChevronDown, ChevronRight, Circle, CircleArrowUp, CircleCheck, CircleDot, CirclePause, CircleQuestionMark, Clock, Eye, EyeOff, FolderPen, GitCommitHorizontal, Globe, ListChecks, ListTodo, LoaderCircle, MessageCircle,
   MessageCircleQuestion, MessageSquareReply, Search, Send, ShieldAlert, ShieldCheck, ShieldOff, Sparkle, Square, SquareTerminal, Terminal, TriangleAlert, Undo2, Upload, X, XCircle,
   type LucideIcon,
 } from 'lucide-react';
-import { ActivitySection, AnswerField, Answers, AskLine, DecisionHead, DecisionNowItem, type DecisionNow, FailTile, MoveUp, RepoName, eventTime, waited,
+import { ActivitySection, AnswerField, Answers, AskLine, DecisionHead, DecisionNowItem, type DecisionNow, FailTile, MoveUp, RepoName, WaitingItem, eventTime,
   type CardKind, type DecisionAsk } from '../home/HomeCard';
 import { actorOf } from '../home/DecisionTimeline';
 import { MoreMenu, type MoreChoice } from '../home/MoreMenu';
@@ -166,53 +166,64 @@ export type AgentRequest = {
   event: { icon: LucideIcon; actor?: string; action: ReactNode; at: string; body?: ReactNode };
 };
 
-/** The event a request card ends in: amber with how long it has waited while it waits on the user, its content, then the answer. */
+/** The event a request card ends in: in its box while it waits on the user, its content, then the answer. */
 function RequestEvent({ event, waits, children }: { event: AgentRequest['event']; waits: boolean; children: ReactNode }) {
   const now = useNow(waits);
-  const wait = waits ? waited(event.at, now) : undefined;
   const Icon = event.icon;
-  return (
-    <TimelineItem current={waits} tone={waits ? 'needs' : 'neutral'} icon={<Icon />} actor={event.actor === undefined ? undefined : actorOf({ actor: event.actor })}
-      action={event.action} time={eventTime(event.at)} dateTime={event.at} aside={wait !== undefined && <span className="decision-waiting">{wait}</span>}>
-      <div className="request-body">{event.body}{children}</div>
-    </TimelineItem>
-  );
+  const says = { icon: <Icon />, actor: event.actor === undefined ? undefined : actorOf({ actor: event.actor }), action: event.action,
+    time: eventTime(event.at), dateTime: event.at, children: <div className="request-body">{event.body}{children}</div> };
+  return waits ? <WaitingItem {...says} since={event.at} now={now} /> : <TimelineItem {...says} />;
 }
 
-/** How long a decision's answer waits, once its card shows, before its tint starts to fade. */
+/** How long an answer stays in view before it arrives: history that loads over it first moves it away, unseen. */
 const ARRIVE_DELAY_MS = 600;
 
-/** Whether an element lies below the window, out of sight: the decision card then offers to jump to its answer. */
-function useBelow(element: HTMLElement | null): boolean {
-  const [below, setBelow] = useState(false);
-  useEffect(() => {
-    if (element === null) { setBelow(false); return; }
-    const observer = new IntersectionObserver(([entry]) =>
-      setBelow(!entry.isIntersecting && entry.boundingClientRect.top >= (entry.rootBounds?.bottom ?? window.innerHeight)));
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [element]);
-  return below;
-}
+/** The button to what waits on the user: the amber of its box, opaque over what scrolls under it. */
+const JUMP_TO_ASK = 'rounded-full border border-warning bg-[color-mix(in_oklab,var(--warning)_14%,var(--card))] text-foreground hover:bg-[color-mix(in_oklab,var(--warning)_24%,var(--card))]';
+
+/** The answers that have come into view since the app started, so each arrives once. */
+const arrived = new Set<string>();
 
 /**
- * A decision card's answer: `ref` goes on it, which then arrives tinted and fades once from when the card showed (drawn again, such as after
- * an Undo, it starts where that is), and `jump` ends the card with a button to it while it is below the window.
+ * A decision card's answer: `ref` goes on it, and `data-arrived` marks it once it has come into view, which draws its box's edge or fades
+ * its tint. `key` tells one ask from another, also when its card is drawn again. While the answer is below the window, `jump` ends the card
+ * with a button that takes the user to it and says what it asks, when something waits on the user.
  */
-export function useAnswer(): { ref: (element: HTMLDivElement | null) => void; jump: ReactNode } {
-  const [shownAt] = useState(() => Date.now());
+export function useAnswer(key: string): { ref: (element: HTMLDivElement | null) => void; jump: (ask?: Pick<DecisionAsk, 'icon' | 'text'>) => ReactNode } {
   const [answer, setAnswer] = useState<HTMLDivElement | null>(null);
+  const [below, setBelow] = useState(false);
   const ref = useCallback((element: HTMLDivElement | null) => {
-    if (element !== null) element.style.animationDelay = `${ARRIVE_DELAY_MS - (Date.now() - shownAt)}ms`;
+    element?.toggleAttribute('data-arrived', arrived.has(key));
     setAnswer(element);
-  }, [shownAt]);
-  const below = useBelow(answer);
-  return { ref, jump: below && answer !== null && <div className="decision-jump">
-    <Button size="sm" type="button" onClick={() => {
-      answer.scrollIntoView({ block: 'center' });
-      answer.querySelector<HTMLTextAreaElement>('textarea')?.focus({ preventScroll: true });
-    }}><ChevronDown aria-hidden="true" />Jump to your answer</Button>
-  </div> };
+  }, [key]);
+  useEffect(() => {
+    if (answer === null) { setBelow(false); return; }
+    let arrival: number | undefined;
+    let observer: IntersectionObserver;
+    // Home's composer covers the window's bottom, and is measured only after the card first shows.
+    const covered = () => parseFloat(getComputedStyle(answer).getPropertyValue('--home-composer')) || 0;
+    const watch = (bottom: number) => {
+      observer = new IntersectionObserver(([entry]) => {
+        window.clearTimeout(arrival);
+        if (covered() !== bottom) { observer.disconnect(); watch(covered()); return; }
+        setBelow(!entry.isIntersecting && entry.boundingClientRect.top >= (entry.rootBounds?.bottom ?? window.innerHeight));
+        if (entry.isIntersecting) arrival = window.setTimeout(() => { arrived.add(key); answer.toggleAttribute('data-arrived', true); }, ARRIVE_DELAY_MS);
+      }, { rootMargin: `0px 0px -${bottom}px` });
+      observer.observe(answer);
+    };
+    watch(covered());
+    return () => { window.clearTimeout(arrival); observer.disconnect(); };
+  }, [answer, key]);
+  return { ref, jump: ask => {
+    if (!below || answer === null) return null;
+    const Icon = ask?.icon ?? ChevronDown;
+    return <div className={`decision-jump${ask === undefined ? '' : ' is-ask'}`}>
+      <Button size="sm" type="button" className={ask === undefined ? undefined : JUMP_TO_ASK} title="Go to your answer" onClick={() => {
+        answer.scrollIntoView({ block: 'center' });
+        answer.querySelector<HTMLTextAreaElement>('textarea')?.focus({ preventScroll: true });
+      }}><Icon aria-hidden="true" />{ask === undefined ? 'Jump to your answer' : <><span>{plainLine(ask.text)}</span><ArrowDown aria-hidden="true" /></>}</Button>
+    </div>;
+  } };
 }
 
 /** Where a card sits in Results or Decision, as its `data-strip` names it. */
@@ -258,7 +269,7 @@ export function CardRow({ strip, state, tip, verdict, source, agent, rule, subje
   // A card on Home is one the bar can point at.
   const sheet = useRef<HTMLDivElement>(null);
   usePointTarget(sheet, scope?.point ?? null);
-  const answer = useAnswer();
+  const answer = useAnswer(`${id ?? request?.title ?? source}:${decision?.at ?? request?.event.at ?? ''}`);
   const made = <>
     {agent !== undefined && providerBrand(agent) !== null
       && <span className="assistant-card__agent" role="img" aria-label={laneLabel(agent)} title={laneLabel(agent)}><ProviderIcon id={agent} size={14} /></span>}
@@ -293,7 +304,7 @@ export function CardRow({ strip, state, tip, verdict, source, agent, rule, subje
         <div className="assistant-card__main">
           {scope.timeline?.(now) ?? <ActivitySection pinned={<DecisionNowItem now={now} />} />}
         </div>
-        {answer.jump}
+        {answer.jump({ icon: CircleQuestionMark, text: verdict })}
       </div>
     );
   }
@@ -314,7 +325,7 @@ export function CardRow({ strip, state, tip, verdict, source, agent, rule, subje
         <div className="assistant-card__main">
           {scope.timeline?.(undefined, { item: () => pinned }) ?? <ActivitySection pinned={pinned} />}
         </div>
-        {answer.jump}
+        {answer.jump(strip === 'fyi' ? undefined : request.ask)}
       </div>
     );
   }

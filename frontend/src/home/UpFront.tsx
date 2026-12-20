@@ -50,7 +50,7 @@ import { DeskSlot, ResolveThread, ThreadDesk, type DeskHow } from './ThreadDesk'
 import { cardAgents } from './cardAgents';
 import { agendaEvent, linkedPulls, noticeEvent, pullTarget, workKey, type Trigger } from './decisionWork';
 import { DecisionTimeline, TimelineList, isReview, useSaveEvents, receiptEvent, type PinnedRequest } from './DecisionTimeline';
-import { ActivitySection, AiSummary, AnswerField, CardHead, DecisionHead, FailedChecks, FailTile, eventTime, waited, withPeople, type CardKind, type DecisionAsk } from './HomeCard';
+import { ActivitySection, AiSummary, AnswerField, CardHead, DecisionHead, FailedChecks, FailTile, WaitingItem, eventTime, withPeople, type CardKind, type DecisionAsk } from './HomeCard';
 import { CodeComment, DraftFacts, SinceReview, TicketFolds, changesAsked } from './KindFacts';
 import { BACK_MS, HOLD_MS, HoldContext, LINGER_MS, holdState, shownHolds, undoSeconds, useHolds, useKept, type Acting, type Held, type HoldScope, type HoldSubject, type HoldWords,
   type Holding, type PartHold } from './hold';
@@ -1484,7 +1484,7 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, acting, attenti
   // The bar can point at the card, which is about its item.
   const sheet = useRef<HTMLDivElement>(null);
   usePointTarget(sheet, { kind: 'card', ref: item.ref, label: item.title });
-  const answer = useAnswer();
+  const answer = useAnswer(`${card.key}:${item.at ?? ''}`);
   const key = pickKey(item.target, 'global', item.where);
   const step = usePickStep(item, key, openTarget, today.start);
   const read = today.agenda?.reads[item.ref];
@@ -1741,35 +1741,32 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, acting, attenti
   const asks = requestAsk(card.entry, { fyi: card.fyi, drafted: draft !== null, inThread: answering !== null && replyTo !== null, from: saidThere?.login,
     commits: row?.commitsSinceReview?.length, step });
   const pinned: PinnedRequest['item'] = own => {
-    const wait = card.fyi || item.at === null ? undefined : waited(item.at, now);
-    const aside = wait !== undefined && <span className="decision-waiting">{wait}</span>;
     const Icon = kind.icon;
     const at = item.at ?? card.event?.at;
-    return (
-      <TimelineItem current={!card.fyi} tone={card.fyi ? 'neutral' : 'needs'} icon={<Icon />} aside={aside} action={named(asks)}>
-        <div className="request-body">
-          {own === undefined
-            ? <p className="slate-tl-text">{named(item.why || kind.label)}{at != null && <>{' '}<time className="slate-tl-time" dateTime={at}>{eventTime(at)}</time></>}</p>
-            : <RequestLine {...own.drawing} event={own.event}
-              action={isReview(own.event, 'CHANGES_REQUESTED') ? 'requested changes' : isReview(own.event, 'APPROVED') ? 'approved' : undefined} />}
-          {content(own)}
-          <div ref={answer.ref} className="decision-answer">
-            {ask.thread}
-            <CoversLine decision={card.merged} />
-            {fixFirst && <OpenQuestion decision={card.merged} picked={picked} disabled={busy} onPick={setPicked} />}
-            {step.refusal !== null && <span className="upfront-pick__refusal" role="alert">{step.refusal}</span>}
-            {/* What Send reply posts sits over the buttons. */}
-            {draft !== null && (
-              <ReplyBox label="Your reply; it posts only when you send it" placeholder="Your reply…" target={item.target} words={words} onWords={next => keepWords(replyKey, next)}
-                busy={busy} inputRef={ownReply} onSubmit={sendReply} />
-            )}
-            {field !== null && <AnswerField value={typed} label={field} placeholder={field} maxLength={4000} disabled={busy} onChange={setTyped}
-              onEnter={fixFirst ? fix : primary} />}
-            {buttons}
-          </div>
+    const says = { icon: <Icon />, action: named(asks), children: (
+      <div className="request-body">
+        {own === undefined
+          ? <p className="slate-tl-text">{named(item.why || kind.label)}{at != null && <>{' '}<time className="slate-tl-time" dateTime={at}>{eventTime(at)}</time></>}</p>
+          : <RequestLine {...own.drawing} event={own.event}
+            action={isReview(own.event, 'CHANGES_REQUESTED') ? 'requested changes' : isReview(own.event, 'APPROVED') ? 'approved' : undefined} />}
+        {content(own)}
+        <div ref={answer.ref} className="decision-answer">
+          {ask.thread}
+          <CoversLine decision={card.merged} />
+          {fixFirst && <OpenQuestion decision={card.merged} picked={picked} disabled={busy} onPick={setPicked} />}
+          {step.refusal !== null && <span className="upfront-pick__refusal" role="alert">{step.refusal}</span>}
+          {/* What Send reply posts sits over the buttons. */}
+          {draft !== null && (
+            <ReplyBox label="Your reply; it posts only when you send it" placeholder="Your reply…" target={item.target} words={words} onWords={next => keepWords(replyKey, next)}
+              busy={busy} inputRef={ownReply} onSubmit={sendReply} />
+          )}
+          {field !== null && <AnswerField value={typed} label={field} placeholder={field} maxLength={4000} disabled={busy} onChange={setTyped}
+            onEnter={fixFirst ? fix : primary} />}
+          {buttons}
         </div>
-      </TimelineItem>
-    );
+      </div>
+    ) };
+    return card.fyi ? <TimelineItem {...says} /> : <WaitingItem {...says} since={item.at} now={now} />;
   };
   const sheetCard = (
     <div ref={sheet} className={`upfront-pick is-sheet is-request${step.working ? ' is-working' : ''}${ask.active ? ' is-asking' : ''}`} role="group" aria-label={item.title}>
@@ -1797,7 +1794,7 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, acting, attenti
             request={{ own: ownEvent, shown, leaves, item: pinned, open: deskThread !== null }} />
           : <ActivitySection pinned={pinned(undefined)} />}
       </div>
-      {answer.jump}
+      {answer.jump(card.fyi ? undefined : { icon: kind.icon, text: asks })}
     </div>
   );
   return <PullParts target={item.target} desk={desk}>{sheetCard}</PullParts>;

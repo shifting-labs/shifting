@@ -80,6 +80,21 @@ export function waited(at: string, now: number): string | undefined {
   return `waiting ${minutes < 60 ? `${Math.max(minutes, 1)} min` : hours < 48 ? `${hours} h` : `${Math.floor(hours / 24)} days`}`;
 }
 
+/**
+ * What waits on the user, which ends a card's activity: a box of its own, with how long it has waited. Its edge draws itself in amber once
+ * the answer in it comes into view (`useAnswer`).
+ */
+export function WaitingItem({ since, now, children, ...event }: Pick<ComponentProps<typeof TimelineItem>, 'icon' | 'actor' | 'action' | 'time' | 'dateTime' | 'children'>
+  & { since: string | null; now: number }) {
+  const wait = since === null ? undefined : waited(since, now);
+  return (
+    <TimelineItem current tone="needs" className="decision-box" aside={wait !== undefined && <span className="decision-waiting">{wait}</span>} {...event}>
+      <svg className="decision-box__edge" aria-hidden="true"><rect x="0.75" y="0.75" rx="13.25" pathLength="100" /></svg>
+      {children}
+    </TimelineItem>
+  );
+}
+
 /** When an event happened, as its sentence says it, in the pull request page's short form: "3d ago", "yesterday", "just now". */
 export function eventTime(at: string): string {
   const text = relativeTime(at);
@@ -87,7 +102,7 @@ export function eventTime(at: string): string {
 }
 
 /**
- * What waits on the user, as Slate's DecisionRequest under an amber node: what the task did just before, its last words and what others did
+ * What waits on the user, as Slate's DecisionRequest in its box: what the task did just before, its last words and what others did
  * since, built from the task's log when the card shows and never saved, then the answers and actions. After Send it is the decision and the
  * agent's next step.
  */
@@ -107,12 +122,10 @@ export function DecisionNowItem({ now, log = [], since }: { now: DecisionNow; lo
   }
   const context = <QuestionContext askedAt={now.at} log={log} since={since}
     last={now.last === null ? undefined : { text: now.last, time: stepTime(now.at), dateTime: now.at }} />;
-  const wait = waited(now.at, clock);
   return (
-    <TimelineItem current tone="needs" icon={<CircleQuestionMark />} actor={now.who} action="needs your decision" time={eventTime(now.at)} dateTime={now.at}
-      aside={wait !== undefined && <span className="decision-waiting">{wait}</span>}>
+    <WaitingItem icon={<CircleQuestionMark />} actor={now.who} action="needs your decision" time={eventTime(now.at)} dateTime={now.at} since={now.at} now={clock}>
       <DecisionRequest context={context}>{now.body}</DecisionRequest>
-    </TimelineItem>
+    </WaitingItem>
   );
 }
 

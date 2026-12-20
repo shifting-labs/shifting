@@ -21,7 +21,7 @@ import { zoomReference } from '../githubReference';
 import { useAsyncAction } from '../useAsyncAction';
 import { GOALS_CHANGED } from '../workitems/changes';
 import type { WorkItemDto } from '../workitems/contracts';
-import { DecisionHead, RepoName } from './HomeCard';
+import { DecisionHead, RepoName, type DecisionAsk } from './HomeCard';
 import '../css/close-decide.css';
 
 /** Work whose issue or ticket waits on the user, as Decide lists it: ready while its rule asks first, or a close that failed. */
@@ -54,7 +54,7 @@ export function closeVerb(work: WorkItemDto): string {
 export function CloseDecideCard({ work }: { work: WorkItemDto }) {
   const closing = work.closing;
   const { busy, error, run } = useAsyncAction();
-  const answer = useAnswer();
+  const answer = useAnswer(`close:${work.id}`);
   if (!closing) return null;
   const failed = closing.stage === 'FAILED';
   const jira = work.links.some(link => link.kind === 'JIRA');
@@ -69,15 +69,15 @@ export function CloseDecideCard({ work }: { work: WorkItemDto }) {
   const merge = work.links.flatMap(link => link.kind === 'PULL_REQUEST' && link.state === 'MERGED' && link.activity !== null ? [link.activity] : [])
     .sort((one, other) => Date.parse(other.at) - Date.parse(one.at))[0];
   const why = error ?? (failed ? closing.detail : null);
+  const ask: DecisionAsk = failed ? { icon: CircleX, tone: 'bad', text: jira ? `Moving ${closing.source} to ${closing.rule.status ?? 'Done'} failed.` : `Closing issue ${closing.source} failed.` }
+    : { icon: CircleCheck, tone: 'good', text: `${closeVerb(work)}?` };
   return <article className="upfront-pick is-sheet is-request close-decide" aria-label={`${closeVerb(work)}?`}>
     <DecisionHead mark={ListChecks} kind="Work" title={work.title} open={{ label: 'Open the work', run: open }}
       facts={(repo !== undefined || merge !== undefined) && <>
         {repo !== undefined && <RepoName repo={repo} />}
         {merge !== undefined && <span title={new Date(merge.at).toLocaleString()}>{merge.text} {relativeTime(merge.at, { style: 'long' })}</span>}
       </>}
-      ask={failed ? { icon: CircleX, tone: 'bad', text: jira ? `Moving ${closing.source} to ${closing.rule.status ?? 'Done'} failed.` : `Closing issue ${closing.source} failed.` }
-        : { icon: CircleCheck, tone: 'good', text: `${closeVerb(work)}?` }}
-      needs={failed ? undefined : closing.detail} />
+      ask={ask} needs={failed ? undefined : closing.detail} />
     <div ref={answer.ref} className="decision-answer">
       {why !== null && <div className="close-decide__why" role="alert"><CircleX size={16} aria-hidden="true" /><span>{why}</span></div>}
       <AnswerButtons end={<Button variant="ghost" size="sm" type="button" className="upfront-button" title="Open the work here" onClick={open}>
@@ -90,6 +90,6 @@ export function CloseDecideCard({ work }: { work: WorkItemDto }) {
         <Button variant="ghost" size="sm" type="button" className="upfront-button" disabled={busy} onClick={() => void act(true)}>Not now</Button>
       </AnswerButtons>
     </div>
-    {answer.jump}
+    {answer.jump(ask)}
   </article>;
 }

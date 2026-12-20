@@ -162,7 +162,7 @@ export function SlackDecideCard({ card, now, hold, more, failed, acting }: {
   const [synced, setSynced] = useState<number | null>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   const token = useRef<HTMLSpanElement>(null);
-  const answer = useAnswer();
+  const answer = useAnswer(`${card.key}:${card.posts.at(-1)?.ts ?? ''}`);
   const talk = useCardThread(card.key, false);
   const group = useSlackGroupWorkspaces().find(workspace => workspace.team === card.serverId);
   const me = group?.userId ?? null;
@@ -544,7 +544,7 @@ export function SlackDecideCard({ card, now, hold, more, failed, acting }: {
           {more(words === '' || assistant ? [] : [{ id: 'put', label: 'Put in Slack', icon: <FilePen size={14} aria-hidden="true" />, hint: 'send it from Slack', run: () => void putInSlack() }])}
         </AnswerButtons>
       </div>
-      {answer.jump}
+      {answer.jump({ icon: kind.icon, text: slackVerdict(card) })}
       {later !== null && <SnoozeMenu anchor={later} onClose={() => setLater(null)} onPick={option => {
         setLater(null);
         const label = option.label.toLowerCase();
