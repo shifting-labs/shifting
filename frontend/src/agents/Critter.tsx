@@ -172,7 +172,7 @@ export function Critter({ kind, moving }: { kind: CritterKind; moving: boolean }
     if (!moving || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
     const start = performance.now() - elapsed.current * 1000;
     let shown = true;
-    const watch = typeof IntersectionObserver === 'function' ? new IntersectionObserver(([entry]) => { shown = entry.isIntersecting; }) : null;
+    const watch = typeof IntersectionObserver === 'function' ? new IntersectionObserver(entries => { shown = entries[entries.length - 1].isIntersecting; }) : null;
     watch?.observe(host.current);
     let timer = 0;
     let frame = requestAnimationFrame(function step(now) {

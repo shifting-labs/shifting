@@ -31,7 +31,7 @@ export default function JavaFileIcon({ uri }: { uri: string }) {
   const [visible, setVisible] = useState(false);
   const [kind, setKind] = useState<string[] | undefined>();
   useEffect(() => {
-    const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting));
+    const observer = new IntersectionObserver(entries => setVisible(entries[entries.length - 1].isIntersecting));
     if (host.current) observer.observe(host.current);
     return () => observer.disconnect();
   }, []);
