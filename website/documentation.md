@@ -2667,15 +2667,14 @@ the Mac.
 - **Review could not finish:** use **Try again**, or **Recover runtime**
   when shown.
 - **Queue paused:** fix the cause shown, then choose **Resume queue**.
-- When you see **Delivery unconfirmed**, open **Submit review**. Shifting
-  checks GitHub for the whole review and marks matching comments as posted.
-  **Check again** repeats the check. **Return all to pending** restores
-  missing items after another check. If a rebase dropped the original commit
-  and all selected lines still match, **Move to current commit** restores
-  those comments on the new commit. Review the wording before posting.
-  Neither action sends anything. If the result is unclear or you use GitLab,
-  check the pull request before choosing **Confirmed posted** or
-  **Confirmed not posted**.
+- When you see **Delivery unconfirmed**, choose **Submit** in the header.
+  Shifting checks GitHub for the whole review and marks matching comments as
+  posted. **Check again** repeats the check. **Return all to pending** restores
+  missing items after another check. If a rebase dropped the original commit and
+  all selected lines still match, **Move to current commit** restores those
+  comments on the new commit. Review the wording before posting. Neither action
+  sends anything. If the result is unclear or you use GitLab, check the pull
+  request before choosing **Confirmed posted** or **Confirmed not posted**.
 - **Check failed:** in the pull request's checks, choose **Show log**, or
   **Open in browser** for the full log.
 
