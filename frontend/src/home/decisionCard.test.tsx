@@ -22,7 +22,7 @@ import { pr, timelineActivity, timelineComment } from '../pulls/fixtures/pullReq
 import { withoutEchoes, type TimelineRow } from './DecisionTimeline';
 import { waitedEvents } from './PullActivity';
 import { pullEvents } from './pullTimeline';
-import { DecisionHead, beyondAsk, firstWords, withPeople } from './HomeCard';
+import { DecisionHead, beyondAsk, firstWords, waited, withPeople } from './HomeCard';
 import { HoldContext } from './hold';
 import { toolWords } from './taskActivity';
 import { stepTime } from './today';
@@ -143,6 +143,15 @@ describe('The question’s context', () => {
     const now = Date.parse('2026-12-19T12:00:00');
     expect(stepTime('2026-12-19T09:05:00', now)).toBe('09:05');
     expect(stepTime('2026-12-18T18:37:00', now)).toBe('Dec 18 · 18:37');
+  });
+
+  it('says how long it has waited in minutes, hours, then days', () => {
+    const now = Date.parse('2026-12-21T12:00:00Z');
+    expect(waited('2026-12-21T11:59:50Z', now)).toBe('waiting 1 min');
+    expect(waited('2026-12-19T13:00:00Z', now)).toBe('waiting 47 h');
+    expect(waited('2026-12-19T12:00:00Z', now)).toBe('waiting 2 days');
+    expect(waited('2026-12-09T02:00:00Z', now)).toBe('waiting 12 days');
+    expect(waited('2026-12-21T12:01:00Z', now)).toBeUndefined();
   });
 
   it('lists what others did while it waited, oldest first, with their words, commits and threads under each', () => {

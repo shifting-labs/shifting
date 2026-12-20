@@ -72,11 +72,12 @@ export type DecisionLogLine = ContextLogLine;
 /** What others did on the work while the question waited, as its context lists it under its own heading. */
 export type DecisionSince = ComponentProps<typeof QuestionContext>['since'];
 
-/** How long the agent has waited for the user, as its line says it: "waiting 4 min", then "waiting 51 h". */
+/** How long the agent has waited for the user, as its line says it: "waiting 4 min", then "waiting 47 h", then "waiting 12 days". */
 export function waited(at: string, now: number): string | undefined {
   const minutes = Math.floor((now - Date.parse(at)) / 60_000);
   if (!Number.isFinite(minutes) || minutes < 0) return undefined;
-  return `waiting ${minutes < 60 ? `${Math.max(minutes, 1)} min` : `${Math.floor(minutes / 60)} h`}`;
+  const hours = Math.floor(minutes / 60);
+  return `waiting ${minutes < 60 ? `${Math.max(minutes, 1)} min` : hours < 48 ? `${hours} h` : `${Math.floor(hours / 24)} days`}`;
 }
 
 /** When an event happened, as its sentence says it, in the pull request page's short form: "3d ago", "yesterday", "just now". */
