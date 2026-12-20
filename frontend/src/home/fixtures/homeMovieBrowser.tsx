@@ -321,6 +321,9 @@ async function* scenes(act: (label: string, after: () => boolean, what: string) 
   const opened = () => host.querySelector('.upfront-pick .opened-size')?.closest<HTMLElement>('.slate-tl-item');
   await until(() => opened()?.textContent?.includes('caches them') === true, 'The first event shows the description');
   assert(opened()?.textContent?.includes('opened the pull request') === true, `It is the pull request being opened: ${opened()?.textContent}`);
+  // Its button goes to the reply, which waits below the window.
+  host.querySelector<HTMLButtonElement>('.decision-jump button')?.click();
+  await until(() => host.querySelector('.decision-jump') === null, 'The reply is on screen');
   yield 2600;
 
   yield* act('Send reply', () => upNext() === MERGE.item.title, 'The agent’s question comes next, the user’s own change after it');
