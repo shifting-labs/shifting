@@ -99,16 +99,21 @@ export function TimelineQuote({ lines = 2, more = 'Show more', boxed = true, chi
   </div>;
 }
 
-export function TimelineCommits({ commits, max = 3, className }: { commits: { sha: string; message: ReactNode }[]; max?: number; className?: string }) {
+/** What one event names several of, each by its short id and its title: the first `max`, the rest behind a link. */
+export function TimelineRefs({ refs, max = 3, className }: { refs: { id: string; title: ReactNode }[]; max?: number; className?: string }) {
   const [all, setAll] = useState(false);
-  return <div data-slot="timeline-commits" className={cn('slate-tl-commits', className)}>
-    <ul>{(all ? commits : commits.slice(0, max)).map(commit => <li key={commit.sha}>
-      <code className="slate-tl-sha">{commit.sha.slice(0, 7)}</code><span className="slate-tl-msg">{commit.message}</span>
+  return <div data-slot="timeline-refs" className={cn('slate-tl-refs', className)}>
+    <ul>{(all ? refs : refs.slice(0, max)).map(({ id, title }) => <li key={id}>
+      <code className="slate-tl-sha">{id}</code><span className="slate-tl-msg">{title}</span>
     </li>)}</ul>
-    {commits.length > max && !all && <button type="button" className="slate-tl-link" onClick={() => setAll(true)}>
-      Show {commits.length - max} more<ChevronDown aria-hidden="true" />
+    {refs.length > max && !all && <button type="button" className="slate-tl-link" onClick={() => setAll(true)}>
+      Show {refs.length - max} more<ChevronDown aria-hidden="true" />
     </button>}
   </div>;
+}
+
+export function TimelineCommits({ commits, ...props }: Omit<ComponentProps<typeof TimelineRefs>, 'refs'> & { commits: { sha: string; message: ReactNode }[] }) {
+  return <TimelineRefs refs={commits.map(({ sha, message }) => ({ id: sha.slice(0, 7), title: message }))} {...props} />;
 }
 
 export function TimelineCode({ className, ...props }: ComponentProps<'code'>) {

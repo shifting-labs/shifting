@@ -12,9 +12,9 @@
  * limitations under the License.
  */
 import { usePullRequestBridge, useHostingPresentation } from './PullRequestWorkspace';
-import { Button, Prose, Timeline as EventRail, TimelineCode, TimelineCommits, TimelineItem as EventItem, TimelineQuote, type TimelineTone } from '@shifting/ui/slate';
+import { Button, Prose, Timeline as EventRail, TimelineCode, TimelineCommits, TimelineItem as EventItem, TimelineQuote, TimelineRefs, type TimelineTone } from '@shifting/ui/slate';
 import { Bot, MessageSquare, Check, CircleCheck, CircleDot, Copy, Ellipsis, Eye, FileDiff, GitBranch, GitCommitHorizontal, GitMerge, GitPullRequest, GitPullRequestClosed,
-  Link, LoaderCircle, Milestone, Pencil, Quote, Sparkle, Tag, UserRound, type LucideIcon } from 'lucide-react';
+  Link, ListTree, LoaderCircle, Milestone, Pencil, Quote, Sparkle, Tag, UserRound, type LucideIcon } from 'lucide-react';
 import { errorMessage } from '../errorMessage';
 import { useAsyncAction } from '../useAsyncAction';
 import { createContext, Fragment, useContext, useEffect, useRef, useState, type ReactElement, type ReactNode, type RefObject } from 'react';
@@ -82,6 +82,8 @@ function Words({ children }: { children: ReactNode }) {
     : <TimelineQuote boxed={false} lines={CARD_LINES} more="Show the whole comment"><Prose>{children}</Prose></TimelineQuote>;
 }
 const LABEL_EVENT_TYPES = new Set(['labeled', 'unlabeled']);
+/** Events that say the same of several people or issues when they come together. */
+const LISTED_EVENT_TYPES = new Set(['review_requested', 'sub_issue_added', 'sub_issue_removed']);
 const TIMELINE_EVENT_GROUP_WINDOW_MS = 60 * 60 * 1000;
 const HIDDEN_TIMELINE_EVENTS = new Set([
   'convert_to_draft',
@@ -410,7 +412,7 @@ export function hasCards(activities: Activity[]) {
 }
 
 /** Lays each run of lines on one Slate rail between the cards. */
-function onRails(entries: { line: boolean; node: ReactElement }[]): ReactNode[] {
+export function onRails(entries: { line: boolean; node: ReactElement }[]): ReactNode[] {
   const laid: ReactNode[] = [];
   let run: ReactElement[] = [];
   const close = () => {
@@ -429,7 +431,10 @@ function onRails(entries: { line: boolean; node: ReactElement }[]): ReactNode[] 
 }
 
 export function groupTimelineActivities(activities: Activity[]) {
-  const candidates = activities.filter(activity => !HIDDEN_TIMELINE_EVENTS.has(activity.eventType));
+  // An issue names its parent in its own text, which the host also reports as a mention; being tied to it already says so.
+  const tied = new Set(activities.filter(({ eventType }) => eventType === 'sub_issue_added' || eventType === 'parent_issue_added').flatMap(({ payload }) => payload.sourceUrl ?? []));
+  const candidates = activities.filter(activity => !HIDDEN_TIMELINE_EVENTS.has(activity.eventType)
+    && !(activity.eventType === 'cross-referenced' && activity.payload.sourceUrl !== null && tied.has(activity.payload.sourceUrl)));
   const reviewIds = new Set(candidates
     .filter(activity => activity.eventType === 'reviewed' && activity.remoteId !== null)
     .map(activity => activity.remoteId));
@@ -474,7 +479,7 @@ function canGroupTimelineEvents(previous: Activity, activity: Activity) {
   if (activity.actor !== previous.actor || activity.eventType !== previous.eventType && !labels) return false;
   // A run of one author's commits is one line with its commit list.
   if (activity.eventType === 'head_ref_force_pushed' || activity.eventType === 'committed') return true;
-  if (activity.eventType !== 'review_requested' && !labels) return false;
+  if (!LISTED_EVENT_TYPES.has(activity.eventType) && !labels) return false;
   const previousTime = Date.parse(previous.timestamp ?? '');
   const activityTime = Date.parse(activity.timestamp ?? '');
   return Number.isFinite(previousTime)
@@ -516,17 +521,26 @@ export function activityLine(activities: Activity[], pr: Pick<PullRequestDto, 'r
   }
   else {
     action = eventText(activity, activities, headRef, webBaseUrl);
+    if (activity.eventType.startsWith('sub_issue_') && activities.length > 1 && activities.every(each => each.payload.sourceNumber !== null)) {
+      attachment = <TimelineRefs refs={activities.map(each => ({ id: `#${each.payload.sourceNumber}`, title: <SourceLink payload={each.payload} /> }))} />;
+    }
     if (activity.eventType === 'removed_from_merge_queue') attachment = <MergeQueueRemoval activity={activity} repo={pr.repo} number={pr.number} />;
   }
   const [icon, tone] = eventIcon(activity);
   return { icon, tone, actor, action, attachment };
 }
 
-/** One of the small events as Slate's timeline draws it, with its time. */
-function ActivityLine({ id, activities, headRef, pr }: { id?: string; activities: Activity[]; headRef: string | null; pr: PullRequestDto }) {
+/** An issue's own outcomes, where a pull request's icon would be wrong. */
+const ISSUE_ICONS: Partial<Record<string, [ReactNode, TimelineTone]>> = { closed: [<CircleCheck key="closed" />, 'merged'], reopened: [<CircleDot key="reopened" />, 'success'] };
+
+/** One of the small events as Slate's timeline draws it, with its time; with `issue`, of the issue `pr` names. */
+export function ActivityLine({ id, activities, headRef, pr, issue = false }: {
+  id?: string; activities: Activity[]; headRef: string | null; pr: Pick<PullRequestDto, 'repo' | 'number'>; issue?: boolean;
+}) {
   const { server } = useHostingPresentation();
   const activity = activities[0];
-  const { icon, tone, actor, action, attachment } = activityLine(activities, pr, headRef, server?.webBaseUrl);
+  const { icon: usual, tone: usualTone, actor, action, attachment } = activityLine(activities, pr, headRef, server?.webBaseUrl);
+  const [icon, tone] = (issue ? ISSUE_ICONS[activity.eventType] : undefined) ?? [usual, usualTone];
   return (
     <EventItem id={id} icon={icon} tone={tone} actor={actor} action={action}
       time={activity.timestamp ? relativeTime(activity.timestamp) : undefined} dateTime={activity.timestamp ?? undefined}>
@@ -549,6 +563,10 @@ function eventIcon({ eventType, payload }: Activity): [ReactNode, TimelineTone] 
     case 'unlabeled': return [<Tag />, 'neutral'];
     case 'renamed': return [<Pencil />, 'neutral'];
     case 'cross-referenced': return [<Link />, 'neutral'];
+    case 'sub_issue_added':
+    case 'sub_issue_removed':
+    case 'parent_issue_added':
+    case 'parent_issue_removed': return [<ListTree />, 'neutral'];
     case 'assigned':
     case 'unassigned': return [<UserRound />, 'neutral'];
     case 'commented':
@@ -1061,6 +1079,11 @@ export function reviewThreadSuggestion(payload: PullTimelinePayloadDto): Suggest
   };
 }
 
+/** The other issue or pull request an event names. */
+function SourceLink({ payload }: { payload: PullTimelinePayloadDto }) {
+  return <GitHubReferenceLink href={payload.sourceUrl}>{payload.sourceTitle ?? `#${payload.sourceNumber ?? ''}`}</GitHubReferenceLink>;
+}
+
 function eventText(activity: Activity, activities: Activity[], headRef: string | null, webBaseUrl: string) {
   const p = activity.payload;
   switch (activity.eventType) {
@@ -1072,7 +1095,14 @@ function eventText(activity: Activity, activities: Activity[], headRef: string |
         <Fragment key={label.remoteId ?? label.payload.label}>{' '}<LabelBadge name={label.payload.label ?? 'label'} color={label.payload.labelColor} /></Fragment>)}</Fragment>);
     }
     case 'renamed': return <>changed the title from <del>{p.renameFrom}</del> to <strong>{p.renameTo}</strong></>;
-    case 'cross-referenced': return <>mentioned this in <GitHubReferenceLink href={p.sourceUrl}>{p.sourceTitle ?? `#${p.sourceNumber ?? ''}`}</GitHubReferenceLink></>;
+    case 'cross-referenced': return <>mentioned this in <SourceLink payload={p} /></>;
+    case 'sub_issue_added':
+    case 'sub_issue_removed': {
+      const verb = activity.eventType === 'sub_issue_added' ? 'added' : 'removed';
+      return activities.length > 1 ? <>{verb} {activities.length} sub-issues</> : p.sourceNumber === null ? <>{verb} a sub-issue</> : <>{verb} the sub-issue <SourceLink payload={p} /></>;
+    }
+    case 'parent_issue_added': return p.sourceNumber === null ? <>added a parent issue</> : <>added this to <SourceLink payload={p} /></>;
+    case 'parent_issue_removed': return p.sourceNumber === null ? <>removed the parent issue</> : <>removed this from <SourceLink payload={p} /></>;
     case 'review_requested': {
       const reviewers = [...new Set(activities
         .map(item => item.payload.requestedReviewer)
@@ -1107,6 +1137,7 @@ function eventText(activity: Activity, activities: Activity[], headRef: string |
     case 'merged': return <>merged</>;
     case 'reopened': return <>reopened this</>;
     case 'review_thread': return <>commented</>;
+    case 'system':
     case 'system_note':
     case 'ci_autofix': return <>{activity.body ?? 'updated this pull request'}</>;
     default: return <>{activity.eventType.replaceAll('_', ' ')}</>;

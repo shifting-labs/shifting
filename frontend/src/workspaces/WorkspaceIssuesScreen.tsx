@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { Button, LabelChip, nearestLabelColor, Prose } from '@shifting/ui/slate';
+import { Button, nearestLabelColor, Prose } from '@shifting/ui/slate';
 import { useAgentAvailability } from '../agents/availability';
 import { CircleCheck, ExternalLink, LoaderCircle, Plus } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -25,8 +25,8 @@ import PinButton from '../home/PinButton';
 import { issueAttentionItem, issueAttentionKey, loadHandled } from '../home/attention';
 import { completeAttentionVisit, recordAttentionAction, useAttentionVisit } from '../home/useAttentionVisit';
 import { SkeletonTimeline } from '../pulls/DetailSkeleton';
-import MarkdownBody, { GitHubReferenceLink, linkIssueNumbers } from '../pulls/MarkdownBody';
-import { CardHeader, DiscussionComposer, type QuoteRequest } from '../pulls/PullOverview';
+import MarkdownBody, { linkIssueNumbers } from '../pulls/MarkdownBody';
+import { ActivityLine, CardHeader, DiscussionComposer, groupTimelineActivities, onRails, type QuoteRequest } from '../pulls/PullOverview';
 import { useViewer } from '../pulls/useViewer';
 import { MetadataPicker, toggleSelection } from '../pulls/PullMetadata';
 import { reactionEmoji } from '../pulls/PullReactions';
@@ -56,7 +56,6 @@ import { EpicBadge, IssueDevelopmentActions, IssueIcon, type Issue } from './Iss
 import { useUnmarkEpic } from './useUnmarkEpic';
 
 const PAGE_SIZE = 50;
-const HIDDEN_EVENTS = new Set(['comment_deleted', 'mentioned', 'subscribed', 'unsubscribed']);
 
 type IssueDetailBridge = Pick<Bridge, 'fetchWorkspaceIssueDetail' | 'refreshWorkspaceIssueDetail'>;
 
@@ -516,7 +515,8 @@ export function IssueOverview({
   const viewer = useViewer(!readOnly, { workspaceId, repository });
   const colors = Object.fromEntries((metadata?.labels ?? []).map(label => [label.name, label.color]));
   const participants = issueParticipants(issue, timeline);
-  const visibleTimeline = timeline.filter(event => !HIDDEN_EVENTS.has(event.event));
+  const activities = timeline.filter(({ event }) => event !== 'comment_deleted').map(({ event, actor, payload, ...rest }) => (
+    { ...rest, actor: actor ?? 'github', eventType: event, payload: { ...payload, labelColor: payload.labelColor ?? colors[payload.label ?? ''] ?? null } }));
   const candidates: MentionCandidate[] = participants.map(({ login, avatarUrl }) => ({ login, avatarUrl }));
   const description = issue.body || 'No description provided.';
   const quote = (body: string) => setQuotedReply(current => ({ id: (current?.id ?? 0) + 1, body }));
@@ -663,11 +663,13 @@ export function IssueOverview({
               actions={{ link: issue.htmlUrl, markdown: description, onQuote: () => quote(description) }} />
             <Prose className="px-4 py-(--card-pad-y)"><MarkdownBody body={description} repository={repository} /></Prose>
           </article>
-          {visibleTimeline.map((event, index) => event.event === 'commented'
-            ? <IssueComment event={event} fallbackUrl={issue.htmlUrl} repository={repository}
-              onQuote={quote}
-              key={event.remoteId ?? `comment-${index}`} />
-            : <IssueEvent event={event} colors={colors} key={event.remoteId ?? `${event.event}-${index}`} />)}
+          {onRails(groupTimelineActivities(activities).map((group, index) => {
+            const [event] = group;
+            const key = event.remoteId ?? `${event.eventType}-${index}`;
+            return event.eventType === 'commented'
+              ? { line: false, node: <IssueComment key={key} event={event} fallbackUrl={issue.htmlUrl} repository={repository} onQuote={quote} /> }
+              : { line: true, node: <ActivityLine key={key} issue activities={group} headRef={null} pr={{ repo: repository, number: issue.number }} /> };
+          }))}
           {timelineLoading && (timeline.length === 0
             // A first read has no activity to append to, so the pane shows the shape it is about to fill.
             ? <SkeletonTimeline label="Loading activity…" />
@@ -682,7 +684,7 @@ export function IssueOverview({
 }
 
 function IssueComment({ event, fallbackUrl, repository, onQuote }: {
-  event: WorkspaceIssueTimelineEventDto;
+  event: Pick<WorkspaceIssueTimelineEventDto, 'actor' | 'timestamp' | 'body' | 'payload'>;
   fallbackUrl: string;
   repository: string;
   onQuote: (body: string) => void;
@@ -701,43 +703,6 @@ function IssueComment({ event, fallbackUrl, repository, onQuote }: {
       <ReactionCounts reactions={event.payload.reactions} />
     </article>
   );
-}
-
-function IssueEvent({ event, colors }: { event: WorkspaceIssueTimelineEventDto; colors: Record<string, string> }) {
-  const actor = event.actor ?? 'github';
-  return (
-    <div className="pr-event issue-event">
-      <Avatar login={actor} avatarUrl={event.payload.actorAvatarUrl} size={24} />
-      <div>
-        <strong>{actor}</strong>{event.payload.actorBot && <>{' '}<span className="pr-bot">bot</span></>}{' '}
-        {issueEventText(event, colors)}
-        {event.timestamp && <time> · {relativeTime(event.timestamp)}</time>}
-      </div>
-    </div>
-  );
-}
-
-function issueEventText(event: WorkspaceIssueTimelineEventDto, colors: Record<string, string>) {
-  const payload = event.payload;
-  switch (event.event) {
-    case 'system': return <>{event.body}</>;
-    case 'assigned': return <>assigned this issue{payload.assignee ? <> to <strong>{payload.assignee}</strong></> : null}</>;
-    case 'unassigned': return <>removed{payload.assignee ? <> <strong>{payload.assignee}</strong></> : <> an assignee</>} from this issue</>;
-    case 'labeled': return <>added <LabelChip size="sm" color={nearestLabelColor(payload.labelColor ?? colors[payload.label ?? ''])}>{payload.label ?? 'a label'}</LabelChip></>;
-    case 'unlabeled': return <>removed <LabelChip size="sm" color={nearestLabelColor(payload.labelColor ?? colors[payload.label ?? ''])}>{payload.label ?? 'a label'}</LabelChip></>;
-    case 'milestoned': return <>added this to the <strong>{payload.milestoneTitle}</strong> milestone</>;
-    case 'demilestoned': return <>removed this from the <strong>{payload.milestoneTitle}</strong> milestone</>;
-    case 'renamed': return <>changed the title from <del>{payload.renameFrom}</del> to <strong>{payload.renameTo}</strong></>;
-    case 'cross-referenced': return <>mentioned this in <GitHubReferenceLink href={payload.sourceUrl}>{payload.sourceTitle ?? `#${payload.sourceNumber ?? ''}`}</GitHubReferenceLink></>;
-    case 'closed': return <>closed this issue</>;
-    case 'reopened': return <>reopened this issue</>;
-    case 'locked': return <>locked this conversation</>;
-    case 'unlocked': return <>unlocked this conversation</>;
-    case 'pinned': return <>pinned this issue</>;
-    case 'unpinned': return <>unpinned this issue</>;
-    case 'marked_as_duplicate': return <>marked this as a duplicate</>;
-    default: return <>{event.event.replaceAll('_', ' ')}</>;
-  }
 }
 
 function ReactionCounts({ reactions }: { reactions: PullReactionDto[] }) {

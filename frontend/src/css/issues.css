@@ -29,8 +29,6 @@
 .issue-overview .pr-state.is-closed { background: var(--merged); }
 .issue-conversation { min-width: 0; }
 .issue-comment .pr-reactions { padding-top: 0; }
-.issue-event .pr-bot { margin-left: var(--space-1); }
-.issue-event [data-slot="label-chip"] { margin: 0 var(--space-0-5); vertical-align: 1px; }
 .issues-activity-loading { color: var(--muted-foreground); }
 .issues-event-marker { display: grid; width: 24px; height: 24px; place-items: center; border: 1px solid var(--border); border-radius: 50%; background: var(--background); box-shadow: 0 0 0 4px var(--border); }
 .issue-type-chip { cursor: default; }

@@ -370,7 +370,8 @@ final class GitHubDiscussionReader
                 .map("Bot"::equalsIgnoreCase)
                 .orElse(false);
         Optional<String> requestedTeam = event.requestedTeam().map(GitHubTimelineEvent.Team::slug).filter(slug -> !slug.isBlank()).map(slug -> owner + "/" + slug);
-        Optional<GitHubTimelineEvent.Issue> source = event.source().map(GitHubTimelineEvent.Source::issue);
+        // The other issue: the one that mentions this, or the sub-issue or parent it was tied to.
+        Optional<GitHubTimelineEvent.Issue> source = event.source().map(GitHubTimelineEvent.Source::issue).or(event::subIssue).or(event::parentIssue);
         return new PrTimelineEvent(
                 event.id(),
                 event.event().orElse(null),
@@ -391,7 +392,7 @@ final class GitHubDiscussionReader
                         .commitSha(event.sha())
                         .commitMessage(event.message())
                         .sourceTitle(source.map(GitHubTimelineEvent.Issue::title).orElse(null))
-                        .sourceUrl(source.map(GitHubTimelineEvent.Issue::htmlUrl).orElse(null))
+                        .sourceUrl(source.flatMap(GitHubTimelineEvent.Issue::url).orElse(null))
                         .sourceNumber(source.map(GitHubTimelineEvent.Issue::number).orElse(null))
                         .milestoneTitle(event.milestone().map(GitHubMilestone::title).orElse(null))
                         .reactions(toReactions(event.reactions(), Optional.empty()))
@@ -732,6 +733,8 @@ final class GitHubDiscussionReader
             Optional<Rename> rename,
             Optional<GitHubMilestone> milestone,
             Optional<Source> source,
+            @JsonProperty("sub_issue") Optional<Issue> subIssue,
+            @JsonProperty("parent_issue") Optional<Issue> parentIssue,
             String sha,
             String message,
             Optional<GitHubReactions> reactions)
@@ -752,6 +755,16 @@ final class GitHubDiscussionReader
         public record Issue(
                 int number,
                 String title,
-                @JsonProperty("html_url") String htmlUrl) {}
+                @JsonProperty("html_url") Optional<String> htmlUrl,
+                Optional<Repository> repository)
+        {
+            /** GitHub leaves the page's address out of a sub-issue or parent, and names only its repository's. */
+            Optional<String> url()
+            {
+                return htmlUrl.or(() -> repository.map(found -> found.htmlUrl() + "/issues/" + number));
+            }
+
+            public record Repository(@JsonProperty("html_url") String htmlUrl) {}
+        }
     }
 }

@@ -379,6 +379,26 @@ class TestGitHubPullRequestOverviewClient
     }
 
     @Test
+    void namesTheIssueBehindAMentionASubIssueAndAParent()
+    {
+        server.expect(requestTo("https://api.github.test/repos/owner/repo/issues/42/timeline?per_page=100&page=1"))
+                .andRespond(withSuccess("""
+                        [{"event":"cross-referenced","actor":{"login":"alice"},"source":{"issue":{"number":43,"title":"First part","html_url":"https://github.com/owner/repo/issues/43"}}},
+                         {"id":1,"event":"sub_issue_added","actor":{"login":"alice"},
+                          "sub_issue":{"number":43,"title":"First part","repository":{"html_url":"https://github.com/owner/repo"}}},
+                         {"id":2,"event":"parent_issue_added","actor":{"login":"alice"},
+                          "parent_issue":{"number":7,"title":"The whole","repository":{"html_url":"https://github.com/other/plans"}}}]
+                        """, MediaType.APPLICATION_JSON));
+
+        List<PrTimelineEvent> timeline = client.fetchPrTimeline("pat", PULL_REQUEST);
+
+        assertThat(timeline).extracting(event -> event.payload().sourceUrl()).containsExactly(
+                "https://github.com/owner/repo/issues/43", "https://github.com/owner/repo/issues/43", "https://github.com/other/plans/issues/7");
+        assertThat(timeline).extracting(event -> event.payload().sourceTitle()).containsExactly("First part", "First part", "The whole");
+        assertThat(timeline).extracting(event -> event.payload().sourceNumber()).containsExactly(43, 43, 7);
+    }
+
+    @Test
     void retainsQueueRemovalWhenGraphQlIsUnavailable()
     {
         server.expect(requestTo("https://api.github.test/repos/owner/repo/issues/42/timeline?per_page=100&page=1"))

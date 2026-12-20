@@ -109,8 +109,8 @@ describe('WorkspaceIssuesScreen', () => {
     expect(html).toContain('class="pr-card pr-description"');
     expect(html).toContain('<h3>Description</h3>');
     expect(html).toContain('I can reproduce this.');
-    expect(html).toContain('assigned this issue to <strong>bob</strong>');
-    expect(html).toContain('removed <strong>bob</strong> from this issue');
+    expect(html).toContain('assigned <strong>bob</strong>');
+    expect(html).toContain('unassigned <strong>bob</strong>');
     expect(html).toContain('Assignees');
     expect(html).toContain('Participants');
     expect(html).toContain('aria-label="Issue type"');
@@ -160,6 +160,24 @@ describe('WorkspaceIssuesScreen', () => {
       .toEqual(['bob:true', 'carol:true', 'alice:false']);
     expect(options[0]?.avatarUrl).toBeNull();
     expect(options[1]?.avatarUrl).toBe('/api/avatars/carol');
+  });
+
+  it('says once that sub-issues were added, though each also mentions the issue', () => {
+    const about = (event: string, actor: string, number: number, at: string): WorkspaceIssueTimelineEventDto => ({ remoteId: number * 10 + event.length, event, actor, timestamp: at, body: null,
+      payload: { ...payload, sourceTitle: `Part ${number}`, sourceUrl: `https://github.com/owner/repo/issues/${number}`, sourceNumber: number } });
+    const numbers = [21, 22, 23, 24];
+    const html = renderToStaticMarkup(<IssueOverview issue={issue} metadata={metadata} issueType={null}
+      timeline={[...numbers.map(number => about('cross-referenced', 'alice', number, '2026-08-21T11:00:00Z')), ...numbers.map(number => about('sub_issue_added', 'alice', number, '2026-08-21T11:01:00Z')),
+        about('cross-referenced', 'bob', 30, '2026-08-21T12:00:00Z'), { ...about('closed', 'bob', 1, '2026-08-21T13:00:00Z'), payload }]}
+      repository="owner/repo" workspaceId="workspace-1" timelineLoading={false}
+      onTypeChange={async () => {}} onMetadataChange={async () => {}} onClose={async () => {}} onComment={async () => {}} />);
+
+    const lines = html.split('data-slot="timeline-item"').slice(1).map(line => line.replace(/<svg.*?<\/svg>/gs, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' '));
+    expect(lines).toHaveLength(3);
+    expect(html).not.toContain('lucide-git-pull-request-closed"');
+    expect(lines[0]).toContain('alice added 4 sub-issues');
+    expect(lines[0]).toMatch(/#21 Part 21 #22 Part 22 #23 Part 23 Show 1 more/);
+    expect(lines[1]).toContain('bob mentioned this in Part 30');
   });
 
   it('links cross-referenced timeline events to the source preview', () => {
