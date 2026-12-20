@@ -26,7 +26,8 @@ it('renders native syntax, folding, type icons, test colors, usages, search, pri
   const timeout = deadline(90_000);
   const directory = await mkdtemp(join(tmpdir(), 'shifting-editor-appearance-'));
   const server = await createServer({ configFile: resolve('vite.ide.config.ts'), logLevel: 'error',
-    cacheDir: join(directory, 'node_modules/.vite'), server: { host: '127.0.0.1', port: 0 },
+    // An edit, which macOS can report many seconds late, must not reload the page: the real Command-click is sent only once.
+    cacheDir: join(directory, 'node_modules/.vite'), server: { host: '127.0.0.1', port: 0, hmr: false },
     plugins: [{ name: 'appearance-fixture', configureServer(server) {
       server.middlewares.use('/__appearance', async (_request, response) => {
         response.setHeader('Content-Type', 'text/html');
