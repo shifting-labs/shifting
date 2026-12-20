@@ -108,11 +108,17 @@ public record GuideScene(String key, String title, String layout, List<Node> nod
         }
     }
 
-    public record Cue(String id, String caption, String basis, List<String> sources, List<Value> values, List<Edge> edges,
+    /**
+     * One idea of a chapter.
+     *
+     * @param title a few words that name it, in the chapter's list of ideas; empty in a guide written before ideas had one
+     */
+    public record Cue(String id, Optional<String> title, String caption, String basis, List<String> sources, List<Value> values, List<Edge> edges,
             List<String> focus, List<String> travel, Optional<Prediction> predict)
     {
         public Cue
         {
+            checkOptionalText(title, "title", 60);
             checkText(caption, "caption", 280);
             checkText(basis, "basis");
             sources = ImmutableList.copyOf(sources);

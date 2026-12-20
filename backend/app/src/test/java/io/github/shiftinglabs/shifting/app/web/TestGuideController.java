@@ -13,24 +13,35 @@
  */
 package io.github.shiftinglabs.shifting.app.web;
 
+import com.google.common.collect.ImmutableList;
+import io.github.shiftinglabs.shifting.app.guide.GuideFile;
 import io.github.shiftinglabs.shifting.app.guide.GuideMoment;
 import io.github.shiftinglabs.shifting.app.guide.GuideRequest;
 import io.github.shiftinglabs.shifting.app.guide.GuideService;
 import io.github.shiftinglabs.shifting.app.guide.GuideService.Subject;
 import io.github.shiftinglabs.shifting.app.guide.GuideView;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.mock.web.MockPart;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -52,7 +63,8 @@ class TestGuideController
             throws Exception
     {
         GuideView running = new GuideView(0, Optional.empty(), Optional.of(REQUEST), Optional.empty());
-        when(guides.start(SUBJECT, new GuideRequest(REQUEST, 0, "open", Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty()))).thenReturn(running);
+        GuideRequest open = new GuideRequest(REQUEST, 0, "open", Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
+        when(guides.start(SUBJECT, open, ImmutableList.of())).thenReturn(running);
         when(guides.view(SUBJECT)).thenReturn(running);
         when(guides.stop(SUBJECT, REQUEST)).thenReturn(IDLE);
 
@@ -80,7 +92,7 @@ class TestGuideController
                  "moment":{"scene":"routing","cue":"redirect","progress":0.72,"selected":"arrow","source":"code","line":23}}
                 """.formatted(REQUEST)))
                 .andExpect(status().isOk());
-        verify(guides).start(SUBJECT, new GuideRequest(REQUEST, 3, "ask", Optional.empty(), Optional.of("Why here?"), Optional.empty(), Optional.of(moment)));
+        verify(guides).start(SUBJECT, new GuideRequest(REQUEST, 3, "ask", Optional.empty(), Optional.of("Why here?"), Optional.empty(), Optional.of(moment)), ImmutableList.of());
 
         http.perform(put(URL).contentType(MediaType.APPLICATION_JSON).content("""
                 {"version":4,"recall":"Keep both outputs","moment":{"scene":"routing","cue":"redirect","progress":0.72,"selected":"arrow","source":"code","line":23}}
@@ -91,6 +103,34 @@ class TestGuideController
                 {"version":5,"recall":"Inspect the result"}
                 """)).andExpect(status().isOk());
         verify(guides).remember(SUBJECT, 5, "Inspect the result", Optional.empty(), Optional.empty());
+    }
+
+    @Test
+    void readsTheFilesOfAQuestion()
+            throws Exception
+    {
+        String question = """
+                {"requestId":"%s","version":3,"action":"ask","question":"Why here?","moment":{"scene":"routing","cue":"redirect","progress":0}}
+                """.formatted(REQUEST);
+        http.perform(multipart(URL)
+                        .part(json("request", question), json("added", "[{\"title\":\"slow.log\"},{\"title\":\"plan.png\",\"picture\":\"image/png\"}]"))
+                        .file(new MockMultipartFile("files", "slow.log", "text/plain", "9 s".getBytes(UTF_8)))
+                        .file(new MockMultipartFile("files", "plan.png", "image/png", new byte[] {1})))
+                .andExpect(status().isOk());
+        ArgumentCaptor<List<GuideFile>> files = ArgumentCaptor.captor();
+        verify(guides).start(eq(SUBJECT), any(), files.capture());
+        assertThat(files.getValue()).extracting(GuideFile::title).containsExactly("slow.log", "plan.png");
+        assertThat(files.getValue()).extracting(GuideFile::picture).containsExactly(Optional.empty(), Optional.of("image/png"));
+
+        http.perform(multipart(URL).part(json("request", question), json("added", "[]")).file(new MockMultipartFile("files", "slow.log", "text/plain", new byte[0])))
+                .andExpect(status().isBadRequest());
+    }
+
+    private static MockPart json(String name, String content)
+    {
+        MockPart part = new MockPart(name, content.getBytes(UTF_8));
+        part.getHeaders().setContentType(MediaType.APPLICATION_JSON);
+        return part;
     }
 
     @Test

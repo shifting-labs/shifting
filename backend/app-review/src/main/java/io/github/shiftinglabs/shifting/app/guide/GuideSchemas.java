@@ -36,6 +36,7 @@ final class GuideSchemas
             "question", TEXT, "choices", array(CHOICE, 2, 4), "expected", ID), "question", "choices", "expected");
     private static final Map<String, Object> CUE = object(ImmutableMap.of(
             "id", ID,
+            "title", ImmutableMap.of("type", "string", "maxLength", 60),
             "caption", ImmutableMap.of("type", "string", "maxLength", 280),
             "basis", oneOf("author", "code", "test-source", "example", "counterfactual", "opinion"),
             "sources", SOURCES,
@@ -44,7 +45,7 @@ final class GuideSchemas
             "focus", array(ID, 1, 5),
             "travel", array(ID, 0, 6),
             "predict", PREDICT),
-            "id", "caption", "basis", "sources", "values", "edges", "focus", "travel");
+            "id", "title", "caption", "basis", "sources", "values", "edges", "focus", "travel");
     private static final Map<String, Object> SCENE = object(ImmutableMap.of(
             "key", ID, "title", TEXT, "layout", oneOf("comparison", "flow", "sequence"), "nodes", array(NODE, 1, 9), "cues", array(CUE, 1, 8)),
             "key", "title", "layout", "nodes", "cues");

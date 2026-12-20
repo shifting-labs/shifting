@@ -85,7 +85,7 @@ public class GuideService
                 job, Optional.ofNullable(failures.get(target.key())));
     }
 
-    public GuideView start(Subject subject, GuideRequest request)
+    public GuideView start(Subject subject, GuideRequest request, List<GuideFile> files)
     {
         Target target = resolve(subject);
         GuideView view = view(target);
@@ -97,6 +97,8 @@ public class GuideService
             return view;
         }
         Optional<GuideLesson> prior = view.lesson().filter(_ -> view.version() > 0);
+        // The guide this one follows, whose Recall and notes the user may want again.
+        Optional<GuideLesson> previous = view.lesson().filter(_ -> view.version() == 0);
         checkArgument(request.action().equals("open") || prior.isPresent(), "Open the guide for this revision first");
         Job job = new Job(request.requestId());
         if (running.putIfAbsent(target.key(), job) != null) {
@@ -104,7 +106,7 @@ public class GuideService
         }
         failures.remove(target.key());
         try {
-            executor.execute(() -> generate(target, job, request, prior));
+            executor.execute(() -> generate(target, job, request, files, prior, previous));
         }
         catch (RuntimeException failure) {
             running.remove(target.key(), job);
@@ -113,7 +115,7 @@ public class GuideService
         return view(target);
     }
 
-    private void generate(Target target, Job job, GuideRequest request, Optional<GuideLesson> prior)
+    private void generate(Target target, Job job, GuideRequest request, List<GuideFile> files, Optional<GuideLesson> prior, Optional<GuideLesson> previous)
     {
         try {
             if (job.stopped) {
@@ -132,7 +134,8 @@ public class GuideService
             if (job.stopped) {
                 return;
             }
-            GuideLesson next = teacher.generate(target.workspace(), new GuideTurn(request, snapshot, prior), job::started);
+            GuideLesson step = teacher.generate(target.workspace(), new GuideTurn(request, snapshot, prior, files), job::started);
+            GuideLesson next = previous.map(step::after).orElse(step);
             if (job.stopped) {
                 return;
             }

@@ -16,6 +16,7 @@ package io.github.shiftinglabs.shifting.app.guide;
 import com.google.common.collect.ImmutableList;
 import io.github.shiftinglabs.codej.Turn;
 import io.github.shiftinglabs.shifting.app.guide.GuideLesson.Chapter;
+import io.github.shiftinglabs.shifting.app.guide.GuideLesson.Earlier;
 import io.github.shiftinglabs.shifting.app.guide.GuideLesson.Note;
 import io.github.shiftinglabs.shifting.app.guide.GuideScene.Cue;
 import io.github.shiftinglabs.shifting.app.guide.GuideScene.Node;
@@ -56,8 +57,7 @@ class TestGuideService
     private static final String OTHER = "c".repeat(40);
     private static final Subject SUBJECT = new Subject("project", "owner/repo", 7, HEAD);
     private static final GuideRequest OPEN = new GuideRequest(UUID.randomUUID(), 0, "open", Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
-    private static final Snapshot SNAPSHOT = new Snapshot("New default", HEAD, Optional.of(BASE),
-            ImmutableList.of(new GuideEvidence("e1", "code", "app.config", 5, 5, "limit = 20")), ImmutableList.of());
+    private static final Snapshot SNAPSHOT = snapshot(HEAD);
     private static final GuideMoment MOMENT = new GuideMoment("limits", "read", 0.72, Optional.of("limit"), Optional.of("e1"), Optional.of(5), Optional.empty());
     private final PullRequestService pulls = mock(PullRequestService.class);
     private final PullRequestRead route = GuideFixtures.route(9);
@@ -84,8 +84,8 @@ class TestGuideService
     @Test
     void preservesRevisionAndPrivateRecallAcrossRestartWithoutLeakingToOtherAccounts()
     {
-        assertThat(service.start(SUBJECT, OPEN).running()).contains(OPEN.requestId());
-        assertThat(service.start(SUBJECT, OPEN).running()).contains(OPEN.requestId());
+        assertThat(service.start(SUBJECT, OPEN, ImmutableList.of()).running()).contains(OPEN.requestId());
+        assertThat(service.start(SUBJECT, OPEN, ImmutableList.of()).running()).contains(OPEN.requestId());
         assertThat(pending).hasSize(1);
         pending.remove().run();
         assertThat(service.view(SUBJECT).lesson()).contains(lesson());
@@ -93,7 +93,7 @@ class TestGuideService
         GuideLesson annotated = saved.lesson().orElseThrow();
         assertThat(annotated.notes()).containsExactly(new Note(MOMENT, "Private thought"));
         GuideRequest ask = new GuideRequest(UUID.randomUUID(), 2, "ask", Optional.empty(), Optional.of("How?"), Optional.empty(), Optional.of(MOMENT));
-        assertThat(new GuideTurn(ask, SNAPSHOT, Optional.of(annotated)).prompt()).contains("Check the override").doesNotContain("Private thought");
+        assertThat(new GuideTurn(ask, SNAPSHOT, Optional.of(annotated), ImmutableList.of()).prompt()).contains("Check the override").doesNotContain("Private thought");
         assertThat(saved.version()).isEqualTo(2);
         assertThat(new GuideService(pulls, sources, teacher, store, executor).view(SUBJECT)).isEqualTo(saved);
         assertThatThrownBy(() -> service.remember(SUBJECT, 1, "Old", Optional.empty(), Optional.empty())).isInstanceOf(ReviewConflictException.class);
@@ -108,6 +108,36 @@ class TestGuideService
     }
 
     @Test
+    void offersWhatTheUserKeptInTheGuideOfTheRevisionBefore()
+    {
+        service.start(SUBJECT, OPEN, ImmutableList.of());
+        pending.remove().run();
+        service.remember(SUBJECT, 1, "Check the override", Optional.empty(), Optional.of(ImmutableList.of(new Note(MOMENT, "Private thought"))));
+        Earlier kept = new Earlier(HEAD, "Check the override", ImmutableList.of("Private thought"));
+
+        GuideLesson second = writeNewGuide(OTHER);
+        assertThat(second.earlier()).contains(kept);
+        assertThat(second.recall()).isEmpty();
+        assertThat(second.notes()).isEmpty();
+        GuideRequest ask = new GuideRequest(UUID.randomUUID(), 1, "ask", Optional.empty(), Optional.of("How?"), Optional.empty(), Optional.of(MOMENT));
+        assertThat(new GuideTurn(ask, snapshot(OTHER), Optional.of(second), ImmutableList.of()).prompt()).doesNotContain("Check the override", "Private thought");
+
+        // Nothing was kept in the second guide, so the third still offers what the first had.
+        assertThat(writeNewGuide("d".repeat(40)).earlier()).contains(kept);
+    }
+
+    private GuideLesson writeNewGuide(String head)
+    {
+        Subject subject = new Subject("project", "owner/repo", 7, head);
+        when(pulls.findStoredDetail(route)).thenReturn(Optional.of(stored(observed(head, BASE))));
+        when(sources.read(route, head)).thenReturn(snapshot(head));
+        when(teacher.generate(eq("project"), any(), any())).thenReturn(lesson(head));
+        service.start(subject, new GuideRequest(UUID.randomUUID(), 0, "open", Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty()), ImmutableList.of());
+        pending.remove().run();
+        return service.view(subject).lesson().orElseThrow();
+    }
+
+    @Test
     void stopInterruptsOnlyItsOwnTurnAndDiscardsLateResults()
     {
         Turn turn = mock(Turn.class);
@@ -118,7 +148,7 @@ class TestGuideService
             assertThat(service.stop(SUBJECT, OPEN.requestId()).running()).isEmpty();
             return lesson();
         });
-        service.start(SUBJECT, OPEN);
+        service.start(SUBJECT, OPEN, ImmutableList.of());
         pending.remove().run();
         verify(turn).interrupt();
         assertThat(service.view(SUBJECT).lesson()).isEmpty();
@@ -127,24 +157,34 @@ class TestGuideService
     @Test
     void movingHeadRejectsGeneratedStepWithoutErasingLastAcceptedRevision()
     {
-        service.start(SUBJECT, OPEN);
+        service.start(SUBJECT, OPEN, ImmutableList.of());
         pending.remove().run();
         doThrow(new ReviewConflictException("Head moved")).when(sources).checkHead(route, HEAD, Optional.of(BASE));
         GuideRequest ask = new GuideRequest(UUID.randomUUID(), 1, "ask", Optional.empty(), Optional.of("Why?"), Optional.empty(), Optional.of(MOMENT));
-        service.start(SUBJECT, ask);
+        service.start(SUBJECT, ask, ImmutableList.of());
         assertThatThrownBy(() -> service.remember(SUBJECT, 1, "Old", Optional.empty(), Optional.empty())).isInstanceOf(ReviewConflictException.class);
         pending.remove().run();
         assertThat(service.view(SUBJECT).failure()).contains("Head moved");
         assertThat(service.view(SUBJECT).lesson()).contains(lesson());
     }
 
+    private static Snapshot snapshot(String head)
+    {
+        return new Snapshot("New default", head, Optional.of(BASE), ImmutableList.of(new GuideEvidence("e1", "code", "app.config", 5, 5, "limit = 20")), ImmutableList.of());
+    }
+
     private static GuideLesson lesson()
     {
-        Cue cue = new Cue("read", "Read limit", "code", ImmutableList.of("e1"), ImmutableList.of(), ImmutableList.of(),
+        return lesson(HEAD);
+    }
+
+    private static GuideLesson lesson(String head)
+    {
+        Cue cue = new Cue("read", Optional.of("The limit"), "Read limit", "code", ImmutableList.of("e1"), ImmutableList.of(), ImmutableList.of(),
                 ImmutableList.of("limit"), ImmutableList.of(), Optional.empty());
         GuideScene scene = new GuideScene("limits", "Read limit", "flow", ImmutableList.of(new Node("limit", "input", "Limit")), ImmutableList.of(cue));
-        return new GuideLesson(HEAD, Optional.of(BASE), "Who sees it?", ImmutableList.of(new Chapter("limits", "Read limit")),
-                ImmutableList.of(scene), SNAPSHOT.evidence(), ImmutableList.of(), ImmutableList.of(), "", Optional.empty(), ImmutableList.of());
+        return new GuideLesson(head, Optional.of(BASE), "Who sees it?", ImmutableList.of(new Chapter("limits", "Read limit")),
+                ImmutableList.of(scene), SNAPSHOT.evidence(), ImmutableList.of(), ImmutableList.of(), "", Optional.empty(), ImmutableList.of(), Optional.empty());
     }
 
     private static final class MemoryStore

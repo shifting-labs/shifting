@@ -20,6 +20,7 @@ import io.github.shiftinglabs.codej.TurnResult;
 import io.github.shiftinglabs.shifting.agent.spi.AgentLaneId;
 import io.github.shiftinglabs.shifting.agent.spi.AgentUnavailableException;
 import io.github.shiftinglabs.shifting.app.agent.runtime.LaneAgents;
+import io.github.shiftinglabs.shifting.app.agent.runtime.LaneAgents.Picture;
 import io.github.shiftinglabs.shifting.app.agent.runtime.WorkflowAgentTasks;
 import io.github.shiftinglabs.shifting.app.service.settings.AgentModelSetting;
 import io.github.shiftinglabs.shifting.app.service.settings.AgentModelType;
@@ -27,6 +28,7 @@ import io.github.shiftinglabs.shifting.app.service.settings.ModelSettingsService
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
+import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
 
@@ -53,7 +55,9 @@ class GuideTeacher
 
             Build diagrams with 2 to 6 stable nodes and usually 2 to 4 cues. Each cue is a complete state. Repeat visible edges and values.
             Animate meaningful data flow by putting moving edge IDs in travel. Focus on one or two current node or edge IDs. Keep captions spoken
-            and short. Labels <= 60 characters, values <= 64, edge labels <= 50. Use short lowercase IDs with dashes. Do not reuse a node ID
+            and short. They are also printed in order as the chapter's text, so each must read on from the one before. Give each cue a title of
+            two to six words that names its idea, such as "Miss: read, then store". The title of a cue that asks a prediction, and any title
+            before it, must not give the answer away. Labels <= 60 characters, values <= 64, edge labels <= 50. Use short lowercase IDs with dashes. Do not reuse a node ID
             for an edge. Predict before revealing the answer, provide feedback for each choice and show the result on the next cue.
             Use plain text only. Cite source IDs you have read. Basis author needs a description or doc. Attribute design claims to the proposal,
             never invent intent. Basis code needs code or removed (old side) evidence. Basis test-source needs test-source evidence.
@@ -72,16 +76,20 @@ class GuideTeacher
 
     GuideLesson generate(String workspaceId, GuideTurn job, Consumer<Turn> started)
     {
+        List<Picture> pictures = job.pictures();
         AgentModelSetting model = models.agentModel(AgentModelType.DEVELOPMENT, Optional.of(workspaceId));
         AgentLaneId lane = new AgentLaneId(model.configId());
         agents.checkWorkspaceAccess(lane, Optional.of(workspaceId));
+        if (!pictures.isEmpty()) {
+            models.requireImageInput(lane, Optional.of(model.model()), pictures.stream().map(Picture::mediaType).toList());
+        }
         WorkflowAgentTasks.requireReady(agents, lane, Optional.of(model.model()));
         String prompt = job.prompt();
         TurnResult result = agents.answerInScratch(lane, "guide", folder -> {
             SessionOptions.Builder options = configure(SessionOptions.in(folder), job).model(model.model());
             model.effort().ifPresent(options::effort);
             return options.build();
-        }, prompt, Duration.ofMinutes(6), started, _ -> {}).result();
+        }, prompt, pictures, Duration.ofMinutes(6), started, _ -> {}).result();
         return switch (result) {
             case TurnResult.Completed _ -> job.accepted();
             case TurnResult.Interrupted _ -> throw new AgentUnavailableException("Guide stopped");

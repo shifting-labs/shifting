@@ -13,6 +13,7 @@
  */
 package io.github.shiftinglabs.shifting.app.guide;
 
+import com.google.common.collect.ImmutableList;
 import io.github.shiftinglabs.codej.Agent;
 import io.github.shiftinglabs.codej.Codex;
 import io.github.shiftinglabs.codej.Input;
@@ -51,24 +52,24 @@ class TestGuideLive
         try (Agent agent = Codex.builder().executable(Path.of(System.getProperty("guide.executable"))).home(Path.of(System.getProperty("guide.home")))
                 .stateDirectory(scratch.resolve("state")).build()) {
             GuideRequest open = new GuideRequest(UUID.randomUUID(), 0, "open", Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
-            GuideLesson initial = run(agent, scratch, directory, "opening", new GuideTurn(open, sources, Optional.empty()));
+            GuideLesson initial = run(agent, scratch, directory, "opening", new GuideTurn(open, sources, Optional.empty(), ImmutableList.of()));
             assertThat(initial.head()).isEqualTo(patch.head());
             assertThat(initial.chapters().size()).isGreaterThan(1);
             GuideRequest next = new GuideRequest(UUID.randomUUID(), 1, "teach", Optional.of(initial.chapters().get(1).key()), Optional.empty(), Optional.empty(), Optional.empty());
-            GuideLesson expanded = run(agent, scratch, directory, "chapter", new GuideTurn(next, sources, Optional.of(initial)));
+            GuideLesson expanded = run(agent, scratch, directory, "chapter", new GuideTurn(next, sources, Optional.of(initial), ImmutableList.of()));
             GuideScene scene = expanded.scenes().getLast();
             Cue cue = scene.cues().stream().filter(value -> !value.travel().isEmpty()).findFirst().orElseThrow();
             String arrow = cue.travel().getFirst();
             GuideMoment moment = new GuideMoment(scene.key(), cue.id(), 0.72, Optional.of(arrow), Optional.empty(), Optional.empty(), Optional.empty());
             GuideRequest ask = new GuideRequest(UUID.randomUUID(), 2, "ask", Optional.empty(),
                     Optional.of("Why is this arrow necessary? Replay just this arrow and explain what could go wrong without it."), Optional.empty(), Optional.of(moment));
-            GuideLesson answer = run(agent, scratch, directory, "answer", new GuideTurn(ask, sources, Optional.of(expanded)));
+            GuideLesson answer = run(agent, scratch, directory, "answer", new GuideTurn(ask, sources, Optional.of(expanded), ImmutableList.of()));
             assertThat(answer.exchanges().getLast().action()).isEqualTo("replay");
             assertThat(answer.exchanges().getLast().focus()).containsExactly(arrow);
             GuideRequest follow = new GuideRequest(UUID.randomUUID(), 3, "ask", Optional.empty(),
                     Optional.of("I still don't get it. Show me a smaller example with two name tags in a new diagram. Can equal names keep different spellings?"),
                     Optional.of(ask.requestId().toString()), Optional.of(moment));
-            GuideLesson detour = run(agent, scratch, directory, "detour", new GuideTurn(follow, sources, Optional.of(answer)));
+            GuideLesson detour = run(agent, scratch, directory, "detour", new GuideTurn(follow, sources, Optional.of(answer), ImmutableList.of()));
             assertThat(detour.exchanges().getLast().action()).isEqualTo("detour");
             assertThat(detour.exchanges().getLast().scene()).isPresent();
             assertThat(detour.moment()).contains(moment);

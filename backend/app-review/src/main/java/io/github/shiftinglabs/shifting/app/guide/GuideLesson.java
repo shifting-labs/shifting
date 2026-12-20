@@ -21,14 +21,19 @@ import java.util.Optional;
 import java.util.stream.Stream;
 
 import static com.google.common.base.Preconditions.checkArgument;
+import static com.google.common.collect.ImmutableList.toImmutableList;
 import static io.github.shiftinglabs.shifting.core.domain.Checks.checkOptionalSha;
 import static io.github.shiftinglabs.shifting.core.domain.Checks.checkSha;
 import static io.github.shiftinglabs.shifting.core.domain.Checks.checkText;
 import static java.util.Objects.requireNonNull;
 
-/** Private lesson for one immutable revision. A detour belongs to the question that opened it. */
+/**
+ * Private lesson for one immutable revision. A detour belongs to the question that opened it.
+ *
+ * @param earlier what the user kept from the guide of an earlier revision, offered to them again and never sent to the agent
+ */
 public record GuideLesson(String head, Optional<String> base, String question, List<Chapter> chapters, List<GuideScene> scenes,
-        List<GuideEvidence> evidence, List<String> gaps, List<Exchange> exchanges, String recall, Optional<GuideMoment> moment, List<Note> notes)
+        List<GuideEvidence> evidence, List<String> gaps, List<Exchange> exchanges, String recall, Optional<GuideMoment> moment, List<Note> notes, Optional<Earlier> earlier)
 {
     public GuideLesson
     {
@@ -43,6 +48,7 @@ public record GuideLesson(String head, Optional<String> base, String question, L
         notes = ImmutableList.copyOf(notes);
         requireNonNull(recall, "recall is null");
         requireNonNull(moment, "moment is null");
+        requireNonNull(earlier, "earlier is null");
     }
 
     GuideScene locate(GuideMoment anchor)
@@ -68,19 +74,27 @@ public record GuideLesson(String head, Optional<String> base, String question, L
             checkArgument(items.size() <= 500, "A guide can hold up to 500 notes");
             items.forEach(note -> locate(note.moment()));
         });
-        return new GuideLesson(head, base, question, chapters, scenes, evidence, gaps, exchanges, text, position.or(() -> moment), updatedNotes.orElse(notes));
+        return new GuideLesson(head, base, question, chapters, scenes, evidence, gaps, exchanges, text, position.or(() -> moment), updatedNotes.orElse(notes), earlier);
+    }
+
+    /** Starts with what the user kept in the guide before this one, or with what that one had been given and they have not taken up. */
+    GuideLesson after(GuideLesson previous)
+    {
+        Optional<Earlier> kept = previous.recall().isBlank() && previous.notes().isEmpty() ? previous.earlier()
+                : Optional.of(new Earlier(previous.head(), previous.recall(), previous.notes().stream().map(Note::text).collect(toImmutableList())));
+        return new GuideLesson(head, base, question, chapters, scenes, evidence, gaps, exchanges, recall, moment, notes, kept);
     }
 
     GuideLesson withScene(GuideScene scene)
     {
         return new GuideLesson(head, base, question, chapters, ImmutableList.<GuideScene>builder().addAll(scenes).add(scene).build(),
-                evidence, gaps, exchanges, recall, moment, notes);
+                evidence, gaps, exchanges, recall, moment, notes, earlier);
     }
 
     GuideLesson withExchange(Exchange exchange)
     {
         return new GuideLesson(head, base, question, chapters, scenes, evidence, gaps,
-                ImmutableList.<Exchange>builder().addAll(exchanges).add(exchange).build(), recall, Optional.of(exchange.moment()), notes);
+                ImmutableList.<Exchange>builder().addAll(exchanges).add(exchange).build(), recall, Optional.of(exchange.moment()), notes, earlier);
     }
 
     /** Personal annotations stay out of the teaching prompt, including when the learner continues the same thread. */
@@ -90,6 +104,16 @@ public record GuideLesson(String head, Optional<String> base, String question, L
         {
             requireNonNull(moment, "moment is null");
             checkText(text, "note", 3000);
+        }
+    }
+
+    public record Earlier(String head, String recall, List<String> notes)
+    {
+        public Earlier
+        {
+            checkSha(head, "head");
+            requireNonNull(recall, "recall is null");
+            notes = ImmutableList.copyOf(notes);
         }
     }
 
