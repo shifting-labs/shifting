@@ -3623,12 +3623,16 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   getAgentRuntimeStopImpact: (taskId: string, workspaceId: string) => Promise<AgentRuntimeStopImpactDto>;
   /** Stops only this task's provider runtime; the generation is the one the user confirmed. */
   stopAgentRuntime: (taskId: string, workspaceId: string, generation: string) => Promise<AgentTaskDto>;
-  /** Opens the native image picker; Electron main reads the files and uploads them, the renderer sees facts only. */
-  pickAgentDraftAttachments: () => Promise<AgentDraftAttachmentDto[]>;
+  /**
+   * Opens the native picker. Electron main reads the files: pictures go with the message, and any other file waits for the task's folder, with
+   * a line in `text` that names it. Refused as a whole when a picture was picked and the model takes none.
+   */
+  pickAgentDraftAttachments: (imagesAccepted: boolean) => Promise<{ images: AgentDraftAttachmentDto[]; text: string; pageIds: string[] }>;
   /** Reads a native clipboard image only when the user pastes into the composer. */
   pasteAgentDraftAttachments: () => Promise<AgentDraftAttachmentDto[]>;
   discardAgentDraftAttachments: (attachmentIds: string[]) => Promise<void>;
-  pickAgentAttachments: (taskId: string, workspaceId: string) => Promise<AgentAttachmentDto[]>;
+  /** The same for a running task, whose folder takes the files at once. */
+  pickAgentAttachments: (taskId: string, workspaceId: string, imagesAccepted: boolean) => Promise<{ attachments: AgentAttachmentDto[]; text: string }>;
   pasteAgentAttachments: (taskId: string, workspaceId: string) => Promise<AgentAttachmentDto[]>;
   /** The picture a page attached, uploaded to this task with the line saying where it came from; null when none waits. */
   attachPagePicture: (taskId: string, workspaceId: string) => Promise<{ attachments: AgentAttachmentDto[]; line: string } | null>;

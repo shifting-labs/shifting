@@ -210,7 +210,7 @@ export function AgentTaskBody({
   onToggleLog = () => {},
   onToggleActivity = () => {},
   onToggleTurn = () => {},
-  onAttach = () => {},
+  onAttach,
   onPasteImages,
   attaching = false,
   onRemoveAttachment = () => {},
@@ -493,9 +493,8 @@ export function AgentTaskBody({
   const nextImagesAccepted = !keyLane && acceptsImages(models, state.task?.defaults.model, state.capabilities);
   const activeImagesAccepted = !keyLane && acceptsImages(models, state.turn?.settings?.model, state.capabilities);
   const imagesAccepted = nextImagesAccepted || (status === 'running' && state.capabilities?.steering === true && activeImagesAccepted);
-  const attachTitle = status === 'running'
-    ? (imagesAccepted ? 'The current or next-turn model accepts images' : 'Neither the current nor next-turn model accepts images')
-    : `${modelName(models, state.task?.defaults.model ?? null)} ${imagesAccepted ? 'accepts' : 'does not accept'} images`;
+  const attachTitle = imagesAccepted ? 'Add files or photos (⌘U), or paste a picture with ⌘V'
+    : `Add files (⌘U); ${status === 'running' ? 'neither the current nor the next model' : `${modelName(models, state.task?.defaults.model ?? null)} doesn’t`} read${status === 'running' ? 's' : ''} pictures`;
   const hasDraftImages = state.attachments.length > 0;
   const steerImageBlocked = hasDraftImages && !activeImagesAccepted;
   const queueImageBlocked = hasDraftImages && !nextImagesAccepted;
@@ -719,7 +718,7 @@ export function AgentTaskBody({
                 : state.capabilities?.steering === true ? 'Sends into the running turn now' : 'This provider cannot take input into a running turn'}
               queueTitle={queueImageBlocked ? 'The next-turn model does not accept images' : 'Runs after this turn finishes'}
               attachments={state.attachments} previews={previews} onRemoveAttachment={onRemoveAttachment}
-              onAttach={onAttach} attachEnabled={!routedToCi && imagesAccepted} attachTitle={routedToCi ? 'CI Autofix accepts text only' : attachTitle}
+              onAttach={onAttach} attachEnabled={!routedToCi} attachTitle={routedToCi ? 'CI Autofix accepts text only' : onAttach === undefined ? undefined : attachTitle}
               models={models} provider={provider} model={state.task?.defaults.model ?? null}
               effort={state.task?.defaults.effort} serviceTier={state.task?.defaults.serviceTier} onSelectModel={onSelectModel} />
           )}

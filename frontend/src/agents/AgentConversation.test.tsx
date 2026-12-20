@@ -261,7 +261,7 @@ describe('the queue behind a running turn', () => {
     const markup = body({ turn: turn('RUNNING'), composer: 'also check the tests', sending: true });
     expect(markup).toContain('class="agt-compose is-thin" aria-busy="true"');
     expect(markup).toMatch(/<textarea[^>]*disabled/);
-    expect(markup).toMatch(/aria-label="Attach an image"[^>]*disabled/);
+    expect(markup).toMatch(/aria-label="Add files or photos"[^>]*disabled/);
   });
 });
 

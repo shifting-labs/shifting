@@ -191,7 +191,7 @@ export function createPreviewBridge(
       record('listAgentTasks', id, limit);
       return [previewTask(id, FIXTURE_EVENTS[0].taskId)];
     },
-    pickAgentDraftAttachments: async () => [],
+    pickAgentDraftAttachments: async () => ({ images: [], text: '', pageIds: [] }),
     pasteAgentDraftAttachments: async () => {
       record('pasteAgentDraftAttachments');
       return [];
@@ -435,7 +435,7 @@ export function createPreviewBridge(
     },
     pickAgentAttachments: async (taskId, id) => {
       record('pickAgentAttachments', taskId, id);
-      return [{ id: 'attachment-preview', name: 'preview.png', mediaType: 'image/png', byteSize: 1024, width: 16, height: 16 }];
+      return { attachments: [{ id: 'attachment-preview', name: 'preview.png', mediaType: 'image/png', byteSize: 1024, width: 16, height: 16 }], text: '' };
     },
     pasteAgentAttachments: async (taskId, id) => {
       record('pasteAgentAttachments', taskId, id);

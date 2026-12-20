@@ -127,7 +127,8 @@ import { PairingApprovalPrompt } from './companion/PairingApprovalPrompt';
 import { registerCompanionIpc } from './companion/ipc';
 import { StarredPages, registerStarredPagesIpc } from './starredPages';
 import { clipboardImagePng, MAX_ATTACHMENT_BYTES } from './agents/clipboardImage';
-import { readSelectedImages } from './agents/imageFiles';
+import { readPicked, type PickedFile } from './agents/imageFiles';
+import { uploadLine } from './agents/pageBlocks';
 import type {
   AppPreferencesDto,
   AgentApprovalDecision,
@@ -334,8 +335,11 @@ const draftAttachments = new Map<string, AgentDraftAttachmentDto>();
 /** Up to this many characters a page's text goes in the message itself; longer, it is a file the agent reads in parts. */
 const MESSAGE_TEXT_LIMIT = 8_000;
 const PAGE_FOLDER = '.shifting-pages';
-/** Long page text for a task that doesn't exist yet, sent with its first message. */
-const draftPages = new Map<string, { name: string; text: string }>();
+/** Files and long page text for a task that doesn't exist yet, sent with its first message. */
+const draftFiles = new Map<string, { name: string; bytes: Buffer }>();
+const MAX_DRAFT_FILES = 8;
+/** What one request may carry beside its images; the backend takes 121 MB in all. */
+const MAX_DRAFT_FILE_BYTES = 40 * 1024 * 1024;
 
 /** The page's text in a message: its line, then the text in a fence longer than any it holds. */
 function pageTextMessage(page: { title: string; url: string; text: string }): string {
@@ -360,14 +364,29 @@ async function readClipboardImagePng(): Promise<Buffer | null> {
   return clipboardImagePng(nativeImage.createFromBuffer(Buffer.from(await blob.arrayBuffer())));
 }
 
-async function pickImageFiles(available = () => MAX_DRAFT_ATTACHMENTS): Promise<Omit<AgentDraftAttachmentDto, 'id'>[]> {
-  if (mainWindow === null) return [];
-  const picked = await dialog.showOpenDialog(mainWindow, {
-    title: 'Attach images',
-    properties: ['openFile', 'multiSelections'],
-    filters: [{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'gif'] }],
-  });
-  return readSelectedImages(picked.filePaths, available());
+/** Keeps a file for a new task. Its folder is empty, so the file keeps its name there unless another one waiting has it. */
+function retainDraftFile(name: string, bytes: Buffer): { id: string; path: string; bytes: number } {
+  const waiting = [...draftFiles.values()];
+  if (waiting.length >= MAX_DRAFT_FILES) throw new Error(`Attach up to ${MAX_DRAFT_FILES} files`);
+  if (waiting.reduce((sum, file) => sum + file.bytes.length, bytes.length) > MAX_DRAFT_FILE_BYTES) throw new Error('The files for one task can hold 40 MB together');
+  const { name: stem, ext } = path.parse(name);
+  let free = name;
+  for (let copy = 2; waiting.some(file => file.name === free); copy++) free = `${stem}-${copy}${ext}`;
+  const id = randomUUID();
+  draftFiles.set(id, { name: free, bytes });
+  return { id, path: `${PAGE_FOLDER}/${free}`, bytes: bytes.length };
+}
+
+/** Saves a file in a task's folder, where its message names it. */
+const saveTaskFile = (taskId: string, workspaceId: string, name: string, mediaType: string, body: Uint8Array): Promise<{ path: string; bytes: number }> =>
+  backendJson(taskUrl(taskId, '/pages', { workspaceId }), { method: 'POST', headers: { 'Content-Type': mediaType, 'X-Page-Name': name }, body: new Uint8Array(body) });
+
+async function pickFiles(imagesAccepted: boolean, imagesLeft = () => MAX_DRAFT_ATTACHMENTS): Promise<{ images: Omit<AgentDraftAttachmentDto, 'id'>[]; files: PickedFile[] }> {
+  if (mainWindow === null) return { images: [], files: [] };
+  const { filePaths } = await dialog.showOpenDialog(mainWindow, { title: 'Add files or photos', properties: ['openFile', 'multiSelections'] });
+  const picked = await readPicked(filePaths, imagesLeft());
+  if (!imagesAccepted && picked.images.length > 0) throw new Error('This model can\'t read pictures, so nothing was added. Pick a model that can.');
+  return picked;
 }
 
 async function uploadAgentImage(taskId: string, workspaceId: string, name: string, mediaType: string, bytes: Uint8Array): Promise<AgentAttachmentDto> {
@@ -681,10 +700,14 @@ async function createWindow(): Promise<void> {
   mainWindow.on('hide', refreshIdeVisibility);
   mainWindow.on('minimize', refreshIdeVisibility);
   mainWindow.on('restore', refreshIdeVisibility);
-  mainWindow.webContents.on('dom-ready', () => draftAttachments.clear());
+  const forgetDrafts = () => {
+    draftAttachments.clear();
+    draftFiles.clear();
+  };
+  mainWindow.webContents.on('dom-ready', forgetDrafts);
   mainWindow.on('closed', () => {
     appNotices.releaseWindow();
-    draftAttachments.clear();
+    forgetDrafts();
     browserTabs.releaseWindow();
     ideViews.releaseWindow();
     artifactView.releaseWindow();
@@ -1058,9 +1081,9 @@ function registerIpc(): void {
       body.append('images', new Blob([new Uint8Array(draft.bytes)], { type: draft.mediaType }), draft.name);
     }
     for (const id of draftPageIds) {
-      const page = draftPages.get(id);
-      if (page === undefined) throw new Error('A page\'s text is no longer available. Attach the page again.');
-      body.append('pages', new Blob([page.text], { type: 'text/plain;charset=utf-8' }), page.name);
+      const file = draftFiles.get(id);
+      if (file === undefined) throw new Error('An attached file is no longer available. Add it again.');
+      body.append('pages', new Blob([new Uint8Array(file.bytes)]), file.name);
     }
     return parseAgentTask(await backendJson(`${backendBase()}/agent/tasks`, {
       method: 'POST', body,
@@ -1244,8 +1267,21 @@ function registerIpc(): void {
   ipcMain.handle('agent:queue:steer', (_event, taskId: string, workspaceId: string, queuedInputId: string, turnId: string) =>
     backendJson(taskUrl(taskId, `/queue/${encodeURIComponent(queuedInputId)}/steer`, { workspaceId, turnId }), { method: 'POST' })
       .then(parseAgentInputDelivery));
-  ipcMain.handle('agent:attachments:pick-drafts', async () => {
-    return retainDraftImages(await pickImageFiles(() => MAX_DRAFT_ATTACHMENTS - draftAttachments.size));
+  ipcMain.handle('agent:attachments:pick-drafts', async (_event, imagesAccepted: boolean) => {
+    const picked = await pickFiles(imagesAccepted, () => MAX_DRAFT_ATTACHMENTS - draftAttachments.size);
+    const kept: { id: string; line: string }[] = [];
+    try {
+      for (const { name, title, bytes } of picked.files) {
+        const file = retainDraftFile(name, bytes);
+        kept.push({ id: file.id, line: uploadLine(title, file) });
+      }
+    }
+    catch (failure) {
+      // What was picked together is added together, or not at all.
+      for (const { id } of kept) draftFiles.delete(id);
+      throw failure;
+    }
+    return { images: retainDraftImages(picked.images), text: kept.map(each => each.line).join('\n\n'), pageIds: kept.map(each => each.id) };
   });
   ipcMain.handle('agent:attachments:paste-drafts', async () => {
     const bytes = await readClipboardImagePng();
@@ -1270,33 +1306,29 @@ function registerIpc(): void {
     const page = browserTabs.takePageAttachment('text');
     if (page?.kind !== 'text') return null;
     if (page.text.length <= MESSAGE_TEXT_LIMIT) return { text: pageTextMessage(page) };
-    const saved = await backendJson(taskUrl(taskId, '/pages', { workspaceId }), {
-      method: 'POST', headers: { 'Content-Type': 'text/plain; charset=utf-8', 'X-Page-Name': page.name }, body: page.text,
-    }) as { path: string; bytes: number };
-    return { text: textLine(page, saved) };
+    return { text: textLine(page, await saveTaskFile(taskId, workspaceId, page.name, 'text/plain; charset=utf-8', Buffer.from(page.text))) };
   });
   ipcMain.handle('agent:attachments:page-text-draft', () => {
     const page = browserTabs.takePageAttachment('text');
     if (page?.kind !== 'text') return null;
     if (page.text.length <= MESSAGE_TEXT_LIMIT) return { text: pageTextMessage(page) };
-    // A new task's folder is empty, so the page keeps its name there.
-    const pageId = randomUUID();
-    draftPages.set(pageId, { name: page.name, text: page.text });
-    return { text: textLine(page, { path: `${PAGE_FOLDER}/${page.name}`, bytes: Buffer.byteLength(page.text) }), pageId };
+    const { id, ...file } = retainDraftFile(page.name, Buffer.from(page.text));
+    return { text: textLine(page, file), pageId: id };
   });
   ipcMain.handle('agent:attachments:discard-page-drafts', (_event, pageIds: string[]) => {
-    for (const id of pageIds) draftPages.delete(id);
+    for (const id of pageIds) draftFiles.delete(id);
   });
   ipcMain.handle('agent:attachments:discard-drafts', (_event, attachmentIds: string[]) => {
     for (const id of attachmentIds) draftAttachments.delete(id);
   });
   // Main owns the file paths: it picks, reads and uploads; the renderer receives facts and references.
-  ipcMain.handle('agent:attachments:pick', async (_event, taskId: string, workspaceId: string) => {
-    const stored: AgentAttachmentDto[] = [];
-    for (const image of await pickImageFiles()) {
-      stored.push(await uploadAgentImage(taskId, workspaceId, image.name, image.mediaType, image.bytes));
-    }
-    return stored;
+  ipcMain.handle('agent:attachments:pick', async (_event, taskId: string, workspaceId: string, imagesAccepted: boolean) => {
+    const picked = await pickFiles(imagesAccepted);
+    const attachments: AgentAttachmentDto[] = [];
+    for (const image of picked.images) attachments.push(await uploadAgentImage(taskId, workspaceId, image.name, image.mediaType, image.bytes));
+    const lines: string[] = [];
+    for (const { name, title, bytes } of picked.files) lines.push(uploadLine(title, await saveTaskFile(taskId, workspaceId, name, 'application/octet-stream', bytes)));
+    return { attachments, text: lines.join('\n\n') };
   });
   ipcMain.handle('agent:attachments:read', async (_event, taskId: string, workspaceId: string, attachmentId: string) => {
     const response = await fetch(taskUrl(taskId, `/attachments/${encodeURIComponent(attachmentId)}`, { workspaceId }), { headers: agentHeaders(), signal: AbortSignal.timeout(60_000) });

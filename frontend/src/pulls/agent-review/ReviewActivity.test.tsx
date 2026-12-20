@@ -121,7 +121,7 @@ describe('the unified review conversation', () => {
     expect(html).toContain('<textarea');
     expect(html).toContain('class="agt-compose__input"');
     expect(html).toContain('placeholder="Add to this turn, or line up the next one"');
-    expect(html).toMatch(/aria-label="Attach an image"[^>]*disabled=""/);
+    expect(html).toMatch(/aria-label="Add files or photos"[^>]*disabled=""/);
     expect(html).toMatch(/aria-label="Model and effort for the next message"[^>]*disabled=""/);
     expect(html).toContain('agt-steer" disabled=""');
     expect(html).toContain('Run next</span></button>');

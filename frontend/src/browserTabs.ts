@@ -37,7 +37,7 @@ import { DEFAULT_SLEEP_MINUTES, SLEEP_MINUTES } from './pageSleep';
 import { writePrivateJson } from './privateFile';
 import { RecentWebPages, safeToKeep, type HistoryRange } from './recentWebPages';
 import { signInAddress, withoutSecrets } from './webPageRules';
-import { PAGE_NOTE } from './agents/pageBlocks';
+import { PAGE_NOTE, fileSize } from './agents/pageBlocks';
 import { changePasswordAddress, faviconUrl, host, httpsFirst, normalizeWebAddress, onThisMac } from './webAddress';
 
 type LivePageWatcher = (contents: WebContents, groupId: string, setIcon?: (icon: string | undefined) => void) => void;
@@ -138,8 +138,7 @@ export function pageFileName(title: string, url: string): string {
 export function textLine(page: Pick<PageAttachment, 'title' | 'url'>, file?: { path: string; bytes: number }): string {
   const from = `Text of “${page.title || page.url}” from ${page.url}`;
   if (!file) return `${from}. ${PAGE_NOTE}`;
-  const size = file.bytes >= 1024 * 1024 ? `${(file.bytes / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(file.bytes / 1024))} KB`;
-  return `${from}, saved as ${file.path} (${size}). Read the parts you need. ${PAGE_NOTE}`;
+  return `${from}, saved as ${file.path} (${fileSize(file.bytes)}). Read the parts you need. ${PAGE_NOTE}`;
 }
 
 /** The line that tells the agent where a picture came from, and which attached picture it is. */

@@ -85,6 +85,7 @@ or the code editor. Finish or dismiss an open dialog before navigating.
 | **⌘,** | Settings; repository settings from a workspace |
 | **⌘J** | The Assistant's bar; press it again there to point at something on the page |
 | **⇧⌘N** | Focus or open the current workspace's task composer |
+| **⌘U** | Add files or photos to the task composer the cursor is in |
 | **⌘\\** or **⌃⌘T** | Open tasks in the current workspace, or in every workspace outside one |
 | **⌃⌘S** | Show or hide your work list |
 
@@ -1598,6 +1599,13 @@ your last successful start in this workspace on this device. The composer
 also restores **Fast mode** when the selected model still offers it.
 **Reset to default** in the automation list returns to the level in Settings.
 Select MCP servers and attach files separately for each task.
+
+**+** adds files or photos, or press **⌘U** with the cursor in the box. It works
+in a new task and in a running one, with up to 8 pictures and 8 files at a
+time. The agent sees a picture with your message if its model reads pictures.
+Any other file, up to 20 MB, is copied into the task's folder, where the agent
+reads the parts it needs. Git ignores the copy, so it's never committed. In a
+new task, **+** also adds a pull request, issue, ticket or work item.
 
 Choose **Backport** in the composer, or type **@backport** followed by a
 space. The picker lists 20 items at a time; scroll down for more. It lists

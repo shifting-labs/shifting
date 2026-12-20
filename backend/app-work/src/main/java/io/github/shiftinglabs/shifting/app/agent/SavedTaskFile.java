@@ -16,10 +16,10 @@ package io.github.shiftinglabs.shifting.app.agent;
 import static com.google.common.base.Preconditions.checkArgument;
 import static io.github.shiftinglabs.shifting.core.domain.Checks.checkText;
 
-/** Where a page's text went in a task's worktree, relative to it, and its size. */
-public record PageFile(String path, long bytes)
+/** Where an attached file went in a task's worktree, relative to it, and its size. */
+public record SavedTaskFile(String path, long bytes)
 {
-    public PageFile
+    public SavedTaskFile
     {
         checkText(path, "path");
         checkArgument(bytes >= 0, "bytes is negative");

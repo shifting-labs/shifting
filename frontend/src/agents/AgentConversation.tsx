@@ -51,7 +51,8 @@ import { approvalDecisions, approvalQuestions, questionAnswers, type ApprovalQue
 import Composer, { ComposerAttachments, StopButton } from '../Composer';
 import PageChips from './PageChips';
 import { joinPages, splitPages, type PageBlock } from './pageBlocks';
-import ComposerModelControls, { AttachButton } from './ComposerModelControls';
+import { AttachButton } from './AddWork';
+import ComposerModelControls from './ComposerModelControls';
 import { WorkItemPrompt, type TaskWorkItem } from './WorkItemPrompt';
 import { WorkingLabel } from '../NavRow';
 import { InstructionCard, type Instruction, type ReviewRequest, type ReviewRequestTarget } from './InstructionCard';
@@ -1485,7 +1486,7 @@ export function ConversationComposer({
   value, onChange, onSend, onStop, onSteer, onQueue, onEditQueued, running, sending, disabled,
   sendEnabled, steerEnabled, queueEnabled, models, model, effort, serviceTier, provider = '',
   onSelectModel, providers, laneId, onSelectProvider, onAttach, attachEnabled = false,
-  attachTitle = 'Image attachments are unavailable', attachments = [], previews = {}, onRemoveAttachment, automation, mcp,
+  attachTitle = 'Files can’t be added here', attachments = [], previews = {}, onRemoveAttachment, automation, mcp,
   composerRef, onPaste, connection, closing = false, mentions = false, onOpenMcp, routedToCi = false, ciMessageHint,
   placeholder,
   steerTitle = 'Sends into the running turn now', queueTitle = 'Runs after this turn finishes',

@@ -520,7 +520,7 @@ export async function sendAfterNavigation(): Promise<{ name: string; error?: str
     bridge.getModelSettings = async () => ({ ...PREVIEW_CATALOG, providers: PREVIEW_CATALOG.providers.map(provider => ({
       ...provider, models: provider.models.map(model => ({ ...model, inputModalities: ['text', 'image'] })),
     })) });
-    bridge.pickAgentAttachments = async () => [{ id: 'image-1', name: 'screenshot.png', mediaType: 'image/png', byteSize: 10, width: 1, height: 1 }];
+    bridge.pickAgentAttachments = async () => ({ attachments: [{ id: 'image-1', name: 'screenshot.png', mediaType: 'image/png', byteSize: 10, width: 1, height: 1 }], text: '' });
     bridge.readAgentAttachment = async () => { throw new Error('Preview unavailable'); };
     bridge.getAgentTask = async () => task;
     bridge.getAgentTurn = async () => old;
@@ -543,8 +543,8 @@ export async function sendAfterNavigation(): Promise<{ name: string; error?: str
       await until(() => host.textContent?.includes('Earlier answer') === true, 'Load the first task mount');
       const input = element<HTMLTextAreaElement>('textarea[aria-label="Message the agent"]', host, 'The first composer must exist');
       changeInput(input, 'Message before navigation');
-      await until(() => host.querySelector<HTMLButtonElement>('[aria-label="Attach an image"]')?.disabled === false, 'The task must accept images');
-      host.querySelector<HTMLButtonElement>('[aria-label="Attach an image"]')?.click();
+      await until(() => host.querySelector<HTMLButtonElement>('[aria-label="Add files or photos"]')?.disabled === false, 'The task must accept images');
+      host.querySelector<HTMLButtonElement>('[aria-label="Add files or photos"]')?.click();
       await until(() => host.querySelector('[aria-label="Remove image screenshot.png"]') !== null, 'Attach the screenshot before sending');
       await until(() => host.querySelector<HTMLButtonElement>('[aria-label="Send message"]')?.disabled === false, 'The task must accept a draft');
       host.querySelector<HTMLButtonElement>('[aria-label="Send message"]')?.click();

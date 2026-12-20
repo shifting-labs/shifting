@@ -15,7 +15,7 @@ import { flushSync } from 'react-dom';
 import { createPreviewBridge } from '../../agents/fixtures/previewBridge';
 import { useTaskAttention } from '../../agents/attention';
 import { createFixtureRoot } from '../../fixtures/reactFixture';
-import { assert, changeInput, element, runScenarios, until } from '../../fixtures/harness';
+import { assert, changeInput, element, runScenarios, settle, until } from '../../fixtures/harness';
 import type { AgentTurnDto, Bridge } from '../../types';
 import WorkspaceShell from '../WorkspaceShell';
 import { workspaceFixture } from './workspace';
@@ -52,7 +52,7 @@ function fixture() {
       sending = Promise.withResolvers();
       return sending.promise;
     },
-    pickAgentDraftAttachments: async () => [{ id: 'draft-image', name: 'sketch.png', mediaType: 'image/png', bytes: new Uint8Array([137, 80, 78, 71]) }],
+    pickAgentDraftAttachments: async () => ({ images: [{ id: 'draft-image', name: 'sketch.png', mediaType: 'image/png', bytes: new Uint8Array([137, 80, 78, 71]) }], text: '', pageIds: [] }),
     discardAgentDraftAttachments: async ids => { preview.commands.push({ name: 'discardAgentDraftAttachments', args: [ids] }); },
   } as Partial<Bridge> as Bridge, {
     get: (target, name: string) => Reflect.get(target, name) ?? (name.startsWith('on') ? () => () => {} : async (): Promise<never> => { throw new Error(`${name} is not in this fixture`); }),
@@ -97,8 +97,10 @@ async function keepsTheNewTaskDraftAndImages(): Promise<void> {
     await until(() => f.host.querySelector('[aria-label="Describe a task"]') !== null, 'The new-task composer must open');
     const composer = element<HTMLTextAreaElement>('[aria-label="Describe a task"]', f.host);
     changeInput(composer, 'Unsent new task with a sketch');
-    await until(() => f.host.querySelector('button[aria-label="Attach an image"]:not(:disabled)') !== null, 'The new-task composer must accept images');
-    element<HTMLButtonElement>('[aria-label="Attach an image"]', f.host).click();
+    await until(() => f.host.querySelector('button[aria-label="Add files or work"]:not(:disabled)') !== null, 'The new-task composer must take files');
+    element<HTMLButtonElement>('button[aria-label="Add files or work"]', f.host).click();
+    await settle();
+    element<HTMLButtonElement>('[role="menuitem"]', f.host).click();
     await until(() => f.host.querySelector('img[alt="sketch.png"]') !== null, 'The draft image must appear');
     const image = element<HTMLImageElement>('img[alt="sketch.png"]', f.host);
     f.show(f.first);

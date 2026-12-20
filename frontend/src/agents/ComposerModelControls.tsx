@@ -11,16 +11,9 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { Plus } from 'lucide-react';
 import type { ModelOptionDto, ModelProviderDto } from '../types';
 import { ModelPicker } from './ModelPicker';
 import { ProviderPicker } from './ProviderPicker';
-
-/** Adds a picture to a message; its title says why when the model takes none. */
-export function AttachButton({ title, enabled, onAttach }: { title: string; enabled: boolean; onAttach?: () => void }) {
-  return <button type="button" className="agt-compose__chip is-icon agt-attach" aria-label="Attach an image" title={title} disabled={!enabled || onAttach === undefined}
-    onClick={onAttach}><Plus size={16} aria-hidden="true" /></button>;
-}
 
 /** What an agent runs on: its provider, then its model and effort. */
 export default function ComposerModelControls({ models, model, effort, serviceTier, provider = '', providers, laneId, onSelectProvider, onOpenSettings, onSelectModel, disabled, modelLabel }: {

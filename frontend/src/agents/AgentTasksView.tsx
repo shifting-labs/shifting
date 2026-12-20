@@ -18,9 +18,9 @@ import { AgentSetupNotice, useAgentAvailability } from './availability';
 import { TaskShortcuts } from './TaskShortcuts';
 import PickedText from './PickedText';
 import { usePickedDraft } from './usePickedDraft';
-import { prepareNewTaskInput, usePreparedNewTaskInput } from './preparedInput';
+import { prepareNewTaskInput, usePreparedNewTaskInput, type NewTaskInput } from './preparedInput';
 import PageChips from './PageChips';
-import { joinPages, splitPages, type PageBlock } from './pageBlocks';
+import { joinPages, savedPath, splitPages, type PageBlock } from './pageBlocks';
 import { useTaskSuggestions } from './useTaskSuggestions';
 import { editReferenceDraft, referenceDraft, removeReferenceDraft, type ComposerReference } from './composerReference';
 import { notifyJiraChanged, type JiraIssue } from '../jira/contracts';
@@ -47,7 +47,8 @@ import { lastTaskStart, rememberTaskStart } from './taskStartPreferences';
 import { AutomationControl } from './AutomationControl';
 import Composer, { ComposerAttachments } from '../Composer';
 import McpServerPicker from './McpServerPicker';
-import ComposerModelControls, { AttachButton } from './ComposerModelControls';
+import AddWork from './AddWork';
+import ComposerModelControls from './ComposerModelControls';
 import RepositoryPicker from './RepositoryPicker';
 import '../css/agents.css';
 import type {
@@ -217,7 +218,13 @@ export function useAgentTaskCreation({ workspaceId, repository, initialLaunch, b
   const changeDraft = useCallback((value: string) => {
     setDraft(value);
     setReference(current => referenceDraft(value, current) === null ? null : current);
-  }, []);
+    // A file whose chip the user removed is let go of.
+    for (const [path, id] of [...pageDrafts.current]) {
+      if (value.includes(path)) continue;
+      pageDrafts.current.delete(path);
+      void bridge().discardPageTextDrafts([id]).catch(() => {});
+    }
+  }, [bridge]);
   const [issue, setIssue] = useState<DevelopmentIssue | null>(null);
   const [sourceLoading, setSourceLoading] = useState(sourceIssueNumber !== null);
   const [sourceError, setSourceError] = useState<string | null>(null);
@@ -392,33 +399,6 @@ export function useAgentTaskCreation({ workspaceId, repository, initialLaunch, b
     setError(null);
   }, [catalog]);
 
-  const attach = useCallback(async (source: 'picker' | 'clipboard' = 'picker') => {
-    if (busyRef.current || !imagesAccepted) return;
-    busyRef.current = true;
-    setOperation('attachment');
-    try {
-      const selected = await (source === 'clipboard' ? bridge().pasteAgentDraftAttachments() : bridge().pickAgentDraftAttachments());
-      if (!mountedRef.current) {
-        void bridge().discardAgentDraftAttachments(selected.map((image) => image.id)).catch(() => {});
-        return;
-      }
-      const added = selected.map((image) => ({
-        id: image.id, name: image.name,
-        url: URL.createObjectURL(new Blob([new Uint8Array(image.bytes)], { type: image.mediaType })),
-      }));
-      imagesRef.current = [...imagesRef.current, ...added];
-      setImages(imagesRef.current);
-      setError(null);
-    }
-    catch (failure) {
-      setError(failure instanceof Error ? failure.message : 'Unable to attach images');
-    }
-    finally {
-      busyRef.current = false;
-      setOperation(null);
-    }
-  }, [bridge, imagesAccepted]);
-
   const removeImage = useCallback((id: string) => {
     if (busyRef.current) return;
     const removed = imagesRef.current.find((image) => image.id === id);
@@ -429,7 +409,7 @@ export function useAgentTaskCreation({ workspaceId, repository, initialLaunch, b
     void bridge().discardAgentDraftAttachments([id]).catch(() => {});
   }, [bridge]);
 
-  // Long text a web page attached waits in main by id until the task exists; its line in the draft names the file it becomes.
+  // A file, or long text a web page attached, waits in main by id until the task exists; its line in the draft names the file it becomes.
   const pageDrafts = useRef(new Map<string, string>());
   const clearPageDrafts = useCallback(() => {
     const ids = [...pageDrafts.current.values()];
@@ -437,7 +417,7 @@ export function useAgentTaskCreation({ workspaceId, repository, initialLaunch, b
     if (ids.length > 0) void bridge().discardPageTextDrafts(ids).catch(() => {});
   }, [bridge]);
   useEffect(() => clearPageDrafts, [clearPageDrafts]);
-  usePreparedNewTaskInput(sourceIssueNumber === null && sourceJira === null && workItemId === undefined ? workspaceId : null, input => {
+  const addInput = useCallback((input: NewTaskInput): void => {
     if (input.images.length > 0 && !imagesAccepted) {
       void bridge().discardAgentDraftAttachments(input.images.map(image => image.id)).catch(() => {});
       void bridge().discardPageTextDrafts(input.pageIds).catch(() => {});
@@ -449,11 +429,33 @@ export function useAgentTaskCreation({ workspaceId, repository, initialLaunch, b
     }));
     imagesRef.current = [...imagesRef.current, ...added];
     setImages(imagesRef.current);
-    const files = splitPages(input.text).pages.flatMap(page => page.kind === 'file' ? [page.path] : []);
+    const files = splitPages(input.text).pages.flatMap(page => savedPath(page) ?? []);
     files.forEach((path, index) => { if (input.pageIds[index] !== undefined) pageDrafts.current.set(path, input.pageIds[index]); });
     setDraft(current => [current, input.text].filter(Boolean).join('\n\n'));
     setError(null);
-  });
+  }, [bridge, imagesAccepted]);
+  usePreparedNewTaskInput(sourceIssueNumber === null && sourceJira === null && workItemId === undefined ? workspaceId : null, addInput);
+  const attach = useCallback(async (source: 'picker' | 'clipboard' = 'picker') => {
+    if (busyRef.current || source === 'clipboard' && !imagesAccepted) return;
+    busyRef.current = true;
+    setOperation('attachment');
+    try {
+      const input: NewTaskInput = source === 'clipboard' ? { images: await bridge().pasteAgentDraftAttachments(), text: '', pageIds: [] }
+        : await bridge().pickAgentDraftAttachments(imagesAccepted);
+      if (mountedRef.current) addInput(input);
+      else {
+        void bridge().discardAgentDraftAttachments(input.images.map(image => image.id)).catch(() => {});
+        void bridge().discardPageTextDrafts(input.pageIds).catch(() => {});
+      }
+    }
+    catch (failure) {
+      setError(failure instanceof Error ? failure.message : 'Unable to add files');
+    }
+    finally {
+      busyRef.current = false;
+      setOperation(null);
+    }
+  }, [addInput, bridge, imagesAccepted]);
 
   const create = useCallback(async () => {
     if (busyRef.current || selection === null || automation === null || blocker !== null || draft.trim() === '') return;
@@ -476,7 +478,7 @@ export function useAgentTaskCreation({ workspaceId, repository, initialLaunch, b
       connectionId: sourceJira.connectionId, cloudId: sourceJira.cloudId, issueId: sourceJira.id,
       key: sourceJira.key, title: sourceJira.title, body: sourceJira.body, updatedAt: sourceJira.updatedAt, ...(replaces === undefined ? {} : { replaces }),
     }, workItemId, itemLaunch?.itemSettings, itemLaunch?.browserNotes);
-    const pageIds = splitPages(message).pages.flatMap(page => page.kind === 'file' ? [pageDrafts.current.get(page.path)].filter(id => id !== undefined) : []);
+    const pageIds = splitPages(message).pages.flatMap(page => pageDrafts.current.get(savedPath(page) ?? '') ?? []);
     const sent = pageIds.length === 0 ? request : { ...request, draftPageIds: pageIds };
     // The create call blocks until the first turn is running; the backend names the step it is in meanwhile.
     let watching = true;
@@ -1065,7 +1067,7 @@ export function TaskComposer({
           providers={providers} laneId={laneId} onSelectProvider={onSelectProvider} onSelectModel={onSelectModel}
           onOpenSettings={onOpenSettings !== undefined || providers.some(provider => isDeepSeekKeyLane(provider.id)) ? openProviderSettings : undefined}
           disabled={busy} modelLabel="Model and effort for the new task" />}>
-        <AttachButton title={imagesAccepted ? 'Attach images or paste with ⌘V' : 'This model does not accept images'} enabled={imagesAccepted && !busy} onAttach={onAttach} />
+        <AddWork draft={visibleDraft} inputRef={inputRef} onDraftChange={changeVisibleDraft} onAttach={onAttach} disabled={busy} />
         {shortcuts && <TaskShortcuts draft={draft} onDraftChange={onDraftChange} disabled={busy} backports={backport} reference={reference} onReferenceChange={onReferenceChange} />}
       </Composer>
     </div>

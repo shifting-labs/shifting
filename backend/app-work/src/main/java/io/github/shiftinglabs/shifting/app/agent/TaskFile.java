@@ -13,25 +13,22 @@
  */
 package io.github.shiftinglabs.shifting.app.agent;
 
-import com.google.common.base.Utf8;
-
 import java.util.regex.Pattern;
 
 import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.Objects.requireNonNull;
 
-/** A web page's text a person attached to a task, kept as a file in its worktree under a plain name. */
-public record PageText(String name, String text)
+/** A file attached to a task, such as a web page's text or one the user picked, under the name it gets in the task's folder. */
+public record TaskFile(String name, byte[] bytes)
 {
-    /** The most a page's text may hold, in UTF-8 bytes. */
     public static final int MAX_BYTES = 20 * 1024 * 1024;
-    private static final Pattern NAME = Pattern.compile("[a-z0-9][a-z0-9-]{0,62}\\.txt");
+    private static final Pattern NAME = Pattern.compile("[A-Za-z0-9](?:[A-Za-z0-9._-]{0,98}[A-Za-z0-9_-])?");
 
-    public PageText
+    public TaskFile
     {
         requireNonNull(name, "name is null");
-        requireNonNull(text, "text is null");
-        checkArgument(NAME.matcher(name).matches(), "A page's file name is lower-case letters, digits and dashes, ending in .txt");
-        checkArgument(Utf8.encodedLength(text) <= MAX_BYTES, "A page's text must be under 20 MB");
+        requireNonNull(bytes, "bytes is null");
+        checkArgument(NAME.matcher(name).matches(), "A file name is letters, digits, dots, dashes and underscores, starting with a letter or digit");
+        checkArgument(bytes.length <= MAX_BYTES, "%s must be 20 MB or less", name);
     }
 }

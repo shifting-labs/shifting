@@ -507,12 +507,17 @@ it('gives a task a page\'s text: short in the message, long as a file in its fol
     text: `Text of “Run 42” from https://ci.example.com/runs/42, saved as .shifting-pages/run-42.txt (9 KB). Read the parts you need. ${PAGE_NOTE}`,
   });
   const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
-  expect([url, init.method, new Headers(init.headers).get('X-Page-Name'), init.body]).toEqual([
+  expect([url, init.method, new Headers(init.headers).get('X-Page-Name'), Buffer.from(init.body as Uint8Array).toString()]).toEqual([
     'http://127.0.0.1:9527/agent/tasks/task/pages?workspaceId=workspace', 'POST', 'run-42.txt', 'x'.repeat(9000),
   ]);
   take.mockReturnValueOnce({ ...page, text: 'y'.repeat(9000) });
   const draft = await handle('agent:attachments:page-text-draft') as { text: string; pageId: string };
   expect(draft.text).toContain('saved as .shifting-pages/run-42.txt (9 KB)');
+  // Another of that name waits under its own, and is let go of with its chip.
+  take.mockReturnValueOnce({ ...page, text: 'z'.repeat(9000) });
+  const same = await handle('agent:attachments:page-text-draft') as { text: string; pageId: string };
+  expect(same.text).toContain('saved as .shifting-pages/run-42-2.txt (9 KB)');
+  handle('agent:attachments:discard-page-drafts', [same.pageId]);
   fetch.mockClear();
   await Promise.resolve(handle('agent:tasks:create', { taskId: 'task', workspaceId: 'workspace', message: draft.text, laneId: 'codex-cli', defaults: {}, idempotencyKey: 'key',
     draftPageIds: [draft.pageId] })).catch(() => {});

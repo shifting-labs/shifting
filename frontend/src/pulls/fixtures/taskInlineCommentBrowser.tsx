@@ -97,7 +97,7 @@ async function scenario(mode: 'idle' | 'queued' | 'unsent' | 'published'): Promi
     listener({ subscriptionId: 'inline', taskId, kind: 'state', state: 'open' });
     return () => {};
   };
-  bridge.pickAgentAttachments = async () => [{ id: 'draft-image', name: 'draft.png', mediaType: 'image/png', byteSize: 1, width: 1, height: 1 }];
+  bridge.pickAgentAttachments = async () => ({ attachments: [{ id: 'draft-image', name: 'draft.png', mediaType: 'image/png', byteSize: 1, width: 1, height: 1 }], text: '' });
   bridge.readAgentAttachment = async () => { throw new Error('Image preview is unavailable in this fixture'); };
   bridge.listLocalReviewComments = async query => [...saved.values()].filter(thread => 'taskId' in query
     ? thread.taskId === query.taskId : thread.repo === query.repo && thread.number === query.number);
@@ -212,7 +212,7 @@ async function scenario(mode: 'idle' | 'queued' | 'unsent' | 'published'): Promi
     render(); await settle();
     const composer = fixtureElement<HTMLTextAreaElement>('[aria-label="Message the agent"]', host, 'Live task must load its normal composer');
     changeInput(composer, 'Keep my unrelated draft'); await settle();
-    const attach = host.querySelector<HTMLButtonElement>('[aria-label="Attach an image"]');
+    const attach = host.querySelector<HTMLButtonElement>('[aria-label="Add files or photos"]');
     assert(attach !== null && !attach.disabled, 'Fixture must exercise a retained image attachment');
     attach.click(); await settle();
     if (mode === 'idle') {

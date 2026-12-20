@@ -40,6 +40,7 @@ import java.util.Optional;
 import java.util.function.Consumer;
 
 import static io.github.shiftinglabs.shifting.agent.core.AgentTaskFixtures.created;
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -134,7 +135,8 @@ class TestInteractiveTaskAdmission
         AgentTask inWorktree = created(id, Optional.of("workspace"), true, "Work", AgentLaneId.CODEX_CLI, RepositoryIdentity.valueOf("example/project"),
                 worktree, defaults, Instant.EPOCH);
         InteractiveTaskStart withPage = new InteractiveTaskStart(id, "workspace", "Read .shifting-pages/run-42.txt", AgentLaneId.CODEX_CLI, defaults, "page:request",
-                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), ImmutableList.of(), ImmutableList.of(new PageText("run-42.txt", "npm ERR! 403")));
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), ImmutableList.of(),
+                ImmutableList.of(new TaskFile("run-42.txt", "npm ERR! 403".getBytes(UTF_8))));
         when(creator.create(any(), anyString(), anyString(), any(), any(), anyString(), any(), any(), any(), any(), any())).thenReturn(inWorktree);
         when(tasks.get(id)).thenReturn(inWorktree);
         List<String> seen = new ArrayList<>();

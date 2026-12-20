@@ -27,7 +27,7 @@ import { errorMessage } from '../errorMessage';
 import { isDeepSeekKeyLane, laneLabel, providerAvailable } from '../settings/model';
 import { settingsRoute } from '../settings/routes';
 import type {
-  AgentApprovalDecision,
+  AgentAttachmentDto, AgentApprovalDecision,
   AgentCapabilitiesDto,
   AgentInputDeliveryDto,
   AgentPendingApprovalDto,
@@ -239,7 +239,7 @@ export default function AgentTaskScreen({
   const submissionRef = useRef<DraftSubmissionTracker | null>(null);
   if (submissionRef.current === null) submissionRef.current = createDraftSubmissionTracker();
   const submissions = submissionRef.current;
-  usePreparedAgentInput(taskId, (text, attachments) => {
+  const addInput = (text: string, attachments: AgentAttachmentDto[]) => {
     const draft = stateRef.current;
     // A picture a web page attached is refused here, as the image button refuses one, when the task's model can't read it.
     if (attachments.length > 0 && !acceptsPictures(draft) && splitPages(text).pages.some(page => page.kind === 'picture')) {
@@ -254,7 +254,8 @@ export default function AgentTaskScreen({
     composer.write(message);
     dispatch({ type: 'attachments/added', attachments });
     composerRef.current?.focus();
-  });
+  };
+  usePreparedAgentInput(taskId, addInput);
   const inlineSending = useRef(false);
   const ciSending = useRef(false);
   const ciRequest = useRef<{ runId: string; message: string; key: string; expectedTurnId?: string } | null>(null);
@@ -1069,16 +1070,14 @@ export default function AgentTaskScreen({
   const attach = (source: 'picker' | 'clipboard' = 'picker') => run(async () => {
     const current = stateRef.current;
     const status = runtimeStatus(current);
-    if (attachmentPendingRef.current || current.sending || !acceptsPictures(current) || (status !== 'idle' && status !== 'running')) return;
+    if (attachmentPendingRef.current || current.sending || source === 'clipboard' && !acceptsPictures(current) || (status !== 'idle' && status !== 'running')) return;
     attachmentPendingRef.current = true;
     setAttaching(true);
     dispatch({ type: 'composer/sending', sending: true });
     try {
-      const stored = await (source === 'clipboard' ? live().pasteAgentAttachments(taskId, workspaceId) : live().pickAgentAttachments(taskId, workspaceId));
-      if (!mountedRef.current || stateRef.current.task?.id !== taskId || stored.length === 0) return;
-      const draft = stateRef.current;
-      submissions.draftChanged(taskId, composer.read(), [...draft.attachments, ...stored].map((attachment) => attachment.id));
-      dispatch({ type: 'attachments/added', attachments: stored });
+      const { attachments, text } = source === 'clipboard' ? { attachments: await live().pasteAgentAttachments(taskId, workspaceId), text: '' }
+        : await live().pickAgentAttachments(taskId, workspaceId, acceptsPictures(current));
+      if (mountedRef.current && stateRef.current.task?.id === taskId && (attachments.length > 0 || text !== '')) addInput(text, attachments);
     }
     finally {
       attachmentPendingRef.current = false;

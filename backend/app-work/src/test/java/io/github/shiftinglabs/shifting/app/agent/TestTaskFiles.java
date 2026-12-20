@@ -13,7 +13,7 @@
  */
 package io.github.shiftinglabs.shifting.app.agent;
 
-import com.google.common.base.Strings;
+import com.google.common.collect.ImmutableList;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -26,18 +26,23 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-class TestTaskPageFiles
+class TestTaskFiles
 {
     @Test
-    void savesThePageWhereGitNeverSeesIt(@TempDir Path worktree)
+    void savesTheFileWhereGitNeverSeesIt(@TempDir Path worktree)
             throws Exception
     {
         git(worktree, "init", "-q");
-        PageFile first = TaskPageFiles.write(worktree, new PageText("run-42.txt", "npm ERR! 403 Forbidden\nÜnïcode"));
-        PageFile second = TaskPageFiles.write(worktree, new PageText("run-42.txt", "again"));
-        assertThat(first).isEqualTo(new PageFile(".shifting-pages/run-42.txt", "npm ERR! 403 Forbidden\nÜnïcode".getBytes(UTF_8).length));
-        assertThat(second.path()).isEqualTo(".shifting-pages/run-42-2.txt");
-        assertThat(Files.readString(worktree.resolve(first.path()))).isEqualTo("npm ERR! 403 Forbidden\nÜnïcode");
+        byte[] log = "npm ERR! 403 Forbidden\nÜnïcode".getBytes(UTF_8);
+        byte[] report = {0x25, 0x50, 0x44, 0x46, 0, (byte) 0xFF};
+        assertThat(TaskFiles.write(worktree, new TaskFile("run-42.txt", log))).isEqualTo(new SavedTaskFile(".shifting-pages/run-42.txt", log.length));
+        assertThat(TaskFiles.write(worktree, new TaskFile("run-42.txt", report)).path()).isEqualTo(".shifting-pages/run-42-2.txt");
+        assertThat(TaskFiles.write(worktree, new TaskFile("Report_v1.2.pdf", report)).path()).isEqualTo(".shifting-pages/Report_v1.2.pdf");
+        assertThat(TaskFiles.write(worktree, new TaskFile("Report_v1.2.pdf", log)).path()).isEqualTo(".shifting-pages/Report_v1.2-2.pdf");
+        assertThat(TaskFiles.write(worktree, new TaskFile("Makefile", log)).path()).isEqualTo(".shifting-pages/Makefile");
+        assertThat(TaskFiles.write(worktree, new TaskFile("Makefile", log)).path()).isEqualTo(".shifting-pages/Makefile-2");
+        assertThat(Files.readAllBytes(worktree.resolve(".shifting-pages/run-42.txt"))).isEqualTo(log);
+        assertThat(Files.readAllBytes(worktree.resolve(".shifting-pages/Report_v1.2.pdf"))).isEqualTo(report);
         assertThat(Files.readString(worktree.resolve(".shifting-pages/.gitignore"))).isEqualTo("*\n");
         assertThat(git(worktree, "status", "--porcelain", "--untracked-files=all")).isEmpty();
     }
@@ -46,21 +51,21 @@ class TestTaskPageFiles
     void neverFollowsALinkInPlaceOfTheFolder(@TempDir Path worktree, @TempDir Path elsewhere)
             throws IOException
     {
-        Files.createSymbolicLink(worktree.resolve(TaskPageFiles.FOLDER), elsewhere);
-        assertThatThrownBy(() -> TaskPageFiles.write(worktree, new PageText("run-42.txt", "text"))).hasMessageContaining("is a link");
+        Files.createSymbolicLink(worktree.resolve(TaskFiles.FOLDER), elsewhere);
+        assertThatThrownBy(() -> TaskFiles.write(worktree, new TaskFile("run-42.txt", new byte[1]))).hasMessageContaining("is a link");
         try (Stream<Path> files = Files.list(elsewhere)) {
             assertThat(files).isEmpty();
         }
     }
 
     @Test
-    void refusesOddNamesAndTextOver20Megabytes()
+    void refusesNamesThatCouldLeaveTheFolderAndFilesOver20Megabytes()
     {
-        assertThatThrownBy(() -> new PageText("../escape.txt", "text")).hasMessageContaining("file name");
-        assertThatThrownBy(() -> new PageText("Run 42.txt", "text")).hasMessageContaining("file name");
-        assertThatThrownBy(() -> new PageText("run-42.md", "text")).hasMessageContaining("file name");
-        assertThatThrownBy(() -> new PageText("big.txt", Strings.repeat("a", PageText.MAX_BYTES + 1))).hasMessageContaining("20 MB");
-        assertThat(new PageText("big.txt", Strings.repeat("a", PageText.MAX_BYTES)).name()).isEqualTo("big.txt");
+        for (String name : ImmutableList.of("", "../escape.txt", "a/b.txt", "a\\b.txt", ".gitignore", "..", "Run 42.txt", "name.", "a".repeat(101))) {
+            assertThatThrownBy(() -> new TaskFile(name, new byte[1])).as(name).hasMessageContaining("file name");
+        }
+        assertThatThrownBy(() -> new TaskFile("big.zip", new byte[TaskFile.MAX_BYTES + 1])).hasMessageContaining("20 MB");
+        assertThat(new TaskFile("big.zip", new byte[TaskFile.MAX_BYTES]).name()).isEqualTo("big.zip");
     }
 
     private static String git(Path directory, String... arguments)

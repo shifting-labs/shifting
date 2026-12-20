@@ -142,7 +142,7 @@ function body(
 }
 
 function renderBody(state: Partial<TaskBodyState>, props: TaskBodyProps = {}): string {
-  return renderTaskBody(state, { models: MODELS, ...props });
+  return renderTaskBody(state, { models: MODELS, onAttach: () => {}, ...props });
 }
 
 const css = readFileSync(resolve(process.cwd(), 'src/css/agents.css'), 'utf8');
@@ -242,7 +242,7 @@ describe('agent task layout', () => {
     expect(markup).toContain('class="agt-compose is-fat is-new-task"');
     const box = markup.slice(markup.indexOf('class="agt-compose__box"'), markup.indexOf('class="agt-compose__under"'));
     const under = markup.slice(markup.indexOf('class="agt-compose__under"'));
-    expect(box).toContain('aria-label="Attach an image"');
+    expect(box).toContain('aria-label="Add work"');
     expect(box).toContain('Add /contribute to the composer');
     expect(box).toContain('class="agt-send"');
     expect(box).not.toContain('agt-picker__chip');
@@ -258,7 +258,7 @@ describe('agent task layout', () => {
     const box = markup.slice(markup.indexOf('class="agt-compose__box"'), markup.indexOf('class="agt-compose__row"'));
     expect(box).toContain('<textarea');
     expect(box.match(/<button/g)).toHaveLength(1);
-    expect(box.indexOf('aria-label="Attach an image"')).toBeLessThan(box.indexOf('<textarea'));
+    expect(box.indexOf('aria-label="Add files or photos"')).toBeLessThan(box.indexOf('<textarea'));
     // What the agent runs on stands at the row's right end.
     const row = markup.slice(markup.indexOf('class="agt-compose__row"'));
     expect(row.indexOf('aria-label="Send message"')).toBeLessThan(row.indexOf('class="agt-compose__end"'));
@@ -1696,16 +1696,16 @@ describe('agent task detail', () => {
     const loadingImage = render(true);
     expect(loadingImage).not.toMatch(/<textarea[^>]*disabled/);
     expect(loadingImage).toMatch(/aria-label="Send message"[^>]*disabled/);
-    expect(loadingImage).toMatch(/aria-label="Attach an image"[^>]*disabled/);
+    expect(loadingImage).toMatch(/aria-label="Add files or photos"[^>]*disabled/);
     expect(render(false)).toMatch(/<textarea[^>]*disabled/);
   });
 
-  it('offers the image control only for a model that accepts images, and shows drafts and previews', () => {
+  it('takes files for any model, says when it reads no pictures, and shows drafts and previews', () => {
     const vision = { ...task('t-1', 'OPEN', 'x'), defaults: { model: 'gpt-5.6-codex', effort: 'high', permissionPolicy: 'AUTO' } };
     const withImages = body({ task: vision, connection: 'open', attachments: [
       { id: 'att-1', name: 'stack-trace.png', mediaType: 'image/png', byteSize: 212 * 1024, width: 800, height: 600 },
     ] }, {}, {}, { 'att-1': { status: 'ready', url: 'blob:draft' } });
-    expect(withImages).toMatch(/<button[^>]*class="agt-compose__chip is-icon agt-attach"[^>]*title="5.6 Terra accepts images"[^>]*>/);
+    expect(withImages).toMatch(/<button[^>]*class="agt-compose__chip is-icon agt-attach"[^>]*title="Add files or photos \(⌘U\), or paste a picture with ⌘V"[^>]*>/);
     expect(withImages).not.toMatch(/<button[^>]*class="agt-compose__chip is-icon agt-attach"[^>]*disabled/);
     expect(withImages).toMatch(/<button[^>]*aria-label="Preview image stack-trace.png"/);
     expect(withImages).toContain('<img class="agt-thumb" src="blob:draft" alt="stack-trace.png"');
@@ -1716,14 +1716,14 @@ describe('agent task detail', () => {
 
     const textOnly = { ...vision, defaults: { ...vision.defaults, model: 'text-only' } };
     const noImages = body({ task: textOnly, connection: 'open' });
-    expect(noImages).toMatch(/<button[^>]*class="agt-compose__chip is-icon agt-attach"[^>]*title="Text only does not accept images"[^>]*disabled/);
+    expect(noImages).toMatch(/<button[^>]*class="agt-compose__chip is-icon agt-attach"[^>]*title="Add files \(⌘U\); Text only doesn’t read pictures">/);
 
     const providerWithoutImages = body({
       task: vision,
       connection: 'open',
       capabilities: { ...CAPABILITIES, attachmentMediaTypes: ['text/plain'] },
     });
-    expect(providerWithoutImages).toMatch(/<button[^>]*class="agt-compose__chip is-icon agt-attach"[^>]*disabled/);
+    expect(providerWithoutImages).toContain('title="Add files (⌘U); 5.6 Terra doesn’t read pictures"');
 
     const attachment = { id: 'att-1', name: 'stack-trace.png', mediaType: 'image/png', byteSize: 212 * 1024, width: 800, height: 600 };
     const loading = body({ task: vision, connection: 'open', attachments: [attachment] }, {}, {}, { 'att-1': { status: 'loading' } });

@@ -58,9 +58,9 @@ import io.github.shiftinglabs.shifting.app.agent.InteractiveTaskNaming;
 import io.github.shiftinglabs.shifting.app.agent.InteractiveTaskStart;
 import io.github.shiftinglabs.shifting.app.agent.IssueDevelopmentService;
 import io.github.shiftinglabs.shifting.app.agent.JiraSourceInput;
-import io.github.shiftinglabs.shifting.app.agent.PageFile;
-import io.github.shiftinglabs.shifting.app.agent.PageText;
-import io.github.shiftinglabs.shifting.app.agent.TaskPageFiles;
+import io.github.shiftinglabs.shifting.app.agent.SavedTaskFile;
+import io.github.shiftinglabs.shifting.app.agent.TaskFile;
+import io.github.shiftinglabs.shifting.app.agent.TaskFiles;
 import io.github.shiftinglabs.shifting.app.agent.runtime.AgentStartupRecovery;
 import io.github.shiftinglabs.shifting.app.agent.runtime.LaneAgents;
 import io.github.shiftinglabs.shifting.app.ci.CiAutofixService;
@@ -127,7 +127,6 @@ import static com.google.common.collect.ImmutableMap.toImmutableMap;
 import static com.google.common.collect.ImmutableSet.toImmutableSet;
 import static io.github.shiftinglabs.shifting.app.utils.ContextText.ellipsize;
 import static io.github.shiftinglabs.shifting.core.domain.Checks.checkText;
-import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.Comparator.comparing;
 import static java.util.Objects.requireNonNull;
 
@@ -288,10 +287,10 @@ public class AgentController
             throws IOException
     {
         List<MultipartFile> pictures = Optional.ofNullable(images).orElse(ImmutableList.of());
-        List<MultipartFile> texts = Optional.ofNullable(pages).orElse(ImmutableList.of());
-        checkArgument(!pictures.isEmpty() || !texts.isEmpty(), "Attach an image or a page");
+        List<MultipartFile> others = Optional.ofNullable(pages).orElse(ImmutableList.of());
+        checkArgument(!pictures.isEmpty() || !others.isEmpty(), "Attach an image or a file");
         checkArgument(pictures.size() <= 8, "Attach up to 8 images");
-        checkArgument(texts.size() <= 2, "Attach up to 2 pages");
+        checkArgument(others.size() <= 8, "Attach up to 8 files");
         ImmutableList.Builder<StoreAgentAttachmentCommand> attachments = ImmutableList.builder();
         for (MultipartFile image : pictures) {
             checkArgument(image.getSize() <= 10L * 1024 * 1024, "Image must be under 10 MiB");
@@ -301,11 +300,11 @@ public class AgentController
                     Optional.ofNullable(image.getContentType()).orElse("application/octet-stream"),
                     image.getBytes()));
         }
-        ImmutableList.Builder<PageText> pageTexts = ImmutableList.builder();
-        for (MultipartFile page : texts) {
-            pageTexts.add(new PageText(Optional.ofNullable(page.getOriginalFilename()).orElse(""), new String(page.getBytes(), UTF_8)));
+        ImmutableList.Builder<TaskFile> files = ImmutableList.builder();
+        for (MultipartFile file : others) {
+            files.add(new TaskFile(Optional.ofNullable(file.getOriginalFilename()).orElse(""), file.getBytes()));
         }
-        return createTask(request, attachments.build(), pageTexts.build());
+        return createTask(request, attachments.build(), files.build());
     }
 
     private ResponseEntity<InteractiveAgentHttpContract.TaskResponse> createTask(InteractiveAgentHttpContract.CreateTaskRequest request, List<StoreAgentAttachmentCommand> uploads)
@@ -314,7 +313,7 @@ public class AgentController
     }
 
     private ResponseEntity<InteractiveAgentHttpContract.TaskResponse> createTask(InteractiveAgentHttpContract.CreateTaskRequest request, List<StoreAgentAttachmentCommand> uploads,
-            List<PageText> pages)
+            List<TaskFile> files)
     {
         TaskId taskId = TaskId.valueOf(request.taskId());
         sendTiming.debug("send-timing phase=task.request.begin epochMs={} taskId={} turnId=-", System.currentTimeMillis(), taskId);
@@ -336,7 +335,7 @@ public class AgentController
                 request.jiraSource(),
                 request.workItemId(),
                 uploads,
-                pages);
+                files);
         AgentTask task = request.itemSettings().map(item -> itemStarter.startConfigured(start, item)).orElseGet(() -> taskStarter.start(start));
         InteractiveAgentHttpContract.TaskResponse response = taskResponse(task);
         sendTiming.debug("send-timing phase=task.request.end epochMs={} taskId={} turnId=-", System.currentTimeMillis(), taskId);
@@ -561,17 +560,17 @@ public class AgentController
         return ResponseEntity.status(HttpStatus.CREATED).body(AgentHttpModels.attachment(stored));
     }
 
-    /** A web page's text for a running task: saved in its worktree, where the message names it for the agent to read. */
+    /** A file or a web page's text for a running task: saved in its worktree, where the message names it for the agent to read. */
     @PostMapping("/tasks/{taskId}/pages")
-    public ResponseEntity<PageFile> storePage(
+    public ResponseEntity<SavedTaskFile> storeFile(
             @PathVariable String taskId,
             @RequestParam String workspaceId,
             @RequestHeader("X-Page-Name") String name,
-            @RequestBody byte[] text)
+            @RequestBody byte[] bytes)
     {
         AgentTask task = taskService.getInteractive(workspaceId, TaskId.valueOf(taskId));
-        checkState(task.worktreeRemovedAt().isEmpty(), "This task's folder is gone, so the page can't be saved");
-        return ResponseEntity.status(HttpStatus.CREATED).body(TaskPageFiles.write(task.worktree(), new PageText(name, new String(text, UTF_8))));
+        checkState(task.worktreeRemovedAt().isEmpty(), "This task's folder is gone, so the file can't be saved");
+        return ResponseEntity.status(HttpStatus.CREATED).body(TaskFiles.write(task.worktree(), new TaskFile(name, bytes)));
     }
 
     @GetMapping("/tasks/{taskId}/attachments/{attachmentId}")

@@ -156,9 +156,9 @@ public class InteractiveAgentTaskStarter
                     .map(StoredAgentAttachment::input)
                     .collect(toImmutableList());
             SendTiming.mark("task.attachments.end", taskId, "-");
-            if (!replay && !start.pages().isEmpty()) {
+            if (!replay && !start.files().isEmpty()) {
                 Path worktree = taskService.get(taskId).worktree();
-                start.pages().forEach(page -> TaskPageFiles.write(worktree, page));
+                start.files().forEach(file -> TaskFiles.write(worktree, file));
             }
             startupProgress.record(taskId, AgentTaskStartupProgress.Phase.SESSION);
             StartAgentTurnCommand command = StartAgentTurnCommand.trustedInitialInteractiveTurn(

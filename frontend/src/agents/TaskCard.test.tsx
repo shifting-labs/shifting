@@ -240,8 +240,7 @@ describe('new task image composer', () => {
 
   it('shows clickable image thumbnails with an accessible remove control and no filename row', () => {
     const markup = renderToStaticMarkup(<TaskComposer {...props} images={[{ id: 'draft-1', name: 'failure.png', url: 'blob:preview' }]} onRemoveImage={() => {}} />);
-    expect(markup).toMatch(/aria-label="Attach an image"[^>]*title="Attach images or paste with ⌘V"[^>]*>/);
-    expect(markup).not.toMatch(/aria-label="Attach an image"[^>]*disabled/);
+    expect(markup).not.toMatch(/aria-label="Add files or work"[^>]*disabled/);
     expect(markup).toContain('src="blob:preview" alt="failure.png"');
     expect(markup).toMatch(/<button[^>]*aria-label="Preview image failure.png"/);
     expect(markup).toContain('aria-label="Remove image failure.png"');
@@ -249,13 +248,10 @@ describe('new task image composer', () => {
     expect(markup.replace(/<[^>]*>/g, '')).not.toContain('failure.png');
   });
 
-  it('requires model and provider image support, and disables attachment mutation during submission', () => {
-    expect(renderToStaticMarkup(<TaskComposer {...props} models={MODELS} />))
-      .toMatch(/aria-label="Attach an image"[^>]*disabled/);
-    expect(renderToStaticMarkup(<TaskComposer {...props} providers={PROVIDERS} />))
-      .toMatch(/aria-label="Attach an image"[^>]*disabled/);
+  it('takes files for any model, and none during submission', () => {
+    expect(renderToStaticMarkup(<TaskComposer {...props} models={MODELS} />)).toMatch(/aria-label="Add files or work"(?![^>]*disabled)/);
     const busy = renderToStaticMarkup(<TaskComposer {...props} busy images={[{ id: 'draft-1', name: 'failure.png', url: 'blob:preview' }]} />);
-    expect(busy).toMatch(/aria-label="Attach an image"[^>]*disabled/);
+    expect(busy).toMatch(/aria-label="Add files or work"[^>]*disabled/);
     expect(busy).toMatch(/aria-label="Remove image failure.png"[^>]*disabled/);
     expect(busy).toMatch(/aria-label="Send — creates the task"[^>]*disabled/);
     expect(busy).toMatch(/<textarea[^>]*aria-label="Describe a task"[^>]*disabled/);
@@ -277,6 +273,6 @@ describe('new task image composer', () => {
     expect(markup).toContain('deepseek-v4-pro');
     expect(markup).toContain('Automation controls');
     expect(markup).not.toContain('No automatic delivery');
-    expect(markup).toMatch(/aria-label="Attach an image"[^>]*disabled/);
+    expect(markup).toMatch(/aria-label="Add files or work"(?![^>]*disabled)/);
   });
 });

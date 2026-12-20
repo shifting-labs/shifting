@@ -14,7 +14,7 @@
 import { FileText, Image } from 'lucide-react';
 import { useState } from 'react';
 import { ContextChip } from '../ContextChip';
-import { pageDetail, type PageBlock } from './pageBlocks';
+import { pageDetail, savedPath, type PageBlock } from './pageBlocks';
 
 /**
  * What web pages attached to a message, one chip each, in place of the lines the agent reads. A picture shows its thumbnail; a page's
@@ -37,7 +37,7 @@ export default function PageChips({ pages, thumbnail, onRemove, disabled = false
         return <ContextChip key={`${index}:${page.source.length}`} name={page.title} detail={pageDetail(page)}
           icon={picture !== undefined ? <img className="page-chips__thumb" src={picture} alt="" />
             : page.kind === 'picture' ? <Image size={14} aria-hidden="true" /> : <FileText size={14} aria-hidden="true" />}
-          title={page.kind === 'file' ? `${page.url}\nSaved as ${page.path}; the agent reads the parts it needs.` : page.url}
+          title={savedPath(page) === null ? page.url : `${page.url}\nSaved as ${savedPath(page)}; the agent reads the parts it needs.`.trim()}
           open={page.kind === 'text' ? open === index : undefined}
           onOpen={page.kind === 'text' ? () => setOpen(current => current === index ? null : index) : undefined}
           removeLabel={`Leave out ${page.title}`}

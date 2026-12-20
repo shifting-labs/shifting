@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { expect, it } from 'vitest';
-import { joinPages, PAGE_NOTE, pageDetail, splitPages } from './pageBlocks';
+import { joinPages, PAGE_NOTE, pageDetail, savedPath, splitPages, uploadLine } from './pageBlocks';
 
 const picture = `Picture of “release.yml · Run #42” from https://ci.example.com/runs/42, attached as release-yml-run-42.png. ${PAGE_NOTE}`;
 const text = `Text of “release.yml · Run #42” from https://ci.example.com/runs/42. ${PAGE_NOTE}\n\`\`\`\`\nnpm ERR! code E403\n\`\`\`js\nx()\n\`\`\`\n\`\`\`\``;
@@ -42,6 +42,15 @@ it('takes the page blocks off the end of a message as chips', () => {
   expect(joinPages(words, pages)).toBe(draft);
   expect(joinPages('', pages.slice(2))).toBe(file);
   expect(splitPages(file)).toEqual({ words: '', pages: [pages[2]] });
+});
+
+it('takes the user’s own files off the end too, by the name they have on the Mac', () => {
+  const lines = [uploadLine('Q4 “final” report.pdf', { path: '.shifting-pages/Q4-final-report.pdf', bytes: 1_500_000 }), uploadLine('报告.csv', { path: '.shifting-pages/file.csv', bytes: 12 })];
+  expect(lines[0]).toBe('File “Q4 final report.pdf”, saved as .shifting-pages/Q4-final-report.pdf (1.4 MB). Read the parts you need.');
+  const { words, pages } = splitPages(`Check these.\n\n${lines.join('\n\n')}\n\n${file}`);
+  expect([words, pages.map(page => [page.title, pageDetail(page), savedPath(page)])]).toEqual(['Check these.', [
+    ['Q4 final report.pdf', '1.4 MB', '.shifting-pages/Q4-final-report.pdf'], ['报告.csv', '1 KB', '.shifting-pages/file.csv'],
+    ['Run #42 raw log', 'Page text · 1.2 MB · in the task\'s folder', '.shifting-pages/run-42.txt']]]);
 });
 
 it('keeps the words exactly as typed, blank lines included', () => {

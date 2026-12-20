@@ -17,6 +17,7 @@ import { assert, changeInput, element, settle, until } from '../../fixtures/harn
 import AgentTaskScreen from '../AgentTaskScreen';
 import AgentTasksView from '../AgentTasksView';
 import { prepareAgentInput, prepareNewTaskInput } from '../preparedInput';
+import { uploadLine } from '../pageBlocks';
 import { createPreviewBridge, PREVIEW_CATALOG } from './previewBridge';
 import type { AgentAttachmentDto, CreateAgentTaskRequest, StartAgentTurnRequest } from '../../types';
 import '../../css/base.css';
@@ -25,6 +26,7 @@ const PICTURE = 'Picture of “release.yml · Run #42” from https://ci.example
 const OTHER = 'Picture of “Docs” from https://docs.example.com/, attached as docs.png';
 const TEXT = 'Text of “release.yml · Run #42” from https://ci.example.com/runs/42:\n```\nnpm ERR! code E403\nnpm ERR! The token used to publish has expired.\n```';
 const FILE = 'Text of “Run #42 raw log” from https://ci.example.com/runs/42/raw, saved as .shifting-pages/run-42.txt (1.2 MB). Read the parts you need.';
+const UPLOAD = uploadLine('Q4 report.pdf', { path: '.shifting-pages/Q4-report.pdf', bytes: 2_000_000 });
 const image = (id: string, name: string): AgentAttachmentDto => ({ id, name, mediaType: 'image/png', byteSize: 1024, width: 16, height: 16 });
 
 function chips(host: ParentNode): string[] {
@@ -132,6 +134,68 @@ async function noPictures(): Promise<string> {
   finally { dispose(); }
 }
 
+const attachKey = () => document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'u', code: 'KeyU', metaKey: true, bubbles: true, cancelable: true }));
+
+/** ⌘U adds the user's own files where the caret is: to a task at once, and to a new task until it starts. Any model takes them. */
+async function ownFiles(): Promise<string> {
+  const bridge = createPreviewBridge('workspace-1');
+  const taskId = bridge.events[0].taskId;
+  const asked: unknown[][] = [];
+  bridge.pickAgentAttachments = async (...args) => { asked.push(args); return { attachments: [], text: UPLOAD }; };
+  const picks = [{ images: [], text: UPLOAD, pageIds: ['report'] }, { images: [], text: '', pageIds: [] }];
+  bridge.pickAgentDraftAttachments = async (...args) => { asked.push(args); return picks.shift() ?? { images: [], text: UPLOAD, pageIds: ['again'] }; };
+  const dropped: string[] = [];
+  bridge.discardPageTextDrafts = async ids => { dropped.push(...ids); };
+  const { host, root, dispose } = createFixtureRoot();
+  host.style.cssText = 'height:760px;width:900px';
+  try {
+    flushSync(() => root.render(<AgentTaskScreen workspaceId="workspace-1" taskId={taskId} bridge={bridge} />));
+    await until(() => host.querySelector('.agt-compose__input:not(:disabled)') !== null, 'The task opens');
+    for (let frame = 0; frame < 10; frame++) await settle();
+    const button = element<HTMLButtonElement>('[aria-label="Add files or photos"]', host);
+    assert(!button.disabled && button.title.includes('⌘U'), `A model without pictures still takes files: ${button.title}`);
+    host.querySelector<HTMLElement>('.agt-compose__input')?.blur();
+    attachKey();
+    await settle();
+    assert(asked.length === 0, 'With the caret elsewhere ⌘U adds nothing');
+    element<HTMLTextAreaElement>('.agt-compose__input', host).focus();
+    attachKey();
+    await until(() => chips(host).length === 1, 'The file shows as a chip');
+    assert(chips(host)[0] === 'Q4 report.pdf1.9 MB' && JSON.stringify(asked) === JSON.stringify([[taskId, 'workspace-1', false]]), `By its own name, once: ${chips(host)[0]} ${JSON.stringify(asked)}`);
+
+    asked.length = 0;
+    flushSync(() => root.render(<AgentTasksView workspaceId="workspace-1" bridge={bridge} onOpenTask={() => {}} onOpenReview={() => {}} />));
+    await until(() => host.querySelector('[aria-label="Add files or work"]:not(:disabled)') !== null, 'The new task opens');
+    const input = element<HTMLTextAreaElement>('[aria-label="Describe a task"]', host);
+    changeInput(input, 'Check the totals');
+    await settle();
+    element<HTMLButtonElement>('button[aria-label="Add files or work"]', host).click();
+    await settle();
+    const rows = [...host.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')];
+    assert(rows[0].textContent === 'Add files or photos⌘U' && rows.length > 1, `Files come first, then work: ${rows.map(row => row.textContent).join()}`);
+    rows[0].click();
+    await until(() => chips(host).length === 1 && host.querySelector('[role="menu"]') === null, 'The file waits with the new task');
+    assert(input.value === 'Check the totals', 'The words stay as they were');
+    input.focus();
+    attachKey();
+    await until(() => asked.length === 2, '⌘U asks for more');
+    await settle();
+    assert(chips(host).length === 1, 'Cancelled, it changes nothing');
+    host.querySelector<HTMLButtonElement>('[aria-label="Leave out Q4 report.pdf"]')?.click();
+    await until(() => chips(host).length === 0 && dropped.join() === 'report', `Left out, the file is let go of: ${dropped.join()}`);
+    input.focus();
+    attachKey();
+    await until(() => chips(host).length === 1, 'It can be added again');
+    await until(() => host.querySelector<HTMLButtonElement>('[aria-label="Send — creates the task"]')?.disabled === false, 'The task can start');
+    element<HTMLButtonElement>('[aria-label="Send — creates the task"]', host).click();
+    await until(() => bridge.commands.some(command => command.name === 'createAgentTask'), 'Send creates the task');
+    const request = bridge.commands.find(command => command.name === 'createAgentTask')?.args[0] as CreateAgentTaskRequest;
+    assert(request.message === `Check the totals\n\n${UPLOAD}` && JSON.stringify(request.draftPageIds) === '["again"]', `The file goes with it: ${JSON.stringify(request)}`);
+    return 'a composer takes the user’s own files';
+  }
+  finally { dispose(); }
+}
+
 /** With no task open, a new task's composer takes the page; long text goes with the task as it is created. */
 async function newTask(): Promise<string> {
   const bridge = createPreviewBridge('workspace-1');
@@ -160,5 +224,5 @@ async function newTask(): Promise<string> {
 }
 
 export async function run(): Promise<string> {
-  return [await taskComposer(), await noPictures(), await newTask()].join('; ');
+  return [await taskComposer(), await noPictures(), await newTask(), await ownFiles()].join('; ');
 }

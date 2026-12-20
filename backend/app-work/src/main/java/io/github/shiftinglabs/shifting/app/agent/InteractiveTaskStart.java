@@ -39,8 +39,8 @@ public record InteractiveTaskStart(
         Optional<JiraSourceInput> jiraSource,
         Optional<String> workItemId,
         List<StoreAgentAttachmentCommand> uploads,
-        /** Web pages' text, written into the new worktree before the first turn, which names where they went. */
-        List<PageText> pages)
+        /** Files and web pages' text, written into the new worktree before the first turn, which names where they went. */
+        List<TaskFile> files)
 {
     public InteractiveTaskStart
     {
@@ -55,6 +55,6 @@ public record InteractiveTaskStart(
         requireNonNull(jiraSource, "jiraSource is null");
         requireNonNull(workItemId, "workItemId is null");
         uploads = ImmutableList.copyOf(uploads);
-        pages = ImmutableList.copyOf(pages);
+        files = ImmutableList.copyOf(files);
     }
 }
