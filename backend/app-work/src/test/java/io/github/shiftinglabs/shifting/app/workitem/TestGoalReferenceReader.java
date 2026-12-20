@@ -97,7 +97,7 @@ class TestGoalReferenceReader
                 .thenReturn(new PullRequestPage(ImmutableList.of(draft), 0, 8, 1, 1, false));
 
         RepositoryIssue issue = new RepositoryIssue(90, 31190, "Table store checkpoint drops deletion vectors", "", "alice", "",
-                "https://github.com/owner/repository/issues/31190", ImmutableList.of(), ImmutableList.of(), 0, NOW, NOW);
+                "https://github.com/owner/repository/issues/31190", ImmutableList.of(), ImmutableList.of(), 0, NOW, NOW, Optional.empty());
         when(issues.find(ArgumentMatchers.any(), ArgumentMatchers.any(), ArgumentMatchers.eq(31190))).thenReturn(Optional.of(issue));
         when(issues.findPage(any(), any(), anyInt(), anyInt()))
                 .thenReturn(new RepositoryIssuePage(7L, REPO, ImmutableList.of(issue), 0, 500, 1, false, Optional.of(NOW)));

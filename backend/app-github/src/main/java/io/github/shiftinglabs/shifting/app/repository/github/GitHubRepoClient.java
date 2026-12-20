@@ -261,7 +261,7 @@ public class GitHubRepoClient
                 Optional.ofNullable(value.htmlUrl()).orElse(""), issueLabels(value),
                 Optional.ofNullable(value.assignees()).orElse(ImmutableList.of()).stream()
                         .map(GitHubUser::login).filter(Objects::nonNull).collect(toImmutableList()),
-                Math.max(0, value.comments()), value.createdAt(), value.updatedAt());
+                Math.max(0, value.comments()), value.createdAt(), value.updatedAt(), Optional.ofNullable(value.status()).map(IssueStatusResponse::name));
     }
 
     public HostedIssueSource publishWorkItem(String pat, RepoRef repo, String title, String body)
@@ -459,7 +459,10 @@ public class GitHubRepoClient
             @JsonProperty("created_at") Instant createdAt,
             @JsonProperty("updated_at") Instant updatedAt,
             @JsonProperty("pull_request") Map<String, Object> pullRequest,
-            JsonNode type) {}
+            JsonNode type,
+            IssueStatusResponse status) {}
+
+    private record IssueStatusResponse(String name) {}
 
     private record IssueTypeResponse(String name) {}
 

@@ -271,6 +271,6 @@ class TestSqliteIssueDevelopmentStore
     private static RepositoryIssue issue(int number, String assignee)
     {
         return new RepositoryIssue(number + 1_000L, number, "Issue " + number, "Description\nwith details", "author", "", "https://github.com/owner/repo/issues/" + number,
-                ImmutableList.of("bug"), ImmutableList.of(assignee), 3, NOW.minusSeconds(1_000), NOW.minusSeconds(number));
+                ImmutableList.of("bug"), ImmutableList.of(assignee), 3, NOW.minusSeconds(1_000), NOW.minusSeconds(number), Optional.empty());
     }
 }

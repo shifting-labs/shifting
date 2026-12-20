@@ -16,6 +16,7 @@ package io.github.shiftinglabs.shifting.integration.gitlab.impl;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
 import com.sun.net.httpserver.HttpServer;
+import io.github.shiftinglabs.shifting.core.domain.IssueStatus;
 import io.github.shiftinglabs.shifting.core.hosting.ChildIssue;
 import io.github.shiftinglabs.shifting.core.hosting.HostingAccess;
 import io.github.shiftinglabs.shifting.core.hosting.HostingFailure;
@@ -160,6 +161,18 @@ class TestGitLabIssueClient
         assertThat(result.timestamp()).isNull();
         assertThat(result.event()).isEqualTo("system");
         assertThat(result.body()).isEqualTo("Closed this issue.");
+    }
+
+    @Test
+    void anIssueIsOpenOrClosedAndNothingElse()
+    {
+        replies.put("PUT /gitlab/api/v4/projects/42/issues/7", new Reply(200, issue("closed"), false));
+
+        var standing = client.updateStatus(target(), 7, "Closed", Optional.empty());
+
+        assertThat(standing.status().closes()).isTrue();
+        assertThat(standing.choices()).extracting(IssueStatus::name).containsExactly("Open", "Closed");
+        assertThatThrownBy(() -> client.updateStatus(target(), 7, "In review", Optional.empty())).hasMessage("GitLab does not offer this status");
     }
 
     @Test

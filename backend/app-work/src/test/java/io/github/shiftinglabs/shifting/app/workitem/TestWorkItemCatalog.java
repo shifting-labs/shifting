@@ -78,7 +78,7 @@ class TestWorkItemCatalog
         ContextFixture fixture = new ContextFixture();
         when(fixture.workspace.issueHost()).thenReturn("https://gitlab.example.com");
         RepositoryIssue issue = new RepositoryIssue(10, 1, "Remote request", "Remote context", "alice", "", "https://gitlab.example.com/org/repo/-/work_items/1",
-                ImmutableList.of(), ImmutableList.of(), 0, Instant.EPOCH, Instant.EPOCH);
+                ImmutableList.of(), ImmutableList.of(), 0, Instant.EPOCH, Instant.EPOCH, Optional.empty());
         when(fixture.issues.findPage(any(), any(), eq(0), eq(100)))
                 .thenReturn(new RepositoryIssuePage(1, RepoRef.of("org", "repo"), ImmutableList.of(issue), 0, 100, 1, false, Optional.of(Instant.EPOCH)));
 
@@ -144,9 +144,9 @@ class TestWorkItemCatalog
         when(fixture.workspaces.findHostingRepositoryId("engine")).thenReturn(Optional.of(202L));
         when(fixture.workspaces.findHostingRepositoryId("gitlab")).thenReturn(Optional.of(303L));
         RepositoryIssue newer = new RepositoryIssue(20, 7, "Engine request", "", "bob", "", "https://github.com/acme/engine/issues/7",
-                ImmutableList.of(), ImmutableList.of(), 0, Instant.EPOCH, Instant.EPOCH.plusSeconds(60));
+                ImmutableList.of(), ImmutableList.of(), 0, Instant.EPOCH, Instant.EPOCH.plusSeconds(60), Optional.empty());
         RepositoryIssue older = new RepositoryIssue(10, 1, "Remote request", "", "alice", "", "https://github.com/org/repo/issues/1",
-                ImmutableList.of(), ImmutableList.of(), 0, Instant.EPOCH, Instant.EPOCH);
+                ImmutableList.of(), ImmutableList.of(), 0, Instant.EPOCH, Instant.EPOCH, Optional.empty());
         IssueFilter filter = IssueFilter.of("request", Optional.of("bug"), Optional.empty());
         when(fixture.issues.findPageAcross(ImmutableSet.of(101L, 202L), filter, 1, 2))
                 .thenReturn(new OpenIssuePage(ImmutableList.of(new OpenIssuePage.Row(202, newer), new OpenIssuePage.Row(101, older)), 1, 5, true, Optional.of(Instant.EPOCH)));
@@ -245,7 +245,7 @@ class TestWorkItemCatalog
         when(workspace.monitoredRepositoryId()).thenReturn(1L);
         when(workspace.monitoredRepository()).thenReturn(RepoRef.of("org", "repo"));
         RepositoryIssue issue = new RepositoryIssue(10, 1, "Remote request", "Remote context", "alice", "", "https://github.com/org/repo/issues/1",
-                ImmutableList.of(), ImmutableList.of(), 0, now, now);
+                ImmutableList.of(), ImmutableList.of(), 0, now, now, Optional.empty());
         RepositoryIssueStore issues = mock(RepositoryIssueStore.class);
         when(issues.findPage(any(), any(), eq(0), eq(100)))
                 .thenReturn(new RepositoryIssuePage(1, RepoRef.of("org", "repo"), ImmutableList.of(issue), 0, 100, 1, false, Optional.of(now)));
@@ -431,9 +431,9 @@ class TestWorkItemCatalog
     {
         ContextFixture fixture = new ContextFixture();
         RepositoryIssue newer = new RepositoryIssue(11, 2, "Newer", "Body", "alice", "", "https://github.com/org/repo/issues/2", ImmutableList.of(), ImmutableList.of(),
-                0, Instant.EPOCH, Instant.EPOCH.plusSeconds(1));
+                0, Instant.EPOCH, Instant.EPOCH.plusSeconds(1), Optional.empty());
         RepositoryIssue older = new RepositoryIssue(10, 1, "Older", "Body", "alice", "", "https://github.com/org/repo/issues/1", ImmutableList.of(), ImmutableList.of(),
-                0, Instant.EPOCH, Instant.EPOCH);
+                0, Instant.EPOCH, Instant.EPOCH, Optional.empty());
         WorkItem local = linked("work", new WorkItemLink("ISSUE:github.com:10", new GoalItem(GoalItemKind.ISSUE, "org/repo#1", "#1", "Accepted", Instant.EPOCH)),
                 new WorkItemLink("ISSUE:github.com:11", new GoalItem(GoalItemKind.ISSUE, "org/repo#2", "#2", "Accepted", Instant.EPOCH)));
         when(fixture.store.list("workspace")).thenReturn(ImmutableList.of(local));
@@ -454,7 +454,7 @@ class TestWorkItemCatalog
         ContextFixture fixture = new ContextFixture();
         List<RepositoryIssue> rows = IntStream.rangeClosed(1, 1000).mapToObj(number -> new RepositoryIssue(10000L + number, number, "Issue " + number,
                 "Body", "alice", "", "https://github.com/org/repo/issues/" + number, ImmutableList.of(), ImmutableList.of(), 0,
-                Instant.EPOCH, Instant.EPOCH)).toList();
+                Instant.EPOCH, Instant.EPOCH, Optional.empty())).toList();
         for (int page = 0; page < 10; page++) {
             when(fixture.issues.findPage(any(), any(), eq(page), eq(100))).thenReturn(new RepositoryIssuePage(101, RepoRef.of("org", "repo"),
                     rows.subList(page * 100, (page + 1) * 100), page, 100, 1000, page < 9, Optional.empty()));
@@ -546,7 +546,7 @@ class TestWorkItemCatalog
             when(workspace.monitoredRepositoryId()).thenReturn(1L);
             when(workspace.monitoredRepository()).thenReturn(RepoRef.of("org", "repo"));
             RepositoryIssue issue = new RepositoryIssue(10, 1, "Remote request", "Remote context", "alice", "", "https://github.com/org/repo/issues/1",
-                    ImmutableList.of(), ImmutableList.of(), 0, Instant.EPOCH, Instant.EPOCH);
+                    ImmutableList.of(), ImmutableList.of(), 0, Instant.EPOCH, Instant.EPOCH, Optional.empty());
             when(issues.findPage(any(), any(), eq(0), eq(100))).thenReturn(new RepositoryIssuePage(1, RepoRef.of("org", "repo"),
                     ImmutableList.of(issue), 0, 100, 1, false, Optional.of(Instant.EPOCH)));
             when(issues.findByRemoteId(101, 10)).thenReturn(Optional.of(issue));

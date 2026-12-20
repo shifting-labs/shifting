@@ -324,7 +324,7 @@ class TestAgendaReader
     private static RepositoryIssue issue(int number, String author, List<String> assignees, List<String> labels)
     {
         return new RepositoryIssue(number, number, "Issue " + number, "", author, "", "https://github.com/owner/repository/issues/" + number, labels, assignees, 0,
-                NOW.minusSeconds(86400), NOW.minusSeconds(3600L * number));
+                NOW.minusSeconds(86400), NOW.minusSeconds(3600L * number), Optional.empty());
     }
 
     private static WorkItemView work(String id, String epicId)

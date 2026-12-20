@@ -57,6 +57,7 @@ public class SqliteRepositoryIssueDetailStore
         entity.setCurrentType(detail.currentType());
         entity.setAvailableTypes(detail.availableTypes());
         entity.setRefreshedAt(detail.refreshedAt().orElse(null));
+        entity.setStanding(detail.standing().orElse(null));
         repository.save(entity);
     }
 

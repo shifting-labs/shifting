@@ -109,6 +109,6 @@ class TestRecentIssueIdentity
 
     private static RepositoryIssue issue(String url)
     {
-        return new RepositoryIssue(70, 7, "Fix selection", "body", "alice", "", url, ImmutableList.of(), ImmutableList.of(), 0, NOW, NOW);
+        return new RepositoryIssue(70, 7, "Fix selection", "body", "alice", "", url, ImmutableList.of(), ImmutableList.of(), 0, NOW, NOW, Optional.empty());
     }
 }

@@ -105,11 +105,11 @@ class TestSqliteHostedIssueIdentity
     private static RepositoryIssue issue(int number, long updatedSecond)
     {
         return new RepositoryIssue(number * 10L, number, "Issue " + number, "body", "alice", "", "https://github.com/group/repo/issues/" + number,
-                ImmutableList.of(), ImmutableList.of(), 0, Instant.EPOCH, Instant.EPOCH.plusSeconds(updatedSecond));
+                ImmutableList.of(), ImmutableList.of(), 0, Instant.EPOCH, Instant.EPOCH.plusSeconds(updatedSecond), Optional.empty());
     }
 
     private static RepositoryIssue issue(String url, String title)
     {
-        return new RepositoryIssue(70, 7, title, "body", "alice", "", url, ImmutableList.of(), ImmutableList.of(), 0, Instant.EPOCH, Instant.EPOCH);
+        return new RepositoryIssue(70, 7, title, "body", "alice", "", url, ImmutableList.of(), ImmutableList.of(), 0, Instant.EPOCH, Instant.EPOCH, Optional.empty());
     }
 }

@@ -283,6 +283,7 @@ class TestWorkDrafts
 
     private static RepositoryIssue issue(int number, String title, String body, String author)
     {
-        return new RepositoryIssue(number, number, title, body, author, "", "https://github.com/owner/repository/issues/" + number, ImmutableList.of(), ImmutableList.of(), 0, NOW, NOW);
+        return new RepositoryIssue(number, number, title, body, author, "", "https://github.com/owner/repository/issues/" + number,
+                ImmutableList.of(), ImmutableList.of(), 0, NOW, NOW, Optional.empty());
     }
 }

@@ -17,11 +17,12 @@ import com.google.common.collect.ImmutableList;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 
 import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.Objects.requireNonNull;
 
-/** An open issue stored for a monitored repository. */
+/** An open issue stored for a monitored repository; {@code status} is its planning status' name, where its repository has them. */
 public record RepositoryIssue(
         long id,
         int number,
@@ -34,7 +35,8 @@ public record RepositoryIssue(
         List<String> assignees,
         int commentCount,
         Instant createdAt,
-        Instant updatedAt)
+        Instant updatedAt,
+        Optional<String> status)
 {
     public RepositoryIssue
     {
@@ -50,5 +52,6 @@ public record RepositoryIssue(
         checkArgument(commentCount >= 0, "commentCount is negative");
         requireNonNull(createdAt, "createdAt is null");
         requireNonNull(updatedAt, "updatedAt is null");
+        requireNonNull(status, "status is null");
     }
 }

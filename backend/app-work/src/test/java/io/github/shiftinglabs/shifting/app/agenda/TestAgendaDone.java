@@ -170,7 +170,7 @@ class TestAgendaDone
         when(workspaces.findAll()).thenReturn(ImmutableList.of(repository));
         when(workspaces.findHostingRepositoryId("ws1")).thenReturn(Optional.of(1L));
         when(issues.find(any(), any(), eq(77))).thenReturn(Optional.of(new RepositoryIssue(901, 77, "Snapshot ids in $snapshots", "body", "marlo-t", "",
-                "https://github.com/owner/repository/issues/77", ImmutableList.of(), ImmutableList.of(), 0, MADE, MADE)));
+                "https://github.com/owner/repository/issues/77", ImmutableList.of(), ImmutableList.of(), 0, MADE, MADE, Optional.empty())));
         AgendaItem start = item("issue:owner/repository#77", AgendaItem.Action.START, AgendaTarget.issue("owner/repository", 77, "ws1"));
 
         when(issueDevelopment.metadata("ws1", 901)).thenReturn(new IssueDevelopmentService.Metadata("ISSUE:github.com:901", false, Optional.empty()));

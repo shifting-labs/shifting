@@ -142,7 +142,7 @@ class TestAssistantRows
 
         when(issues.find(any(), any(), eq(77)))
                 .thenReturn(Optional.of(new RepositoryIssue(901, 77, "Snapshot ids in $snapshots", "body", "marlo-t", "", "https://github.com/owner/repository/issues/77",
-                ImmutableList.of(), ImmutableList.of(), 0, NOW.minusSeconds(86400), NOW.minusSeconds(900))));
+                ImmutableList.of(), ImmutableList.of(), 0, NOW.minusSeconds(86400), NOW.minusSeconds(900), Optional.empty())));
 
         JiraIssue ticket = new JiraIssue("connection", "cloud", "10042", "ICE-7", "https://company.atlassian.net/browse/ICE-7", "Expire snapshots by branch", "As described",
                 "Story", new JiraDtos.Status("3", "In progress", "indeterminate"), Optional.empty(), ImmutableList.of(), Optional.empty(), Optional.empty(), false, false,
@@ -305,7 +305,7 @@ class TestAssistantRows
         Workspace gitlab = gitLabWorkspace("ws2", "Group/Project");
         when(workspaces.findAll()).thenReturn(ImmutableList.of(WORKSPACE, gitlab));
         when(issues.find(any(), eq(gitlab), eq(77))).thenReturn(Optional.of(new RepositoryIssue(77, 77, "Merge train", "", "alice", "", "https://gitlab.example.com/group/project/-/issues/77",
-                ImmutableList.of(), ImmutableList.of(), 0, NOW, NOW)));
+                ImmutableList.of(), ImmutableList.of(), 0, NOW, NOW, Optional.empty())));
 
         assertThat(rows.rows(ImmutableList.of("issue:group/project#77")).get("issue:group/project#77").ref()).isEqualTo("issue:ws2:group/project#77");
         assertThat(rows.rows(ImmutableList.of("issue:other/project#77"))).isEmpty();

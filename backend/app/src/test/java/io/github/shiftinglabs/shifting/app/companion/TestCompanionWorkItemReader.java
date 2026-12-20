@@ -186,7 +186,7 @@ class TestCompanionWorkItemReader
         when(starts.workItem("workspace", "work")).thenReturn(new ItemTaskStarter.Start("workspace", "Implement source", Optional.of(
                 new IssueSourceInput(70, 7, NOW, Optional.empty())), Optional.empty(), Optional.empty()));
         when(issues.find(any(), any(), eq(7))).thenReturn(Optional.of(new RepositoryIssue(70, 7, "Source", "Source body", "user", "", "https://example.com/issue/7",
-                ImmutableList.of(), ImmutableList.of(), 0, NOW, NOW)));
+                ImmutableList.of(), ImmutableList.of(), 0, NOW, NOW, Optional.empty())));
         var source = new CompanionWorkItemContract.Issue(70, 7, NOW.toEpochMilli());
         assertThat(reader.detail("workspace", "work").source()).contains(source);
         assertThat(reader.detail("workspace", "work").author()).contains("user");

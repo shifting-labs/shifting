@@ -244,7 +244,7 @@ class TestComposerItems
     private static RepositoryIssue issue(int number, String title)
     {
         return new RepositoryIssue(900 + number, number, title, "body", "alice", "", "https://github.com/owner/project/issues/" + number, ImmutableList.of(), ImmutableList.of(),
-                0, NOW, NOW);
+                0, NOW, NOW, Optional.empty());
     }
 
     private static WorkItem work(String id, String title)

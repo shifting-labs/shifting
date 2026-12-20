@@ -253,7 +253,7 @@ class TestContextHistoryReader
                 .add(new PrTimelineEvent(101L, "commented", "alice", NOW, "Closure follow-up", Optional.empty()))
                 .add(new PrTimelineEvent(999L, "commented", "alice", null, "Undated issue discussion", Optional.empty()))
                 .build();
-        when(issues.detail("workspace", NUMBER)).thenReturn(new RepositoryIssueDetail(9, NUMBER, timeline, null, ImmutableList.of(), Optional.of(NOW)));
+        when(issues.detail("workspace", NUMBER)).thenReturn(new RepositoryIssueDetail(9, NUMBER, timeline, null, ImmutableList.of(), Optional.of(NOW), Optional.empty()));
 
         ContextHistoryReader.Read read = reader.read(WORKSPACE, ISSUE, NUMBER);
 
@@ -336,7 +336,7 @@ class TestContextHistoryReader
     private static RepositoryIssueDetail issueDetail(Instant refreshed, String body)
     {
         return new RepositoryIssueDetail(9, NUMBER, ImmutableList.of(new PrTimelineEvent(100L, "commented", "alice", UPDATED, body, Optional.empty())),
-                null, ImmutableList.of(), Optional.of(refreshed));
+                null, ImmutableList.of(), Optional.of(refreshed), Optional.empty());
     }
 
     private static PullRequestDetail detail(Instant mergedAt, Instant updatedAt, String body, List<PullRequestDetail.ActivityItem> activity)

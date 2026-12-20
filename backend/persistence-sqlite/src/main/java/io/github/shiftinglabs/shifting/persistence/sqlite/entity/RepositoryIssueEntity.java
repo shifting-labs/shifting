@@ -26,6 +26,7 @@ import org.hibernate.type.SqlTypes;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 
 @Entity
 @Table(
@@ -80,6 +81,8 @@ public class RepositoryIssueEntity
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
+    private String status;
+
     protected RepositoryIssueEntity() {}
 
     public RepositoryIssueEntity(long repositoryId, RepositoryIssue issue)
@@ -108,6 +111,7 @@ public class RepositoryIssueEntity
         this.commentCount = issue.commentCount();
         this.createdAt = issue.createdAt();
         this.updatedAt = issue.updatedAt();
+        this.status = issue.status().orElse(null);
     }
 
     public long getRepositoryId()
@@ -117,7 +121,8 @@ public class RepositoryIssueEntity
 
     public RepositoryIssue toDomain()
     {
-        return new RepositoryIssue(remoteId, number, title, body, author, authorAvatarUrl, htmlUrl, labels, assignees, commentCount, createdAt, updatedAt);
+        return new RepositoryIssue(remoteId, number, title, body, author, authorAvatarUrl, htmlUrl, labels, assignees, commentCount, createdAt, updatedAt,
+                Optional.ofNullable(status));
     }
 
     public void updateMetadata(List<String> assignees, List<String> labels, Instant updatedAt)

@@ -39,6 +39,7 @@ import io.github.shiftinglabs.shifting.app.workspace.WorkspaceRepositoryService;
 import io.github.shiftinglabs.shifting.app.workspace.WorkspaceSummary;
 import io.github.shiftinglabs.shifting.core.domain.HostedIssuePreview;
 import io.github.shiftinglabs.shifting.core.domain.IssueFilter;
+import io.github.shiftinglabs.shifting.core.domain.IssueStanding;
 import io.github.shiftinglabs.shifting.core.domain.PrTimelineEvent;
 import io.github.shiftinglabs.shifting.core.domain.PullRequest;
 import io.github.shiftinglabs.shifting.core.domain.PullRequestPage;
@@ -260,6 +261,12 @@ public class WorkspaceController
         issues.close(workspaceId, issueNumber);
     }
 
+    @PutMapping("/{workspaceId}/issues/{issueNumber}/status")
+    public IssueStanding updateIssueStatus(@PathVariable String workspaceId, @PathVariable int issueNumber, @RequestBody IssueStatusRequest request)
+    {
+        return issues.updateStatus(workspaceId, issueNumber, request.status(), request.duplicateOf());
+    }
+
     @PatchMapping("/{workspaceId}/issues/{issueNumber}/type")
     public WorkspaceIssueService.IssueTypeOptions updateIssueType(@PathVariable String workspaceId, @PathVariable int issueNumber, @RequestBody IssueTypeRequest request)
     {
@@ -394,6 +401,9 @@ public class WorkspaceController
     public record WatchPreviewRequest(long selectedRepositoryId, Optional<Topology> topology) {}
 
     public record IssueCommentRequest(String body) {}
+
+    /** A duplicate names the issue it repeats. */
+    public record IssueStatusRequest(String status, Optional<Integer> duplicateOf) {}
 
     public record IssueTypeRequest(String type) {}
 

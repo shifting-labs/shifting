@@ -65,7 +65,7 @@ class TestWorkspaceIssueDevelopmentController
     {
         Instant now = Instant.parse("2026-09-16T00:00:00Z");
         RepositoryIssue issue = new RepositoryIssue(70, 7, "Fix selection", "Description", "alice", "", "https://github.com/owner/repo/issues/7",
-                ImmutableList.of("bug"), ImmutableList.of("alice"), 0, now, now);
+                ImmutableList.of("bug"), ImmutableList.of("alice"), 0, now, now, Optional.empty());
         when(issues.find("workspace", 7)).thenReturn(Optional.of(issue));
         when(development.metadata("workspace", 70))
                 .thenReturn(new IssueDevelopmentService.Metadata("ISSUE:github.com:70", false, Optional.of(new IssueDevelopmentService.TaskLink("task-id", "original-workspace"))));

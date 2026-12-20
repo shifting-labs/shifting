@@ -13,6 +13,7 @@
  */
 package io.github.shiftinglabs.shifting.persistence.sqlite.entity;
 
+import io.github.shiftinglabs.shifting.core.domain.IssueStanding;
 import io.github.shiftinglabs.shifting.core.domain.PrTimelineEvent;
 import io.github.shiftinglabs.shifting.core.domain.RepositoryIssueDetail;
 import jakarta.persistence.Column;
@@ -55,10 +56,14 @@ public class RepositoryIssueDetailEntity
     @Column(name = "refreshed_at")
     private Instant refreshedAt;
 
+    @Column(columnDefinition = "TEXT")
+    @JdbcTypeCode(SqlTypes.JSON)
+    private IssueStanding standing;
+
     public RepositoryIssueDetailEntity() {}
 
     public RepositoryIssueDetail toDomain()
     {
-        return new RepositoryIssueDetail(repositoryId, issueNumber, timeline, currentType, availableTypes, Optional.ofNullable(refreshedAt));
+        return new RepositoryIssueDetail(repositoryId, issueNumber, timeline, currentType, availableTypes, Optional.ofNullable(refreshedAt), Optional.ofNullable(standing));
     }
 }

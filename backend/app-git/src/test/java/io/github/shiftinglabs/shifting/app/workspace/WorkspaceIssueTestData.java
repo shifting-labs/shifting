@@ -55,7 +55,7 @@ final class WorkspaceIssueTestData
         return new RepositoryIssue(
                 id, (int) id, "Issue " + id, "body", "alice", "avatar",
                 "https://github.com/owner/project/issues/" + id,
-                ImmutableList.of("bug"), ImmutableList.of("bob"), 1, NOW, NOW);
+                ImmutableList.of("bug"), ImmutableList.of("bob"), 1, NOW, NOW, Optional.empty());
     }
 
     static Workspace workspace(String id, long monitoredId, RepoRef monitored, Topology topology)

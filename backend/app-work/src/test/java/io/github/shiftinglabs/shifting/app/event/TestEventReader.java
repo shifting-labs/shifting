@@ -408,7 +408,7 @@ class TestEventReader
     private static RepositoryIssue issue(int number, List<String> assignees)
     {
         return new RepositoryIssue(number, number, "Retry deletes", "Deletes give up after one try.", "riley", "", "https://github.com/owner/repo/issues/" + number,
-                ImmutableList.of("storage"), assignees, 0, T1, T2);
+                ImmutableList.of("storage"), assignees, 0, T1, T2, Optional.empty());
     }
 
     private static PrTimelineComment comment(String actor, Instant at, String body)

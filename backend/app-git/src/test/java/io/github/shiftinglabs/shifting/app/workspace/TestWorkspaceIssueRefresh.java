@@ -15,6 +15,7 @@ package io.github.shiftinglabs.shifting.app.workspace;
 
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
+import io.github.shiftinglabs.shifting.app.repository.github.GitHubIssueStandingClient;
 import io.github.shiftinglabs.shifting.app.repository.github.GitHubPullRequestReadClient;
 import io.github.shiftinglabs.shifting.app.repository.github.GitHubPullRequestWriteClient;
 import io.github.shiftinglabs.shifting.app.repository.github.GitHubRateLimitException;
@@ -105,7 +106,7 @@ class TestWorkspaceIssueRefresh
         when(hosting.captureRead(ArgumentMatchers.anyString()))
                 .thenAnswer(invocation -> WorkspaceIssueTestData.route(workspaces.get(invocation.getArgument(0))));
         service = new WorkspaceIssueService(workspaceStore, issueStore, detailStore, hosting,
-                integrations(issues(GITHUB, new GitHubIssueClient(gitHub, issueReads, mock(GitHubPullRequestWriteClient.class)))),
+                integrations(issues(GITHUB, new GitHubIssueClient(gitHub, issueReads, mock(GitHubPullRequestWriteClient.class), mock(GitHubIssueStandingClient.class)))),
                 mock(RecentTouchRecorder.class), Clock.fixed(NOW, ZoneOffset.UTC), settings);
     }
 
@@ -121,7 +122,7 @@ class TestWorkspaceIssueRefresh
             assertThat(finishFetch.await(30, TimeUnit.SECONDS)).isTrue();
             return new GitHubRepoClient.IssuePage(ImmutableList.of(issue(1)), false);
         });
-        RepositoryIssueDetail stored = new RepositoryIssueDetail(100, 7, ImmutableList.of(), null, ImmutableList.of(), Optional.of(NOW));
+        RepositoryIssueDetail stored = new RepositoryIssueDetail(100, 7, ImmutableList.of(), null, ImmutableList.of(), Optional.of(NOW), Optional.empty());
         when(detailStore.find(100, 7)).thenReturn(Optional.of(stored));
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
             var sync = executor.submit(() -> service.refreshIssues("direct"));
@@ -271,7 +272,8 @@ class TestWorkspaceIssueRefresh
         PrTimelineEvent assigned = event(1, "assigned", NOW.minusSeconds(20));
         PrTimelineEvent duplicateComment = event(2, "commented", NOW.minusSeconds(10));
         PrTimelineEvent comment = event(2, "commented", NOW.minusSeconds(10));
-        RepositoryIssueDetail expected = new RepositoryIssueDetail(100, 7, ImmutableList.of(assigned, comment), "Task", ImmutableList.of("Task", "Bug"), Optional.of(NOW));
+        RepositoryIssueDetail expected = new RepositoryIssueDetail(100, 7, ImmutableList.of(assigned, comment), "Task", ImmutableList.of("Task", "Bug"),
+                Optional.of(NOW), Optional.empty());
         when(issueReads.fetchPrTimeline("token", ref))
                 .thenReturn(ImmutableList.of(assigned, duplicateComment));
         when(issueReads.fetchPrIssueComments("token", ref)).thenReturn(ImmutableList.of(comment));

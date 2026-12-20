@@ -221,7 +221,7 @@ class TestEpicService
         when(workspace.monitoredRepositoryId()).thenReturn(5L);
         when(workspaces.findById("workspace")).thenReturn(Optional.of(workspace));
         when(issues.find(any(), any(), eq(7))).thenReturn(Optional.of(new RepositoryIssue(1, 7, "Warehouse REST catalog", "Cache table metadata", "author", "",
-                "https://github.com/org/repo/issues/7", ImmutableList.of(), ImmutableList.of(), 0, NOW, NOW)));
+                "https://github.com/org/repo/issues/7", ImmutableList.of(), ImmutableList.of(), 0, NOW, NOW, Optional.empty())));
         service.propose("workspace", EPIC, Optional.empty());
         verify(breakdowns).start("workspace", EPIC, new EpicBreakdowns.Source("#7", "Warehouse REST catalog", "Cache table metadata"));
 

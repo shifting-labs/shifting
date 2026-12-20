@@ -135,7 +135,7 @@ class TestSqliteRepositoryMetadataStore
         RepositoryIssue issue = new RepositoryIssue(
                 50, 7, "Issue", "body", "alice", "avatar",
                 "https://github.com/owner/project/issues/7",
-                ImmutableList.of("bug"), ImmutableList.of("bob"), 2, NOW, NOW);
+                ImmutableList.of("bug"), ImmutableList.of("bob"), 2, NOW, NOW, Optional.empty());
 
         issueStore.saveSyncPage(100, ImmutableList.of(issue));
         issueStore.completeSync(100, ImmutableSet.of(issue.id()), NOW.minusSeconds(1));
@@ -154,9 +154,9 @@ class TestSqliteRepositoryMetadataStore
     void writesOnlyTheIssuesThatChangedAndRemovesThoseAFullSyncDidNotSee()
     {
         RepositoryIssue kept = new RepositoryIssue(50, 7, "Issue", "body", "alice", "avatar", "https://github.com/owner/project/issues/7",
-                ImmutableList.of("bug"), ImmutableList.of("bob"), 2, NOW, NOW);
+                ImmutableList.of("bug"), ImmutableList.of("bob"), 2, NOW, NOW, Optional.empty());
         RepositoryIssue gone = new RepositoryIssue(51, 8, "Closed elsewhere", "body", "alice", "avatar", "https://github.com/owner/project/issues/8",
-                ImmutableList.of(), ImmutableList.of(), 0, NOW, NOW);
+                ImmutableList.of(), ImmutableList.of(), 0, NOW, NOW, Optional.empty());
         issueStore.saveSyncPage(100, ImmutableList.of(kept, gone));
         entityManager.flush();
         entityManager.clear();
@@ -166,7 +166,7 @@ class TestSqliteRepositoryMetadataStore
         entityManager.flush();
         assertThat(changes()).isEqualTo(written);
         issueStore.saveSyncPage(100, ImmutableList.of(new RepositoryIssue(50, 7, "Renamed", "body", "alice", "avatar", "https://github.com/owner/project/issues/7",
-                ImmutableList.of("bug"), ImmutableList.of("bob"), 2, NOW, NOW.plusSeconds(1))));
+                ImmutableList.of("bug"), ImmutableList.of("bob"), 2, NOW, NOW.plusSeconds(1), Optional.empty())));
         entityManager.flush();
         assertThat(changes()).isEqualTo(written + 1);
 
@@ -188,7 +188,7 @@ class TestSqliteRepositoryMetadataStore
         RepositoryIssue issue = new RepositoryIssue(
                 50, 7, "Issue", "body", "alice", "avatar",
                 "https://github.com/owner/project/issues/7",
-                ImmutableList.of("bug"), ImmutableList.of("bob"), 2, NOW, NOW);
+                ImmutableList.of("bug"), ImmutableList.of("bob"), 2, NOW, NOW, Optional.empty());
         issueStore.saveSyncPage(100, ImmutableList.of(issue));
 
         issueStore.delete(100, 7);
@@ -213,7 +213,7 @@ class TestSqliteRepositoryMetadataStore
                         ImmutableList.of(),
                         0,
                         NOW,
-                        NOW.plusSeconds(number)))
+                        NOW.plusSeconds(number), Optional.empty()))
                 .toList();
         issueStore.saveSyncPage(100, issues.subList(0, 30));
         issueStore.saveSyncPage(100, issues.subList(30, 55));

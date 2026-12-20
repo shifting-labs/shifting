@@ -203,10 +203,10 @@ class TestIssueContextBridgeResolverImpl
             throws Exception
     {
         when(issues.find(any(), any(), eq(7))).thenReturn(Optional.of(new RepositoryIssue(70, 7, "Edited title", "New scope", "alice", "", SOURCE.url(),
-                ImmutableList.of("bug"), ImmutableList.of("alice"), 25, NOW, NOW.plusSeconds(20))));
+                ImmutableList.of("bug"), ImmutableList.of("alice"), 25, NOW, NOW.plusSeconds(20), Optional.empty())));
         when(details.find(any(), any(), eq(7))).thenReturn(Optional.of(new RepositoryIssueDetail(2, 7,
                 IntStream.range(0, 25).mapToObj(index -> new PrTimelineEvent((long) index, "commented", "alice", NOW.plusSeconds(index),
-                        "c".repeat(2_500), Optional.empty())).collect(toImmutableList()), "Bug", ImmutableList.of("Bug"), Optional.of(NOW.plusSeconds(10)))));
+                        "c".repeat(2_500), Optional.empty())).collect(toImmutableList()), "Bug", ImmutableList.of("Bug"), Optional.of(NOW.plusSeconds(10)), Optional.empty())));
         JsonNode context = mapper.readTree(resolver.resolve(taskId.toString()).orElseThrow().read().get());
         assertThat(context.at("/acceptedIssue/body").asText()).isEqualTo("Accepted description");
         assertThat(context.path("instructions").asText()).isEqualTo("Implement selection");
@@ -225,7 +225,7 @@ class TestIssueContextBridgeResolverImpl
             throws Exception
     {
         when(details.find(any(), any(), eq(7))).thenReturn(Optional.of(new RepositoryIssueDetail(2, 7,
-                ImmutableList.of(new PrTimelineEvent(null, "commented", null, null, null, Optional.empty())), "", ImmutableList.of(), Optional.empty())));
+                ImmutableList.of(new PrTimelineEvent(null, "commented", null, null, null, Optional.empty())), "", ImmutableList.of(), Optional.empty(), Optional.empty())));
 
         JsonNode context = mapper.readTree(resolver.resolve(taskId.toString()).orElseThrow().read().get());
         assertThat(context.at("/cachedTimeline/events/0")).isEqualTo(mapper.readTree("""
@@ -283,7 +283,7 @@ class TestIssueContextBridgeResolverImpl
         when(workItems.list("workspace")).thenReturn(ImmutableList.of(elsewhere, current, done));
         when(sources.findEpic("github.com", 900)).thenReturn(Optional.of(new IssueEpic("github.com", 900, "upstream/repo", 9, true, NOW)));
         when(issues.find(any(), any(), eq(9))).thenReturn(Optional.of(new RepositoryIssue(900, 9, "Metadata cache", "Epic description", "alice", "",
-                "https://github.com/upstream/repo/issues/9", ImmutableList.of(), ImmutableList.of(), 0, NOW, NOW)));
+                "https://github.com/upstream/repo/issues/9", ImmutableList.of(), ImmutableList.of(), 0, NOW, NOW, Optional.empty())));
         EpicChild child = new EpicChild(WorkItemLink.issueIdentity("github.com", 910), GoalItemKind.ISSUE, "upstream/repo#10", "#10", "Benchmark warm cache", "Open", false,
                 Optional.empty());
         when(epics.find(epicId)).thenReturn(Optional.of(Epic.of(epicId, "workspace").withChildren(ImmutableList.of(child), NOW, false)));

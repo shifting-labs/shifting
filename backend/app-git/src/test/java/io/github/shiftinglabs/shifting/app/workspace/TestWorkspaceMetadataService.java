@@ -16,6 +16,7 @@ package io.github.shiftinglabs.shifting.app.workspace;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import io.github.shiftinglabs.shifting.app.git.AvatarCache;
+import io.github.shiftinglabs.shifting.app.repository.github.GitHubIssueStandingClient;
 import io.github.shiftinglabs.shifting.app.repository.github.GitHubPullRequestReadClient;
 import io.github.shiftinglabs.shifting.app.repository.github.GitHubPullRequestWriteClient;
 import io.github.shiftinglabs.shifting.app.repository.github.GitHubRepoClient;
@@ -173,7 +174,8 @@ class TestWorkspaceMetadataService
         when(hosting.captureRead(ArgumentMatchers.anyString()))
                 .thenAnswer(invocation -> WorkspaceIssueTestData.route(workspaces.get(invocation.getArgument(0))));
         service = new WorkspaceMetadataService(workspaceStore, metadataStore, hosting,
-                integrations(metadata(GITHUB, new GitHubIssueClient(gitHub, pullRequests, mock(GitHubPullRequestWriteClient.class)))), avatarCache,
+                integrations(metadata(GITHUB, new GitHubIssueClient(gitHub, pullRequests, mock(GitHubPullRequestWriteClient.class),
+                        mock(GitHubIssueStandingClient.class)))), avatarCache,
                 Clock.fixed(NOW, ZoneOffset.UTC));
     }
 

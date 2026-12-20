@@ -114,7 +114,7 @@ class TestIssueDevelopmentService
         when(workspace.monitoredRepositoryId()).thenReturn(2L);
         when(workspaces.findById(anyString())).thenReturn(Optional.of(workspace));
         when(issues.find(any(), any(), eq(7))).thenReturn(Optional.of(new RepositoryIssue(70, 7, SOURCE.title(), SOURCE.body(), "alice", "", SOURCE.url(),
-                ImmutableList.of(), ImmutableList.of("alice"), 0, NOW, NOW)));
+                ImmutableList.of(), ImmutableList.of("alice"), 0, NOW, NOW, Optional.empty())));
         when(sources.findEpic("github.com", 70)).thenAnswer(ignored -> Optional.ofNullable(epic.get()));
         when(sources.findTask("github.com", 70)).thenAnswer(ignored -> Optional.ofNullable(linked.get()));
         when(sources.findByTaskId(taskId.toString())).thenAnswer(ignored -> Optional.ofNullable(linked.get()));

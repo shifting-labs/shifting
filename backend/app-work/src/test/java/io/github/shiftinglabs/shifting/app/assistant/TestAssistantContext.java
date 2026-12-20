@@ -505,7 +505,7 @@ class TestAssistantContext
         when(issues.findPage(ArgumentMatchers.any(), ArgumentMatchers.any(), ArgumentMatchers.eq(0), ArgumentMatchers.eq(200))).thenReturn(new RepositoryIssuePage(1,
                 RepoRef.of("owner", "repository"),
                 ImmutableList.of(new RepositoryIssue(901, 77, "Snapshot ids in $snapshots", "body", "marlo-t", "", "https://github.com/owner/repository/issues/77", ImmutableList.of(),
-                        ImmutableList.of(), 0, NOW.minusSeconds(86400), NOW.minusSeconds(600))), 0, 200, 1, false, Optional.empty()));
+                        ImmutableList.of(), 0, NOW.minusSeconds(86400), NOW.minusSeconds(600), Optional.empty())), 0, 200, 1, false, Optional.empty()));
         when(jira.searchableCachedIssues()).thenReturn(ImmutableList.of(new JiraIssue("connection", "cloud", "10042", "ICE-7", "https://company.atlassian.net/browse/ICE-7",
                 "Expire snapshots by branch", "As described", "Story", new JiraDtos.Status("3", "In progress", "indeterminate"), Optional.empty(), ImmutableList.of(),
                 Optional.empty(), Optional.empty(), false, false, NOW.minusSeconds(300), Optional.empty(), Optional.empty(), ImmutableList.of(), false, Optional.empty(),

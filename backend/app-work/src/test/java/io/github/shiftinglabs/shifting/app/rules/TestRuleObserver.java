@@ -709,7 +709,7 @@ class TestRuleObserver
     private static RepositoryIssue issue(long id, int number, String assignee)
     {
         return new RepositoryIssue(id, number, "Issue " + number, "", "octocat", "", "https://github.com/acme/warehouse/issues/" + number, ImmutableList.of(),
-                ImmutableList.of(assignee), 0, SAVED, SAVED.plusSeconds(60));
+                ImmutableList.of(assignee), 0, SAVED, SAVED.plusSeconds(60), Optional.empty());
     }
 
     private static Workspace workspace()

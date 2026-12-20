@@ -122,7 +122,7 @@ class TestWorkCandidateController
         when(workspace.id()).thenReturn("workspace");
         when(workspace.monitoredRepository()).thenReturn(RepoRef.of("owner", "repository"));
         RepositoryIssue issue = new RepositoryIssue(70, 7, "Flaky test", "", "mira", "", "https://github.com/owner/repository/issues/7",
-                ImmutableList.of("bug"), ImmutableList.of("devon"), 3, now, now);
+                ImmutableList.of("bug"), ImmutableList.of("devon"), 3, now, now, Optional.empty());
         IssueFilter filter = IssueFilter.of("flaky @mi", Optional.of("bug"), Optional.empty());
         when(catalog.listOpenIssues(HostingProvider.GITHUB, filter, 1, 50))
                 .thenReturn(new WatchedIssuePage(ImmutableList.of(new WatchedIssuePage.Row(workspace, issue)), 1, 51, false, Optional.of(now)));

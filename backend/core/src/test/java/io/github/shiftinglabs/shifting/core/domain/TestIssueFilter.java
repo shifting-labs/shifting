@@ -26,7 +26,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class TestIssueFilter
 {
     private static final RepositoryIssue ISSUE = new RepositoryIssue(70, 1842, "Login redirect loops", "", "Mira-K", "", "https://github.com/acme/web/issues/1842",
-            ImmutableList.of("Bug", "auth"), ImmutableList.of("devon"), 3, Instant.EPOCH, Instant.EPOCH);
+            ImmutableList.of("Bug", "auth"), ImmutableList.of("devon"), 3, Instant.EPOCH, Instant.EPOCH, Optional.empty());
 
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {

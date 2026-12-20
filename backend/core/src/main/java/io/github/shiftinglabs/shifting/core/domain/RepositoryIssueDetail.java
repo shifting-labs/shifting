@@ -22,14 +22,15 @@ import java.util.Optional;
 import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.Objects.requireNonNull;
 
-/** Locally persisted activity and type data for one repository issue. */
+/** Locally persisted activity, type and standing of one repository issue. */
 public record RepositoryIssueDetail(
         long repositoryId,
         int issueNumber,
         List<PrTimelineEvent> timeline,
         String currentType,
         List<String> availableTypes,
-        Optional<Instant> refreshedAt)
+        Optional<Instant> refreshedAt,
+        Optional<IssueStanding> standing)
 {
     public RepositoryIssueDetail
     {
@@ -38,16 +39,22 @@ public record RepositoryIssueDetail(
         timeline = ImmutableList.copyOf(timeline);
         availableTypes = ImmutableList.copyOf(availableTypes);
         requireNonNull(refreshedAt, "refreshedAt is null");
+        requireNonNull(standing, "standing is null");
     }
 
     public static RepositoryIssueDetail empty(long repositoryId, int issueNumber)
     {
-        return new RepositoryIssueDetail(repositoryId, issueNumber, ImmutableList.of(), null, ImmutableList.of(), Optional.empty());
+        return new RepositoryIssueDetail(repositoryId, issueNumber, ImmutableList.of(), null, ImmutableList.of(), Optional.empty(), Optional.empty());
     }
 
     public RepositoryIssueDetail withType(String type)
     {
-        return new RepositoryIssueDetail(repositoryId, issueNumber, timeline, type, availableTypes, refreshedAt);
+        return new RepositoryIssueDetail(repositoryId, issueNumber, timeline, type, availableTypes, refreshedAt, standing);
+    }
+
+    public RepositoryIssueDetail withStanding(IssueStanding next)
+    {
+        return new RepositoryIssueDetail(repositoryId, issueNumber, timeline, currentType, availableTypes, refreshedAt, Optional.of(next));
     }
 
     public RepositoryIssueDetail append(PrTimelineEvent event)
@@ -58,6 +65,7 @@ public record RepositoryIssueDetail(
                 ImmutableList.<PrTimelineEvent>builder().addAll(timeline).add(event).build(),
                 currentType,
                 availableTypes,
-                refreshedAt);
+                refreshedAt,
+                standing);
     }
 }

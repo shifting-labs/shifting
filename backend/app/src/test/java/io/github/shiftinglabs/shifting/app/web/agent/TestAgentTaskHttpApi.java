@@ -199,7 +199,7 @@ class TestAgentTaskHttpApi
         HostedIssueSource source = new HostedIssueSource("github.com", issueId, workspace.monitoredRepository().fullName(), 7,
                 "https://github.com/" + workspace.monitoredRepository().fullName() + "/issues/7", "Fix issue selection", "Long source description kept in local metadata", updated);
         issueRows.saveSyncPage(workspaces.findHostingRepositoryId(workspace.id()).orElseThrow(), ImmutableList.of(new RepositoryIssue(issueId, 7, source.title(), source.body(),
-                "alice", "", source.url(), ImmutableList.of(), ImmutableList.of(), 0, updated, updated)));
+                "alice", "", source.url(), ImmutableList.of(), ImmutableList.of(), 0, updated, updated, Optional.empty())));
         when(credentials.resolveGitHubToken()).thenReturn("pat");
         when(issueClient.fetchOpenIssueSource("pat", workspace.monitoredRepository(), 7)).thenReturn(source);
         String instruction = "Implement issue selection";
@@ -768,7 +768,7 @@ class TestAgentTaskHttpApi
                 "Fix issue " + number, "Issue body", updated);
         issueRows.saveSyncPage(workspaces.findHostingRepositoryId(workspace.id()).orElseThrow(),
                 ImmutableList.of(new RepositoryIssue(issueId, number, source.title(), source.body(),
-                        "alice", "", source.url(), ImmutableList.of(), ImmutableList.of(), 0, updated, updated)));
+                        "alice", "", source.url(), ImmutableList.of(), ImmutableList.of(), 0, updated, updated, Optional.empty())));
         when(issueClient.fetchOpenIssueSource("pat", workspace.monitoredRepository(), number)).thenReturn(source);
         return source;
     }

@@ -14,11 +14,13 @@
 package io.github.shiftinglabs.shifting.app.service.hosting;
 
 import com.google.common.collect.ImmutableList;
+import io.github.shiftinglabs.shifting.app.repository.github.GitHubIssueStandingClient;
 import io.github.shiftinglabs.shifting.app.repository.github.GitHubPullRequestReadClient;
 import io.github.shiftinglabs.shifting.app.repository.github.GitHubPullRequestWriteClient;
 import io.github.shiftinglabs.shifting.app.repository.github.GitHubRepoClient;
 import io.github.shiftinglabs.shifting.core.domain.HostedIssuePreview;
 import io.github.shiftinglabs.shifting.core.domain.HostedIssueSource;
+import io.github.shiftinglabs.shifting.core.domain.IssueStanding;
 import io.github.shiftinglabs.shifting.core.domain.PrTimelineEvent;
 import io.github.shiftinglabs.shifting.core.domain.PullRequestRef;
 import io.github.shiftinglabs.shifting.core.domain.RepoRef;
@@ -35,6 +37,8 @@ import io.github.shiftinglabs.shifting.core.hosting.IssueMetadata;
 import io.github.shiftinglabs.shifting.core.hosting.IssueSyncPage;
 import io.github.shiftinglabs.shifting.core.hosting.RepositoryMetadataReader;
 import io.github.shiftinglabs.shifting.core.hosting.RepositoryOverview;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
@@ -52,15 +56,19 @@ import static java.util.Objects.requireNonNull;
 public final class GitHubIssueClient
         implements IssueClient, RepositoryMetadataReader
 {
+    private static final Logger log = LoggerFactory.getLogger(GitHubIssueClient.class);
+
     private final GitHubRepoClient reads;
     private final GitHubPullRequestReadClient timeline;
     private final GitHubPullRequestWriteClient writes;
+    private final GitHubIssueStandingClient standings;
 
-    public GitHubIssueClient(GitHubRepoClient reads, GitHubPullRequestReadClient timeline, GitHubPullRequestWriteClient writes)
+    public GitHubIssueClient(GitHubRepoClient reads, GitHubPullRequestReadClient timeline, GitHubPullRequestWriteClient writes, GitHubIssueStandingClient standings)
     {
         this.reads = requireNonNull(reads, "reads is null");
         this.timeline = requireNonNull(timeline, "timeline is null");
         this.writes = requireNonNull(writes, "writes is null");
+        this.standings = requireNonNull(standings, "standings is null");
     }
 
     @Override
@@ -97,7 +105,19 @@ public final class GitHubIssueClient
                 .sorted(Comparator.comparing(PrTimelineEvent::timestamp, Comparator.nullsLast(Comparator.naturalOrder())))
                 .collect(toImmutableList());
         return new RepositoryIssueDetail(target.repository().id(), number, events, reads.fetchIssueType(target.access().token(), ref, number),
-                reads.fetchIssueTypes(target.access().token(), ref), Optional.empty());
+                reads.fetchIssueTypes(target.access().token(), ref), Optional.empty(), standing(target, issue));
+    }
+
+    /** GitHub still previews issue statuses, so a change there costs the page its status and links, never the conversation. */
+    private Optional<IssueStanding> standing(HostingTarget target, PullRequestRef issue)
+    {
+        try {
+            return Optional.of(standings.fetch(target.access().token(), issue));
+        }
+        catch (RuntimeException failure) {
+            log.warn("Issue standing read failed: {}", failure.toString());
+            return Optional.empty();
+        }
     }
 
     @Override
@@ -123,6 +143,12 @@ public final class GitHubIssueClient
     public void close(HostingTarget target, int number)
     {
         writes.closeIssue(target.access().token(), issue(target, number));
+    }
+
+    @Override
+    public IssueStanding updateStatus(HostingTarget target, int number, String status, Optional<Integer> duplicateOf)
+    {
+        return standings.update(target.access().token(), issue(target, number), status, duplicateOf);
     }
 
     @Override

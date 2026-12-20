@@ -36,6 +36,8 @@ import io.github.shiftinglabs.shifting.app.workspace.WorkspaceRelationships;
 import io.github.shiftinglabs.shifting.app.workspace.WorkspaceRepositoryService;
 import io.github.shiftinglabs.shifting.app.workspace.WorkspaceSummary;
 import io.github.shiftinglabs.shifting.core.domain.EventRead;
+import io.github.shiftinglabs.shifting.core.domain.IssueStanding;
+import io.github.shiftinglabs.shifting.core.domain.IssueStatus;
 import io.github.shiftinglabs.shifting.core.domain.PrActivitySummary;
 import io.github.shiftinglabs.shifting.core.domain.PrCommitLine;
 import io.github.shiftinglabs.shifting.core.domain.PrTimelinePayload;
@@ -85,6 +87,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -654,7 +657,7 @@ class TestPullRequestRefreshControllers
     }
 
     @Test
-    void forwardsIssueCloseRequest()
+    void forwardsIssueCloseAndStatusRequests()
             throws Exception
     {
         WorkspaceIssueService issues = mock(WorkspaceIssueService.class);
@@ -669,8 +672,14 @@ class TestPullRequestRefreshControllers
                 mock(WorkspaceCommitsSettingsService.class), mock(IssueDevelopmentService.class),
                 mock(WorkspaceRelationships.class), mock(RelatedWorkspaceAvailability.class), new WriteVersion(), mock(ReviewRound.class));
 
-        standaloneSetup(controller).build().perform(post("/api/workspaces/workspace-id/issues/9/close"))
-                .andExpect(status().isNoContent());
+        IssueStatus duplicate = IssueStatus.DUPLICATE;
+        when(issues.updateStatus("workspace-id", 9, "Duplicate", Optional.of(4))).thenReturn(new IssueStanding(
+                duplicate, ImmutableList.of(duplicate), Optional.empty(), Optional.empty(), ImmutableList.of(), ImmutableList.of()));
+        var mvc = standaloneSetup(controller).build();
+
+        mvc.perform(post("/api/workspaces/workspace-id/issues/9/close")).andExpect(status().isNoContent());
+        mvc.perform(put("/api/workspaces/workspace-id/issues/9/status").contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"Duplicate\",\"duplicateOf\":4}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status.name").value("Duplicate"));
 
         verify(issues).close("workspace-id", 9);
     }

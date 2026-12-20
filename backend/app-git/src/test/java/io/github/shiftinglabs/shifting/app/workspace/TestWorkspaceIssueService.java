@@ -14,12 +14,15 @@
 package io.github.shiftinglabs.shifting.app.workspace;
 
 import com.google.common.collect.ImmutableList;
+import io.github.shiftinglabs.shifting.app.repository.github.GitHubIssueStandingClient;
 import io.github.shiftinglabs.shifting.app.repository.github.GitHubPullRequestReadClient;
 import io.github.shiftinglabs.shifting.app.repository.github.GitHubPullRequestWriteClient;
 import io.github.shiftinglabs.shifting.app.repository.github.GitHubRepoClient;
 import io.github.shiftinglabs.shifting.app.service.hosting.GitHubIssueClient;
 import io.github.shiftinglabs.shifting.app.service.recent.RecentTouchRecorder;
 import io.github.shiftinglabs.shifting.core.domain.IssueFilter;
+import io.github.shiftinglabs.shifting.core.domain.IssueStanding;
+import io.github.shiftinglabs.shifting.core.domain.IssueStatus;
 import io.github.shiftinglabs.shifting.core.domain.PrTimelineEvent;
 import io.github.shiftinglabs.shifting.core.domain.PullRequestRef;
 import io.github.shiftinglabs.shifting.core.domain.RecentReason;
@@ -58,6 +61,7 @@ import static io.github.shiftinglabs.shifting.app.workspace.WorkspaceIssueTestDa
 import static io.github.shiftinglabs.shifting.core.hosting.HostingProvider.GITHUB;
 import static io.github.shiftinglabs.shifting.core.hosting.HostingProvider.GITLAB;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -77,6 +81,7 @@ class TestWorkspaceIssueService
     private final GitHubPullRequestWriteClient issueWrites = mock(GitHubPullRequestWriteClient.class);
     private final GitHubRepoClient issueReads = mock(GitHubRepoClient.class);
     private final GitHubPullRequestReadClient timelineReads = mock(GitHubPullRequestReadClient.class);
+    private final GitHubIssueStandingClient standings = mock(GitHubIssueStandingClient.class);
     private final WorkspaceHostingService hosting = mock(WorkspaceHostingService.class);
     private final RecentTouchRecorder recent = mock(RecentTouchRecorder.class);
     private WorkspaceIssueService service;
@@ -91,7 +96,7 @@ class TestWorkspaceIssueService
         when(hosting.captureRead(ArgumentMatchers.anyString()))
                 .thenAnswer(invocation -> WorkspaceIssueTestData.route(workspaces.get(invocation.getArgument(0))));
         service = new WorkspaceIssueService(workspaceStore, issueStore, detailStore, hosting,
-                integrations(issues(GITHUB, new GitHubIssueClient(issueReads, timelineReads, issueWrites))), recent, Clock.fixed(NOW, ZoneOffset.UTC),
+                integrations(issues(GITHUB, new GitHubIssueClient(issueReads, timelineReads, issueWrites, standings))), recent, Clock.fixed(NOW, ZoneOffset.UTC),
                 mock(AppSettingsStore.class));
     }
 
@@ -241,6 +246,34 @@ class TestWorkspaceIssueService
     }
 
     @Test
+    void aClosingStatusRemovesTheCardAndAnOpenOneBringsItBack()
+    {
+        workspaces.put("fork", workspace("fork", 300, UPSTREAM, Topology.FORK));
+        PullRequestRef ref = PullRequestRef.of("upstream", "project", 9);
+        RepositoryIssueDetail stored = detail(300, 9, "Task");
+        when(detailStore.find(300, 9)).thenReturn(Optional.of(stored));
+        IssueStanding closed = standing(IssueStatus.DUPLICATE);
+        IssueStanding open = standing(new IssueStatus("Todo", "planned"));
+        when(standings.update("token", ref, "Duplicate", Optional.of(4))).thenReturn(closed);
+        when(standings.update("token", ref, "Todo", Optional.empty())).thenReturn(open);
+        when(issueReads.fetchIssue("token", UPSTREAM, 9)).thenReturn(Optional.of(issue(9)));
+
+        assertThat(service.updateStatus("fork", 9, "Duplicate", Optional.of(4))).isEqualTo(closed);
+        verify(detailStore).save(stored.withStanding(closed));
+        verify(issueStore).delete(300, 9);
+
+        assertThat(service.updateStatus("fork", 9, "Todo", Optional.empty())).isEqualTo(open);
+        verify(detailStore).save(stored.withStanding(open));
+        verify(issueStore).saveSyncPage(300, ImmutableList.of(issue(9)));
+        assertThatThrownBy(() -> service.updateStatus("fork", 9, "Duplicate", Optional.of(9))).hasMessageContaining("another issue");
+    }
+
+    private static IssueStanding standing(IssueStatus status)
+    {
+        return new IssueStanding(status, ImmutableList.of(status), Optional.empty(), Optional.empty(), ImmutableList.of(), ImmutableList.of());
+    }
+
+    @Test
     void updatesIssueTypeInGitHubAndTheLocalDetail()
     {
         workspaces.put("fork", workspace("fork", 300, UPSTREAM, Topology.FORK));
@@ -288,6 +321,6 @@ class TestWorkspaceIssueService
                 ImmutableList.copyOf(events),
                 currentType,
                 ImmutableList.of("Task", "Bug"),
-                Optional.of(NOW));
+                Optional.of(NOW), Optional.empty());
     }
 }

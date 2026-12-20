@@ -15,6 +15,7 @@ package io.github.shiftinglabs.shifting.core.hosting;
 
 import io.github.shiftinglabs.shifting.core.domain.HostedIssuePreview;
 import io.github.shiftinglabs.shifting.core.domain.HostedIssueSource;
+import io.github.shiftinglabs.shifting.core.domain.IssueStanding;
 import io.github.shiftinglabs.shifting.core.domain.PrTimelineEvent;
 import io.github.shiftinglabs.shifting.core.domain.RepositoryIssue;
 import io.github.shiftinglabs.shifting.core.domain.RepositoryIssueDetail;
@@ -43,6 +44,9 @@ public interface IssueClient
     PrTimelineEvent comment(HostingTarget target, int number, String body);
 
     void close(HostingTarget target, int number);
+
+    /** Gives the issue one of the statuses its standing offers; a duplicate names the issue of the same repository that it repeats. */
+    IssueStanding updateStatus(HostingTarget target, int number, String status, Optional<Integer> duplicateOf);
 
     String updateType(HostingTarget target, int number, String type);
 

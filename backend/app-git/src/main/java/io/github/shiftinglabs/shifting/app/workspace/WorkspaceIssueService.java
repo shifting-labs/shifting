@@ -20,6 +20,7 @@ import io.github.shiftinglabs.shifting.app.service.recent.RecentTouchRecorder;
 import io.github.shiftinglabs.shifting.core.domain.HostedIssuePreview;
 import io.github.shiftinglabs.shifting.core.domain.HostedIssueSource;
 import io.github.shiftinglabs.shifting.core.domain.IssueFilter;
+import io.github.shiftinglabs.shifting.core.domain.IssueStanding;
 import io.github.shiftinglabs.shifting.core.domain.PrTimelineEvent;
 import io.github.shiftinglabs.shifting.core.domain.RecentReason;
 import io.github.shiftinglabs.shifting.core.domain.RecentTextKind;
@@ -202,6 +203,36 @@ public class WorkspaceIssueService
         });
     }
 
+    /**
+     * Gives the issue one of the statuses its standing offers, which may close or reopen it. The stored card follows: a closed
+     * issue leaves the open list, and a reopened one returns to it.
+     */
+    public IssueStanding updateStatus(String workspaceId, int issueNumber, String status, Optional<Integer> duplicateOf)
+    {
+        checkText(status, "status");
+        checkArgument(duplicateOf.filter(number -> number <= 0 || number == issueNumber).isEmpty(), "Choose another issue as the one this repeats");
+        return WorkspaceOperationLocks.withLock(workspaceId, () -> {
+            Workspace workspace = requireWorkspace(workspaces, workspaceId);
+            WorkspaceHostingRead route = hosting.captureRead(workspaceId);
+            IssueStanding standing = client(route).updateStatus(route.target(), issueNumber, status, duplicateOf);
+            details.save(cachedDetail(workspace, issueNumber).withStanding(standing));
+            recent.issueAction(workspaceId, issueNumber, RecentReason.EDITED);
+            if (standing.status().closes()) {
+                issues.delete(route.repository().id(), issueNumber);
+            }
+            else {
+                try {
+                    client(route).find(route.target(), issueNumber).ifPresent(issue -> issues.saveSyncPage(route.repository().id(), ImmutableList.of(issue)));
+                }
+                catch (RuntimeException failure) {
+                    // The status is already saved on the server; the next sync brings the card up to date.
+                    log.warn("Issue status changed but its card was not refreshed: {}", failure.toString());
+                }
+            }
+            return standing;
+        });
+    }
+
     public IssueTypeOptions updateIssueType(String workspaceId, int issueNumber, String type)
     {
         return WorkspaceOperationLocks.withLock(workspaceId, () -> {
@@ -361,7 +392,7 @@ public class WorkspaceIssueService
             RepositoryIssueDetail fetched = client(route).detail(route.target(), issueNumber);
             RepositoryIssueDetail detail = new RepositoryIssueDetail(
                     route.repository().id(), issueNumber, fetched.timeline(), fetched.currentType(), fetched.availableTypes(),
-                    Optional.of(clock.instant()));
+                    Optional.of(clock.instant()), fetched.standing());
             write(workspaceId, () -> details.save(detail));
             return details.find(route.repository().id(), issueNumber)
                     .orElseThrow(() -> new IllegalStateException("Issue detail refresh was not persisted"));

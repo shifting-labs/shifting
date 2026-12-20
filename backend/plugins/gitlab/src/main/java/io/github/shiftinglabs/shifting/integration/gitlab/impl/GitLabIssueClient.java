@@ -22,6 +22,8 @@ import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import io.github.shiftinglabs.shifting.core.domain.HostedIssuePreview;
 import io.github.shiftinglabs.shifting.core.domain.HostedIssueSource;
+import io.github.shiftinglabs.shifting.core.domain.IssueStanding;
+import io.github.shiftinglabs.shifting.core.domain.IssueStatus;
 import io.github.shiftinglabs.shifting.core.domain.PrTimelineEvent;
 import io.github.shiftinglabs.shifting.core.domain.PrTimelinePayload;
 import io.github.shiftinglabs.shifting.core.domain.RepositoryContributor;
@@ -81,6 +83,8 @@ public final class GitLabIssueClient
               }
             }
             """;
+
+    private static final IssueStatus CLOSED = new IssueStatus("Closed", "completed");
 
     private final GitLabHttpClient http;
     private final GitLabRelease release;
@@ -156,7 +160,7 @@ public final class GitLabIssueClient
         }
         List<String> types = "test_case".equals(issue.issueType()) ? ImmutableList.of("issue", "incident", "test_case") : ImmutableList.of("issue", "incident");
         return new RepositoryIssueDetail(target.repository().id(), number, events.build().stream()
-                .sorted(Comparator.comparing(PrTimelineEvent::timestamp)).collect(toImmutableList()), issue.issueType(), types, Optional.empty());
+                .sorted(Comparator.comparing(PrTimelineEvent::timestamp)).collect(toImmutableList()), issue.issueType(), types, Optional.empty(), Optional.of(standing(issue)));
     }
 
     @Override
@@ -186,6 +190,21 @@ public final class GitLabIssueClient
     public void close(HostingTarget target, int number)
     {
         http.put(target.access(), issuePath(target, number), new StateChange("close"), GitLabIssueResponse.class);
+    }
+
+    @Override
+    public IssueStanding updateStatus(HostingTarget target, int number, String status, Optional<Integer> duplicateOf)
+    {
+        checkArgument(duplicateOf.isEmpty() && (status.equals(CLOSED.name()) || status.equals(IssueStatus.OPEN.name())), "GitLab does not offer this status");
+        return standing(http.put(target.access(), issuePath(target, number), new StateChange(status.equals(CLOSED.name()) ? "close" : "reopen"), GitLabIssueResponse.class)
+                .body().orElseThrow());
+    }
+
+    /** GitLab issues are only open or closed. */
+    private static IssueStanding standing(GitLabIssueResponse issue)
+    {
+        return new IssueStanding("closed".equals(issue.state()) ? CLOSED : IssueStatus.OPEN, ImmutableList.of(IssueStatus.OPEN, CLOSED), Optional.empty(), Optional.empty(),
+                ImmutableList.of(), ImmutableList.of());
     }
 
     @Override
@@ -283,7 +302,7 @@ public final class GitLabIssueClient
             return new RepositoryIssue(issue.id(), issue.iid(), issue.title(), Optional.ofNullable(issue.description()).orElse(""),
                     issue.author().username(), Optional.ofNullable(issue.author().avatarUrl()).orElse(""), url, issue.labels(),
                     issue.assignees().stream().map(GitLabUser::username).collect(toImmutableList()), issue.commentCount(),
-                    Instant.parse(issue.createdAt()), Instant.parse(issue.updatedAt()));
+                    Instant.parse(issue.createdAt()), Instant.parse(issue.updatedAt()), Optional.empty());
         });
     }
 

@@ -914,7 +914,7 @@ class TestReviewTools
         List<PrTimelineEvent> timeline = IntStream.range(0, 21)
                 .mapToObj(index -> new PrTimelineEvent((long) index + 1, "commented", "alice", NOW.minusSeconds(30), "comment " + index + "x".repeat(2100), Optional.empty()))
                 .collect(toImmutableList());
-        cacheIssue("Cached limitation " + "x".repeat(4100), new RepositoryIssueDetail(1, 42, timeline, "Bug", ImmutableList.of(), Optional.of(NOW)));
+        cacheIssue("Cached limitation " + "x".repeat(4100), new RepositoryIssueDetail(1, 42, timeline, "Bug", ImmutableList.of(), Optional.of(NOW), Optional.empty()));
 
         JsonNode context = call("review_get_context", ImmutableMap.of("kind", "issue", "number", 42));
 
@@ -949,10 +949,11 @@ class TestReviewTools
     void issueContextRefreshesOnlyMissingOrKnownOutdatedSelectedActivity(boolean missing)
     {
         RepositoryIssueDetail cached = new RepositoryIssueDetail(1, 42, ImmutableList.of(), "Bug", ImmutableList.of(),
-                missing ? Optional.empty() : Optional.of(NOW.minusSeconds(120)));
+                missing ? Optional.empty() : Optional.of(NOW.minusSeconds(120)), Optional.empty());
         cacheIssue("Cached issue body", cached);
         RepositoryIssueDetail refreshed = new RepositoryIssueDetail(1, 42,
-                ImmutableList.of(new PrTimelineEvent(1L, "commented", "bob", NOW, "New activity", Optional.empty())), "Bug", ImmutableList.of(), Optional.of(NOW));
+                ImmutableList.of(new PrTimelineEvent(1L, "commented", "bob", NOW, "New activity", Optional.empty())), "Bug", ImmutableList.of(),
+                Optional.of(NOW), Optional.empty());
         when(issues.refreshDetail(WORKSPACE_ID, 42)).thenReturn(refreshed);
 
         JsonNode context = call("review_get_context", ImmutableMap.of("kind", "issue", "number", 42));
@@ -972,7 +973,7 @@ class TestReviewTools
     {
         RepositoryIssueDetail cached = new RepositoryIssueDetail(1, 42,
                 ImmutableList.of(new PrTimelineEvent(1L, "commented", "bob", NOW.minusSeconds(180), "Old cached activity", Optional.empty())),
-                "Bug", ImmutableList.of(), missing ? Optional.empty() : Optional.of(NOW.minusSeconds(120)));
+                "Bug", ImmutableList.of(), missing ? Optional.empty() : Optional.of(NOW.minusSeconds(120)), Optional.empty());
         cacheIssue("Cached issue body", cached);
         when(issues.refreshDetail(WORKSPACE_ID, 42)).thenThrow(new IllegalStateException("GitHub unavailable"));
 
@@ -1027,7 +1028,7 @@ class TestReviewTools
     private void cacheIssue(String body, RepositoryIssueDetail detail)
     {
         RepositoryIssue issue = new RepositoryIssue(42, 42, "Cached issue", body, "alice", "", "https://github.com/acme/widgets/issues/42",
-                ImmutableList.of("bug"), ImmutableList.of(), detail.timeline().size(), NOW.minusSeconds(600), NOW.minusSeconds(60));
+                ImmutableList.of("bug"), ImmutableList.of(), detail.timeline().size(), NOW.minusSeconds(600), NOW.minusSeconds(60), Optional.empty());
         when(issues.find(WORKSPACE_ID, 42)).thenReturn(Optional.of(issue));
         when(issues.detail(WORKSPACE_ID, 42)).thenReturn(detail);
         when(issues.list(WORKSPACE_ID, IssueFilter.NONE, 0, 1)).thenReturn(new RepositoryIssuePage(1, RepoRef.of("acme", "widgets"), ImmutableList.of(issue),

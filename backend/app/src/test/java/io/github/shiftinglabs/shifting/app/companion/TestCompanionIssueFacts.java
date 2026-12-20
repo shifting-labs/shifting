@@ -50,7 +50,7 @@ class TestCompanionIssueFacts
     void namesAnIssueByItsStoredAuthorLabelsAndComments()
     {
         when(issues.find(any(), any(), eq(160))).thenReturn(Optional.of(new RepositoryIssue(70, 160, "Show a delivery date", "Body", "jules", "", "https://example.com/issue/160",
-                ImmutableList.of("feature", " "), ImmutableList.of(), 3, NOW, NOW)));
+                ImmutableList.of("feature", " "), ImmutableList.of(), 3, NOW, NOW, Optional.empty())));
         WorkItem work = item(WorkItem.State.PLANNED, "", ImmutableList.of(link(GoalItemKind.ISSUE, "example/project#160", "ISSUE:github.com:70")),
                 ImmutableList.of(), ImmutableList.of());
         assertThat(facts.of(workspace, work)).isEqualTo(new Facts("github", Optional.of("#160"), Optional.of("jules"), ImmutableList.of("feature"), Optional.of(3)));
