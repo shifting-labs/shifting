@@ -29,39 +29,40 @@
 .pr-better-words > svg { color: var(--brand-text); }
 .pr-better-words.is-discard > svg { color: currentColor; }
 /* A comment box, laid out as GitHub's: tabs and tools over the words, Better words under them, and the actions below, the one that posts last. */
-.comment-box { display: grid; width: 100%; min-width: 0; gap: var(--space-2); font-size: var(--ui-font-size); line-height: 20px; container: comment-box / inline-size; }
+.comment-box { display: grid; width: 100%; min-width: 0; gap: var(--space-1-5); font-size: var(--ui-font-size); line-height: 20px; container: comment-box / inline-size; }
 .comment-box__frame { min-width: 0; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--card); }
 .comment-box__bar { display: flex; flex-wrap: wrap; background: var(--sidebar); box-shadow: inset 0 -1px var(--border); }
 .comment-box__tabs { position: relative; z-index: 1; display: flex; }
-.comment-box__tabs button { height: 40px; border: solid transparent; border-width: 0 1px; background: none; color: var(--muted-foreground); padding: 0 var(--space-4); font: var(--control-font); cursor: pointer; }
+.comment-box__tabs button { height: 28px; border: solid transparent; border-width: 0 1px; background: none; color: var(--muted-foreground); padding: 0 var(--space-4); font: var(--control-font); cursor: pointer; }
 .comment-box__tabs button:first-child { border-left: 0; }
 .comment-box__tabs button:hover { color: var(--foreground); }
 .comment-box__tabs button[aria-selected="true"] { border-color: var(--border); background: var(--card); color: var(--foreground); }
 .comment-box .comment-box__tabs button:focus-visible { outline-offset: -3px; }
-.comment-box .pull-diff-review__toolbar { flex-wrap: nowrap; height: 40px; box-sizing: border-box; margin-left: auto; border: 0; padding: 0 var(--space-1-5); }
-.comment-box__words { padding: var(--space-2); }
+.comment-box .pull-diff-review__toolbar { flex-wrap: nowrap; height: 28px; box-sizing: border-box; margin-left: auto; border: 0; padding: 0 var(--space-1-5); }
+.comment-box .pull-diff-review__toolbar button { height: 24px; }
+.comment-box__words { padding: var(--space-1-5); }
 .comment-box .agt-compose__input { --field-pad-y: 8px; --field-pad-x: 12px; min-height: 76px; max-height: 60vh; border: 1px solid var(--input); border-radius: var(--radius-sm); resize: vertical; }
 .comment-box .agt-compose__input.agt-compose__input:focus { border-color: var(--ring); outline: var(--field-focus-halo) solid color-mix(in oklab, var(--ring) 50%, transparent); }
 .comment-box .pull-diff-review__preview { --field-pad-y: 9px; --field-pad-x: 13px; min-height: 76px; box-sizing: border-box; }
 .comment-box .pr-mention-list { margin: var(--space-1) 0 0; }
-.comment-box__foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: 0 var(--space-2) var(--space-2); }
-.comment-box__foot .agt-compose__chip { height: 24px; border-radius: var(--radius-sm); font-size: var(--font-size-sm); line-height: 16px; }
+.comment-box__foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); padding: 0 var(--space-1-5) var(--space-1); }
+.comment-box__foot .agt-compose__chip { height: 20px; border-radius: var(--radius-sm); font-size: var(--font-size-sm); line-height: 16px; }
 .comment-box__foot .agt-compose__chip > svg { width: 14px; height: 14px; }
 /* Whose words are in the box until the user changes them, and the way to its other wordings. */
 .comment-box__versions { display: inline-flex; align-items: center; gap: var(--space-0-5); margin-left: auto; color: var(--muted-foreground); font-size: var(--font-size-sm); line-height: 16px; }
 .comment-box__whose { display: inline-flex; align-items: center; gap: var(--space-1-5); padding-right: var(--space-1); color: var(--brand-text); }
 .comment-box__count { font-variant-numeric: tabular-nums; }
-.comment-box__actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-2); }
+.comment-box__actions { --control-height: 24px; --control-height-sm: 24px; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-2); }
 /* What posts nothing sits at the left, as quiet buttons in line with the box. */
 .comment-box__start { display: flex; flex-wrap: wrap; gap: var(--space-1); margin: 0 auto 0 calc(-1 * var(--space-2)); }
-.comment-box__start > button { display: inline-flex; height: 32px; align-items: center; gap: var(--space-1-5); border: 0; border-radius: var(--radius-sm); background: none; color: var(--foreground); padding: 0 var(--space-2); font: var(--control-font); cursor: pointer; }
+.comment-box__start > button { display: inline-flex; height: var(--control-height); align-items: center; gap: var(--space-1-5); border: 0; border-radius: var(--radius-sm); background: none; color: var(--foreground); padding: 0 var(--space-2); font: var(--control-font); cursor: pointer; }
 .comment-box__start > button:hover:not(:disabled) { background: var(--accent); }
 .comment-box__start > button:disabled { color: var(--muted-foreground); cursor: default; }
 .comment-box__start svg { color: var(--muted-foreground); }
 /* In a narrow column the tools take a line of their own. */
 @container comment-box (max-width: 540px) {
   .comment-box__bar:has(> .pull-diff-review__toolbar) { box-shadow: none; }
-  .comment-box .pull-diff-review__toolbar { width: 100%; height: 37px; margin: -1px 0 0; border-block: 1px solid var(--border); background: var(--card); }
+  .comment-box .pull-diff-review__toolbar { width: 100%; height: 29px; margin: -1px 0 0; border-block: 1px solid var(--border); background: var(--card); }
 }
 .markdown-framed:has(> .comment-box) { border: 0; background: none; padding: 0; }
 .is-review-composer .markdown-framed:has(> .comment-box) { padding-left: var(--space-3); }

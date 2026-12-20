@@ -967,7 +967,7 @@
 .lrc-message__body > .markdown-body { padding: 0; }
 .lrc-message > .pr-reactions { padding: var(--card-pad-y) 0 0; }
 .lrc__foot { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-1-5); padding: var(--space-1) var(--space-3) var(--space-1) var(--space-4); }
-.lrc__foot.is-composing { display: block; padding: var(--card-pad-y) var(--space-4); }
+.lrc__foot.is-composing { display: block; padding: var(--space-1-5) var(--space-4); }
 .lrc__ask { margin-right: auto; }
 .lrc__ask, .lrc__action { flex: none; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--foreground); padding: var(--space-1) var(--space-2-5); font: var(--control-font); white-space: nowrap; }
 .lrc__ask:hover:not(:disabled), .lrc__action:hover:not(:disabled) { background: var(--lrc-hover); }
