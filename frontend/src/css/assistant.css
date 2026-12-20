@@ -1890,9 +1890,10 @@
   cursor: text;
 }
 .ask-bar__field.is-resting:focus-visible { outline: none; }
-.ask-bar__mark { flex: none; color: var(--muted-foreground); }
+.ask-bar__mark { flex: none; color: var(--brand-text); }
 .ask-bar__hint { flex: 1; min-width: 0; overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
 .ask-bar kbd { flex: none; margin-right: var(--space-1); padding: 0 var(--space-1); border-radius: var(--radius-sm); background: var(--fill); font: inherit; font-size: var(--font-size-sm); line-height: 20px; }
+.ask-bar__field.is-resting kbd { background: var(--foreground); color: var(--background); }
 /* ⌘J again: a letter over each thing in view the bar can point at, just under the bar itself. */
 .point-overlay { position: fixed; inset: 0; z-index: 1101; pointer-events: none; }
 .point-hint {
@@ -2034,11 +2035,10 @@
   & .ask-bar__island { border-right: 0; border-radius: var(--radius-full) 0 0 var(--radius-full); border-color: var(--border); }
   & .task-pill.is-count { height: 32px; padding: 0 var(--space-3) 0 var(--space-1-5); border-left: 0; border-radius: 0 var(--radius-full) var(--radius-full) 0; }
 }
-/* Resting as its mark, the bar shows the mark alone, in the AI's green so it still reads as the Assistant. */
+/* Resting as its mark, the bar shows the mark alone. */
 @container style(--ask-rest: 32px) {
   .ask-bar:not(.is-focused) .ask-bar__field { justify-content: center; padding: 0; }
   .ask-bar:not(.is-focused) :is(.ask-bar__hint, kbd) { display: none; }
-  .ask-bar:not(.is-focused) .ask-bar__mark { color: var(--brand-text); }
 }
 @media (prefers-reduced-motion: no-preference) {
   /* It narrows to its mark and widens back as tasks come and go, and the mark pops in as it lands. */
