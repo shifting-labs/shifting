@@ -931,11 +931,12 @@ Speak into any agent composer, the Assistant, a review, or a discussion. Your
 Mac turns the speech into text, and when you stop talking, Shifting sends it
 after a short countdown. Dictation needs macOS 26 or later.
 
-1. Turn on **Enable dictation** in **Settings → Agents → Features**. If this
-   Mac still needs something, such as a speech model or microphone access, the
-   Voice card says so and offers the fix.
-2. In a composer, hold **right ⌥** while you speak, then let go. Or click the
-   microphone to start and again to stop. **Esc** cancels.
+1. Click the microphone in a composer. The first click turns dictation on and
+   asks for the microphone. If this Mac still needs something, such as a speech
+   model, it says so, and the **Voice** card in **Settings → Agents → Features**
+   offers the fix and turns dictation off.
+2. Hold **right ⌥** while you speak, then let go. Or click the microphone to
+   start and again to stop. **Esc** cancels.
 3. Your words show above the draft as you talk. The finished text lands at the
    cursor, and **⌘Z** removes it.
 4. When you stop talking, a countdown shows above the draft. After 3 seconds,

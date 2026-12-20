@@ -94,10 +94,21 @@ export function languageName(id: string): string {
   }
 }
 
+/** Why dictation did not start, for what the user can do something about. */
+const REFUSED: Partial<Record<DictationRefusal, string>> = {
+  'macos-too-old': 'Dictation needs macOS 26 or later.',
+  'language-unsupported': 'Dictation doesn’t work in this language yet.',
+  'no-microphone': startFailure('no-microphone'),
+  'microphone-denied': startFailure('microphone-denied'),
+  'needs-model': startFailure('model-missing'),
+  'needs-translation': startFailure('translation-missing'),
+  downloading: 'The speech model is still downloading.',
+};
+
 export function refusalNotice(refused: DictationRefusal): DictationView {
   return refused === 'busy'
     ? { kind: 'notice', text: 'Dictation is running in another composer.', settings: false }
-    : { kind: 'notice', text: 'Dictation isn’t available right now.', settings: true };
+    : { kind: 'notice', text: REFUSED[refused] ?? 'Dictation isn’t available right now.', settings: true };
 }
 
 /** The words to insert at the caret, with one space on each side that touches other text. */
@@ -209,6 +220,7 @@ export function useDictation(field: RefObject<HTMLTextAreaElement | null>, disab
   // Server-rendered markup has no voice bridge, so no mic.
   const settings = useSyncExternalStore(subscribeVoice, () => voice, () => OFF);
   const on = settings.enabled;
+  const [turningOn, setTurningOn] = useState(false);
   const auto = useAutoSend();
   const wait = auto.seconds * 1000;
   const elsewhere = useSyncExternalStore(subscribeOwner, () => owner !== null && owner !== me, () => false);
@@ -248,6 +260,18 @@ export function useDictation(field: RefObject<HTMLTextAreaElement | null>, disab
       release();
       setView(refusalNotice('unavailable'));
     }
+  };
+
+  /** The first click on the mic turns Voice on, which asks for the microphone once, and then listens. */
+  const turnOn = async () => {
+    setTurningOn(true);
+    try {
+      const { enabled, support } = await window.bridge.setVoiceEnabled(true);
+      if (enabled) await begin(false);
+      else setView(refusalNotice(support.state));
+    }
+    catch { setView(refusalNotice('unavailable')); }
+    finally { setTurningOn(false); }
   };
 
   useEffect(() => {
@@ -356,14 +380,16 @@ export function useDictation(field: RefObject<HTMLTextAreaElement | null>, disab
   };
 
   return {
-    available: on,
+    /** Every composer on a Mac has the mic, also while Voice is off. */
+    available: on || typeof window !== 'undefined' && window.bridge?.canWorkHere === true && typeof window.bridge.setVoiceEnabled === 'function',
+    on,
     /** The written language's name while dictated words are translated before they reach the draft. */
     into: settings.written === null ? null : languageName(settings.written),
     view,
     elapsed: view.kind === 'listening' ? Math.max(0, Math.floor((now - view.since) / 1000)) : 0,
     /** Seconds left before Send is pressed on its own, while that countdown shows. */
     countdown: left,
-    micDisabled: disabled || elsewhere || view.kind === 'finishing',
+    micDisabled: disabled || elsewhere || turningOn || view.kind === 'finishing',
     /** The user's own edit, click in the text, or Send: a dictation that would send itself stays a draft. */
     stepIn: () => {
       if (!inserting.current) setView(stepIn);
@@ -379,7 +405,7 @@ export function useDictation(field: RefObject<HTMLTextAreaElement | null>, disab
       // The mic stops a countdown too: listening ends and the words stay a draft.
       setView(stepIn);
       if (view.kind === 'listening') stop();
-      else if (ready) void begin(false);
+      else if (ready) void (on ? begin(false) : turnOn());
     },
     retry: async () => {
       if (view.kind !== 'failed' || owner !== null) return;

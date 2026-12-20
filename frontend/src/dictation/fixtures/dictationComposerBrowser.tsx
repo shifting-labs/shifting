@@ -18,7 +18,7 @@ import { createFixtureRoot } from '../../fixtures/reactFixture';
 import { assert, button, controlTimers, runScenarios, settle, until } from '../../fixtures/harness';
 import { settingsRoute } from '../../settings/routes';
 import type { Bridge } from '../../types';
-import type { DictationEvent, DictationStart, VoiceSettings } from '../contracts';
+import type { DictationEvent, DictationStart, VoiceSettings, VoiceToggle } from '../contracts';
 import { AUTO_SEND, QUIET_MS, saveAutoSend } from '../useDictation';
 import '../../css/base.css';
 import '../../css/agents.css';
@@ -28,13 +28,20 @@ let calls: string[] = [];
 let emit: (event: DictationEvent) => void = () => {};
 let voiceChanged: (settings: VoiceSettings) => void = () => {};
 let nextStart: DictationStart = { id: 'd1' };
+let nextToggle: VoiceToggle = { enabled: true, spoken: null, written: null, support: { state: 'ready', macos: '26.1' } };
 let sent = 0;
 let submitted: string | null = null;
 let canSend = true;
 let escapes = 0;
 
 window.bridge = {
+  canWorkHere: true,
   getVoiceSettings: async () => ({ enabled: false }),
+  setVoiceEnabled: async (enabled: boolean) => {
+    calls.push(`enable ${enabled}`);
+    if (nextToggle.enabled) voiceChanged(nextToggle);
+    return nextToggle;
+  },
   onVoiceChanged: (listener: (settings: VoiceSettings) => void) => { voiceChanged = listener; return () => {}; },
   startDictation: async () => { calls.push('start'); return nextStart; },
   stopDictation: async (id: string) => { calls.push(`stop ${id}`); },
@@ -75,7 +82,7 @@ async function mount(focus = true): Promise<HTMLTextAreaElement> {
 }
 
 const strip = () => host.querySelector('.agt-dictation')?.textContent ?? '';
-const mic = () => host.querySelector<HTMLButtonElement>('[aria-label="Dictate (hold right ⌥)"], [aria-label="Stop dictation"]');
+const mic = () => host.querySelector<HTMLButtonElement>('[aria-label^="Dictate"], [aria-label="Stop dictation"]');
 const key = (input: HTMLTextAreaElement, type: 'keydown' | 'keyup', init: KeyboardEventInit) =>
   input.dispatchEvent(new KeyboardEvent(type, { bubbles: true, cancelable: true, ...init }));
 const rightOption = { key: 'Alt', code: 'AltRight', altKey: true };
@@ -101,11 +108,20 @@ async function listening(id: string): Promise<HTMLTextAreaElement> {
 
 export function run() {
   return runScenarios([
-    ['Shows the mic only while Voice is on', async () => {
+    ['Shows the mic while Voice is off, which the first click turns on', async () => {
       await mount();
-      assert(mic() === null, 'No mic while Voice is off');
-      flushSync(() => voiceChanged({ enabled: true, spoken: null, written: null }));
-      await until(() => mic() !== null, 'The mic appears as soon as Voice is turned on');
+      assert(mic()?.getAttribute('aria-label') === 'Dictate (turns on Voice)', `The mic says what its first click does: ${mic()?.getAttribute('aria-label')}`);
+      nextToggle = { enabled: false, spoken: null, written: null, support: { state: 'needs-model', macos: '26.1' } };
+      mic()?.click();
+      await until(() => strip().includes('The speech model isn’t downloaded yet.'), 'A Mac that isn’t ready says what is missing');
+      assert(calls.join() === 'enable true' && [...host.querySelectorAll('.agt-dictation button')].some(each => each.textContent === 'Open Voice settings'), `Nothing listens, and the setting is one click away: ${calls.join()}`);
+      nextToggle = { enabled: true, spoken: null, written: null, support: { state: 'ready', macos: '26.1' } };
+      nextStart = { id: 'd0' };
+      mic()?.click();
+      await until(() => strip().includes('Listening…'), 'Turned on, it listens at once');
+      assert(calls.join() === 'enable true,enable true,start' && mic()?.getAttribute('aria-label') === 'Stop dictation', `One click does both: ${calls.join()}`);
+      await send({ id: 'd0', type: 'cancelled' });
+      assert(mic()?.getAttribute('aria-label') === 'Dictate (hold right ⌥)', 'From then on it only dictates');
     }],
     ['Shows live words and inserts the finished text at the caret, without sending', async () => {
       const input = await listening('d1');
@@ -204,7 +220,7 @@ export function run() {
       await until(() => strip().includes('Dictation is running in another composer.'), 'A busy start says so');
       nextStart = { refused: 'microphone-denied' };
       mic()?.click();
-      await until(() => strip().includes('Dictation isn’t available right now.'), 'A blocked start says so');
+      await until(() => strip().includes('Shifting can’t use the microphone.'), 'A blocked start says why');
       button('Open Voice settings', host).click();
       assert(window.location.hash === settingsRoute('features'), 'The strip opens the Voice setting');
       const input = await listening('d6');

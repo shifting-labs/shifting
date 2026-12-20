@@ -83,7 +83,7 @@ export default function Composer({ inputRef, header, onKeyDown, onKeyUp, onChang
   const line = strip(dictation);
   const listening = dictation.view.kind === 'listening';
   const mic = dictation.available
-    ? <IconButton label={listening ? 'Stop dictation' : 'Dictate (hold right ⌥)'} tone={listening ? 'active' : undefined} pressed={listening}
+    ? <IconButton label={listening ? 'Stop dictation' : dictation.on ? 'Dictate (hold right ⌥)' : 'Dictate (turns on Voice)'} tone={listening ? 'active' : undefined} pressed={listening}
       disabled={dictation.micDisabled} onClick={dictation.toggle}>
       <Mic size={16} aria-hidden="true" />
     </IconButton>
