@@ -56,6 +56,7 @@ public class MemoryService
     static final int PAGE_SIZE = 20;
     static final int MAX_WORKSPACE_MEMORIES = 300;
     static final int MAX_FOLD = 12;
+    private static final int ASKED_OFTEN_PULL_REQUESTS = 3;
     // Turns that received a rule without any finding citing it before a fold retires it.
     static final int UNUSED_DELIVERIES = 20;
     static final String LAST_NUMBER = "memory.lastNumber";
@@ -416,7 +417,16 @@ public class MemoryService
         return memory;
     }
 
-    /** "PR #31201 @alice · 3 PRs": the first source and how many pull requests the memory rests on. */
+    /**
+     * Whether maintainers asked for the rule on enough pull requests that breaking it is worth a comment by itself, also about wording or style.
+     * Sources are not enough, since one long thread leaves many. A rule reported wrong waits for the user.
+     */
+    static boolean askedOften(Memory memory)
+    {
+        return memory.kind() != Memory.Kind.RECIPE && memory.reports().isEmpty() && pullRequests(memory.sources()) >= ASKED_OFTEN_PULL_REQUESTS;
+    }
+
+    /** "PR #31201 @alice · 3 PRs, asked often": the first source, how many pull requests the memory rests on, and {@link #askedOften}. */
     public static String sourceLabel(Memory memory)
     {
         MemorySource first = memory.sources().getFirst();
@@ -427,7 +437,7 @@ public class MemoryService
             case COMMAND -> "passed at " + abbreviate(first.command().orElseThrow().commit());
         };
         long pullRequests = pullRequests(memory.sources());
-        return pullRequests > 1 ? head + " · " + pullRequests + " PRs" : head;
+        return pullRequests > 1 ? head + " · " + pullRequests + " PRs" + (askedOften(memory) ? ", asked often" : "") : head;
     }
 
     /** The workspace's memories as an agent may see them: every one, or for a replay those it could have known, as it could have known them. */

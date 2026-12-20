@@ -25,6 +25,7 @@ import io.github.shiftinglabs.shifting.app.agent.runtime.LaneAgents;
 import io.github.shiftinglabs.shifting.app.agent.runtime.StoppableTurn;
 import io.github.shiftinglabs.shifting.app.git.command.GitCommandRunner;
 import io.github.shiftinglabs.shifting.app.memory.MemoryDelivery;
+import io.github.shiftinglabs.shifting.app.memory.MemoryService;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestService;
 import io.github.shiftinglabs.shifting.core.domain.PullRequestDetail;
 import io.github.shiftinglabs.shifting.core.review.AgentReview;
@@ -230,7 +231,7 @@ public class ReviewSweep
         Optional<PullRequestDetail> detail = review.replay().isPresent() || review.number().isEmpty() ? Optional.empty() : detail(review);
         List<String> facts = ReviewFacts.describe(commits(checkout, run), detail.map(value -> Optional.ofNullable(value.body()).orElse("")), template(checkout, run), run.diff());
         String description = detail.map(value -> value.title() + "\n\n" + Optional.ofNullable(value.body()).orElse("")).orElse("PR description unavailable for this pass.");
-        String rules = memories.rules(review, run).stream().map(rule -> "[" + rule.id() + "] " + rule.title() + "\n" + rule.text())
+        String rules = memories.rules(review, run).stream().map(rule -> "[" + rule.id() + "] " + rule.title() + " (" + MemoryService.sourceLabel(rule) + ")\n" + rule.text())
                 .collect(Collectors.joining("\n\n"));
         String scope = "Repository: " + review.repo() + "\nFrozen head: " + run.headSha() + "\nMerge base: " + run.mergeBaseSha()
                 + "\nRead Git objects only; the working files may hold another agent's temporary experiments. Use git diff " + run.mergeBaseSha() + " " + run.sourceRevision()

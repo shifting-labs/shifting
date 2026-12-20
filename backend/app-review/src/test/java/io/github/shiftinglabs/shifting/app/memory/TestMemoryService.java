@@ -34,6 +34,7 @@ import java.util.stream.IntStream;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static io.github.shiftinglabs.shifting.app.memory.MemoryFixtures.NOW;
 import static io.github.shiftinglabs.shifting.app.memory.MemoryFixtures.pullRequestSource;
+import static io.github.shiftinglabs.shifting.app.memory.MemoryFixtures.rule;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -109,6 +110,19 @@ class TestMemoryService
         assertThat(reason.title()).isEqualTo("Close on failure can overwrite another writer's checkpoint after a concurrent…");
         assertThat(reason.text()).isEqualTo("We abort the stream instead of closing it.");
         assertThat(reason.origin().user()).isTrue();
+    }
+
+    @Test
+    void aRuleIsAskedOftenOnceThreePullRequestsAskedForItAndNobodyReportedIt()
+    {
+        Memory often = rule("m1", "workspace", "Keep comments short.", ImmutableList.of(), 1, 2, 3);
+
+        assertThat(MemoryService.sourceLabel(often)).isEqualTo("PR #1 @alice · 3 PRs, asked often");
+        assertThat(MemoryService.askedOften(often)).isTrue();
+        assertThat(MemoryService.askedOften(often.reported(new MemoryReport("Wrong", "", "task", NOW)))).isFalse();
+        // One long thread leaves many sources but is one ask.
+        assertThat(MemoryService.askedOften(rule("m2", "workspace", "Keep comments short.", ImmutableList.of(), 1, 2, 2, 2))).isFalse();
+        assertThat(MemoryService.sourceLabel(rule("m3", "workspace", "Keep comments short.", ImmutableList.of(), 1, 2))).isEqualTo("PR #1 @alice · 2 PRs");
     }
 
     @Test

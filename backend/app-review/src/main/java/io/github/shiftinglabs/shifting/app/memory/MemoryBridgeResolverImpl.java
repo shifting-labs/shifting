@@ -173,6 +173,7 @@ public class MemoryBridgeResolverImpl
         result.put("title", memory.title());
         result.put("text", memory.text());
         scope(result, memory);
+        result.put("source", MemoryService.sourceLabel(memory));
         result.put("savedBy", memory.origin().user() ? "the user; agents cannot change it" : memory.origin().description());
         ArrayNode sources = result.putArray("sources");
         for (MemorySource source : memory.sources()) {

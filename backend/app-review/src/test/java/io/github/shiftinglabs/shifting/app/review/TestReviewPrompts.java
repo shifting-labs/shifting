@@ -226,6 +226,18 @@ class TestReviewPrompts
     }
 
     @Test
+    void aRuleAskedOftenBacksASmallComment()
+    {
+        // The mark is the one MemoryService.sourceLabel writes beside a rule.
+        assertThat(ReviewPrompts.INSTRUCTION).contains("A repository memory marked `asked often` is a rule", "never reject such a candidate as a preference",
+                "support the candidate as a Nit", "unless it breaks a rule asked often");
+        assertThat(ReviewPrompts.SWEEP).contains("rule marked `asked often` on several pull requests", "breaks a rule marked `asked often`. Give the replacement text");
+        assertThat(ReviewPrompts.CHECK).contains("basis is one of this repository's rules, such as m12, is `LEFT` too");
+        assertThat(ReviewPrompts.stepGuidance(run(INVESTIGATE))).contains("unless a repository memory marked asked often backs it");
+        assertThat(ReviewPrompts.stepGuidance(run(VALIDATE))).contains("breaking a repository memory marked asked often is a concrete cost by itself");
+    }
+
+    @Test
     void validationJudgesWhetherTheChangeIsReadyToMerge()
     {
         String readiness = "Give review_finish readiness";

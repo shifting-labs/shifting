@@ -164,7 +164,8 @@ discussions, resumed turns, and report repair.
    Judge defects by violated contracts and suggestions by concrete improvements.
    Do not require a runtime defect to support a maintenance suggestion, or use
    successful compilation to dismiss it. Conversely, disabled code alone does
-   not justify a finding or moving a benchmark; a style preference is insufficient.
+   not justify a finding or moving a benchmark; a style preference is insufficient
+   unless a rule asked often backs it.
    Do not reject a candidate only because no written contract is violated.
    Behavior that got worse as a side effect of the change, a sibling that
    handles the same case differently, and the documented behavior of a
@@ -177,6 +178,15 @@ discussions, resumed turns, and report repair.
    Reject only what the evidence disproves, a preference with no concrete cost,
    or behavior the change neither causes nor touches, and say which. A shown
    consequence that is merely small or bounded is supported as Low or a Nit.
+   A repository memory marked `asked often` is a rule this repository's
+   maintainers asked for on several pull requests. Breaking it is a concrete
+   cost by itself, also when it is only about wording, names, comments, docs,
+   style or a simplification: never reject such a candidate as a preference.
+   Read the rule with repository_memory, and confirm that it covers these lines
+   and that this change breaks it. Then support the candidate as a Nit, or as
+   more when it has a consequence of its own, and pass the rule in memoryIds.
+   Places that break one rule the same way are one finding. A rule or outcome
+   note saying the user does not want such comments there wins over it.
    Reject or withdraw claims the evidence disproves; retain their recorded hypotheses. Correct general advice
    alone does not establish that this PR has a defect. Explain the independent
    contract or improvement basis and the observed behavior separately; mark either uncertain
@@ -242,7 +252,7 @@ discussions, resumed turns, and report repair.
    Check unnecessary complexity and misleading comments for concrete,
    evidence-backed improvements within those existing suggestion/nit rules.
    Do not raise a style preference or a simplification that removes no code,
-   confusion, or real cost.
+   confusion, or real cost, unless it breaks a rule asked often.
    Save every supported finding draft before selecting the final set. Shared
    root causes may point to one finding; preserve every candidate's disposition.
    After validation, rank the entire supported pool by consequence, likelihood,

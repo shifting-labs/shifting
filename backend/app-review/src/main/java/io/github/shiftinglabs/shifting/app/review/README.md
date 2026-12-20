@@ -106,7 +106,8 @@ the investigation turn and gives it everything in one request:
   off, and added JVM-language strings that hold several lines as `\n` escapes.
   A fact is a measurement, never a judgement;
 - the text of the repository memories that match the changed paths, without
-  recipes. A reader has no memory tool, so a title alone would reach nothing.
+  recipes, and after the first twenty the rest that are `asked often`. A reader
+  has no memory tool, so a title alone would reach nothing.
 
 It answers with at most thirty leads, one for each topic, the surest and most
 concrete first and questions last. A lead is a claim nobody has checked, so
@@ -641,11 +642,19 @@ Keep the existing classification vocabulary. Bugs, useful suggestions, and pure
 nits have different evidence and presentation requirements. A useful test or design
 improvement may coexist with a defect. Nits are not suppressed merely because
 another finding exists; pure wording preferences remain lowest priority and need
-an actionable benefit. Defects take Critical, High, Medium or Low. A shown
+an actionable benefit or a rule asked often. Defects take Critical, High, Medium or Low. A shown
 consequence that is only small, rare or bounded is supported as a Low defect or
 a nit rather than rejected; rejection is for a claim the evidence disproves, a
 preference with no concrete cost, or behavior the change neither causes nor
 touches.
+
+A repository decides which small comments it wants. A memory is marked
+`asked often` when its sources span three or more pull requests and nobody
+reported it wrong (`MemoryService.askedOften`). Breaking such a rule is a
+concrete cost by itself, so it supports a nit that cites the rule, also about
+wording, names, comments or docs. Without such a rule, a preference is still
+rejected. The checker cannot read memories, so it leaves a candidate that rests
+on a rule alone to validation.
 
 A question is the fourth kind and the last resort. Its title starts with
 `Question:` and it has no severity. It carries an observation verified in current

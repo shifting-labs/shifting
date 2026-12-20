@@ -29,6 +29,7 @@ import io.github.shiftinglabs.shifting.agent.spi.AgentLaneId;
 import io.github.shiftinglabs.shifting.agent.spi.AgentPermissionPolicy;
 import io.github.shiftinglabs.shifting.app.git.command.GitCommandRunner;
 import io.github.shiftinglabs.shifting.app.memory.MemoryDelivery;
+import io.github.shiftinglabs.shifting.app.memory.MemoryFixtures;
 import io.github.shiftinglabs.shifting.app.service.hosting.HostingReadSession;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestRead;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestService;
@@ -224,6 +225,24 @@ class TestReviewSweep
         verifyNoInteractions(pullRequests);
         assertThat(prompt.get()).contains("Repository: owner/repo\nFrozen head: " + HEAD).doesNotContain("## Description", "## Facts Shifting measured", "## Repository rules");
         assertThat(sweep.take("review", "run")).isEmpty();
+    }
+
+    @Test
+    void theRulesSayWhichOnesMaintainersAskForOften()
+    {
+        when(git.runLocalBoundedStdout(eq(CHECKOUT), any(Duration.class), anyInt(), anyList())).thenReturn(new GitCommandRunner.Result(128, "", false));
+        when(pullRequests.getPullRequestDetail(route)).thenReturn(detail("Add the loader", ""));
+        when(memories.rules(any(), any())).thenReturn(ImmutableList.of(MemoryFixtures.rule("m1", "workspace", "Comments", "Keep comments short.", ImmutableList.of(), 1, 2, 3),
+                MemoryFixtures.rule("m2", "workspace", "Loaders", "Loaders close their input.", ImmutableList.of(), 4)));
+        AtomicReference<String> rules = new AtomicReference<>();
+        ReviewSweep sweep = new ReviewSweep(git, pullRequests, memories, helperTokens, Runnable::run, (task, prompt, context, started) -> {
+            rules.set(read(context, "rules"));
+            return answered("{\"leads\":[]}");
+        });
+
+        sweep.start(review(Optional.empty()), run(), task(), settled::incrementAndGet);
+
+        assertThat(rules.get()).contains("[m1] Comments (PR #1 @alice · 3 PRs, asked often)\nKeep comments short.", "[m2] Loaders (PR #4 @alice)\nLoaders close their input.");
     }
 
     @Test

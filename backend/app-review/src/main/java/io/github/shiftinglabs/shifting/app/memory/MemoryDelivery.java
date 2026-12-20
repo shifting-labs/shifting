@@ -142,7 +142,8 @@ public class MemoryDelivery
     /**
      * The rules and specifications a review's second reader checks the change against, with their text: the selection a
      * review turn's Memory block lists by title, without recipes, which a reader that runs nothing cannot use. A reader
-     * has no memory tool to open a title with, so the text itself is its only delivery. It never fails the read.
+     * has no memory tool to open a title with, so the text itself is its only delivery. Rules asked often that the limit
+     * leaves out follow, since on a wide change the rules of its paths alone fill it. It never fails the read.
      */
     public List<Memory> rules(AgentReview review, ReviewRun run)
     {
@@ -152,7 +153,9 @@ public class MemoryDelivery
                 return ImmutableList.of();
             }
             List<Memory> rules = memories.visible(review.workspaceId(), replay).stream().filter(memory -> memory.kind() != Memory.Kind.RECIPE).collect(toImmutableList());
-            return select(rules, run.diff().stream().map(DiffFile::filename).collect(toImmutableList())).stream().limit(MAX_RULES).collect(toImmutableList());
+            List<Memory> selected = select(rules, run.diff().stream().map(DiffFile::filename).collect(toImmutableList()));
+            return Stream.concat(selected.stream().limit(MAX_RULES), selected.stream().skip(MAX_RULES).filter(MemoryService::askedOften).limit(MAX_RULES))
+                    .collect(toImmutableList());
         }
         catch (RuntimeException failure) {
             log.warn("Memory is left out of the second reader of review {}", review.id(), failure);

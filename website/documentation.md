@@ -2186,6 +2186,10 @@ The agent reads the repository but never changes it.
    delete entries.
 3. Choose whether **Reviews**, **Development tasks**, or both use memory.
 
+A rule that maintainers asked for on three or more PRs is enough for a review
+to leave a small comment, such as a nit about a name, a comment or the docs.
+Without such a rule, reviews leave out points of style.
+
 **Memory → Guidelines → Read guides** reads the project's own guides: agent
 instructions such as `AGENTS.md` and `CLAUDE.md`, contributor and developer
 docs, and lint and test configuration. It saves their conventions as specs, and

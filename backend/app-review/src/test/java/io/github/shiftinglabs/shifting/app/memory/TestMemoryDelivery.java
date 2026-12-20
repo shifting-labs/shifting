@@ -120,7 +120,7 @@ class TestMemoryDelivery
 
         Reference first = delivery.reference(task, turn(true));
         assertThat(first.memories()).extracting(TurnMemory::id).containsExactly("m2", "m1");
-        assertThat(first.text()).contains("----- BEGIN REPOSITORY MEMORY -----\n[m2] Recurring rule seen in three PRs. (PR #1 @alice · 3 PRs)\n[m1] ")
+        assertThat(first.text()).contains("----- BEGIN REPOSITORY MEMORY -----\n[m2] Recurring rule seen in three PRs. (PR #1 @alice · 3 PRs, asked often)\n[m1] ")
                 .contains("READ that memory with repository_memory").contains("cite its id, such as [m2]").endsWith("----- END REPOSITORY MEMORY -----");
         assertThat(first.guidelines()).isEmpty();
         assertThat(first.text()).doesNotContain("Showing ");
@@ -325,6 +325,23 @@ class TestMemoryDelivery
 
         memories.saveSwitches("workspace", new MemorySwitches(false, true));
         assertThat(delivery.rules(review, run("plugin/catalog/src/main/java/CatalogMetadata.java"))).isEmpty();
+    }
+
+    @Test
+    void aSecondReaderAlsoGetsTheRulesAskedOftenThatTheRulesOfItsPathsCrowdOut()
+    {
+        for (int number = 1; number <= MemoryDelivery.MAX_RULES + 1; number++) {
+            store.save(rule("m" + number, "workspace", "Catalog rule " + number, ImmutableList.of("plugin/catalog/")));
+        }
+        store.save(rule("m101", "workspace", "Keep comments short.", ImmutableList.of(), 1, 2, 3));
+        store.save(rule("m102", "workspace", "Keep refactors in their own commits.", ImmutableList.of(), 1, 2));
+
+        List<Memory> rules = delivery.rules(pullRequestReview("review", "workspace", "owner/repository", 31244, taskId.toString(), NOW),
+                run("plugin/catalog/src/main/java/CatalogMetadata.java"));
+
+        assertThat(rules).hasSize(MemoryDelivery.MAX_RULES + 1);
+        assertThat(rules.subList(0, MemoryDelivery.MAX_RULES)).allMatch(rule -> rule.title().startsWith("Catalog rule"));
+        assertThat(rules.getLast().id()).isEqualTo("m101");
     }
 
     private void replay(boolean memory, Instant cutoff)
