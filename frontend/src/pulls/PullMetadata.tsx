@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { LabelChip, nearestLabelColor } from '@shifting/ui/slate';
-import { Check, Plus } from 'lucide-react';
+import { Check, MessageSquare, Plus, RefreshCw } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
 import Avatar from '../Avatar';
@@ -20,6 +20,7 @@ import { pullRequestAttentionKey } from '../home/attention';
 import { recordAttentionAction } from '../home/useAttentionVisit';
 import { errorMessage } from '../errorMessage';
 import type { PullRequestDetailDto, RepoLabelDto, RepoUserDto } from '../types';
+import { DetailNone, DetailSection, DetailTool, Verdict } from './DetailSection';
 import { displayActor } from './model';
 import type { PullDetailUpdater } from './pullDetail';
 import { usePullRequestBridge } from './PullRequestWorkspace';
@@ -29,11 +30,12 @@ type PeoplePickerKind = 'reviewers' | 'assignees';
 type MetadataPickerKind = PeoplePickerKind | 'labels';
 type PeoplePickerCandidate = RepoUserDto & { selected: boolean; locked: boolean };
 
-export default function PullMetadata({ detail, contributorsWorkspaceId, onDetailUpdate }: {
+/** Who reviews a pull request, who it is assigned to and its labels, each with the picker that changes it. One picker is open at a time. */
+export function usePullPeople({ detail, contributorsWorkspaceId, onDetailUpdate }: {
   detail: PullRequestDetailDto;
   contributorsWorkspaceId?: string;
   onDetailUpdate: PullDetailUpdater;
-}) {
+}): { reviewers: ReactNode; labels: ReactNode; assignees: ReactNode; error: ReactNode } {
   const bridge = usePullRequestBridge();
   const [open, setOpen] = useState<MetadataPickerKind | null>(null);
   const [repoUsers, setRepoUsers] = useState<RepoUserDto[]>([]);
@@ -174,76 +176,71 @@ export default function PullMetadata({ detail, contributorsWorkspaceId, onDetail
     }
   };
 
-  return (
-    <div className="pr-meta" ref={root}>
-      <div className="pr-meta__picker">
-        <button type="button" className={`pr-meta__chip${open === 'reviewers' ? ' is-open' : ''}`}
-          aria-label={visibleDetail.reviewers.length === 0 ? 'Add reviewers' : undefined}
-          disabled={updating || loading} aria-expanded={open === 'reviewers'} aria-haspopup="listbox" onClick={() => toggle('reviewers')}>
-          {visibleDetail.reviewers.length === 0 && <Plus size={14} aria-hidden="true" />}
-          <small>Reviewers</small>
-          {visibleDetail.reviewers.slice(0, visibleDetail.reviewers.length > 3 ? 2 : 3).map(reviewer => (
-            <span className="pr-meta__item" key={reviewer.login}>
-              <Avatar login={reviewer.login} avatarUrl={reviewer.avatarUrl} size={18} allowGitHubFallback={!reviewer.login.includes('/')} />
-              {reviewer.login}
-            </span>
-          ))}
-          {visibleDetail.reviewers.length > 3 && `${visibleDetail.reviewers.length - 2} other reviewers`}
-        </button>
-        {open === 'reviewers' && <PeoplePicker key={`${key}:reviewers`} detail={visibleDetail} kind="reviewers" loading={loading} query={query}
-          repoUsers={[...(repoTeams ?? []).map((login): RepoUserDto => ({ login, avatarUrl: null, bot: false })), ...repoUsers]}
-          setQuery={setQuery} updating={updating} error={error} onCancel={() => setOpen(null)}
-          onSave={changes => { void savePeople('reviewers', changes); }} />}
-      </div>
-      <div className="pr-meta__picker">
-        <button type="button" className={`pr-meta__chip${open === 'assignees' ? ' is-open' : ''}`}
-          aria-label={visibleDetail.assignees.length === 0 ? 'Add assignees' : undefined}
-          disabled={updating || loading} aria-expanded={open === 'assignees'} aria-haspopup="listbox" onClick={() => toggle('assignees')}>
-          {visibleDetail.assignees.length === 0 && <Plus size={14} aria-hidden="true" />}
-          <small>Assignees</small>
-          {visibleDetail.assignees.slice(0, visibleDetail.assignees.length > 3 ? 2 : 3).map(login => (
-            <span className="pr-meta__item" key={login}>
-              <Avatar login={login} size={18} />
-              {login}
-            </span>
-          ))}
-          {visibleDetail.assignees.length > 3 && `${visibleDetail.assignees.length - 2} other assignees`}
-        </button>
-        {open === 'assignees' && <PeoplePicker key={`${key}:assignees`} detail={visibleDetail} kind="assignees" loading={loading}
-          query={query} repoUsers={repoUsers} setQuery={setQuery} updating={updating} error={error} onCancel={() => setOpen(null)}
-          onSave={changes => { void savePeople('assignees', changes); }} />}
-      </div>
-      <div className="pr-meta__picker">
-        <button type="button" className={`pr-meta__chip${open === 'labels' ? ' is-open' : ''}`}
-          aria-label={visibleDetail.labels.length === 0 ? 'Add labels' : undefined}
-          disabled={updating || loading} aria-expanded={open === 'labels'} aria-haspopup="listbox" onClick={() => toggle('labels')}>
-          {visibleDetail.labels.length === 0 && <Plus size={14} aria-hidden="true" />}
-          <small>Labels</small>
-          {visibleDetail.labels.slice(0, visibleDetail.labels.length > 3 ? 2 : 3).map(label => (
-            <LabelChip color={nearestLabelColor(label.color)} key={label.name}>{label.name}</LabelChip>
-          ))}
-          {visibleDetail.labels.length > 3 && `${visibleDetail.labels.length - 2} other labels`}
-        </button>
-        {open === 'labels' && <LabelPicker labels={repoLabels} selected={visibleDetail.labels.map(label => label.name)}
-          loading={loading} query={query} setQuery={setQuery} updating={updating}
-          onToggle={label => {
-            const previous = visibleDetail.labels;
-            const selected = previous.some(value => value.name.toLowerCase() === label.name.toLowerCase());
-            const next = selected
-              ? previous.filter(value => value.name.toLowerCase() !== label.name.toLowerCase())
-              : [...previous, { name: label.name, color: label.color }];
-            void update(
-              current => ({ ...current, labels: next }),
-              current => current.labels === next ? { ...current, labels: previous } : current,
-              () => bridge.updatePrMetadata(
-                visibleDetail.repo, visibleDetail.number, { labels: next.map(value => value.name) }),
-            );
-          }} />}
-      </div>
-      {visibleDetail.milestone && <span><small>Milestone</small> {visibleDetail.milestone}</span>}
-      {error && open !== 'reviewers' && open !== 'assignees' && <div className="pr-meta__error" role="alert">Could not update pull request. {error}</div>}
-    </div>
-  );
+  const toggleLabel = (label: RepoLabelDto) => {
+    const previous = visibleDetail.labels;
+    const selected = previous.some(value => value.name.toLowerCase() === label.name.toLowerCase());
+    const next = selected
+      ? previous.filter(value => value.name.toLowerCase() !== label.name.toLowerCase())
+      : [...previous, { name: label.name, color: label.color }];
+    void update(
+      current => ({ ...current, labels: next }),
+      current => current.labels === next ? { ...current, labels: previous } : current,
+      () => bridge.updatePrMetadata(visibleDetail.repo, visibleDetail.number, { labels: next.map(value => value.name) }),
+    );
+  };
+  const askAgain = (login: string) => {
+    const previous = visibleDetail.reviewers;
+    const next = previous.map(reviewer => reviewer.login === login ? { ...reviewer, state: 'PENDING' } : reviewer);
+    void update(
+      current => ({ ...current, reviewers: next }),
+      current => current.reviewers === next ? { ...current, reviewers: previous } : current,
+      () => bridge.updatePrReviewer(visibleDetail.repo, visibleDetail.number, login, true),
+    );
+  };
+  const opener = (kind: MetadataPickerKind) => ({ disabled: updating || loading, 'aria-expanded': open === kind, 'aria-haspopup': 'listbox' as const, onClick: () => toggle(kind) });
+  const people = (kind: PeoplePickerKind) => open === kind && <PeoplePicker key={`${key}:${kind}`} detail={visibleDetail} kind={kind} loading={loading} query={query}
+    repoUsers={kind === 'assignees' ? repoUsers : [...(repoTeams ?? []).map((login): RepoUserDto => ({ login, avatarUrl: null, bot: false })), ...repoUsers]}
+    setQuery={setQuery} updating={updating} error={error} onCancel={() => setOpen(null)} onSave={changes => { void savePeople(kind, changes); }} />;
+  const { reviewers, assignees, labels } = visibleDetail;
+  return {
+    reviewers: <div className="pull-details__picker" ref={open === 'reviewers' ? root : undefined}>
+      <DetailSection title="Reviewers" count={reviewers.length === 0 ? undefined : `${reviewers.filter(reviewer => reviewer.state.toUpperCase() === 'APPROVED').length}/${reviewers.length}`}
+        tools={<DetailTool label="Add reviewers" icon={Plus} {...opener('reviewers')} />}>
+        {reviewers.length === 0 && <DetailNone>None yet</DetailNone>}
+        {reviewers.map(reviewer => <div key={reviewer.login} className="pull-details__row">
+          <ReviewerState state={reviewer.state.toUpperCase()} />
+          <Avatar login={reviewer.login} avatarUrl={reviewer.avatarUrl} size={20} allowGitHubFallback={!reviewer.login.includes('/')} />
+          <span className="pull-details__name">{displayActor(reviewer.login)}</span>
+          {reviewer.state.toUpperCase() !== 'PENDING' && <button type="button" className="pull-details__again" disabled={updating} aria-label={`Ask ${reviewer.login} to review again`}
+            title="Ask for another review" onClick={() => askAgain(reviewer.login)}><RefreshCw aria-hidden="true" /></button>}
+        </div>)}
+      </DetailSection>
+      {people('reviewers')}
+    </div>,
+    labels: <div className="pull-details__picker" ref={open === 'labels' ? root : undefined}>
+      <DetailSection title="Labels" tools={<DetailTool label="Add labels" icon={Plus} {...opener('labels')} />}>
+        {labels.length === 0 ? <DetailNone /> : <div className="pull-details__labels">{labels.map(label => <LabelBadge key={label.name} {...label} />)}</div>}
+      </DetailSection>
+      {open === 'labels' && <LabelPicker labels={repoLabels} selected={labels.map(label => label.name)} loading={loading} query={query} setQuery={setQuery} updating={updating}
+        onToggle={toggleLabel} />}
+    </div>,
+    assignees: <div className="pull-details__picker" ref={open === 'assignees' ? root : undefined}>
+      <button type="button" className="pull-details__value" aria-label={assignees.length === 0 ? 'Add assignees' : `Assignees: ${assignees.join(', ')}`} {...opener('assignees')}>
+        {assignees.length === 0 ? 'None' : assignees.map(login => <Avatar key={login} login={login} size={20} />)}
+        {assignees.length === 1 && <span className="pull-details__name">{assignees[0]}</span>}
+      </button>
+      {people('assignees')}
+    </div>,
+    error: error !== null && open !== 'reviewers' && open !== 'assignees' && <div className="pr-meta__error" role="alert">Could not update pull request. {error}</div>,
+  };
+}
+
+/** Where a reviewer stands, as a mark before their name. */
+function ReviewerState({ state }: { state: string }) {
+  if (state === 'APPROVED') return <Verdict passed label="Approved" />;
+  if (state === 'CHANGES_REQUESTED') return <Verdict passed={false} label="Asked for changes" />;
+  if (state === 'COMMENTED') return <MessageSquare className="pull-details__state" role="img" aria-label="Commented" />;
+  return <span className="pull-details__mark is-waiting" role="img" aria-label={state === 'DISMISSED' ? 'Review dismissed' : 'Has not reviewed yet'} title={state === 'DISMISSED' ? 'Review dismissed' : 'Has not reviewed yet'} />;
 }
 
 function PeoplePicker({ detail, kind, loading, query, repoUsers, setQuery, updating, error, onCancel, onSave }: {
@@ -332,6 +329,8 @@ type MetadataPickerOption = {
   login?: string;
   avatarUrl?: string | null;
   color?: string;
+  /** What marks an option that is neither a person nor a label. */
+  icon?: ReactNode;
   bot?: boolean;
   selected: boolean;
   disabled?: boolean;
@@ -384,13 +383,13 @@ export function MetadataPicker({
         onChange={event => setQuery(event.target.value)} />
       <div className="pr-people-picker__list" role="listbox" aria-label={ariaLabel} aria-multiselectable="true">
         {displayedOptions.map(option => (
-          <button className={`pr-people-picker__row${option.color ? ' is-label' : ''}`} type="button"
+          <button className={`pr-people-picker__row${option.icon ? ' is-plain' : option.color ? ' is-label' : ''}`} type="button"
             disabled={updating || option.disabled} aria-label={option.label} aria-selected={option.selected} role="option" key={option.key}
             title={option.disabledReason} onClick={() => { onToggle(option); if (footer) search.current?.focus(); }}>
-            <span className="pr-people-picker__check">{option.selected && <Check size={16} aria-hidden="true" />}</span>
+            {!option.icon && <span className="pr-people-picker__check">{option.selected && <Check size={16} aria-hidden="true" />}</span>}
             {option.login
               ? <Avatar login={option.login} avatarUrl={option.avatarUrl} size={20} allowGitHubFallback={false} />
-              : <i className="pr-meta__label-dot" style={{ background: option.color }} />}
+              : option.icon ?? <i className="pr-meta__label-dot" style={{ background: option.color }} />}
             <span>{option.label}{option.hint && <span className="pr-people-picker__hint">{option.hint}</span>}</span>
             {option.bot && <span className="pr-bot">Bot</span>}
           </button>

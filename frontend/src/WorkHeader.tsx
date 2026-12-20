@@ -12,24 +12,20 @@
  * limitations under the License.
  */
 import { Button, WorkStatus, type WorkStatusValue } from '@shifting/ui/slate';
-import { FileDiff, GitPullRequest, ListChecks, type LucideIcon } from 'lucide-react';
+import { PanelRight } from 'lucide-react';
 import { useRef, useState, type ReactNode, type UIEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { usePointTarget, type PointTarget } from './assistant/pointTargets';
 import { MoreMenu, type MoreChoice } from './home/MoreMenu';
 import StarButton from './starred/StarButton';
 import type { StarCard } from './types';
 import './css/work-head.css';
 
-/** One side of the page: shown or folded away. */
-export type PaneToggle = {
+/** The details beside the page: shown or put away. */
+export type DetailsToggle = {
   shown: boolean;
-  /** Absent while this is the only side there is to see. */
-  onToggle?: () => void;
-  /** Why there is nothing to show. */
-  disabled?: string;
-  /** The work's changes, until it has a pull request. */
-  changes?: boolean;
-  /** What a folded side is doing. */
+  onToggle: () => void;
+  /** What the task listed there is doing, while they are put away. */
   status?: WorkStatusValue | null;
 };
 
@@ -37,47 +33,59 @@ export type PaneToggle = {
 export type WorkChoice = MoreChoice & { section: 'Pull request' | 'Task'; title?: string };
 
 /**
- * The one header over a pull request, its task, or both side by side: what the work is called, a line about it, and the few controls that
- * stay put while either side folds. `compact` keeps the title to one line, once the page is scrolled or two sides share the window.
+ * The header over a pull request, which stays put while the page scrolls. On a page of its own it names the work, and the title
+ * heads the page itself. Beside a task it holds the title too, and `compact` folds it to that one line once the page is scrolled.
  */
-export default function WorkHeader({ title, compact, panes, star, menu, facts, live, actions, point = null }: {
-  title: ReactNode;
+export default function WorkHeader({ beside, compact, mark, lead, title, facts, act, star, menu, details, actions, views, heading, point = null }: {
+  beside: boolean;
   compact: boolean;
-  panes?: { task: PaneToggle; pull: PaneToggle };
+  /** What the work is at, which stays beside its name in one line. */
+  mark: ReactNode;
+  /** The work's place and name, or whose work it is. */
+  lead: ReactNode;
+  title: ReactNode;
+  facts: ReactNode;
+  /** What can be done to it now. */
+  act?: ReactNode;
   star?: StarCard | null;
   menu: WorkChoice[];
-  facts: ReactNode;
-  /** What a run is using, or that it waits for the user; nothing at rest. */
-  live?: ReactNode;
+  /** On its own page the header has their button; beside a task the tabs above it do. */
+  details?: DetailsToggle;
   /** A card's own controls, such as Close. */
   actions?: ReactNode;
+  /** The page's views, in the header's last row. */
+  views?: ReactNode;
+  /** Where the page keeps its title, when the header does not. */
+  heading?: HTMLElement | null;
   point?: PointTarget | null;
 }): React.JSX.Element {
   const head = useRef<HTMLElement>(null);
   usePointTarget(head, point);
-  return <header ref={head} className={`work-head${compact ? ' is-compact' : ''}`}>
+  const small = beside && compact;
+  const named = <>{title}<div className="work-head__facts">{facts}</div></>;
+  return <header ref={head} className={`work-head ${beside ? 'is-beside' : 'is-page'}${small ? ' is-compact' : ''}`}>
     <div className="work-head__row">
-      {title}
+      {small ? <>{mark}{title}</> : lead}
       <div className="work-head__tools">
-        {panes !== undefined && <div className="work-head__panes" role="group" aria-label="Sides">
-          <PaneButton name="task" icon={ListChecks} pane={panes.task} />
-          <PaneButton name={panes.pull.changes ? 'changes' : 'pull request'} icon={panes.pull.changes ? FileDiff : GitPullRequest} pane={panes.pull} />
-        </div>}
+        {act}
         {star != null && <StarButton card={star} />}
         {menu.length > 0 && <MoreMenu options={menu} />}
+        {!beside && details !== undefined && <DetailsButton {...details} />}
         {actions}
       </div>
     </div>
-    <div className="work-head__facts">{facts}{live}</div>
+    {beside && !small && named}
+    {views}
+    {!beside && heading != null && createPortal(named, heading)}
   </header>;
 }
 
-function PaneButton({ name, icon: Icon, pane }: { name: string; icon: LucideIcon; pane: PaneToggle }) {
-  const label = pane.disabled ?? (pane.onToggle === undefined ? `The ${name}` : `${pane.shown ? 'Hide' : 'Show'} the ${name}`);
-  return <span className="work-head__pane">
-    <Button variant="ghost" size="icon-sm" type="button" aria-label={label} title={label} aria-pressed={pane.shown}
-      disabled={pane.disabled !== undefined} aria-disabled={pane.onToggle === undefined || undefined} onClick={pane.onToggle}><Icon aria-hidden="true" /></Button>
-    {!pane.shown && pane.status != null && <WorkStatus className="work-head__status" status={pane.status} />}
+/** Shows or puts away the details beside a pull request. */
+export function DetailsButton({ shown, onToggle, status = null }: DetailsToggle) {
+  const label = shown ? 'Hide details' : 'Show details';
+  return <span className="work-head__details">
+    <Button variant="ghost" size="icon-sm" type="button" aria-label={label} title={label} aria-pressed={shown} onClick={onToggle}><PanelRight aria-hidden="true" /></Button>
+    {!shown && status !== null && <WorkStatus className="work-head__status" status={status} />}
   </span>;
 }
 

@@ -58,7 +58,7 @@ function Harness({ bridge, both = false }: { bridge: DiscussionBridgePort; both?
   refresh = discussions.refresh;
   const [threads, setThreads] = useState<PrivateThreadsChoice | null>(null);
   return (<>
-    <PullRequestHeader pr={pr} detail={detail} compact={false} task={null} related={{ items: [] }} onPickRelated={() => {}} threads={threads} refreshing={false}
+    <PullRequestHeader pr={pr} detail={detail} beside compact={false} threads={threads} refreshing={false}
       onRefresh={async () => {}} onDetailUpdate={() => {}} />
     <div className="pull-detail__body" style={{ height: 880 }}>
       <TaskPullRequestView pr={pr} workspaceId="workspace-1" detail={detail} loading={false} error={null}
@@ -195,7 +195,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
 
     await step('The header keeps a long branch inside its line', async () => {
       const facts = fixtureElement<HTMLElement>('.work-head__facts', host, 'The header\'s facts are missing');
-      const branch = fixtureElement<HTMLElement>('.work-fact__copy code', host, 'The head branch is missing');
+      const branch = fixtureElement<HTMLElement>('.work-fact__copy:last-child code', host, 'The head branch is missing');
       try {
         for (const width of [640, 760, 860, 1100]) {
           host.style.width = `${width}px`;

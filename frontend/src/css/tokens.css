@@ -151,7 +151,7 @@
   /* Behind a dialog, sheet or zoomed page, as shadcn dims the page behind its dialogs. */
   --scrim: rgb(0 0 0 / 50%);
   /* The quiet band of a card's header or footer. */
-  --card-band: color-mix(in oklab, var(--muted) 40%, transparent);
+  --card-band: color-mix(in oklab, var(--brand) 5%, var(--card));
 
   --ui-font-size: 14px;
   --font-size-sm: 12px;

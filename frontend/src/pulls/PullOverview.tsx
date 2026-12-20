@@ -14,7 +14,7 @@
 import { usePullRequestBridge, useHostingPresentation } from './PullRequestWorkspace';
 import { Button, Prose, Timeline as EventRail, TimelineCode, TimelineCommits, TimelineItem as EventItem, TimelineQuote, TimelineRefs, type TimelineTone } from '@shifting/ui/slate';
 import { Bot, MessageSquare, Check, CircleCheck, CircleDot, Copy, Ellipsis, Eye, FileDiff, GitBranch, GitCommitHorizontal, GitMerge, GitPullRequest, GitPullRequestClosed,
-  Link, ListTree, LoaderCircle, Milestone, Pencil, Quote, Sparkle, Tag, UserRound, type LucideIcon } from 'lucide-react';
+  Link, ListTree, LoaderCircle, Milestone, Pencil, Quote, Tag, UserRound, type LucideIcon } from 'lucide-react';
 import { errorMessage } from '../errorMessage';
 import { useAsyncAction } from '../useAsyncAction';
 import { createContext, Fragment, useContext, useEffect, useRef, useState, type ReactElement, type ReactNode, type RefObject } from 'react';
@@ -24,7 +24,7 @@ import { parseUnifiedDiff, type DiffRow } from '../diffParse';
 import { openWebLink } from '../githubReference';
 import { pullRequestAttentionKey } from '../home/attention';
 import { recordAttentionAction } from '../home/useAttentionVisit';
-import { ago, relativeTime } from '@shifting/ui/relativeTime';
+import { relativeTime } from '@shifting/ui/relativeTime';
 import type {
   Bridge,
   PullCommentTarget,
@@ -44,16 +44,11 @@ import MergeQueueRemoval from './MergeQueueRemoval';
 import MarkdownBody, { GitHubReferenceLink, toggleMarkdownTask, type SuggestionBase } from './MarkdownBody';
 import MarkdownEditor, { CommentHeading, MarkdownComposer } from './MarkdownEditor';
 import { displayActor } from './model';
-import type { ConflictFixTarget } from './ConflictFix';
-import MergeBox from './MergeBox';
-import MergeVerdict from './agent-review/MergeVerdict';
-import type { MergeVerdictDto } from './agent-review/contracts';
-import PullMetadata, { LabelBadge } from './PullMetadata';
+import { LabelBadge } from './PullMetadata';
 import { ReactionPicker, Reactions, useReactionAction, type ReactionAction } from './PullReactions';
 import { mergePullRequestWriteDetail, updatePullReactionDetail, type PullDetailUpdater } from './pullDetail';
 import { hiddenThreadCount, PrivateThreadControls, PrivateThreadForward, privateThreadKey, PrivateThreadTab, withMention, type PrivateThreads } from './PrivateThread';
 import type { PrivateThreadsChoice } from './PullRequestHeader';
-import { PullRequestEpicCard, PullRequestEpicLink, usePullRequestEpic } from './PullRequestEpic';
 import ReviewCommentIndex, { commentIndexTarget } from './ReviewCommentIndex';
 import { changeSavedComment } from './pendingReviewComment';
 import { PendingReviewComments, useReviewDraft } from './ReviewDrafts';
@@ -99,22 +94,19 @@ export function isViewerComment(actor: string | null | undefined, viewerLogin: s
   return Boolean(actor && viewerLogin && actor.toLowerCase() === viewerLogin.toLowerCase());
 }
 
-export default function PullOverview({ pr, detail, contributorsWorkspaceId, workspaceId, localReview, privateThreads, onPrivateThreads, conflictFix,
-  mergeVerdict, onRefresh, onDetailUpdate = () => {}, onDetailChange = () => { void onRefresh(); } }: {
+export default function PullOverview({ pr, detail, contributorsWorkspaceId, workspaceId, localReview, privateThreads, onPrivateThreads, onHeading, onRefresh, onDetailUpdate = () => {}, onDetailChange = () => { void onRefresh(); } }: {
   pr: PullRequestDto;
   detail: PullRequestDetailDto;
   contributorsWorkspaceId?: string;
   /** The workspace watching the pull request's repository, whose work may name it. */
   workspaceId?: string;
-  /** Where the merge box sends a request to fix conflicts; whether the PR is the viewer's own is read here. */
-  conflictFix?: Omit<ConflictFixTarget, 'authored'>;
   localReview?: LocalReviewThreads;
   /** The host task's private threads on this pull request's comments, when available. */
   privateThreads?: PrivateThreads;
   /** Tells the header's menu whether private threads show, while this view is open. */
   onPrivateThreads?: (choice: PrivateThreadsChoice | null) => void;
-  /** What the agent review says about merging, shown above the merge box while the pull request is open. */
-  mergeVerdict?: MergeVerdictDto | null;
+  /** Where the header puts the title, on a page of the pull request's own. */
+  onHeading?: (heading: HTMLElement | null) => void;
   onRefresh: () => Promise<void>;
   onDetailUpdate?: PullDetailUpdater;
   onDetailChange?: (detail: PullRequestDetailDto) => void;
@@ -123,9 +115,6 @@ export default function PullOverview({ pr, detail, contributorsWorkspaceId, work
   const [quotedReply, setQuotedReply] = useState<QuoteRequest>();
   const viewer = useViewer(true);
   const viewerLogin = viewer?.login;
-  // Only the user's own pull requests come from their development tasks, so only those can deliver an Epic's work.
-  const authored = pr.origin === 'AUTHORED' || (viewerLogin !== undefined && detail.author?.toLowerCase() === viewerLogin.toLowerCase());
-  const epic = usePullRequestEpic(authored ? workspaceId : undefined, detail.repo, detail.number);
   const state = detail.state ?? pr.state;
   const timeline: ({ kind: 'remote'; activities: Activity[]; key: string; at: string }
     | { kind: 'local'; thread: LocalReviewThreadDto; key: string; at: string })[] = [
@@ -150,19 +139,15 @@ export default function PullOverview({ pr, detail, contributorsWorkspaceId, work
   const quote = (body: string) => setQuotedReply(current => ({ id: (current?.id ?? 0) + 1, body }));
   return (
     <ReviewCommentIndex className="pr-overview pull-request-overview">
-      {epic !== null && <div className="pr-overview__actions"><PullRequestEpicLink value={epic} /></div>}
+      {onHeading !== undefined && <div className="work-heading" ref={onHeading} />}
       <PullSplitMarks workspaceId={workspaceId} repo={detail.repo} number={detail.number} />
-      <PullMetadata detail={detail} contributorsWorkspaceId={contributorsWorkspaceId} onDetailUpdate={onDetailUpdate} />
       {detail.unavailableSections.length > 0 && (
         <div className="pr-unavailable" role="status">
           Some sections are temporarily unavailable: {detail.unavailableSections.join(', ')}.
         </div>
       )}
 
-      <PullSummary key={`${detail.repo.toLowerCase()}#${detail.number}`} repo={detail.repo} number={detail.number} />
-
       <section className="pr-timeline" aria-label="Pull request activity">
-        {epic !== null && <PullRequestEpicCard value={epic} />}
         <DescriptionCard pr={pr} detail={detail}
           onDetailUpdate={onDetailUpdate}
           onQuote={quote} />
@@ -182,8 +167,6 @@ export default function PullOverview({ pr, detail, contributorsWorkspaceId, work
             </div> }] : [],
           ];
         }))}
-        {mergeVerdict != null && state === 'open' && <div className="pr-timeline__slot"><MergeVerdict verdict={mergeVerdict} /></div>}
-        <MergeBox pr={pr} detail={detail} onRefresh={onRefresh} onDetailUpdate={onDetailUpdate} conflictFix={conflictFix === undefined ? undefined : { ...conflictFix, authored }} />
       </section>
       <DiscussionComposer
         betterWords
@@ -206,37 +189,6 @@ export default function PullOverview({ pr, detail, contributorsWorkspaceId, work
         }}
       />
     </ReviewCommentIndex>
-  );
-}
-
-/** What the change does, from the read Home already made of the pull request; reaches neither the host nor a model. */
-function PullSummary({ repo, number }: { repo: string; number: number }) {
-  const bridge = usePullRequestBridge();
-  const [summary, setSummary] = useState<StoredIntent | null>(null);
-  useEffect(() => {
-    let live = true;
-    Promise.resolve().then(() => bridge.findStoredPullRequestIntent(repo, number))
-      .then(found => { if (live) setSummary(found); })
-      .catch(() => { /* Without a read the page simply has no summary. */ });
-    return () => { live = false; };
-  }, [bridge, number, repo]);
-  return <PullSummaryCard summary={summary} />;
-}
-
-type StoredIntent = Awaited<ReturnType<Bridge['findStoredPullRequestIntent']>>;
-
-/** Slate's AI summary Card; nothing without a stored intent. */
-export function PullSummaryCard({ summary }: { summary: StoredIntent }) {
-  if (summary === null) return null;
-  return (
-    <section className="pr-ai-summary" aria-label="AI summary">
-      <header>
-        <Sparkle aria-hidden="true" />
-        AI summary
-        <time dateTime={summary.at} title={summary.at}>Read {ago(summary.at)}</time>
-      </header>
-      <p>{summary.intent}</p>
-    </section>
   );
 }
 

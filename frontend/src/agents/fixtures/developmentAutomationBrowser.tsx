@@ -576,7 +576,7 @@ async function pullRequestLookupPolicy(initiallyRunning = false): Promise<{ name
     if (initiallyRunning) {
       for (let frame = 0; frame < 30 && host.querySelector('.work-head__number') === null; frame++) await settle();
       assert(host.querySelector('.work-head__number')?.textContent?.includes('#7') === true, 'The PR must appear in the header before the active turn stops');
-      assert(host.querySelector('[aria-label="Hide the pull request"]') !== null && host.querySelector('.agt-panel') !== null,
+      assert(host.querySelector('.agt-panel [aria-label="Open pages"]') !== null,
         'Opening an active PR task must automatically show its linked PR panel');
       assert(!host.textContent?.includes('Create a pull request'), 'An existing PR must never be presented as new work');
       assert(lookups() === 0, 'An active turn must load the saved link without remote branch discovery');
@@ -616,7 +616,7 @@ async function pullRequestLookupPolicy(initiallyRunning = false): Promise<{ name
 
     const afterAutomation = lookups();
     for (let click = 0; click < 3; click++) {
-      element<HTMLButtonElement>('[aria-label$=" the changes"], [aria-label$=" the pull request"]', host, 'The side panel toggle must exist').click();
+      element<HTMLButtonElement>('.agt-outs button, [aria-label="Open pages"] .tb-extra__close', host, 'What the task made opens and closes beside it').click();
       await settle();
     }
     assert(lookups() === afterAutomation, 'Showing and hiding the side panel must not re-read GitHub');

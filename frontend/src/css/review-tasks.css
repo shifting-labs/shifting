@@ -12,9 +12,6 @@
  * limitations under the License.
  */
 
-/* One header over the review's conversation and its pull request. */
-.pulls-page--review-workspace:has(> .pulls-page__sides) { flex-direction: column; }
-.pulls-page__sides { display: flex; min-width: 0; min-height: 0; flex: 1; }
 .pulls-page--review-workspace .pull-detail { flex: none; min-width: 0; }
 .pulls-page--review-workspace .pull-detail.is-alone { flex: 1; }
 .agr-workspace-conversation[hidden] { display: none; }

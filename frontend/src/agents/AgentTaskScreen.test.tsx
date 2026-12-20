@@ -565,9 +565,7 @@ describe('agent task side panel', () => {
       askComment: () => Promise.reject(new Error('This test never asks about a comment')),
       draftReply: () => Promise.reject(new Error('This test never drafts a reply')),
     };
-    // The panel header is replaced when a task has a pull request, so a tab registered in that
-    // header's own list would vanish here. This asserts it lives in the shared top-level slot instead.
-    const destinations = (markup: string) => markup.match(/aria-label="Side panel">([^]*?)<\/div>/)?.[1] ?? '';
+    const destinations = (markup: string) => markup.match(/aria-label="Open pages">([^]*?)<\/div>/)?.[1] ?? '';
     const withPullRequest = renderBody(state, {
       panelOpen: true, panelTab: 'review', discussions, utilityTabs: ['discussions'],
       pullRequests: [pullRequest(482, 'Fix preview output limit')],
@@ -585,18 +583,19 @@ describe('agent task side panel', () => {
       .not.toContain('Discussions');
   });
 
-  it('shares one header over the conversation and its pull request', () => {
+  it('opens the pull request in a tab beside the conversation, each under its own header', () => {
     const markup = renderBody(state, {
       panelOpen: true,
       pullRequests: [{ ...pullRequest(482, 'Fix preview output limit'), additions: 12, deletions: 3 }],
     });
-    // The pull request names the work once, and an icon for each side folds it away.
-    expect(markup.match(/<h1/g)).toHaveLength(1);
+    expect(markup.match(/<h1/g)).toHaveLength(2);
     expect(markup).toContain('Fix preview output limit</span><span class="work-head__number"> #482</span>');
-    expect(markup).toContain('aria-label="Hide the task"');
-    expect(markup).toContain('aria-label="Hide the pull request"');
-    expect(markup.indexOf('work-head')).toBeLessThan(markup.indexOf('class="agt-task-column"'));
-    expect(markup).toContain('aria-selected="true" aria-label="Pull request #482"');
+    expect(markup).toContain('aria-label="Close the task"');
+    expect(markup).toContain('aria-selected="true" aria-label="#482"');
+    expect(markup).toContain('aria-label="Close #482"');
+    expect(markup.indexOf('class="agt-task-column"')).toBeLessThan(markup.indexOf('class="page-tabs"'));
+    expect(markup.indexOf('class="page-tabs"')).toBeLessThan(markup.indexOf('class="work-head is-beside"'));
+    expect(markup).toContain('aria-selected="true" aria-label="Overview"');
     for (const view of ['Changes', 'Summary', 'Code']) expect(markup).toContain(`aria-selected="false" aria-label="${view}"`);
     expect(markup).not.toContain('WorkBench');
     expect(markup).not.toContain('Developer');
@@ -614,8 +613,12 @@ describe('agent task side panel', () => {
     expect(declarations('.agt-panel__flush')).toContain('min-height: 0');
     const column = markup.match(/<section class="agt-task-column"[^>]*>([^]*?)<\/section>/)?.[1];
     expect(column).not.toContain('agt-screen-head');
-    // Before there is a pull request, that side holds the changes.
-    expect(renderBody(state, { panelOpen: false })).toContain('aria-label="Show the changes"');
+    // With nothing beside it, the conversation offers what its task made.
+    const alone = renderBody(state, { panelOpen: false, pullRequests: [pullRequest(482, 'Fix preview output limit')] });
+    expect(alone).toMatch(/class="agt-outs">.*Changes.*#482/);
+    expect(alone).not.toContain('page-tabs');
+    // Before there is a pull request, the changes have the tab.
+    expect(renderBody(state, { panelOpen: true, panelTab: 'changes', pullRequests: [] })).toContain('aria-selected="true" aria-label="Changes" tabindex="0" title="This task’s changes"');
     expect(column).not.toContain('class="agt-panel"');
     expect(declarations('.agt-task-column')).toContain('min-width: 0');
   });
@@ -631,11 +634,10 @@ describe('agent task side panel', () => {
     expect(markup).toContain('aria-label="Subagents"');
     expect(markup).toContain('aria-selected="true" aria-label="Subagents"');
     expect(markup).toContain('aria-label="Close Subagents"');
-    // Subagents is a view of its own, so the four panel views step back.
+    // Subagents is a page of its own, so the task's changes step back to their tab.
     expect(markup).toContain('aria-selected="false" aria-label="Changes"');
     expect(markup).toContain('No active subagents');
-    // The PR view has no number until a pull request exists.
-    expect(markup).toContain('aria-selected="false" aria-label="Pull request"');
+    expect(markup).not.toContain('aria-label="Overview"');
     expect(markup).not.toContain('No pull requests from this task yet');
   });
 
@@ -656,7 +658,7 @@ describe('agent task side panel', () => {
       pullRequestError,
       onRefreshPullRequests: () => {},
     });
-    expect(markup).toContain('aria-label="Pull request #482"');
+    expect(markup).toContain('aria-label="#482"');
     expect(markup).toContain(pullRequestError);
     expect(markup).toContain('>Retry</button>');
     expect(markup).toContain('<div class="agt-notice" role="alert">The message could not be sent.</div>');
@@ -696,10 +698,9 @@ describe('agent task side panel', () => {
     };
     const markup = renderBody(claudeState, { panelOpen: true, panelTab: 'agents', utilityTabs: ['agents'], pullRequests: [] });
 
-    expect(markup).toContain('aria-label="Pull request"');
     expect(markup).not.toContain('Subagents');
     expect(markup).not.toContain('No active subagents');
-    expect(markup).toContain('aria-selected="true" aria-label="Pull request"');
+    expect(markup).toContain('aria-selected="true" aria-label="Overview"');
   });
 
   it('reads the task pull request in the panel instead of a list that navigates away', () => {
@@ -874,8 +875,8 @@ describe('agent task side panel', () => {
 describe('agent task detail', () => {
   it('titles a task without a pull request by its name, greyed while a short one is generated', () => {
     const heading = (titleSource: string) => renderBody({ task: { ...task('t-1', 'OPEN', 'Investigate the flaky preview'), titleSource } }, { onRename: () => {} });
-    expect(heading('PROVISIONAL')).toMatch(/<h1 class="work-head__title is-provisional"><span[^>]*>Investigate the flaky preview</);
-    expect(heading('AGENT')).toMatch(/<h1 class="work-head__title"><span[^>]*>Investigate the flaky preview</);
+    expect(heading('PROVISIONAL')).toMatch(/<h1 class="task-bar__title is-provisional"[^>]*>Investigate the flaky preview</);
+    expect(heading('AGENT')).toMatch(/<h1 class="task-bar__title"[^>]*>Investigate the flaky preview</);
   });
 
   it('never leaks a raw escape sequence into rendered text', () => {
@@ -1914,7 +1915,7 @@ describe('agent task detail', () => {
   it('says Connecting in the composer until the stream is open', () => {
     const connecting = body({ task: task('t-1', 'OPEN', 'x'), connection: 'connecting' });
     expect(connecting).toContain('placeholder="Connecting\u2026"');
-    expect(connecting).not.toContain('work-head__panes');
+    expect(connecting).not.toContain('agt-outs');
     expect(body({ connection: 'open' })).toContain('placeholder="Send a follow-up…"');
   });
 

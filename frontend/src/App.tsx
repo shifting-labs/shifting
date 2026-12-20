@@ -79,7 +79,7 @@ import WorkspacesPage from './workspaces/WorkspacesPage';
 import WorkspaceShell from './workspaces/WorkspaceShell';
 import WorkspaceBar from './workspaces/WorkspaceBar';
 import WorkspaceItemLayer from './workspaces/WorkspaceItemLayer';
-import { LayerCovered, LEAVE_PAGE, ZoomAsPage } from './Zoom';
+import { LayerCovered, LEAVE_PAGE, PageView, ZoomAsPage } from './Zoom';
 import { OPEN_AS_PAGE, openFromWorkList, type PageTarget } from './workListOpening';
 import { AGENDA_CHANGED } from './home/useTodayAgenda';
 import type { AppNotice, NoticeSnapshot } from './notices/contracts';
@@ -1075,6 +1075,7 @@ function AppContent() {
       <div className="app-surfaces">
       {windowState.focused && !layersCovered && !paletteOpen && !starredOpen && taskSwitcher === null &&
         <TaskResultReader layer={visibleLayer} />}
+    <PageView.Provider value={layerView}>
     <LayerCovered.Provider value={layersCovered || layers.length > 0}>
     <div className="app-shell">
         {/* A web page over the app sits beside the work list; a row picked there brings the app back first. */}
@@ -1186,6 +1187,7 @@ function AppContent() {
           </LayerCovered.Provider>
         );
       })}
+      </PageView.Provider>
       {starredOpen && starred !== null && status === 'ready' && (
         <StarredBox key={starredPending === null ? 'starred' : starKey(starredPending.target)} list={starred} pending={starredPending} onOpen={openStarred}
           onClose={() => { setStarredOpen(false); setStarredPending(null); }} />

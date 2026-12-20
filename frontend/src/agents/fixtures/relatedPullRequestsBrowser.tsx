@@ -13,7 +13,7 @@
  */
 import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
-import { parsePullRequestRef, WorkRelation } from '../RelatedPullRequests';
+import { parsePullRequestRef, RelatedPrList } from '../RelatedPullRequests';
 import type { RelatedPullRequestDto } from '../../types';
 import { assert, changeInput, settle } from '../../fixtures/harness';
 import { pr as storedPr } from '../../pulls/fixtures/pullRequest';
@@ -48,15 +48,12 @@ export async function run() {
   const linked: string[] = [];
   const unlinked: number[] = [];
   try {
-    flushSync(() => root.render(<WorkRelation inputs={[{ kind: 'jira', label: 'LAKE-412', title: 'Wrong results with an empty probe side' }]} task={{ title: 'Backport the pruning fix' }} items={items} current={{ repo: 'acme/query-engine-internal', number: 912 }}
+    flushSync(() => root.render(<RelatedPrList items={items} current={{ repo: 'acme/query-engine-internal', number: 912 }}
       ownRepo="acme/query-engine-internal" onPick={item => picked.push(item)}
       onLink={async (repo, number) => { linked.push(`${repo}#${number}`); }} onUnlink={item => unlinked.push(item.pullRequest?.number ?? 0)} />));
     await settle();
-    const chip = host.querySelector<HTMLButtonElement>('.rel-chip');
-    assert(chip?.textContent === 'LAKE-4127', `The chip names what started the work and counts its pull requests (${chip?.textContent})`);
-    chip.click(); await settle();
     const heads = [...host.querySelectorAll('.rel-group__head')].map(head => head.textContent);
-    assert(heads.join(',') === 'Started from,Task,Pull requests,Started from here,Mentioned,Linked by you', `From what started it to what it made, empty steps hidden (${heads.join(',')})`);
+    assert(heads.join(',') === 'Pull requests,Started from here,Mentioned,Linked by you', `Grouped by how each relates, empty groups hidden (${heads.join(',')})`);
     assert(host.querySelectorAll('[aria-label="Mentioned"] [role="option"]').length === 2 && host.textContent?.includes('Show 2 more') === true, 'Long Mentioned folds to two rows');
     const linkedRow = [...host.querySelectorAll('.rel-row')].find(row => row.textContent?.includes('#905'));
     assert(linkedRow !== undefined, 'A linked PR not read yet is listed');
@@ -74,9 +71,6 @@ export async function run() {
     changeInput(input, 'dynamic filter'); await settle();
     const found = [...host.querySelectorAll<HTMLButtonElement>('.rel-link-results [role="option"]')];
     assert(found.length === 1 && found[0].textContent?.includes('#48900') === true, `Search lists matching pull requests that are not related yet (${found.length})`);
-    const menu = host.querySelector('.rel-popover');
-    assert(menu !== null && found[0].getBoundingClientRect().bottom <= menu.getBoundingClientRect().bottom,
-      'The first new match is visible below the focused field without scrolling');
     found[0].click(); await settle();
     assert(linked.join() === 'query-engine/query-engine#48900', 'Picking a match links it');
     [...host.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent === 'Link pull request')?.click(); await settle();
@@ -97,8 +91,8 @@ export async function run() {
     rows[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
     assert(document.activeElement === rows[1], 'Arrow keys move between rows');
     rows[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); await settle();
-    assert(picked.at(-1)?.pullRequest?.number === 48210 && host.querySelector('.rel-popover') === null, 'Enter picks the row and closes the list');
-    return [{ name: 'related work chip and list' }];
+    assert(picked.at(-1)?.pullRequest?.number === 48210, 'Enter picks the row');
+    return [{ name: 'related pull requests list' }];
   }
   finally { flushSync(() => root.unmount()); host.remove(); Object.assign(window, { bridge: originalBridge }); }
 }

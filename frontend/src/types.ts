@@ -2871,6 +2871,8 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   closePr: (repo: string, number: number, route?: PullRequestRoute) => Promise<void>;
   markPrReadyForReview: (repo: string, number: number, route?: PullRequestRoute) => Promise<void>;
   convertPrToDraft: (repo: string, number: number, route?: PullRequestRoute) => Promise<void>;
+  /** Opens a closed pull request again, as the draft or the ready one it was. */
+  reopenPr: (repo: string, number: number, route?: PullRequestRoute) => Promise<void>;
   replyToReviewComment: (repo: string, number: number, commentId: number, body: string, route?: PullRequestRoute) => Promise<PullRequestDetailDto>;
   setReviewThreadResolved: (repo: string, number: number, commentId: number, resolved: boolean, route?: PullRequestRoute) => Promise<void>;
   getPrCheckLog: (repo: string, number: number, jobId: number, route?: PullRequestRoute) => Promise<{ text: string; unavailableReason: string | null }>;
@@ -3660,10 +3662,10 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   readAgentAttachment: (taskId: string, workspaceId: string, attachmentId: string) => Promise<AgentAttachmentBytesDto>;
   removeAgentAttachment: (taskId: string, workspaceId: string, attachmentId: string) => Promise<void>;
   findPullRequestTask: (workspaceId: string, repo: string, number: number) => Promise<PullRequestTaskLink | null>;
-  /** Someone else's PR needs confirmedOtherAuthor, which the user gives in a confirm dialog. A launch starts a new task on that
-   * provider, model and effort instead of the development defaults; an existing task is returned as it is. */
+  /** Someone else's PR needs confirmedOtherAuthor, which the user gives in the start dialog. A launch starts a new task on that
+   * provider, model and effort instead of the development defaults, as far as `level` goes by itself; an existing task is returned as it is. */
   assignPullRequestAgent: (workspaceId: string, repo: string, number: number, confirmedOtherAuthor: boolean,
-    launch?: { laneId: string; model: string; effort: string | null }) => Promise<PullRequestTaskLink>;
+    launch?: { laneId: string; model: string; effort: string | null; level?: AutomationLevel }) => Promise<PullRequestTaskLink>;
   /** Private reviews belonging to this workspace, including ended reviews. */
   listAgentReviews: (workspaceId: string) => Promise<AgentReviewDto[]>;
   /** The same list, or null reviews when nothing changed since the read whose etag the caller passed. */

@@ -11,19 +11,15 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { Button, WORK_INPUT_ICONS, type WorkLineageNode } from '@shifting/ui/slate';
-import { ArrowRight, AtSign, ChevronDown, CircleDot, CornerDownRight, GitPullRequest, Link2, ListChecks, Plus, X, type LucideIcon } from 'lucide-react';
-import { Fragment, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { Button } from '@shifting/ui/slate';
+import { AtSign, CornerDownRight, GitPullRequest, Link2, ListChecks, Plus, X, type LucideIcon } from 'lucide-react';
+import { useContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { LayerCovered } from '../Zoom';
-import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
-import type { PullRequestDetailDto, PullRequestDto, RelatedPullRequestDto } from '../types';
+import type { PullRequestDto, RelatedPullRequestDto } from '../types';
 import { CheckCounts } from '../pulls/PrChips';
-import PullOverview from '../pulls/PullOverview';
 import { PullRequestStateIcon } from '../pulls/PullRequestStateIcon';
-import { usePullRequestWorkspace } from '../pulls/PullRequestWorkspace';
-import { usePullRequestDetail, type PullRequestDetailSource } from '../pulls/usePullRequestDetail';
 import PullSearchBar from '../pulls/PullSearchBar';
-import { parsePullSearch, pullRequestMatchesSearch, remotePullRequest } from '../pulls/model';
+import { parsePullSearch, pullRequestMatchesSearch } from '../pulls/model';
 import { errorMessage } from '../errorMessage';
 import { DirectionChip } from './LinkedWorkspaceWork';
 import '../css/related-prs.css';
@@ -37,8 +33,7 @@ const GROUPS: { relation: RelatedPullRequestDto['relation']; label: string; icon
   { relation: 'MENTIONED', label: 'Mentioned', icon: AtSign, collapsible: true },
   { relation: 'LINKED', label: 'Linked by you', icon: Link2 },
 ];
-const inputIcon = (kind: WorkLineageNode['kind']): LucideIcon => WORK_INPUT_ICONS[kind] ?? CircleDot;
-const RELATION_LINES: Record<RelatedPullRequestDto['relation'], string> = {
+export const RELATION_LINES: Record<RelatedPullRequestDto['relation'], string> = {
   THIS: '', STARTED_FROM_HERE: 'Started from here', STARTED_THIS: 'Started this task', MENTIONED: 'Mentioned in this task', LINKED: 'Linked by you',
 };
 const LIVE = new Set(['STARTING', 'RUNNING', 'STOPPING', 'NEEDS_YOU']);
@@ -90,13 +85,11 @@ function RelGroup({ label, icon: Icon, children }: { label: string; icon: Lucide
 }
 
 /** The grouped list, a line for each pull request: its state, number, title and checks. Empty groups hide. */
-export function RelatedPrList({ items, current, ownRepo, lead, onPick, onLink, onUnlink }: {
+export function RelatedPrList({ items, current, ownRepo, onPick, onLink, onUnlink }: {
   items: RelatedPullRequestDto[];
   /** This task's repository, which a direction is seen from. */
   ownRepo: string;
   current: RelatedKey | null;
-  /** What comes before the pull requests: what started the work, and its task. */
-  lead?: ReactNode;
   onPick: (item: RelatedPullRequestDto) => void;
   /** Links a pull request by URL or owner/repo#123; without it the list offers no linking. */
   onLink?: (repo: string, number: number) => Promise<void>;
@@ -113,7 +106,6 @@ export function RelatedPrList({ items, current, ownRepo, lead, onPick, onLink, o
     if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onPick(item); }
   };
   return <div className="rel-list">
-    {lead}
     {GROUPS.map(group => {
       const rows = items.filter(item => item.relation === group.relation);
       const extra = group.relation === 'LINKED' && onLink !== undefined ? <LinkPrInput items={items} onLink={onLink} /> : undefined;
@@ -145,71 +137,6 @@ export function RelatedPrList({ items, current, ownRepo, lead, onPick, onLink, o
   </div>;
 }
 
-/**
- * Where the work came from and what it made, as a chip with an icon for each step: what started it, its task, its pull requests. A step
- * there is nothing to say about is left out. Pressed, it names them all, and a pull request picked there shows in the page.
- */
-export function WorkRelation({ inputs, task, items, current, ownRepo, onPick, onLink, onUnlink }: {
-  inputs: WorkLineageNode[];
-  task: { title: string; onOpen?: () => void } | null;
-  items: RelatedPullRequestDto[];
-  current: RelatedKey | null;
-  ownRepo: string;
-  onPick: (item: RelatedPullRequestDto) => void;
-  onLink?: (repo: string, number: number) => Promise<void>;
-  onUnlink?: (item: RelatedPullRequestDto) => void;
-}): React.JSX.Element | null {
-  const [open, setOpen] = useState(false);
-  const close = useCallback(() => setOpen(false), []);
-  const popover = usePopoverDismiss<HTMLDivElement>(close, true, open);
-  if (inputs.length === 0 && task === null && items.length === 0) return null;
-  const pulls = items.filter(item => item.pullRequest !== null).length;
-  const InputIcon = inputs.length === 0 ? null : inputIcon(inputs[0].kind);
-  const steps = [
-    ...InputIcon === null ? [] : [{ key: 'input', node: <><InputIcon aria-hidden="true" /><span className="rel-chip__name">{inputs[0].label}</span>{inputs.length > 1 && <span>+{inputs.length - 1}</span>}</> }],
-    ...task === null ? [] : [{ key: 'task', node: <ListChecks aria-hidden="true" /> }],
-    ...current === null && pulls === 0 ? [] : [{ key: 'pulls', node: <><GitPullRequest aria-hidden="true" />{pulls > 1 && <span>{pulls}</span>}</> }],
-  ];
-  const says = [...inputs.map(input => input.label), ...task === null ? [] : [`task ${task.title}`], ...pulls > 1 ? [`${pulls} pull requests`] : []].join(', ');
-  const pick = (act: (() => void) | undefined) => () => { setOpen(false); act?.(); };
-  return <span className="rel-chip-host">
-    <button type="button" className="rel-chip" aria-haspopup="dialog" aria-expanded={open} aria-label={`Related work${says === '' ? '' : `: ${says}`}`} title="Where this came from, and its pull requests"
-      onClick={() => setOpen(value => !value)}>
-      {steps.map((step, index) => <Fragment key={step.key}>{index > 0 && <ArrowRight className="rel-chip__to" aria-hidden="true" />}{step.node}</Fragment>)}
-      <ChevronDown className="rel-chip__to" aria-hidden="true" />
-    </button>
-    {open && <div ref={popover} className="rel-popover" role="dialog" aria-label="Related work">
-      <RelatedPrList items={items} current={current} ownRepo={ownRepo} onPick={item => { setOpen(false); onPick(item); }} onLink={onLink} onUnlink={onUnlink}
-        lead={<>
-          {inputs.length > 0 && <RelGroup label="Started from" icon={inputIcon(inputs[0].kind)}>{inputs.map(input => <button key={`${input.kind}:${input.label}`} type="button" className="rel-row"
-            onClick={pick(input.onOpen)}><span className="rel-row__num">{input.label}</span><span className="rel-row__title">{input.title}</span></button>)}</RelGroup>}
-          {task !== null && <RelGroup label="Task" icon={ListChecks}><button type="button" className="rel-row" onClick={pick(task.onOpen)}><span className="rel-row__title">{task.title}</span></button></RelGroup>}
-        </>} />
-    </div>}
-  </span>;
-}
-
-/** Another pull request in the PR view only; Changes, Summary and Code stay on the task. */
-export function RelatedPrView({ shown, renderHeader }: {
-  shown: RelatedPullRequestDto;
-  /** Names it in the page's header, which is outside this pull request's own workspace. */
-  renderHeader: (source: { pr: PullRequestDto; detail: PullRequestDetailDto; workspaceId: string | undefined } & Pick<PullRequestDetailSource, 'loading' | 'refresh' | 'update'>) => ReactNode;
-}): React.JSX.Element {
-  const workspaceId = usePullRequestWorkspace();
-  const number = shown.pullRequest?.number;
-  const { detail, error, loading, refresh, update, replace } = usePullRequestDetail(number === undefined ? null : { repo: shown.repo, number });
-  const relation = RELATION_LINES[shown.relation];
-  return <div className="rel-view">
-    {detail !== null && renderHeader({ pr: remotePullRequest(detail), detail, workspaceId, loading, refresh, update })}
-    {relation !== '' && <div className="rel-view__relation">{relation}{shown.direction !== null && ` · ${shown.direction.charAt(0)}${shown.direction.slice(1).toLowerCase()}`}</div>}
-    {error !== null && <div className="agt-panel__empty" role="alert">{error}
-      <Button variant="outline" size="sm" type="button" className="agt-action" disabled={loading} onClick={() => { void refresh(); }}>Retry</Button></div>}
-    {error === null && detail === null && <div className="agt-panel__empty" role="status">Loading #{number}…</div>}
-    {detail !== null && <PullOverview pr={remotePullRequest(detail)} detail={detail} contributorsWorkspaceId={workspaceId} onRefresh={refresh}
-      onDetailUpdate={update} onDetailChange={replace} />}
-  </div>;
-}
-
 /** A pull request URL or owner/repo#123; anything else is refused before it reaches the backend. */
 export function parsePullRequestRef(text: string): { repo: string; number: number } | null {
   const value = text.trim();
@@ -218,8 +145,9 @@ export function parsePullRequestRef(text: string): { repo: string; number: numbe
 }
 
 /** Links a pull request to the task by hand; kept in Shifting only. */
-function LinkPrInput({ items, onLink }: { items: RelatedPullRequestDto[]; onLink: (repo: string, number: number) => Promise<void> }): React.JSX.Element {
-  const [editing, setEditing] = useState(false);
+export function LinkPrInput({ items, onLink, onClose }: { items: RelatedPullRequestDto[]; onLink: (repo: string, number: number) => Promise<void>; onClose?: () => void }): React.JSX.Element {
+  // Where the caller has its own button for this, it opens on the field and closes with it.
+  const [editing, setEditing] = useState(onClose !== undefined);
   const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -242,7 +170,7 @@ function LinkPrInput({ items, onLink }: { items: RelatedPullRequestDto[]; onLink
     // The form sits at the bottom of the menu. Keep new results and errors next to the focused field in view.
     form.current?.scrollIntoView({ block: 'nearest' });
   }, [editing, error, matches.length]);
-  const close = () => { setEditing(false); setText(''); setError(null); };
+  const close = () => { setEditing(false); setText(''); setError(null); onClose?.(); };
   const link = async (repo: string, number: number) => {
     setBusy(true);
     try { await onLink(repo, number); close(); }

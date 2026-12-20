@@ -18,10 +18,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { InlineReviewCommentDto, PullRequestDetailDto, PullRequestDto, PullTimelineCommentDto, PullTimelinePayloadDto } from '../types';
 import MarkdownBody, { markdownBlocks } from './MarkdownBody';
 import { canSubmitReview, EMPTY_TIMELINE_PAYLOAD as emptyPayload, isReviewRequestedForViewer, remotePullRequest } from './model';
-import PullOverview, { appendQuotedReply, canUpdateComment, commentedCodeLines, CommentEditor, groupTimelineActivities, PullSummaryCard, isViewerComment, ReviewThread, reviewThreadSuggestion, submitPullRequestComment, threadCodeLines, updateReviewThreadResolution } from './PullOverview';
+import PullOverview, { appendQuotedReply, canUpdateComment, commentedCodeLines, CommentEditor, groupTimelineActivities, isViewerComment, ReviewThread, reviewThreadSuggestion, submitPullRequestComment, threadCodeLines, updateReviewThreadResolution } from './PullOverview';
 import { applyViewerReaction, nextViewerReaction, submitPullReaction } from './PullReactions';
 import { displayedMetadataPickerOptions, MAX_UNSELECTED_PEOPLE_PICKER_OPTIONS, MetadataPicker, peoplePickerCandidates } from './PullMetadata';
-import MergeBox, { checkJobId, hasMergeConflicts, isAutoMergeEnabled, mergeAction, unresolvedReviewCount } from './MergeBox';
+import MergeButton, { checkJobId, hasMergeConflicts, isAutoMergeEnabled, mergeAction, PullChecks, unresolvedReviewCount } from './MergeBox';
+import PullDetails from './PullDetails';
+import { PullSummaryCard } from './PullSummary';
 import { mergePullRequestWriteDetail, updatePullReactionDetail } from './pullDetail';
 import { relativeTime } from '@shifting/ui/relativeTime';
 import PullsScreen, { ReviewDialog } from './PullsScreen';
@@ -37,11 +39,11 @@ const COMMENTED_HUNK = '@@ -41,4 +41,18 @@ default long getMemoryUsage()\n {\n+ 
 afterEach(() => { vi.unstubAllGlobals(); });
 
 describe('PullOverview', () => {
-  it('shows queue-removal reasons with collapsed failed checks in the timeline and merge box', () => {
+  it('shows queue-removal reasons with collapsed failed checks in the timeline and behind Merge', () => {
     const removal: PullRequestDetailDto['recentActivity'][number] = timelineActivity({ actor: 'github-merge-queue', eventType: 'removed_from_merge_queue', timestamp: '2026-08-20T09:10:00Z', remoteId: 71 }, { mergeQueueRemoval: { reason: 'failed_checks', commitUrl: 'https://github.com/owner/repo/commit/queue-sha',
         failedChecks: [{ name: 'integration', url: 'https://github.com/owner/repo/actions/runs/1/job/2' }] } });
     const value = { ...detail(), recentActivity: [removal] };
-    const html = renderToStaticMarkup(<PullOverview pr={pullRequest()} detail={value} onRefresh={async () => {}} />);
+    const html = renderToStaticMarkup(<PullOverview pr={pullRequest()} detail={value} onRefresh={async () => {}} />) + mergeBoxMarkup({ ...value, viewerCanWrite: true });
     expect(html).not.toContain('Checks failed on the merge-queue commit.');
     expect(html).toContain('Removed from queue');
     expect(html).toContain('Checks failed on the queue branch');
@@ -108,14 +110,19 @@ describe('PullOverview', () => {
     expect(mergeAction(value, mergeQueue)).toEqual(expected);
   });
 
-  it('draws checks, conflicts and the action in one box at the end of the activity, before the composer', () => {
-    const html = renderToStaticMarkup(<PullOverview pr={pullRequest()} detail={{ ...detail(), viewerCanWrite: true }} onRefresh={async () => {}} />);
-    expect(html.indexOf('class="merge-box"')).toBeGreaterThan(html.indexOf('pr-description'));
-    expect(html.indexOf('class="merge-box"')).toBeLessThan(html.indexOf('class="pr-composer'));
-    expect(html).toContain('title="1 failed, 1 passed"');
-    expect(html).toContain('No conflicts');
+  it('keeps what merging waits on behind the header\'s button, which says when it is stuck', () => {
+    const html = mergeBoxMarkup({ ...detail(), viewerCanWrite: true });
+    expect(html).toMatch(/<button [^>]*class="[^"]*is-stuck[^>]* title="1 check failing"/);
+    expect(html).toMatch(/<section class="merge-box" role="dialog" aria-label="Merge" hidden="">/);
+    expect(html).toContain('1 of 2 checks failed');
+    expect(html).toContain('No conflicts with main');
     expect(html).toMatch(/<button [^>]*\bsh-btn[^>]* disabled="" title="1 check failing"[^>]*>Merge when ready<\/button>/);
+    // Someone who can only read it has nothing to merge, and neither has a pull request that is merged or closed.
+    expect(mergeBoxMarkup({ ...detail(), viewerCanWrite: false }, { ...pullRequest(), origin: 'OTHER' })).toBe('');
+    for (const state of ['merged', 'closed']) expect(mergeBoxMarkup({ ...detail(), viewerCanWrite: true, state })).toBe('');
+    expect(renderToStaticMarkup(<PullOverview pr={pullRequest()} detail={{ ...detail(), viewerCanWrite: true }} onRefresh={async () => {}} />)).not.toContain('merge-box');
   });
+
 
   it.each([true, false])('names the action by merge mode while it is blocked (queue: %s)', mergeQueue => {
     const html = mergeBoxMarkup({ ...detail(), viewerCanWrite: true, mergeable: false, mergeableState: 'dirty' });
@@ -527,7 +534,7 @@ describe('PullOverview', () => {
     expect(html).toContain('<button class="is-primary" type="button" disabled="">Post review</button>');
   });
 
-  it('renders chronological variants, resolved thread and grouped checks under the header', () => {
+  it('renders chronological variants and a resolved thread under the header', () => {
     const html = renderToStaticMarkup(<PullOverview pr={pullRequest()} detail={detail()} onRefresh={async () => {}} />);
 
     // Its name, state and branches are the header's, which stays above every view.
@@ -536,7 +543,6 @@ describe('PullOverview', () => {
     expect(html.indexOf('added <span')).toBeLessThan(html.indexOf('changed the title from'));
     expect(html).toContain('<code>Example.java:12</code><code class="lrc__folder">src</code>');
     expect(html).toContain('Resolved');
-    expect(html).toContain('title="1 failed, 1 passed"');
     expect(html).toContain('class="pr-reaction-picker"');
     expect(html).not.toContain('class="pr-reaction-picker is-compact"');
     expect(html).toContain('aria-expanded="false"');
@@ -626,8 +632,6 @@ describe('PullOverview', () => {
     expect(html).toContain('>Read 3h ago</time>');
     expect(html).toContain('<p>Retries storage writes so a brief outage no longer fails the upload.</p>');
     expect(renderToStaticMarkup(<PullSummaryCard summary={null} />)).toBe('');
-    // The overview reads the summary after it is drawn, so it starts without one.
-    expect(renderToStaticMarkup(<PullOverview pr={pullRequest()} detail={detail()} onRefresh={async () => {}} />)).not.toContain('pr-ai-summary');
   });
 
   it.each([
@@ -714,24 +718,29 @@ describe('PullOverview', () => {
       { ...value.checkRuns[0], remoteId: 13, name: 'failed', category: 'failing' },
       { ...value.checkRuns[0], remoteId: 14, name: 'skipped', conclusion: 'skipped', category: 'skipped' },
     ];
-    const html = mergeBoxMarkup(value);
+    const html = checksMarkup(value);
     now.mockRestore();
     const names = [...html.matchAll(/class="merge-check__name">([^<]+)</g)].map(match => match[1]);
     expect(names).toEqual(['failed', 'running', 'queued', 'lint', 'skipped']);
-    expect(html).toContain('<div class="merge-box__checks" hidden="">');
     expect(html).toContain('class="merge-check__name">running</span><span class="merge-check__time">started 5m ago</span>');
-    // Only the running row's ring turns: the queued ring stays still and a failure owns the header mark.
+    // Only the running row's ring turns: the queued ring stays still.
     expect(html.match(/class="sh-spinner is-spinning merge-box__turn"/g)).toHaveLength(1);
-    expect(html).toContain('class="merge-check__name">queued</span><span class="merge-check__word">Queued</span><span class="merge-check__actions">');
+    expect(html).toContain('class="merge-check__name">queued</span><span class="merge-check__actions">');
     expect(html).toContain('class="merge-check__name">lint</span><span class="merge-check__time">2m 14s</span>');
-    expect(html).toContain('title="1 failed, 2 running, 1 passed, 1 skipped"');
+    expect(html).toContain('<span class="work-count">2/5</span>');
+    expect(html).toContain('<i class="is-failed" style="flex:1"></i><i class="is-pending" style="flex:2"></i><i style="flex:2"></i>');
+    // Past five, the rest wait to be asked for.
+    const more = checksMarkup({ ...value, checkRuns: [...value.checkRuns, { ...value.checkRuns[0], remoteId: 15, name: 'sixth' }] });
+    expect(more).toContain('>1 more</button>');
+    expect(more).toContain('>sixth<');
+    expect(more).not.toContain('>skipped<');
   });
 
   it('offers Show log for jobs and Open in browser on every check, using the normalized job ID', () => {
     const value = detail();
     const check = { ...value.checkRuns[0], remoteId: 301, source: 'job', detailsUrl: 'https://git.example/group/repo/-/jobs/301' };
     value.checkRuns = [check, { ...check, remoteId: 2, category: 'successful' }, { ...check, remoteId: 3, source: 'status', detailsUrl: 'https://ci.example/job/3' }];
-    const html = mergeBoxMarkup(value);
+    const html = checksMarkup(value);
     expect(html.match(/title="Open in browser"/g)).toHaveLength(3);
     expect(html.match(/title="Show log"/g)).toHaveLength(2);
     expect(html).toContain('Inline logs are available for jobs');
@@ -743,12 +752,12 @@ describe('PullOverview', () => {
     expect(checkJobId({ ...check, source: 'status' })).toBeNull();
   });
 
-  it('offers Rerun failed to viewers with write access when a failed job can rerun', () => {
+  it('offers to run the failed checks again to viewers with write access when a failed job can rerun', () => {
     const value = detail();
     value.checkRuns[0].source = 'job';
     value.checkRuns[0].remoteId = 301;
-    expect(mergeBoxMarkup({ ...value, viewerCanWrite: true })).toContain('Rerun failed</button>');
-    expect(mergeBoxMarkup({ ...value, viewerCanWrite: false })).not.toContain('Rerun failed');
+    expect(checksMarkup({ ...value, viewerCanWrite: true })).toContain('aria-label="Run the failed checks again"');
+    expect(checksMarkup({ ...value, viewerCanWrite: false })).not.toContain('Run the failed checks again');
   });
 
   it('groups adjacent label events from the same actor into one GitHub timeline row', () => {
@@ -1195,7 +1204,7 @@ describe('PullOverview', () => {
     expect(html).toContain('<span class="hljs-code">`issuenumber`</span>');
   });
 
-  it('renders queued state, enriched GitHub references, and description reactions', () => {
+  it('renders enriched GitHub references and description reactions', () => {
     const value = detail();
     value.body = '- [Linked issue #7](https://github.com/owner/repo/issues/7)\n- [Linked pull #8](https://github.com/owner/repo/pull/8)';
     value.recentActivity = [
@@ -1205,7 +1214,6 @@ describe('PullOverview', () => {
 
     const html = renderToStaticMarkup(<PullOverview pr={pullRequest()} detail={value} onRefresh={async () => {}} />);
 
-    expect(html).toContain('Queued');
     expect(html).toContain('md-reference is-issue');
     expect(html).toContain('Linked issue <small>#7</small>');
     expect(html).toContain('md-reference is-pull');
@@ -1236,34 +1244,33 @@ describe('PullOverview', () => {
     expect(html).toContain('Related issue</a>');
   });
 
-  it.each([0, 1, 2, 3, 4, 5])('shows metadata items and the remaining count for %i entries', count => {
+  it.each([0, 1, 5])('lists every reviewer and label beside the page, and says where there are none (%i)', count => {
     const value = detail();
     const names = ['bob', 'carol', 'dave', 'erin', 'frank'].slice(0, count);
-    value.reviewers = names.map(login => ({ login, avatarUrl: `https://example.com/${login}.png`, state: 'PENDING' }));
+    value.reviewers = names.map((login, index) => ({ login, avatarUrl: null, state: ['APPROVED', 'CHANGES_REQUESTED', 'COMMENTED', 'DISMISSED', 'PENDING'][index] }));
     value.assignees = names;
     value.labels = names.map(name => ({ name: `label-${name}`, color: 'd4c5f9' }));
 
-    const html = renderToStaticMarkup(<PullOverview pr={pullRequest()} detail={value} onRefresh={async () => {}} />);
-    const chips = [...html.matchAll(/<button[^>]*class="pr-meta__chip"[^>]*>.*?<\/button>/g)].map(match => match[0]);
-    expect(chips).toHaveLength(3);
-    ['reviewers', 'assignees', 'labels'].forEach((kind, index) => {
-      const chip = chips[index];
-      const shown = count > 3 ? 2 : count;
-      expect(chip.match(kind === 'labels' ? /data-slot="label-chip"/g : /class="pr-meta__item"/g) ?? []).toHaveLength(shown);
-      names.forEach((name, itemIndex) => {
-        const content = `${kind === 'labels' ? 'label-' : ''}${name}</span>`;
-        if (itemIndex < shown) expect(chip).toContain(content);
-        else expect(chip).not.toContain(content);
-      });
-      if (count > 3) expect(chip).toContain(`${count - 2} other ${kind}`);
-      else expect(chip).not.toContain(' other ');
+    const html = renderToStaticMarkup(<PullDetails pr={pullRequest()} detail={value} over={false} work={{ tasks: [], start: [], task: null, related: { items: [] }, onPick: () => {} }}
+      onRefresh={async () => {}} onDetailUpdate={() => {}} />);
+    const part = (name: string) => html.slice(html.indexOf(`aria-label="${name}"`)).split('</section>')[0];
+    const reviewers = part('Reviewers');
+    names.forEach(name => {
+      expect(reviewers).toContain(`<span class="pull-details__name">${name}</span>`);
+      expect(part('Labels')).toContain(`label-${name}</span>`);
     });
     if (count === 0) {
-      ['Reviewers', 'Assignees', 'Labels'].forEach((label, index) => {
-        expect(chips[index]).toContain(`aria-label="Add ${label.toLowerCase()}"`);
-        expect(chips[index]).toContain(`<small>${label}</small>`);
-      });
+      expect(reviewers).toContain('None yet');
+      expect(reviewers).not.toContain('work-count');
+      expect(html).toContain('aria-label="Add assignees"');
     }
+    else expect(reviewers).toContain(`<span class="work-count">1/${count}</span>`);
+    if (count === 5) {
+      for (const state of ['Approved', 'Asked for changes', 'Commented', 'Review dismissed', 'Has not reviewed yet']) expect(reviewers).toContain(`aria-label="${state}"`);
+      // Only someone who has answered can be asked again.
+      expect(reviewers.match(/to review again/g)).toHaveLength(4);
+    }
+    expect([...html.matchAll(/<h3>([^<]+)/g)].map(match => match[1])).toEqual(['Reviewers', 'Checks', 'Task', 'Labels', 'Linked issues', 'Linked pull requests', 'Properties']);
   });
 
   it('pins selected reviewers and assignees before repository users', () => {
@@ -1435,8 +1442,10 @@ function captureReviewControls(props: Parameters<typeof ReviewDialog>[0]): { sub
 }
 
 function mergeBoxMarkup(value: PullRequestDetailDto, pullRequestValue: PullRequestDto = pullRequest()): string {
-  return renderToStaticMarkup(<MergeBox pr={pullRequestValue} detail={value} onRefresh={async () => {}} onDetailUpdate={() => {}} />);
+  return renderToStaticMarkup(<MergeButton pr={pullRequestValue} detail={value} onRefresh={async () => {}} onDetailUpdate={() => {}} />);
 }
+
+const checksMarkup = (value: PullRequestDetailDto) => renderToStaticMarkup(<PullChecks pr={pullRequest()} detail={value} onRefresh={async () => {}} />);
 
 function queuedDetail(): PullRequestDetailDto {
   return { ...detail(), viewerCanWrite: true, recentActivity: [

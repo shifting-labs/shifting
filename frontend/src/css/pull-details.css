@@ -1,0 +1,95 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+/* A pull request's page and its details, side by side while there is room. */
+.pull-columns { position: relative; display: flex; min-width: 0; min-height: 0; flex: 1; }
+.pull-columns[hidden] { display: none; }
+.pull-columns__page { position: relative; display: flex; min-width: 0; min-height: 0; flex: 1; flex-direction: column; }
+.pull-details { width: 320px; flex: none; box-sizing: border-box; overflow-y: auto; padding: var(--space-3) var(--space-4) var(--space-6); border-left: var(--divider-width) solid var(--border); background: var(--background); color: var(--foreground); font-size: var(--ui-font-size); line-height: 20px; }
+.pull-details.is-over { position: absolute; z-index: 5; top: 0; right: 0; bottom: 0; max-width: 100%; box-shadow: var(--shadow-lg); }
+.pull-details > * + * { margin-top: var(--space-6); }
+.pull-details__picker { position: relative; }
+.pull-details__picker > .pr-people-picker { top: 32px; right: 0; left: auto; width: 100%; }
+dd > .pull-details__picker { width: 100%; }
+dd > .pull-details__picker > .pr-people-picker { width: 288px; }
+
+.pull-details__section { min-width: 0; }
+.pull-details__section > header { display: flex; height: 28px; align-items: center; gap: var(--space-2); margin-bottom: var(--space-1); }
+.pull-details__section h3 { margin: 0; font-size: var(--ui-font-size); font-weight: var(--font-weight-semibold); line-height: 20px; }
+.pull-details__tools { display: flex; gap: var(--space-0-5); margin: 0 calc(-1 * var(--space-1-5)) 0 auto; }
+:root .pull-details__tools [data-slot="button"] { width: 28px; height: 28px; color: var(--muted-foreground); }
+:root .pull-details__tools [data-slot="button"]:is(:hover, [aria-expanded="true"]) { color: var(--foreground); }
+
+.pull-details__row { position: relative; display: flex; width: calc(100% + 2 * var(--space-2)); min-height: 32px; box-sizing: border-box; align-items: center; gap: var(--space-2); margin: 0 calc(-1 * var(--space-2)); padding: 0 var(--space-2); border: 0; border-radius: var(--radius-sm); background: none; color: inherit; font: inherit; text-align: left; }
+button.pull-details__row { cursor: pointer; }
+button.pull-details__row:disabled { opacity: .5; cursor: default; }
+.pull-details__row:is(:hover, [aria-current="true"]):not(:disabled) { background: var(--accent); }
+.pull-details__row:focus-visible { outline: none; box-shadow: inset 0 0 0 2px color-mix(in oklab, var(--ring) 50%, transparent); }
+.pull-details__row.is-tall { align-items: flex-start; padding-block: var(--space-1-5); }
+.pull-details__row.is-tall > .pull-details__state { margin-top: var(--space-0-5); }
+.pull-details__row small { flex: none; color: var(--muted-foreground); font-size: var(--font-size-sm); }
+.pull-details__name { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pull-details__name > small { display: block; overflow: hidden; line-height: 16px; text-overflow: ellipsis; }
+.pull-details__state { display: grid; width: 16px; height: 16px; flex: none; place-items: center; color: var(--muted-foreground); }
+.pull-details__state > svg { width: 16px; height: 16px; }
+.pull-details__state.is-issue { color: var(--success-text); }
+.pull-details__state.is-issue.is-closed { color: var(--merged-text); }
+.pull-details__state.is-jira { color: var(--info-text); }
+.pull-details .agt-pr-icon.pull-details__state { display: block; }
+.pull-details__row > .slate-wstatus { width: 16px; flex: none; justify-content: center; }
+.pull-details__mark { display: grid; width: 16px; height: 16px; flex: none; place-items: center; border-radius: var(--radius-full); }
+.pull-details__mark > svg { width: 10px; height: 10px; stroke-width: 3.5; }
+.pull-details__mark.is-passed { background: var(--success); color: var(--success-foreground); }
+.pull-details__mark.is-failed { background: var(--destructive); color: var(--success-foreground); }
+.pull-details__mark.is-waiting::before { width: 8px; height: 8px; border-radius: inherit; background: var(--label-amber); content: ''; }
+/* What a row offers shows once the row is reached. */
+.pull-details__again { display: grid; width: 24px; height: 24px; flex: none; place-items: center; padding: 0; border: 0; border-radius: var(--radius-sm); background: none; color: var(--muted-foreground); opacity: 0; cursor: pointer; }
+.pull-details__again > svg { width: 14px; height: 14px; }
+:is(.pull-details__row, .pull-details__linked):is(:hover, :focus-within) .pull-details__again { opacity: 1; }
+.pull-details__again:hover { color: var(--foreground); }
+.pull-details__linked { position: relative; }
+.pull-details__linked > .pull-details__again { position: absolute; top: var(--space-1-5); right: calc(-1 * var(--space-1)); background: var(--accent); }
+.pull-details__none { margin: 0; color: var(--muted-foreground); line-height: 32px; }
+.pull-details__more { display: block; margin-left: 24px; padding: 0; border: 0; background: none; color: var(--muted-foreground); font: inherit; line-height: 32px; cursor: pointer; }
+.pull-details__more:hover { color: var(--foreground); }
+.pull-details__error { color: var(--destructive); font-size: var(--font-size-sm); overflow-wrap: anywhere; }
+.pull-details__labels { display: flex; flex-wrap: wrap; gap: var(--space-1-5); padding-top: var(--space-0-5); }
+.pull-details__labels [data-slot="label-chip"] { height: 24px; }
+
+/* The checks: how they stand as one line, then each of them. */
+.pull-details__track { display: flex; height: 3px; gap: var(--space-0-5); margin-bottom: var(--space-2); overflow: hidden; border-radius: 2px; }
+.pull-details__track > i { background: var(--success); }
+.pull-details__track > i.is-pending { background: var(--warning); }
+.pull-details__track > i.is-failed { background: var(--destructive); }
+.pull-details .merge-check__row { position: relative; height: 32px; margin: 0 calc(-1 * var(--space-2)); padding: 0 var(--space-2); border-radius: var(--radius-sm); font-size: var(--ui-font-size); }
+.pull-details .merge-check__row:hover { background: var(--accent); }
+.pull-details .merge-check__row > .host-mark { flex: none; }
+/* A check's log and link take the place of its time. */
+.pull-details .merge-check__actions { position: absolute; right: 0; background: var(--accent); border-radius: inherit; }
+.pull-details .merge-check__log { margin-inline: 0; }
+
+.pull-details__form { display: flex; flex-wrap: wrap; gap: var(--space-2); padding-block: var(--space-1); }
+:is(.pull-details__form, .page-add) input { min-width: 0; height: 28px; flex: 1; box-sizing: border-box; padding: 0 var(--space-2); border: 1px solid var(--input); border-radius: var(--control-radius); background: var(--background); color: var(--foreground); font: inherit; }
+:is(.pull-details__form, .page-add) input:focus { outline: none; border-color: var(--ring); box-shadow: 0 0 0 var(--field-focus-halo) var(--ring); }
+:root .pull-details__form [data-slot="button"] { height: 28px; }
+.pull-details__form > .pull-details__error { flex: 1 1 100%; }
+
+.pull-details__faces { display: flex; flex-wrap: wrap; gap: var(--space-1); padding-block: var(--space-0-5); }
+.pull-details__faces > * { padding: 0; }
+
+.pull-details__props { display: grid; margin: 0; grid-template-columns: 96px minmax(0, 1fr); }
+.pull-details__props > * { display: flex; min-width: 0; min-height: 32px; align-items: center; margin: 0; }
+.pull-details__props > dt { color: var(--muted-foreground); }
+.pull-details__value { display: inline-flex; max-width: 100%; height: 28px; align-items: center; gap: var(--space-1-5); margin-left: calc(-1 * var(--space-1-5)); padding: 0 var(--space-1-5); border: 0; border-radius: var(--radius-sm); background: none; color: inherit; font: inherit; cursor: pointer; }
+.pull-details__value:hover:not(:disabled) { background: var(--accent); }
+.pull-details__value > small { color: var(--muted-foreground); font-size: var(--font-size-sm); }

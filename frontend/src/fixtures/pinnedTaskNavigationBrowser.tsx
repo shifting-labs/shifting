@@ -94,7 +94,7 @@ export async function run(): Promise<{ name: string }[]> {
   };
   // While its workspace loads the dialog has only a way out; then the task brings its own header.
   const assertHeader = (loaded: boolean) => {
-    const header = element<HTMLElement>(loaded ? '.work-head' : '.agt-screen-head', taskLayer() ?? document);
+    const header = element<HTMLElement>(loaded ? '.task-bar' : '.agt-screen-head', taskLayer() ?? document);
     const close = element<HTMLButtonElement>('[aria-label="Close task"]', header).getBoundingClientRect();
     assert(close.width > 0 && close.right <= header.getBoundingClientRect().right, 'Loading, loaded and failed task dialogs keep Close in their header');
   };
@@ -108,7 +108,7 @@ export async function run(): Promise<{ name: string }[]> {
     assert(!preview.commands.some(command => command.name === 'getAgentTask'), 'The task waits for its workspace');
 
     pendingWorkspace.resolve(workspace);
-    await until(() => taskLayer()?.querySelector('.work-head__title')?.textContent === title, 'The saved task title appears in its dialog');
+    await until(() => taskLayer()?.querySelector('.task-bar__title')?.textContent === title, 'The saved task title appears in its dialog');
     assertHeader(true);
     const taskReads = preview.commands.filter(command => command.name === 'getAgentTask');
     assert(taskReads.length > 0 && taskReads.every(command => JSON.stringify(command.args) === JSON.stringify([taskId, workspace.id])),

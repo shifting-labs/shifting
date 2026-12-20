@@ -27,7 +27,8 @@ import { TaskCard } from '../TaskCard';
 import CherryPickTaskScreen from '../../commits/CherryPickTaskScreen';
 import { LayerCovered, LEAVE_PAGE, ZoomActions, ZoomAsPage } from '../../Zoom';
 import type { BriefSubject } from '../../artifacts/contracts';
-import PullsScreen, { PullDetailViews } from '../../pulls/PullsScreen';
+import PullsScreen from '../../pulls/PullsScreen';
+import PullRequestViews, { ChangesTools } from '../../pulls/PullRequestViews';
 import { reviewDraftFixture, reviewFixture } from '../../pulls/agent-review/fixtures/review';
 import { pr, prDetail } from '../../pulls/fixtures/pullRequest';
 import { PullRequestWorkspaceProvider } from '../../pulls/PullRequestWorkspace';
@@ -100,7 +101,7 @@ export async function run(keepMounted = false, showChanges = false, zoomChanges 
       pullRequestChanges={{ files: publishedFiles, commits: [], loading: false, error: null, selectCommit: () => {} }} />;
   };
   const click = (label: string): void => {
-    const button = [...host.querySelectorAll<HTMLButtonElement>('button')].find(item => (item.textContent?.trim() === label || item.getAttribute('aria-label') === label) && !item.closest('[hidden]'));
+    const button = [...host.querySelectorAll<HTMLButtonElement>('[aria-label="Side panel"] button, button')].filter(item => item.closest('[aria-label="Open pages"]') === null).find(item => (item.textContent?.trim() === label || item.getAttribute('aria-label') === label) && !item.closest('[hidden]'));
     assert(button !== undefined, `Missing visible button: ${label}`);
     button.click();
   };
@@ -109,7 +110,7 @@ export async function run(keepMounted = false, showChanges = false, zoomChanges 
     await settle();
     const views = element<HTMLElement>('[aria-label="Side panel"]', host);
     const tabs = [...views.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
-    assert(tabs.map(tab => tab.textContent).join(',') === 'Pull request,Changes,Summary,Code'
+    assert(tabs.map(tab => tab.textContent).join(',') === 'Overview,Changes,Summary,Code'
       && views.querySelector('button:not([role="tab"])') === null && !host.textContent?.includes('Developer'),
     'A task uses the same labels as the PR page and keeps actions outside its tabs');
     assert(tabs.filter(tab => tab.tabIndex === 0).length === 1 && tabs[0].tabIndex === 0, 'Only the current view is a Tab stop');
@@ -144,15 +145,18 @@ export async function run(keepMounted = false, showChanges = false, zoomChanges 
     const editor = host.querySelector<HTMLElement>('.ct-ide-surface');
     assert(editor !== null && desktop.opens === 1, 'Code must open one native editor without PR or review prerequisites');
     desktop.report({ files: ['notes.txt'], drafts: 0 }); await settle();
-    click('Pull request'); await settle();
+    click('Overview'); await settle();
     assert(host.textContent?.includes('No pull request yet') === true, 'The PR destination must show its actual empty state');
     await until(() => host.querySelector('.rel-nopr .rel-row') !== null, 'The empty PR view lists the pull requests around the task');
-    assert(host.querySelector('.work-head__number') === null && host.querySelector('.agt-panel .tb-subrow') === null, 'The header names the task while it has no pull request of its own');
+    assert(host.querySelector('.work-head') === null && host.querySelector('.agt-panel .tb-subrow') === null, 'There is no pull request to head the page');
     host.querySelector<HTMLElement>('.rel-nopr .rel-row')?.click(); await settle();
-    await until(() => host.querySelector('.rel-view [role="alert"], .work-head__number') !== null, 'A related pull request picked without one of the task\'s own shows in the panel');
-    element<HTMLButtonElement>('.rel-chip', host).click(); await settle();
-    element<HTMLButtonElement>('.rel-popover [aria-label="Task"] .rel-row', host).click(); await settle();
-    assert(host.querySelector('.rel-nopr') !== null && host.querySelector('.rel-view') === null, 'The task\'s own row returns to its empty PR view');
+    await until(() => host.querySelector('.agt-panel__flush > [role="alert"], .work-head__number') !== null, 'A related pull request picked without one of the task\'s own opens in a tab');
+    const pages = element('[aria-label="Open pages"]', host);
+    assert(pages.querySelectorAll('[role="tab"]').length === 2, 'The task\'s changes keep their tab beside it');
+    button('Changes', pages).click(); await settle();
+    assert(host.querySelector('.rel-nopr') !== null && host.querySelector('.rel-view') === null, 'The task\'s own tab returns to its empty PR view');
+    element<HTMLButtonElement>('[aria-label^="Close #"]', pages).click(); await settle();
+    assert(pages.querySelectorAll('[role="tab"]').length === 1, 'Closing a page takes its tab away');
     assert(getComputedStyle(editor).display !== 'none' && editor.closest('[hidden]') !== null, 'The code editor must be hidden through its kept ancestor');
     click('Code'); await settle();
     assert(host.querySelector('.ct-ide-surface') === editor && desktop.opens === 1, 'Switching destinations must retain the editor and unsaved draft');
@@ -196,7 +200,8 @@ export async function run(keepMounted = false, showChanges = false, zoomChanges 
       const ZoomPreview = () => {
         const [toolbar, setToolbar] = useState<HTMLElement | null>(null);
         return <section className="pull-detail is-zoomed zoom-card is-full">
-          <PullDetailViews pr={null} tab="changes" onChangesToolbar={setToolbar} onTab={() => {}} />
+          <PullRequestViews tab="changes" changes="changes" onTab={() => {}} />
+          <ChangesTools onToolbar={setToolbar} />
           <div className="pull-detail__body pull-detail__changes"><WorktreeChanges host={{ kind: 'task', taskId: task.id, workspaceId: task.workspaceId }}
             toolbarTarget={toolbar} defaultTreeOpen /></div>
         </section>;
@@ -256,18 +261,22 @@ export async function taskReviewerSync(): Promise<string> {
   }
   try {
     flushSync(() => root.render(<Task />));
-    const reviewers = () => host.querySelector('.agt-panel .pr-meta__chip')?.textContent;
-    await until(() => reviewers() === 'Reviewers', 'The task initially has no requested reviewers');
+    const reviewers = () => host.querySelector('.agt-panel .pull-details__section[aria-label="Reviewers"]')?.textContent;
+    await until(() => host.querySelector('.agt-panel [aria-label="Show details"]') !== null, 'The pull request loads beside the task');
+    button('Show details', element('.agt-panel', host)).click();
+    await until(() => reviewers()?.includes('None yet') === true, 'The task initially has no requested reviewers');
     const composer = element<HTMLTextAreaElement>('[aria-label="Message the agent"]', host);
     changeInput(composer, 'Keep this draft');
     textButton('Open the link', host).click();
-    await until(() => host.querySelector('.is-zoomed .pr-meta__chip') !== null, 'The larger PR opens over the task');
+    await until(() => host.querySelector('.is-zoomed [aria-label$=" details"][aria-pressed]') !== null, 'The larger PR opens over the task');
     const overlay = element('.is-zoomed', host);
+    await settle();
+    overlay.querySelector<HTMLButtonElement>('[aria-label="Show details"]')?.click(); await settle();
     button('Add reviewers', overlay).click();
     await until(() => overlay.querySelector('[role="option"][aria-label="alice"]') !== null, 'The reviewer picker loads');
     button('alice', overlay).click(); await settle();
     button('Save changes', overlay).click();
-    await until(() => overlay.querySelector('.pr-meta__chip')?.textContent?.includes('alice') === true, 'The larger PR shows the saved reviewer');
+    await until(() => overlay.querySelector('[aria-label="Reviewers"]')?.textContent?.includes('alice') === true, 'The larger PR shows the saved reviewer');
     button('Close pull request details', overlay).click();
     await until(() => !overlay.isConnected, 'The larger PR closes back to the mounted task');
     await until(() => reviewers()?.includes('alice') === true, 'Returning to the task must show the reviewer saved in the larger PR');
@@ -329,15 +338,18 @@ export async function relatedPullRequestRoutes(): Promise<string> {
     </PullRequestWorkspaceProvider>));
     for (const [item, workspaceId] of [[items[0], 'destination'], [items[1], undefined], [items[2], 'source']] as const) {
       await settle();
-      element('.rel-chip', host).click();
-      const row = `.rel-popover [role="option"]:not(.is-current) .rel-row__num[title="${item.repo}"]`;
-      await until(() => host.querySelector(row) !== null, 'The task lists its related pull requests');
-      element(row, host).click();
-      await until(() => host.querySelector('.pr-meta__chip')?.textContent?.includes('bob') === true, 'A related PR replaces cached reviewers on open');
+      button('Open a page', host).click(); await settle();
+      const field = element<HTMLInputElement>('[aria-label="Link or number"]', host);
+      changeInput(field, `${item.repo}#${pullRequest.number}`); await settle();
+      field.form?.requestSubmit(); await settle();
+      await until(() => host.querySelector('.rel-view [aria-label="Show details"], .rel-view [aria-label="Hide details"]') !== null, 'The pull request opens in a tab');
+      await settle();
+      host.querySelector<HTMLButtonElement>('.rel-view [aria-label="Show details"]')?.click();
+      await until(() => host.querySelector('.rel-view [aria-label="Reviewers"]')?.textContent?.includes('bob') === true, 'A related PR replaces cached reviewers on open');
       const opened = opens.at(-1);
       assert(opened?.[0] === item.repo && opened[1] === pullRequest.number && opened[3] && opened[4] === workspaceId,
         'The linked PR refreshes its reviewers through its own account');
-      element<HTMLButtonElement>('.pr-meta__chip', host).click();
+      button('Add reviewers', element('.rel-view', host)).click();
       await until(() => host.querySelector('[role="option"][aria-label="alice"]') !== null, 'The reviewer list loads');
       assert(users.at(-1)?.[0] === item.repo && users.at(-1)?.[1] === workspaceId && teams.at(-1)?.[0] === item.repo && teams.at(-1)?.[1] === workspaceId,
         `Reviewers for ${item.repo} must use ${workspaceId ?? 'no workspace'}, got ${users.at(-1)?.[1]} and ${teams.at(-1)?.[1]}`);
@@ -349,9 +361,8 @@ export async function relatedPullRequestRoutes(): Promise<string> {
       const saved = writes.at(-1);
       assert(saved?.[0] === item.repo && saved[1] === pullRequest.number && saved[2] === 'alice' && saved[3] && saved[4] === workspaceId,
         'The save must go to the displayed pull request and account');
-      assert(button('Pull request #42', host).getAttribute('aria-selected') === 'true', 'The selected tab names the displayed pull request');
-      assert(host.querySelector('.work-head__number')?.textContent === ' #42' && host.querySelectorAll('.work-head').length === 2
-        && [...host.querySelectorAll<HTMLElement>('.work-head')].filter(head => head.offsetHeight > 0).length === 1, 'The shown pull request takes over the header');
+      assert(button('#42', host).getAttribute('aria-selected') === 'true', 'The selected tab names the displayed pull request');
+      assert(host.querySelector('.work-head__number')?.textContent === ' #42' && host.querySelectorAll('.work-head').length === 1, 'Its tab has its own header alone');
       refreshed = Promise.withResolvers<void>();
       (await headerChoice('Refresh', host)).click(); await settle();
       const request = refreshes.at(-1);
@@ -359,12 +370,11 @@ export async function relatedPullRequestRoutes(): Promise<string> {
         'Refresh must reload only the displayed pull request through its own account');
       refreshed.resolve();
       await until(() => host.querySelector('.work-head__title')?.textContent?.includes('Fresh details') === true, 'The header displays the refresh result');
-      element('.rel-chip', host).click(); await settle();
-      element<HTMLButtonElement>('.rel-popover [aria-label="Task"] .rel-row', host).click();
+      button('Close #42', host).click(); await settle();
     }
     await settle();
-    assert(button('Pull request #7', host).getAttribute('aria-selected') === 'true' && host.querySelector('.work-head__number')?.textContent === ' #7',
-      'The task\'s own row restores its pull request');
+    assert(button('#7', host).getAttribute('aria-selected') === 'true' && host.querySelector('.work-head__number')?.textContent === ' #7',
+      'Closing the last page shows the task\'s own pull request');
     (await headerChoice('Refresh', host)).click(); await settle();
     assert(ownRefreshes === 1 && refreshes.length === 3, 'The task\'s own header refreshes its own pull request');
     return 'Related pull request reads and writes use the displayed repository';
@@ -405,7 +415,7 @@ export async function utilityTabs(): Promise<string> {
     throw new Error('The answer never showed its discussion footer');
   };
   const panel = () => host.querySelector('.agt-panel')?.getAttribute('aria-label');
-  const tab = () => host.querySelector('[aria-label="Side panel"] [aria-label="Discussions"]') !== null;
+  const tab = () => host.querySelector('[aria-label="Open pages"] [aria-label="Discussions"]') !== null;
   try {
     flushSync(() => root.render(<AgentTaskScreen workspaceId="workspace-1" taskId={answer.taskId} bridge={bridge} />));
     await footer();
@@ -419,12 +429,12 @@ export async function utilityTabs(): Promise<string> {
     const attentionKey = `task:${answer.taskId}`;
     assert(host.querySelector('.attention-visit-status') === null, 'An opened task must not show a Viewed label');
     assert(loadHandled()[attentionKey] === undefined, 'The task must stay in attention while its detail remains open');
-    host.querySelector<HTMLButtonElement>('[aria-label="Show the changes"]')?.click(); await settle();
+    textButton('Changes', element('.agt-outs', host)).click(); await settle();
     assert(panel() === 'Changes' && !tab(), 'The panel must default to Changes without showing an unopened Discussions tab');
     (await footer()).click(); await settle();
     assert(panel() === 'Discussions' && tab(), 'A discussion footer must open its tab');
-    host.querySelector<HTMLButtonElement>('[aria-label="Side panel"] [aria-label="Changes"]')?.click(); await settle();
-    assert(panel() === 'Changes' && tab(), 'An opened tab must stay while another view shows');
+    button('Changes', element('[aria-label="Open pages"]', host)).click(); await settle();
+    assert(panel() === 'Changes' && tab(), 'An opened tab must stay while another page shows');
     (await footer()).click(); await settle();
     host.querySelector<HTMLButtonElement>('[aria-label="Close Discussions"]')?.click(); await settle();
     assert(panel() === 'Changes' && !tab(), 'Closing the showing tab must remove it and return to the view it covered');
@@ -469,18 +479,14 @@ export async function agentSwitch(published = false): Promise<string> {
   window.addEventListener(ZOOM_REFERENCE, listen);
   try {
     flushSync(() => root.render(<AgentTaskScreen key="developer" workspaceId="workspace-1" taskId={taskId} bridge={bridge} />));
-    await until(() => host.querySelector('.work-head__panes') !== null, 'The task loads its header');
-    host.querySelector<HTMLButtonElement>('[aria-label="Show the changes"], [aria-label="Show the pull request"]')?.click(); await settle();
-    assert(host.querySelector('[aria-label="Side panel"]') !== null, 'The other side opens beside the conversation');
-    const opened = host.querySelector('[aria-label="Side panel"] [role="tab"][aria-selected="true"]')?.getAttribute('aria-label') ?? '';
-    assert(published ? opened.startsWith('Pull request') : opened === 'Changes', `The development task opens on its pull request, or on Changes without one (${opened})`);
-    const reviewer = () => host.querySelector<HTMLButtonElement>('.agt-task-column .task-role:last-child');
-    for (let frame = 0; frame < 30 && reviewer() === null; frame++) await settle();
-    assert(reviewer() !== null && reviewer()?.previousElementSibling?.getAttribute('aria-pressed') === 'true', 'With a review, the task side says it shows the development task, including for PR-only reviews');
-    const top = element<HTMLElement>('.work-head', host).getBoundingClientRect().top;
+    await until(() => host.querySelector('.agt-outs button, .page-tabs') !== null, 'The task loads what it made');
+    host.querySelector<HTMLButtonElement>('.agt-outs button:last-child')?.click(); await settle();
+    const tabs = () => [...element('[aria-label="Open pages"]', host).querySelectorAll('[role="tab"]')].map(item => item.getAttribute('aria-label')).join();
+    assert(tabs() === (published ? `#${publishedPr.number}` : 'Changes'), `The other side opens beside the conversation, on its pull request or on Changes without one (${tabs()})`);
+    const top = element<HTMLElement>('.page-tabs', host).getBoundingClientRect().top;
     const scroll = host.querySelector<HTMLElement>('.agt-panel__scroll, .pull-detail__body');
     scroll?.scrollTo(0, scroll.scrollHeight); await settle();
-    assert(element<HTMLElement>('.work-head', host).getBoundingClientRect().top === top, 'The header must stay fixed above scrolling content');
+    assert(element<HTMLElement>('.page-tabs', host).getBoundingClientRect().top === top && element('.task-bar', host).getBoundingClientRect().top === top, 'Both sides start on the window\'s row and stay there');
     if (published) {
       // Resize the real task panel within a wide window, while the dock stays at the window edge.
       const pane = element<HTMLElement>('.agt-panel', host);
@@ -515,15 +521,25 @@ export async function agentSwitch(published = false): Promise<string> {
       }
       finally { shell.before(host); shell.remove(); }
     }
-    reviewer()?.click(); await settle();
-    assert(JSON.stringify(zooms.at(-1)) === JSON.stringify({ kind: 'review', workspaceId: 'workspace-1', reviewId: review.id }),
-      'Review opens the review task over the development task instead of leaving it');
-    // Either side folds away, and one of them always shows.
+    if (!published) {
+      // Without a pull request there are no details to list the review in, so the tabs offer it.
+      await until(() => { if (host.querySelector('.page-add') === null) button('Open a page', host).click(); return true; }, 'The tabs open another page');
+      await until(() => [...host.querySelectorAll('.page-add button')].some(item => item.textContent?.startsWith('Review')), 'The review is offered');
+      [...host.querySelectorAll<HTMLButtonElement>('.page-add button')].find(item => item.textContent?.startsWith('Review'))?.click(); await settle();
+      assert(JSON.stringify(zooms.at(-1)) === JSON.stringify({ kind: 'review', workspaceId: 'workspace-1', reviewId: review.id }),
+        'Review opens the review task over the development task instead of leaving it');
+    }
+    // Either side closes, and one of them always shows.
     const column = element<HTMLElement>('.agt-task-column', host);
-    button('Hide the task', host).click(); await settle();
-    assert(column.offsetHeight === 0 && element<HTMLElement>('.agt-panel', host).offsetWidth === host.offsetWidth, 'With the task folded the other side has the page');
-    host.querySelector<HTMLButtonElement>('[aria-label="Hide the changes"], [aria-label="Hide the pull request"]')?.click(); await settle();
-    assert(column.offsetHeight > 0 && host.querySelector('.agt-panel') === null, 'Folding the only side left shows the task again');
+    if (published) {
+      button('Close the task', host).click(); await settle();
+      assert(column.offsetHeight === 0 && element<HTMLElement>('.agt-panel', host).offsetWidth === host.offsetWidth && host.querySelector('.page-tabs') === null
+        && host.querySelector('.work-head.is-page') !== null, 'With the task closed the pull request has the page');
+      return 'A task and its review open over each other, and either side folds';
+    }
+    assert(host.querySelector('[aria-label="Close the task"]') === null, 'A task with nothing to leave behind stays open');
+    button('Close Changes', host).click(); await settle();
+    assert(column.offsetHeight > 0 && host.querySelector('.agt-panel') === null && host.querySelector('.agt-outs') !== null, 'Closing the last tab leaves the task, with what it made in reach');
     return 'A task and its review open over each other, and either side folds';
   }
   finally {
@@ -554,8 +570,8 @@ export async function unsavedExit(): Promise<string> {
   };
   try {
     flushSync(() => root.render(<ZoomAsPage.Provider value><AgentTaskScreen workspaceId="workspace-1" taskId={taskId} bridge={bridge} /></ZoomAsPage.Provider>));
-    await until(() => host.querySelector('[aria-label="Show the changes"]') !== null, 'The task loaded');
-    button('Show the changes', host).click(); await settle();
+    await until(() => host.querySelector('.agt-outs') !== null, 'The task loaded');
+    textButton('Changes', element('.agt-outs', host)).click(); await settle();
     button('Code', host).click();
     await until(() => host.querySelector('.ct-ide-surface') !== null && desktop.opens > 0, 'The native editor opened');
     assert(desktop.opens === 1, `The native editor opens once (opened ${desktop.opens} times)`);
@@ -627,8 +643,8 @@ export async function taskHeaderLayout(): Promise<string> {
     for (const width of [480, 800]) {
       host.style.width = `${width}px`;
       await settle();
-      const header = element<HTMLElement>('.work-head', host);
-      const heading = element<HTMLElement>('.work-head__title', header);
+      const header = element<HTMLElement>('.task-bar', host);
+      const heading = element<HTMLElement>('.task-bar__title', header);
       const tools = element<HTMLElement>('.work-head__tools', header);
       assert(header.scrollWidth <= header.clientWidth && heading.getBoundingClientRect().right <= tools.getBoundingClientRect().left && heading.offsetHeight < 32,
         `A long title stays on one line before the controls at ${width}px`);

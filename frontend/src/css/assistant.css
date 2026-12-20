@@ -1765,8 +1765,11 @@
 /* Split views leave space only in the pane at the window's right edge. */
 .browser-workspace:not(.is-beside) :is(
   .app-content > .pulls-page:not(:has(> .pull-detail:not(.is-zoomed))) > .pulls-list > .pulls-toolbar,
-  .app-content > .pulls-page > .pull-detail:not(.is-zoomed) .work-head__row,
-  .zoom-card.is-full .work-head__row,
+  .app-content > .pulls-page > .pull-detail:not(.is-zoomed) > .work-head.is-page > .work-head__row,
+  .zoom-card.is-full .work-head.is-page > .work-head__row,
+  .zoom-card.is-full .page-tabs,
+  .zoom-card.is-full .agt-body:not(:has(> .agt-panel)) .task-bar,
+  .pulls-page--review-workspace:not(:has(> .agt-panel)) .task-bar,
   .zoom-card.is-full:not(:has(.agt-panel)) :is(.agt-screen-head, .pull-detail__header)
 ) { padding-right: var(--ask-bar-room); }
 .ask-dock {
@@ -2025,7 +2028,7 @@
 /* So it does while task pills beside it take its room, and over the header of a pull request or a task, whose title needs it. */
 .browser-workspace:is(:has(> .ask-dock > .task-pills:not(:empty)),
   :has(.app-content > .pulls-page > .pull-detail:not(.is-zoomed) .work-head),
-  :has(.zoom-card.is-full .work-head)) {
+  :has(.zoom-card.is-full :is(.work-head, .task-bar))) {
   --ask-bar-room: calc(56px + var(--ask-pills-width, 0px));
   & .ask-bar { --ask-rest: 32px; }
 }

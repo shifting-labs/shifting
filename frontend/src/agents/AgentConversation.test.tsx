@@ -400,7 +400,7 @@ describe('generated development request presentation', () => {
       const html = taskHtml(turn);
       expect(html).toContain(shown);
       expect(html).toContain(activity);
-      expect(taskHtml(turn, true)).toContain('Needs your decision</button>');
+      expect(taskHtml(turn, true)).toMatch(/class="[^"]*task-bar__asks"[^>]*aria-label="Needs you"|aria-label="Needs you"[^>]*class="[^"]*task-bar__asks"/);
     }
     expect(() => parseAgentTurn({ ...contracts.turn, developmentOrigin: { kind: 'USER', parentUserTurnId: 'source' } })).toThrow();
     expect(taskHtml({ ...baseTurn, state: 'COMPLETED' })).not.toContain('>Auto commit<');

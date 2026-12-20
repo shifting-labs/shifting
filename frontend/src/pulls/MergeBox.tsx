@@ -13,19 +13,24 @@
  */
 import { Button } from '@shifting/ui/slate';
 import { Check, ChevronDown, CircleAlert, CircleCheck, CircleDashed, CircleSlash, CircleX, Clock3, ExternalLink, FileText, GitMerge,
-  ListOrdered, LoaderCircle, RotateCw, X } from 'lucide-react';
+  ListOrdered, LoaderCircle, RotateCw } from 'lucide-react';
+import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { clock } from '@shifting/ui/displayText';
 import { relativeTime } from '@shifting/ui/relativeTime';
 import { pullRequestAttentionKey } from '../home/attention';
 import { recordAttentionAction } from '../home/useAttentionVisit';
 import { errorMessage } from '../errorMessage';
+import { HostMark } from '../RepoAvatar';
 import type { LocalMergeDto, MergeResultDto, PullRequestDetailDto, PullRequestDto } from '../types';
+import type { MergeVerdictDto } from './agent-review/contracts';
+import MergeVerdict from './agent-review/MergeVerdict';
+import { DetailNone, DetailSection, DetailTool, Verdict } from './DetailSection';
+import { displayActor } from './model';
 import type { PullDetailUpdater } from './pullDetail';
-import { usePullRequestBridge } from './PullRequestWorkspace';
+import { useProviderName, usePullRequestBridge } from './PullRequestWorkspace';
 import MergeQueueRemoval from './MergeQueueRemoval';
 import { ConflictFixRow, type ConflictFixTarget } from './ConflictFix';
-import { CheckCounts } from './PrChips';
 import '../css/merge-box.css';
 import { MAXIMUM_EXCERPT, pullRef, usePointTarget } from '../assistant/pointTargets';
 
@@ -118,19 +123,23 @@ export function mergeAction(detail: PullRequestDetailDto, mergeQueue: boolean | 
 const CHECK_ORDER = ['failing', 'pending', 'successful', 'skipped', 'neutral', 'cancelled'];
 
 /**
- * Checks, conflicts and the merge action in one box at the end of the PR's activity: the check rows fold to counts, conflict files
- * show open, and the action follows the state with at most one primary button.
+ * The header's button for merging: what it waits on, the conflict files and the merge action, which follows the state, are behind it. It
+ * stays mounted while closed, so a merge Shifting waits for is still followed. Null once there is nothing to merge.
  */
-export default function MergeBox({ pr, detail, onRefresh, onDetailUpdate, conflictFix }: {
+export default function MergeButton({ pr, detail, onRefresh, onDetailUpdate, conflictFix, mergeVerdict }: {
   pr: PullRequestDto;
   detail: PullRequestDetailDto;
   onRefresh: () => Promise<void>;
   onDetailUpdate: PullDetailUpdater;
-  /** Where a request to fix the conflicts goes; without it the box offers none. */
+  /** Where a request to fix the conflicts goes; without it none is offered. */
   conflictFix?: ConflictFixTarget;
+  /** What the agent review says about merging. */
+  mergeVerdict?: MergeVerdictDto | null;
 }) {
   const bridge = usePullRequestBridge();
-  const [checksOpen, setChecksOpen] = useState(false);
+  const [open, setOpen] = useState(false);
+  const close = useCallback(() => setOpen(false), []);
+  const popover = usePopoverDismiss<HTMLElement>(close, true, open);
   const [mergeQueue, setMergeQueue] = useState<boolean | null | undefined>(undefined);
   const [local, setLocal] = useState<LocalMergeDto | null>();
   const [localUnavailable, setLocalUnavailable] = useState(false);
@@ -138,7 +147,6 @@ export default function MergeBox({ pr, detail, onRefresh, onDetailUpdate, confli
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [rerunRequested, setRerunRequested] = useState(false);
   // GitHub's timeline can lag the write, so the button keeps its sent state until the refresh shows the PR queued.
   const [scheduling, setScheduling] = useState<'sending' | 'queued' | 'auto' | null>(null);
   const inFlight = useRef(false);
@@ -154,8 +162,6 @@ export default function MergeBox({ pr, detail, onRefresh, onDetailUpdate, confli
   const mode = !needsMode || localUnavailable ? null : local === undefined ? undefined : mergeQueue;
   const action = mergeAction(detail, mode, local);
   const lastRemoval = live && !queued && !autoMerge ? detail.recentActivity.filter(item => item.eventType === 'removed_from_merge_queue').at(-1) : undefined;
-  const failingJobs = detail.checkRuns.some(check => check.category === 'failing' && checkJobId(check) !== null);
-  const canRerun = live && detail.viewerCanWrite && failingJobs;
 
   useEffect(() => { refreshAfterMerge.current = onRefresh; }, [onRefresh]);
 
@@ -202,7 +208,6 @@ export default function MergeBox({ pr, detail, onRefresh, onDetailUpdate, confli
   }, [bridge, needsMode, detail.repo, detail.number, detail.baseRef, modeAttempt]);
   useEffect(() => { setConfirming(false); setError(null); setScheduling(null); }, [detail.number, detail.headSha]);
   useEffect(() => { if (queued || autoMerge) setScheduling(null); }, [queued, autoMerge]);
-  useEffect(() => { if (detail.ciStatus !== 'FAILING') setRerunRequested(false); }, [detail.ciStatus]);
 
   const act = useCallback(async (work: () => Promise<void | MergeResultDto>) => {
     if (inFlight.current) return;
@@ -239,41 +244,41 @@ export default function MergeBox({ pr, detail, onRefresh, onDetailUpdate, confli
     await bridge.markPrReadyForReview(detail.repo, detail.number);
     onDetailUpdate(detail.repo, detail.number, current => ({ ...current, draft: false }));
   });
-  const rerun = () => act(async () => {
-    await bridge.rerunFailedPrChecks(pr.repo, pr.number);
-    setRerunRequested(true);
-  });
+  if (action === null || action.kind === 'merged') return null;
 
-  const counts = checkTotals(detail.checkRuns);
-  const { pending, failing } = mergeStatus(detail);
-  const ordered = [...detail.checkRuns].sort((left, right) => CHECK_ORDER.indexOf(left.category) - CHECK_ORDER.indexOf(right.category));
+  const canMark = detail.viewerCanWrite || pr.origin === 'AUTHORED';
+  if (action.kind === 'draft' && !canMark) return null;
+  const { pending, failing, checksReported } = mergeStatus(detail);
+  const reviewers = (wanted: string) => detail.reviewers.filter(reviewer => reviewer.state.toUpperCase() === wanted).map(reviewer => displayActor(reviewer.login)).join(', ');
+  const [approved, refused] = [reviewers('APPROVED'), reviewers('CHANGES_REQUESTED')];
   const base = detail.baseRef ?? 'the base branch';
-  return <section className="merge-box" aria-label="Checks and merge">
-    <div className="merge-box__checks-head">
-      <button type="button" className="merge-box__row" aria-expanded={checksOpen} disabled={detail.checkRuns.length === 0}
-        title={detail.checkRuns.length === 0 ? 'No checks reported' : undefined} onClick={() => setChecksOpen(value => !value)}>
-        {failing > 0 ? <CircleX className="merge-box__mark is-failed" aria-hidden="true" />
-          : pending > 0 ? <PendingRing className="merge-box__mark" running={detail.checkRuns.some(isRunning)} />
-            : detail.checkRuns.length > 0 ? <CircleCheck className="merge-box__mark is-passed" aria-hidden="true" />
-              : <CircleSlash className="merge-box__mark" aria-hidden="true" />}
-        <span className="merge-box__label">Checks</span>
-        {detail.checkRuns.length === 0 ? <span className="merge-box__quiet">None reported</span> : <CheckCounts checks={counts} failedFirst />}
-        {detail.checkRuns.length > 0 && <ChevronDown className="merge-box__chevron" aria-hidden="true" />}
-      </button>
-      {canRerun && <Button variant="outline" size="sm" type="button" className="sh-btn merge-box__rerun" disabled={busy || rerunRequested}
-        title={rerunRequested ? 'Rerun requested' : 'Rerun the failed checks on GitHub'} onClick={() => { void rerun(); }}>
-        {rerunRequested ? <Check aria-hidden="true" /> : <RotateCw aria-hidden="true" />}{rerunRequested ? 'Rerun requested' : 'Rerun failed'}
-      </Button>}
+  const stuck = action.kind === 'blocked';
+  const toggle = { type: 'button' as const, size: 'sm' as const, variant: 'outline' as const, 'aria-haspopup': 'dialog' as const, 'aria-expanded': open, onClick: () => setOpen(value => !value) };
+  return <span className="merge-button">
+    {action.kind === 'draft' ? <>
+      <Button variant="outline" size="sm" type="button" disabled={busy} title="Mark this draft ready for review on GitHub" onClick={() => { void markReady(); }}>Ready for review</Button>
+      <Button {...toggle} size="icon-sm" aria-label="What merging waits on" title="What merging waits on"><ChevronDown aria-hidden="true" /></Button>
+    </> : <Button {...toggle} className={stuck ? 'is-stuck' : undefined} title={stuck ? action.reason : undefined}>
+      {stuck ? <CircleAlert aria-hidden="true" /> : action.kind === 'queued' || action.kind === 'local' ? <ListOrdered aria-hidden="true" /> : action.kind === 'auto' ? <Clock3 aria-hidden="true" /> : <GitMerge aria-hidden="true" />}
+      {action.kind === 'queued' || action.kind === 'local' ? 'Queued' : action.kind === 'auto' ? 'Auto-merge on' : 'Merge'}<ChevronDown aria-hidden="true" />
+    </Button>}
+  <section ref={popover} className="merge-box" role="dialog" aria-label="Merge" hidden={!open}>
+    <div className="merge-box__row is-static">
+      {failing > 0 ? <CircleX className="merge-box__mark is-failed" aria-hidden="true" /> : pending > 0 ? <PendingRing className="merge-box__mark" running={detail.checkRuns.some(isRunning)} />
+        : checksReported ? <CircleCheck className="merge-box__mark is-passed" aria-hidden="true" /> : <CircleSlash className="merge-box__mark" aria-hidden="true" />}
+      <span>{!checksReported ? 'No checks reported' : failing > 0 ? `${failing} of ${detail.checkRuns.length} checks failed` : pending > 0 ? `${pending} of ${detail.checkRuns.length} checks still running`
+        : `${detail.checkRuns.length} check${detail.checkRuns.length === 1 ? '' : 's'} passed`}</span>
     </div>
-    {detail.checkRuns.length > 0 && <div className="merge-box__checks" hidden={!checksOpen}>
-      {ordered.map((check, index) => <CheckRow key={`${pr.repo}:${pr.number}:${pr.headPushedAt}:${check.source}:${check.remoteId ?? index}:${check.detailsUrl}:${check.startedAt}:${check.completedAt}:${check.category}`} pr={pr} check={check} />)}
-    </div>}
-    {live && (conflicts
+    <div className="merge-box__row is-static">
+      {refused ? <CircleX className="merge-box__mark is-failed" aria-hidden="true" /> : approved ? <CircleCheck className="merge-box__mark is-passed" aria-hidden="true" /> : <CircleDashed className="merge-box__mark" aria-hidden="true" />}
+      <span>{refused ? `${refused} asked for changes` : approved ? `Approved by ${approved}` : 'Not approved yet'}</span>
+    </div>
+    {conflicts
       ? <ConflictFiles key={`${detail.repo}#${detail.number}:${detail.baseRef}:${detail.updatedAt}`} repo={detail.repo} number={detail.number} base={base}
         fix={conflictFix} />
-      : <div className="merge-box__row is-static" title={`No conflicts with ${base}`}>
-        <CircleCheck className="merge-box__mark is-passed" aria-hidden="true" /><span className="merge-box__label">No conflicts</span>
-      </div>)}
+      : <div className="merge-box__row is-static">
+        <CircleCheck className="merge-box__mark is-passed" aria-hidden="true" /><span>No conflicts with {base}</span>
+      </div>}
     {lastRemoval !== undefined && <div className="merge-box__removed">
       <ListOrdered className="merge-box__mark is-pending" aria-hidden="true" />
       <div>
@@ -282,10 +287,10 @@ export default function MergeBox({ pr, detail, onRefresh, onDetailUpdate, confli
         <MergeQueueRemoval activity={lastRemoval} repo={detail.repo} number={detail.number} />
       </div>
     </div>}
-    {action !== null && <div className="merge-box__action" onKeyDown={event => {
+    {mergeVerdict != null && <MergeVerdict verdict={mergeVerdict} />}
+    <div className="merge-box__action" onKeyDown={event => {
       if (confirming && event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); setConfirming(false); }
     }}>
-      {action.kind === 'merged' && <><GitMerge className="merge-box__mark is-merged" aria-hidden="true" /><span className="merge-box__grow">Merged into {base}</span></>}
       {action.kind === 'queued' && <>
         <ListOrdered className="merge-box__mark is-link" aria-hidden="true" />
         <span className="merge-box__grow" title={action.at === null ? undefined : `Joined the merge queue at ${clock(action.at)}`}>
@@ -306,11 +311,7 @@ export default function MergeBox({ pr, detail, onRefresh, onDetailUpdate, confli
         <Button variant="outline" size="sm" type="button" className="sh-btn" disabled={busy || action.entry.state === 'SENDING'}
           title="Cancel the merge in Shifting" onClick={() => { void cancelLocal(action.entry); }}>Cancel</Button>
       </>}
-      {action.kind === 'draft' && <>
-        {(detail.viewerCanWrite || pr.origin === 'AUTHORED') && <Button variant="outline" size="sm" type="button" className="sh-btn" disabled={busy}
-          title="Mark this draft ready for review on GitHub" onClick={() => { void markReady(); }}>Ready for review</Button>}
-        <span className="merge-box__grow merge-box__quiet">Drafts can't merge</span>
-      </>}
+      {action.kind === 'draft' && <span className="merge-box__grow merge-box__quiet">Drafts can't merge</span>}
       {action.kind === 'blocked' && <>
         <Button variant="outline" size="sm" type="button" className="sh-btn" disabled title={action.reason}>{mergeQueueLabel(mergeQueue)}</Button>
         <span className="merge-box__grow merge-box__note">{action.reason}</span>
@@ -324,7 +325,7 @@ export default function MergeBox({ pr, detail, onRefresh, onDetailUpdate, confli
         <span className="merge-box__grow merge-box__quiet" title="GitHub didn't return this repository's merge settings">Merge settings unavailable</span>
         <button type="button" className="merge-box__icon" title="Try again" aria-label="Try again" onClick={() => setModeAttempt(value => value + 1)}><RotateCw aria-hidden="true" /></button>
       </>}
-      {action.kind === 'when-ready' && <Button variant="outline" size="sm" type="button" className="sh-btn" disabled={busy || scheduling !== null}
+      {action.kind === 'when-ready' && <Button size="sm" type="button" className="merge-box__go" disabled={busy || scheduling !== null}
         title="Use GitHub auto-merge if available. Otherwise Shifting waits for checks to pass before queuing or rebasing and merging this commit."
         onClick={() => { void merge('when-ready'); }}>
         {scheduling === 'sending' ? <><span className="sh-spinner is-spinning"><LoaderCircle size={12} aria-hidden="true" /></span>{action.queue ? 'Enqueuing…' : 'Turning on auto-merge…'}</>
@@ -333,14 +334,54 @@ export default function MergeBox({ pr, detail, onRefresh, onDetailUpdate, confli
       </Button>}
       {action.kind === 'merge' && (confirming ? <>
         <div className="merge-box__confirm">Merge #{detail.number} into {base}?</div>
-        <Button size="sm" type="button" className="sh-btn is-primary" disabled={busy} onClick={() => { void merge('default'); }}>Merge</Button>
+        <Button size="sm" type="button" disabled={busy} onClick={() => { void merge('default'); }}>Merge</Button>
         {/* Focus starts on Cancel, so a second Enter never merges by accident. */}
         <Button variant="outline" size="sm" type="button" className="sh-btn" autoFocus disabled={busy} onClick={() => setConfirming(false)}>Cancel</Button>
-      </> : <Button variant="outline" size="sm" type="button" className="sh-btn" disabled={busy} title={`Merge #${detail.number} into ${base}`} onClick={() => setConfirming(true)}>Merge</Button>)}
+      </> : <Button size="sm" type="button" className="merge-box__go" disabled={busy} title={`Merge #${detail.number} into ${base}`} onClick={() => setConfirming(true)}><GitMerge aria-hidden="true" />Merge</Button>)}
       {checkLocal && local?.state === 'STOPPED' && local.headSha === detail.headSha && <div role="status" className="merge-box__error">{local.message}</div>}
       {error !== null && <div role="alert" className="merge-box__error">{error}</div>}
-    </div>}
-  </section>;
+    </div>
+  </section></span>;
+}
+
+/** How many checks show before the rest are asked for. */
+const CHECKS_SHOWN = 5;
+
+/** The checks beside a pull request: failed and running ones first, each with its log, and a way to run the failed ones again. */
+export function PullChecks({ pr, detail, onRefresh }: { pr: PullRequestDto; detail: PullRequestDetailDto; onRefresh: () => Promise<void> }) {
+  const bridge = usePullRequestBridge();
+  const [all, setAll] = useState(false);
+  const [rerun, setRerun] = useState<'sending' | 'requested' | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => { if (detail.ciStatus !== 'FAILING') setRerun(null); }, [detail.ciStatus]);
+  useEffect(() => { setError(null); }, [detail.number, detail.headSha]);
+  const checks = detail.checkRuns;
+  if (checks.length === 0) return <DetailSection title="Checks"><DetailNone>None reported</DetailNone></DetailSection>;
+  const { passed, failed, pending, skipped } = checkTotals(checks);
+  const canRerun = detail.state?.toLowerCase() === 'open' && detail.viewerCanWrite && checks.some(check => check.category === 'failing' && checkJobId(check) !== null);
+  const runAgain = async () => {
+    setRerun('sending');
+    setError(null);
+    try {
+      await bridge.rerunFailedPrChecks(pr.repo, pr.number);
+      recordAttentionAction(pullRequestAttentionKey(detail), 'update');
+      setRerun('requested');
+      await onRefresh();
+    }
+    catch (failure) { setRerun(null); setError(errorMessage(failure)); }
+  };
+  const ordered = [...checks].sort((left, right) => CHECK_ORDER.indexOf(left.category) - CHECK_ORDER.indexOf(right.category));
+  const shown = all ? ordered : ordered.slice(0, CHECKS_SHOWN);
+  return <DetailSection title="Checks" count={`${passed + skipped}/${checks.length}`}
+    tools={canRerun && <DetailTool label={rerun === 'requested' ? 'Rerun requested' : 'Run the failed checks again'} icon={rerun === 'requested' ? Check : RotateCw}
+      disabled={rerun !== null} onClick={() => { void runAgain(); }} />}>
+    <div className="pull-details__track" aria-hidden="true">
+      {failed > 0 && <i className="is-failed" style={{ flex: failed }} />}{pending > 0 && <i className="is-pending" style={{ flex: pending }} />}{passed + skipped > 0 && <i style={{ flex: passed + skipped }} />}
+    </div>
+    {shown.map((check, index) => <CheckRow key={`${pr.repo}:${pr.number}:${pr.headPushedAt}:${check.source}:${check.remoteId ?? index}:${check.detailsUrl}:${check.startedAt}:${check.completedAt}:${check.category}`} pr={pr} check={check} />)}
+    {checks.length > CHECKS_SHOWN && <button type="button" className="pull-details__more" aria-expanded={all} onClick={() => setAll(value => !value)}>{all ? 'Show fewer' : `${checks.length - CHECKS_SHOWN} more`}</button>}
+    {error !== null && <div role="alert" className="pull-details__error">{error}</div>}
+  </DetailSection>;
 }
 
 function mergeQueueLabel(mergeQueue: boolean | null | undefined): string {
@@ -411,6 +452,7 @@ const WORDS: Record<string, string> = { failing: 'Failed', skipped: 'Skipped', c
 
 function CheckRow({ pr, check }: { pr: PullRequestDto; check: CheckRun }) {
   const bridge = usePullRequestBridge();
+  const provider = useProviderName();
   const [expanded, setExpanded] = useState(false);
   const [loading, setLoading] = useState(false);
   const [log, setLog] = useState<string | null>(null);
@@ -451,8 +493,8 @@ function CheckRow({ pr, check }: { pr: PullRequestDto; check: CheckRun }) {
   return <div ref={row} className={`merge-check is-${check.category}${expanded ? ' is-open' : ''}`}>
     <div className="merge-check__row" title={[name, word ?? 'Passed', time].filter(Boolean).join(' · ')}>
       <CheckIcon category={check.category} running={running} />
+      <HostMark gitlab={provider === 'GitLab'} size={18} />
       <span className="merge-check__name">{name}</span>
-      {word !== undefined && !running && <span className="merge-check__word">{word}</span>}
       {time !== null && <span className="merge-check__time">{time}</span>}
       <span className="merge-check__actions">
         <button type="button" aria-expanded={expanded} aria-controls={logId} disabled={loading || jobId === null}
@@ -477,9 +519,9 @@ function CheckRow({ pr, check }: { pr: PullRequestDto; check: CheckRun }) {
 }
 
 function CheckIcon({ category, running }: { category: string; running: boolean }): ReactNode {
-  if (category === 'failing') return <X className="merge-check__icon is-failed" aria-hidden="true" />;
+  if (category === 'failing') return <Verdict passed={false} label="Failed" />;
   if (category === 'pending') return <PendingRing className="merge-check__icon" running={running} />;
-  if (category === 'successful') return <Check className="merge-check__icon is-passed" aria-hidden="true" />;
+  if (category === 'successful') return <Verdict passed label="Passed" />;
   return <CircleSlash className="merge-check__icon is-skipped" aria-hidden="true" />;
 }
 

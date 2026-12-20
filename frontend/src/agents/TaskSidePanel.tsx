@@ -13,24 +13,35 @@
  */
 
 import { Button } from '@shifting/ui/slate';
-import React, { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type UIEventHandler } from 'react';
-import { createPortal } from 'react-dom';
-import { LayerCovered } from '../Zoom';
+import { CircleDot, Eye, FileDiff, GitPullRequest, Maximize2 } from 'lucide-react';
+import React, { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { parseGitHubReference, resolveGitHubReference, zoomReference } from '../githubReference';
+import { DetailsButton, useScrolled } from '../WorkHeader';
+import { LayerCovered, PageInTab, PageView, ZoomAsPage } from '../Zoom';
 import type { IdeUnsavedChanges } from '../ide/contracts';
 import { privateThreadSource } from '../pulls/PrivateThread';
 import PullBrief from '../pulls/PullBrief';
 import { RelatedPullRequestScope } from '../pulls/PullRequestWorkspace';
 import { PendingReviewCards, pendingManualComments, pullReviewThreads, type CommitRange, type DiffAgentComment } from '../pulls/PullChanges';
-import type { PrivateThreadsChoice } from '../pulls/PullRequestHeader';
+import MergeButton from '../pulls/MergeBox';
+import { reviewerOf } from '../pulls/reviewerOf';
+import PullDetails, { PullColumns, TaskButtons, usePullDetails, type PullWork } from '../pulls/PullDetails';
+import { LineDelta, type PrivateThreadsChoice, type PullHeaderHost } from '../pulls/PullRequestHeader';
+import { usePullRequestTaskActions } from '../pulls/PullRequestTaskActions';
+import { useViewer } from '../pulls/useViewer';
 import { reviewWaits, SubmitReviewButton } from '../pulls/PullsScreen';
 import type { PendingReviewCommentChange } from '../pulls/ReviewDrafts';
-import PullRequestViews from '../pulls/PullRequestViews';
-import { PanelExtraTab, reviewerOf, TaskRoles } from './TaskTopBar';
-import { RelatedPrList, RelatedPrView, sameRelated, type RelatedKey, type useRelatedPullRequests } from './RelatedPullRequests';
+import PullRequestViews, { ChangesTools, type HeaderTab } from '../pulls/PullRequestViews';
+import { AddPage, PageTabs, type PageTab } from './TaskTopBar';
+import { parsePullRequestRef, RelatedPrList, sameRelated, type useRelatedPullRequests } from './RelatedPullRequests';
+import RelatedPrView from './RelatedPrView';
+import { issuePage, pullPage, type OpenPage, type useOpenPages } from './useOpenPages';
 import AgentReviewTab, { LocalComments, ReviewStartFrame, type ReviewNavigationTarget } from '../pulls/agent-review/AgentReviewTab';
 import { TaskSummary, type TaskReviewOptions } from '../pulls/agent-review/TaskReviewSummary';
 import type { AgentReviewDto } from '../pulls/agent-review/contracts';
 import { mergeReviewFindings, reviewWithDraft } from '../pulls/agent-review/model';
+import { relativeTime } from '@shifting/ui/relativeTime';
+import { taskInputs } from './lineage';
 import { useReviewDraft } from '../pulls/usePendingReviewComments';
 import CodeTestsTab from '../pulls/code-tests/CodeTestsTab';
 import WorktreeChanges from '../pulls/code-tests/WorktreeChanges';
@@ -57,18 +68,19 @@ export type PanelTab = 'pr' | 'files' | 'changes' | 'review' | 'code' | 'agents'
 export type UtilityTab = Extract<PanelTab, 'agents' | 'discussions'>;
 
 /**
- * The design keeps the panel tabs pinned while only the selected panel body scrolls.
+ * The pages' tabs and the pull request's header stay put while only the selected view scrolls.
  *
  * The diff brings its own toolbar and scroller, so it mounts flush and fills the frame instead
  * of sitting inside a second scroller with its own padding.
  */
-function PanelFrame({ label, tabs, toolbar = null, width, onScrollCapture, flush = false, overview = false, kept = null, keptShown = false, children }: {
+function PanelFrame({ label, head, details, aside, width, onScrollCapture, flush = false, overview = false, kept = null, keptShown = false, children }: {
   label: string;
-  tabs: React.JSX.Element;
-  /** The selected view's own row under the bar: the PR view's PR, or the Changes toolbar. */
-  toolbar?: React.ReactNode;
+  head: ReactNode;
+  details: ReturnType<typeof usePullDetails>;
+  /** The pull request's details, beside its own views. */
+  aside?: ReactNode;
   width: number | null;
-  onScrollCapture: UIEventHandler<HTMLElement>;
+  onScrollCapture: ReturnType<typeof useScrolled>['onScrollCapture'];
   flush?: boolean;
   overview?: boolean;
   /**
@@ -83,12 +95,13 @@ function PanelFrame({ label, tabs, toolbar = null, width, onScrollCapture, flush
   useOutputWheel(scrollRef);
   return (
     <aside className={`agt-panel${width === null ? ' is-alone' : ''}`} aria-label={label} style={width === null ? undefined : { width }} onScrollCapture={onScrollCapture}>
-      {tabs}
-      {toolbar}
-      {kept !== null && <div className="agt-panel__flush" hidden={!keptShown}>{kept}</div>}
-      {keptShown ? null : flush
-        ? <div className="agt-panel__flush">{children}</div>
-        : <div className={overview ? 'pull-detail__body' : 'agt-panel__scroll'} ref={scrollRef}>{children}</div>}
+      {head}
+      <PullColumns details={details} aside={aside}>
+        {kept !== null && <div className="agt-panel__flush" hidden={!keptShown}>{kept}</div>}
+        {keptShown ? null : flush
+          ? <div className="agt-panel__flush">{children}</div>
+          : <div className={overview ? 'pull-detail__body' : 'agt-panel__scroll'} ref={scrollRef}>{children}</div>}
+      </PullColumns>
     </aside>
   );
 }
@@ -109,7 +122,7 @@ export default function TaskSidePanel({
   onPullRequestCommitRangeChange, onPullRequestPendingCommentsChange, workspaceId, branch, repository,
   activityChoice, onOpenAgent, onCloseAgent, onToggleActivity, onDecide, onSelectTab,
   onAskAgent, onAskAgentDisabled, onFixComment, localReview, reviewFocus, onCodeUnsavedChange,
-  width, showAgents, utilityTabs, onCloseUtility, related, shownKey, onPickRelated: pickRelated, renderHeader, rolesTarget, onOpenReviewTask, onPrivateThreads, onScrollCapture, logChoice = null, onToggleLog = () => {}, historyUnloaded = false, onLoadEarlier = () => {}, historyLoading = false,
+  width, showAgents, utilityTabs, onCloseUtility, related, pages, onPickRelated: pickRelated, renderHeader, taskStatus, onShowTask, onFillWindow, onClose, actions, onOpenReviewTask, onPrivateThreads, logChoice = null, onToggleLog = () => {}, historyUnloaded = false, onLoadEarlier = () => {}, historyLoading = false,
 }: {
   agents: AgentNode[];
   historyUnloaded?: boolean;
@@ -166,16 +179,23 @@ export default function TaskSidePanel({
   /** The Subagents and Discussions tabs the conversation opened, in the order it opened them. */
   utilityTabs: UtilityTab[];
   onCloseUtility: (tab: UtilityTab) => void;
-  /** The pull requests around the task, and the one picked to show in place of its own. */
+  /** The pull requests around the task, and the pages open in tabs besides its own. */
   related: ReturnType<typeof useRelatedPullRequests>;
-  shownKey: RelatedKey | null;
+  pages: ReturnType<typeof useOpenPages>;
   onPickRelated: (item: RelatedPullRequestDto) => void;
-  renderHeader: ComponentProps<typeof RelatedPrView>['renderHeader'];
-  /** Where the task side says it has a review too. */
-  rolesTarget: HTMLElement | null;
+  /** The header of the task's own pull request; absent before it has one. */
+  renderHeader?: (host: PullHeaderHost) => ReactNode;
+  taskStatus: 'running' | 'needs-you' | null;
+  /** Brings the conversation back beside the pull request. */
+  onShowTask: () => void;
+  /** Leaves the pull request the whole window. */
+  onFillWindow: () => void;
+  /** Closes the panel, once its last tab is closed. */
+  onClose: () => void;
+  /** The window's own controls. */
+  actions?: ReactNode;
   onOpenReviewTask: (target: PageTarget) => void;
   onPrivateThreads: (choice: PrivateThreadsChoice | null) => void;
-  onScrollCapture: UIEventHandler<HTMLElement>;
   /** The agent whose log the user opened, or "!thread" for one they folded; live agents open by default. */
   logChoice?: string | null;
   onToggleLog?: (choice: string) => void;
@@ -282,13 +302,21 @@ export default function TaskSidePanel({
     : { ...privateThreadSource(discussions, pullRequest, undefined, workspaceId), agent: 'DEVELOPER' as const, taskId: task.id, fix: onFixComment, fixDisabledReason: onAskAgentDisabled };
   const agentCount = agents.length + expiredChildren.length;
   const shownUtilities = utilityTabs.filter(utility => (utility === 'agents' ? showAgents : discussions !== undefined));
-  const shown = shownKey === null ? undefined : related.items.find(item => sameRelated(item, shownKey));
   const ownRepo = pullRequest?.repo ?? repository ?? '';
-  // Mentions and manual links have no task. Only reuse this workspace for its own repository.
-  const shownWorkspaceId = shown?.task?.workspaceId ?? (shown?.repo.toLowerCase() === ownRepo.toLowerCase() ? workspaceId : undefined);
-  const ownKey: RelatedKey | null = pullRequest === null ? null : { repo: pullRequest.repo, number: pullRequest.number };
-  const extras = shownUtilities.map(utility => ({ key: utility, label: utility === 'agents' ? 'Subagents' : 'Discussions',
-    count: utility === 'agents' ? agentCount : discussions?.discussions.length ?? 0, onClose: () => onCloseUtility(utility) }));
+  const beside = width !== null;
+  const utility = tab === 'agents' || tab === 'discussions' ? tab : null;
+  // Another page stays in its tab while one of the conversation's own is in front.
+  const page = utility === null && beside ? pages.shown : null;
+  const ownView = useRef<PanelTab>('pr');
+  if (utility === null) ownView.current = tab;
+  const view: HeaderTab | null = tab === 'agents' || tab === 'discussions' ? null : tab === 'pr' ? 'overview' : tab;
+  const details = usePullDetails(view, pullRequest === null ? 'task' : `${pullRequest.repo}#${pullRequest.number}`);
+  const { scrolled, onScrollCapture } = useScrolled(`${tab}:${prNumber ?? ''}`);
+  const [heading, setHeading] = useState<HTMLElement | null>(null);
+  const pageView = useContext(PageView);
+  const viewerLogin = useViewer(true)?.login;
+  const authored = pullRequest !== null && (pullRequest.origin === 'AUTHORED'
+    || (viewerLogin !== undefined && pullRequestDetail.detail?.author?.toLowerCase() === viewerLogin.toLowerCase()));
   const pullRequestNotice = pullRequestError !== null
     ? <div className="agt-note" role="status">
         Could not refresh this task&apos;s pull request. {pullRequestError}{' '}
@@ -299,26 +327,112 @@ export default function TaskSidePanel({
     : pullRequest === null && pullRequestLoading && !pullRequestChecked
       ? <div className="agt-muted agt-panel__empty" role="status">Checking for a pull request…</div>
       : null;
-  const currentKey = shown === undefined ? ownKey : shownKey;
   const reviewable = pullRequest !== null && pullRequestDetail.detail !== null && pullRequestDetail.detail.state?.toLowerCase() === 'open';
   const reviewReady = reviewWaits(pullRequestPendingComments, review);
   const submitReview = reviewable && pullRequestDetail.detail !== null && <SubmitReviewButton pr={pullRequest} detail={pullRequestDetail.detail}
     review={review} onReviewChange={updateReview} pendingComments={pullRequestPendingComments} onReviewSubmitted={pullRequestDetail.replace} />;
-  const tabs = <>
-    {review !== null && rolesTarget !== null && createPortal(<TaskRoles shown="development"
-      reviewer={reviewerOf(review, () => onOpenReviewTask({ kind: 'review', workspaceId: review.workspaceId, reviewId: review.id }))} />, rolesTarget)}
-    <PullRequestViews label="Side panel" number={currentKey?.number} changes={pullRequest === null ? 'changes' : 'files'}
-      tab={tab === 'pr' ? 'overview' : tab === 'agents' || tab === 'discussions' ? null : tab}
-      onTab={key => onSelectTab(key === 'overview' ? 'pr' : key)}
-      codeDisabled={codeAvailable ? undefined : 'The task’s worktree is unavailable'} action={reviewReady && submitReview}>
-      {extras.map(extra => <PanelExtraTab key={extra.key} extra={extra} active={tab === extra.key} onSelect={() => onSelectTab(extra.key)} />)}
-    </PullRequestViews>
-  </>;
-  const changesRow = <div className="tb-subrow pull-detail__changes-tools">
-    <div className="pull-detail__changes-toolbar" ref={setChangesToolbar} />
-    {!reviewReady && submitReview}
-  </div>;
   const detail = pullRequestDetail.detail;
+  const taskActions = usePullRequestTaskActions({
+    repo: prRepo, number: prNumber, title: pullRequest?.title, authored, open: reviewable, workspaceId, loading: reviewLoading, contextError: reviewError, review, existingTask: task?.interactive === true,
+    onRetryContext: () => setReviewReload(value => value + 1), onOpen: onOpenReviewTask,
+  });
+  const openPage = (target: OpenPage): void => {
+    if (utility !== null) onSelectTab(ownView.current);
+    pages.show(target, ownView.current);
+  };
+  const openInput: NonNullable<PullWork['onOpenInput']> = ({ target, title }) => {
+    // A Jira ticket has its own window over the app.
+    if (!beside || pageView === null || target.kind === 'jira') zoomReference(target);
+    else openPage(issuePage(target, title));
+  };
+  const findings = review === null ? null : reviewerOf(review);
+  const work: PullWork = {
+    tasks: [
+      ...task?.interactive === true ? [{ kind: 'development' as const, title: task.title, status: beside ? null : taskStatus,
+        says: taskStatus === 'running' ? 'Working' : taskStatus === 'needs-you' ? 'Needs you' : relativeTime(task.updatedAt), open: beside, onOpen: onShowTask }] : [],
+      ...review !== null && findings !== null ? [{ kind: 'review' as const, title: findings.title, status: findings.status, says: findings.says, open: false,
+        onOpen: () => onOpenReviewTask({ kind: 'review', workspaceId: review.workspaceId, reviewId: review.id }) }] : [],
+    ],
+    start: taskActions.choices, notes: taskActions.notes, task, related, onPick: pickRelated, onOpenInput: openInput,
+  };
+  const openReference = async (text: string): Promise<boolean> => {
+    const pull = parsePullRequestRef(text);
+    if (pull !== null) { openPage(pullPage(pull.repo, pull.number)); return true; }
+    const reference = parseGitHubReference(text);
+    const found = reference === null ? null : await resolveGitHubReference(reference);
+    if (reference !== null && found?.kind === 'issue' && found.workspaceId) {
+      openInput({ kind: 'issue', label: `#${reference.number}`, title: found.issue.title, target: { kind: 'issue', workspaceId: found.workspaceId, repo: `${reference.owner}/${reference.repo}`, number: reference.number } });
+      return true;
+    }
+    if (reference !== null && found?.kind === 'pull') { openPage(pullPage(`${reference.owner}/${reference.repo}`, reference.number)); return true; }
+    if (!/^https?:\/\//i.test(text)) return false;
+    await window.bridge.openInAppBrowser(text);
+    return true;
+  };
+  const closeOwn = (): void => {
+    if (pages.pages.length === 0 && shownUtilities.length === 0) { onClose(); return; }
+    pages.closeOwn();
+    if (pages.pages.length === 0) onSelectTab(shownUtilities[0]);
+  };
+  const closePage = (key: string): void => {
+    if (!pages.own && pages.pages.length === 1 && shownUtilities.length === 0) onClose();
+    pages.close(key);
+  };
+  const pageTab = (open: OpenPage): PageTab => ({ key: open.key, label: open.label, title: open.title, onClose: () => closePage(open.key),
+    icon: open.target.kind === 'pull' ? <GitPullRequest aria-hidden="true" /> : <CircleDot aria-hidden="true" /> });
+  const tabs: PageTab[] = [
+    ...pages.pages.filter(open => open.key === pages.source?.key).map(pageTab),
+    ...!pages.own ? [] : [{ key: 'own', label: pullRequest === null ? 'Changes' : `#${pullRequest.number}`, title: pullRequest?.title ?? 'This task’s changes',
+      icon: pullRequest === null ? <FileDiff aria-hidden="true" /> : <GitPullRequest aria-hidden="true" />, onClose: closeOwn }],
+    ...pages.pages.filter(open => open.key !== pages.source?.key).map(pageTab),
+    ...shownUtilities.map(open => ({ key: open, label: open === 'agents' ? 'Subagents' : 'Discussions',
+      count: open === 'agents' ? agentCount : discussions?.discussions.length ?? 0, onClose: () => onCloseUtility(open) })),
+  ];
+  const selectTab = (key: string): void => {
+    if (key === 'agents' || key === 'discussions') { onSelectTab(key); return; }
+    if (utility !== null) onSelectTab(ownView.current);
+    const target = pages.pages.find(open => open.key === key);
+    if (target === undefined) pages.showOwn();
+    else pages.show(target, ownView.current);
+  };
+  const known = (key: string): boolean => tabs.some(open => open.key === key);
+  const add = <AddPage onOpen={openReference} choices={[
+    // Without a pull request there are no details to list it in.
+    ...pullRequest !== null || review === null || findings === null ? [] : [{ id: 'review', label: findings.title, icon: <Eye aria-hidden="true" />,
+      run: () => onOpenReviewTask({ kind: 'review', workspaceId: review.workspaceId, reviewId: review.id }) }],
+    ...pages.own ? [] : [{ id: 'own', label: pullRequest === null ? 'Changes' : `#${pullRequest.number} ${pullRequest.title}`, icon: pullRequest === null ? <FileDiff aria-hidden="true" /> : <GitPullRequest aria-hidden="true" />,
+      run: () => { if (utility !== null) onSelectTab(ownView.current); pages.showOwn(); } }],
+    ...related.items.flatMap(item => item.pullRequest === null || (pullRequest !== null && sameRelated(item, pullRequest)) || known(pullPage(item.repo, item.pullRequest.number).key) ? []
+      : [{ id: `${item.repo}#${item.pullRequest.number}`, label: `#${item.pullRequest.number} ${item.pullRequest.title}`, icon: <GitPullRequest aria-hidden="true" />, run: () => pickRelated(item) }]),
+    ...(task === null ? [] : taskInputs(task)).flatMap(({ target, ...input }) => target?.kind !== 'issue' ? [] : [{ id: input.label ?? 'issue', label: [input.label, input.title].filter(Boolean).join(' '),
+      icon: <CircleDot aria-hidden="true" />, run: () => openInput({ ...input, target }) }]),
+  ]} />;
+  const fill = page === null ? pullRequest === null || utility !== null ? null : onFillWindow
+    : () => zoomReference(page.target);
+  const strip = beside && <PageTabs tabs={tabs} active={utility ?? page?.key ?? 'own'} onSelect={selectTab} add={add} tools={<>
+    {fill !== null && <Button variant="ghost" size="icon-sm" type="button" className="page-tabs__fill" aria-label="Fill the window" title={page === null ? 'Fill the window' : 'Open on its own page'} onClick={fill}><Maximize2 aria-hidden="true" /></Button>}
+    {page === null && utility === null && detail !== null && <DetailsButton shown={details.shown} onToggle={details.onToggle} />}
+    {actions}
+  </>} />;
+  const activity = detail?.recentActivity.filter(item => ['commented', 'reviewed', 'review_thread'].includes(item.eventType)).length;
+  const views = <PullRequestViews label="Side panel" changes={pullRequest === null ? 'changes' : 'files'} tab={view} counts={{ overview: activity, changes: detail?.changedFiles }}
+    onTab={key => onSelectTab(key === 'overview' ? 'pr' : key)} codeDisabled={codeAvailable ? undefined : 'The task’s worktree is unavailable'}
+    end={detail !== null && <LineDelta additions={detail.additions} deletions={detail.deletions} />} />;
+  const conflictFix = task?.interactive === true && workspaceId !== undefined ? { workspaceId, developerTask: { workspaceId, taskId: task.id }, authored } : undefined;
+  const header = renderHeader?.({ beside, compact: tab !== 'pr' || scrolled, heading: tab === 'pr' ? heading : null, views,
+    details: detail === null ? undefined : { shown: details.shown, onToggle: details.onToggle, status: taskStatus },
+    act: <>
+      <TaskButtons tasks={work.tasks} start={work.start} />
+      {(reviewReady || !authored) && submitReview}
+      {pullRequest !== null && detail !== null && <MergeButton pr={pullRequest} detail={detail} conflictFix={conflictFix} mergeVerdict={review?.mergeVerdict}
+        onRefresh={pullRequestDetail.refresh} onDetailUpdate={pullRequestDetail.update} />}
+    </>,
+    actions: beside ? undefined : actions }) ?? views;
+  const changesRow = <ChangesTools onToolbar={setChangesToolbar}>{!reviewReady && authored && submitReview}</ChangesTools>;
+  const aside = pullRequest !== null && detail !== null && <PullDetails pr={pullRequest} detail={detail} work={work} over={details.over} contributorsWorkspaceId={workspaceId} workspaceId={workspaceId}
+    onRefresh={pullRequestDetail.refresh} onDetailUpdate={pullRequestDetail.update} />;
+  // In its own header, a page of the pull request's shows its details; a page without them shows their button in the strip alone.
+  const frame = { width, details: utility === null ? details : { ...details, shown: false }, onScrollCapture };
   const codeBody = !codeAvailable && tab === 'code' ? <div className="agt-panel__empty">The task&apos;s worktree is unavailable.</div>
     : codeAvailable && (codeVisited || tab === 'code') ? (
     <div className="pull-detail__code" hidden={tab !== 'code'}>
@@ -384,24 +498,36 @@ export default function TaskSidePanel({
     : <div className="agt-panel__empty">The task&apos;s worktree is unavailable.</div>}
   </div> : null;
   const keptPanels = { kept: <>{codeBody}{summaryBody}{changesBody}</>, keptShown: tab === 'code' || tab === 'review' || tab === 'changes' };
+  // One shape on every page, so moving between them keeps the tabs mounted.
+  const pageHead = <>{strip}{null}{null}</>;
+  const ownHead = (toolbar: ReactNode = null) => <>{strip}{header}{toolbar}</>;
+  if (page !== null) {
+    const { target } = page;
+    // Mentions and manual links have no task. Only reuse this workspace for its own repository.
+    const relatedTo = target.kind !== 'pull' ? undefined : related.items.find(item => sameRelated(item, target));
+    const pageWorkspaceId = target.kind !== 'pull' ? undefined : relatedTo?.task?.workspaceId ?? (target.repo.toLowerCase() === ownRepo.toLowerCase() ? workspaceId : undefined);
+    return <PanelFrame key="panel" label={page.title ?? page.label} head={pageHead} {...frame} details={{ ...details, shown: false }} {...keptPanels} keptShown={false} flush>
+      {target.kind === 'pull'
+        ? <RelatedPullRequestScope key={`${pageWorkspaceId ?? ''}:${page.key}`} workspaceId={pageWorkspaceId} repository={target.repo}>
+            <RelatedPrView repo={target.repo} number={target.number} work={{ tasks: [], start: [], task: null, related, onPick: pickRelated }} />
+          </RelatedPullRequestScope>
+        : <PageInTab.Provider value><ZoomAsPage.Provider value><div className="page-in-tab" key={page.key}>{pageView?.(target, () => closePage(page.key))}</div></ZoomAsPage.Provider></PageInTab.Provider>}
+    </PanelFrame>;
+  }
   if (tab === 'discussions' && discussions !== undefined) {
-    return <PanelFrame label="Discussions" tabs={tabs} width={width} onScrollCapture={onScrollCapture} {...keptPanels}>
+    return <PanelFrame key="panel" label="Discussions" head={pageHead} {...frame} {...keptPanels}>
       <DiscussionsPanel discussions={discussions} repository={repository} turns={discussionTurns} focus={discussionFocus}
         onJump={onJumpToPassage} onHover={onHoverDiscussion} />
     </PanelFrame>;
   }
-  if (keptPanels.keptShown) return <PanelFrame
-    label={tab === 'code' ? 'Code' : tab === 'review' ? 'Summary' : 'Changes'} tabs={tabs}
-    toolbar={tab === 'changes' || (tab === 'code' && reviewable) ? changesRow : null} width={width} onScrollCapture={onScrollCapture} flush {...keptPanels} />;
+  if (keptPanels.keptShown) return <PanelFrame key="panel"
+    label={tab === 'code' ? 'Code' : tab === 'review' ? 'Summary' : 'Changes'} head={ownHead(tab === 'changes' || (tab === 'code' && reviewable) ? changesRow : null)}
+    aside={aside} {...frame} flush {...keptPanels} />;
   if (tab === 'pr') {
     return (
-      <PanelFrame label={currentKey === null ? 'Pull request' : `Pull request #${currentKey.number}`} tabs={tabs} width={width} onScrollCapture={onScrollCapture} overview={pullRequest !== null} {...keptPanels}>
-        {shown === undefined && pullRequestNotice}
-        {shown !== undefined
-          ? <RelatedPullRequestScope key={`${shownWorkspaceId ?? ''}:${shown.repo}#${shown.pullRequest?.number}`} workspaceId={shownWorkspaceId} repository={shown.repo}>
-              <RelatedPrView shown={shown} renderHeader={renderHeader} />
-            </RelatedPullRequestScope>
-          : pullRequest === null
+      <PanelFrame key="panel" label={pullRequest === null ? 'Pull request' : `Pull request #${pullRequest.number}`} head={ownHead()} aside={aside} {...frame} overview={pullRequest !== null} {...keptPanels}>
+        {pullRequestNotice}
+        {pullRequest === null
           ? pullRequestNotice === null && <>
             <NoPullRequestView branch={branch} onCheck={onRefreshPullRequests} checking={pullRequestLoading} />
             {task?.interactive === true && <div className="rel-nopr"><RelatedPrList items={related.items} current={null} ownRepo={ownRepo} onPick={pickRelated}
@@ -412,7 +538,7 @@ export default function TaskSidePanel({
               key={`${pullRequest.repo.toLowerCase()}#${pullRequest.number}`}
               pr={pullRequest}
               workspaceId={workspaceId}
-              conflictFix={task?.interactive === true && workspaceId !== undefined ? { workspaceId, developerTask: { workspaceId, taskId: task.id } } : undefined}
+              onHeading={beside ? undefined : setHeading}
               detail={pullRequestDetail.detail}
               loading={pullRequestDetail.loading}
               error={pullRequestDetail.error}
@@ -427,7 +553,7 @@ export default function TaskSidePanel({
   }
   if (tab === 'files') {
     return (
-      <PanelFrame label="Changes" tabs={tabs} toolbar={changesRow} width={width} onScrollCapture={onScrollCapture} flush={pullRequest !== null} {...keptPanels}>
+      <PanelFrame key="panel" label="Changes" head={ownHead(changesRow)} aside={aside} {...frame} flush={pullRequest !== null} {...keptPanels}>
         {pullRequestNotice}
         {(pullRequest !== null || pullRequestNotice === null) && <TaskChangesView
           pr={pullRequest}
@@ -454,7 +580,7 @@ export default function TaskSidePanel({
   }
   const agentLabel = agents.find(agent => agent.threadId === openAgent)?.label
     ?? expiredChildren.find(agent => agent.threadId === openAgent)?.label ?? 'Agent';
-  return <PanelFrame label={openAgent === null ? 'Subagents' : `Agent: ${agentDisplayName(agentLabel)}`} tabs={tabs} width={width} onScrollCapture={onScrollCapture} {...keptPanels}>
+  return <PanelFrame key="panel" label={openAgent === null ? 'Subagents' : `Agent: ${agentDisplayName(agentLabel)}`} head={pageHead} {...frame} {...keptPanels}>
     <SubagentsPanel agents={agents} openAgent={openAgent} expiredChildren={expiredChildren} deleteAfter={deleteAfter}
       transcript={transcript} now={now} repository={repository} activityChoice={activityChoice}
       onOpenAgent={onOpenAgent} onCloseAgent={onCloseAgent} onToggleActivity={onToggleActivity} onDecide={onDecide}

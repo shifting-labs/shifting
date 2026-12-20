@@ -145,12 +145,12 @@ async function deliveryResult(outcome: 'ready' | 'draft' | 'sync failure', publi
       emit('DEVELOPMENT_AUTOMATION_UPDATED', 'Development automation settled');
       await until(() => host.querySelector<HTMLButtonElement>('button[aria-label="Send message"]')?.disabled === false, 'Publication must release the source when CI is disabled');
       assert(host.querySelector('.work-head__number')?.textContent?.includes('#17') === true, 'The published pull request must reach the header');
-      assert(host.querySelector('.work-head [data-slot="state-badge"][data-state="draft"]') !== null, 'Stopping at Auto-Draft PR must leave the published PR draft');
+      assert(host.querySelector('.work-head .status-menu__button.is-draft') !== null, 'Stopping at Auto-Draft PR must leave the published PR draft');
       assert(!host.textContent?.includes('Fixing CI') && !host.textContent?.includes('CI passed'), 'Draft-only delivery must not claim CI work');
       flushSync(() => root.unmount());
       root = createRoot(host);
       render();
-      await until(() => host.querySelector('.work-head [data-slot="state-badge"][data-state="draft"]') !== null, 'Reopening draft-only delivery must retain the result without starting work');
+      await until(() => host.querySelector('.work-head .status-menu__button.is-draft') !== null, 'Reopening draft-only delivery must retain the result without starting work');
       assert(Number(submitted) === 1, 'Reopening draft-only delivery must retain the result without starting work');
       return { name };
     }
@@ -195,7 +195,7 @@ async function deliveryResult(outcome: 'ready' | 'draft' | 'sync failure', publi
     await until(() => prReads > beforeReleasePrReads, 'Final release/reconnect must refresh the task PR list');
     await until(() => !host.querySelector('.agt-barrier')?.textContent?.includes('Synchronizing source worktree'), 'Marker release must hide stale coordinator progress');
     await until(() => host.querySelector<HTMLButtonElement>('button[aria-label="Send message"]')?.disabled === false, 'Settled delivery must keep the source task open');
-    await until(() => host.querySelector(`.work-head [data-state="${outcome === 'ready' ? 'open' : 'draft'}"]`) !== null,
+    await until(() => host.querySelector(`.work-head .status-menu__button.is-${outcome === 'ready' ? 'open' : 'draft'}`) !== null,
       'The observed draft state must determine the header\'s state');
     assert(host.querySelector('.work-head__number')?.textContent?.includes('#17') === true, 'Settled delivery must name its pull request in the header');
     assert(host.querySelector('.agt-panel') !== null, 'A task that published a pull request must open on it');

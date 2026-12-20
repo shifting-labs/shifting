@@ -23,7 +23,7 @@ import type { Bridge, InAppBrowserState, InAppBrowserTab } from '../types';
 import { saveWorkListOpening } from '../workListOpening';
 import { workspaceFixture } from '../workspaces/fixtures/workspace';
 import { workspaceAgentTaskRoute } from '../workspaces/model';
-import { assert, button, changeInput, element, headerChoice, settle, until, workRow } from './harness';
+import { assert, button, changeInput, element, closeMenu, headerChoice, settle, until, workRow } from './harness';
 import '../index.css';
 
 const cards = () => [...document.querySelectorAll<HTMLElement>('.zoom-card')];
@@ -88,6 +88,8 @@ export async function run(): Promise<{ name: string }[]> {
     fetchPrDiffFiles: async () => [],
     fetchPrDiffCommits: async () => [],
     recordRecentTouch: async () => {},
+    fetchGitHubIssuePreview: async () => ({ title: titles[9], body: '', author: 'carol', labels: [], updatedAt: '2026-09-21T00:00:00Z', state: 'open', pullRequest: false,
+      htmlUrl: `https://github.com/${repo}/issues/9`, authorAvatarUrl: '' }),
   };
   // Anything else the App asks for on the way: listeners subscribe to nothing, reads fail as an offline backend's would.
   window.bridge = new Proxy(stubs, {
@@ -178,6 +180,19 @@ export async function run(): Promise<{ name: string }[]> {
     await until(() => floating().length === 1, 'A card opens over the task');
     zoomReference({ kind: 'task', workspaceId: workspace.id, taskId });
     await until(() => floating().length === 0 && pages()[0]?.ariaLabel === 'Task', 'A link back to the task returns to its page instead of stacking a second copy');
+    // Another page opens in a tab beside the conversation, and stays inside it.
+    const task = pages()[0];
+    task.querySelector<HTMLButtonElement>('.agt-outs button')?.click(); await settle();
+    button('Open a page', task).click(); await settle();
+    const link = element<HTMLInputElement>('[aria-label="Link or number"]', task);
+    changeInput(link, `https://github.com/${repo}/issues/9`); await settle();
+    link.form?.requestSubmit();
+    await until(() => task.querySelector('.page-in-tab .issues-page') !== null, 'An issue opens in a tab beside the task');
+    const tab = element('.page-in-tab', task).getBoundingClientRect();
+    const issue = element('.page-in-tab .issues-page', task).getBoundingClientRect();
+    assert(Math.abs(issue.left - tab.left) <= 1 && Math.abs(issue.width - tab.width) <= 1 && Math.abs(issue.top - tab.top) <= 1, 'The issue fills its tab and nothing else');
+    button('Close #9', task).click(); await settle();
+    assert(task.querySelector('.page-in-tab') === null && task.querySelectorAll('[aria-label="Open pages"] [role="tab"]').length === 1, 'Closing its tab returns to the task\'s changes');
     // The page has no Close of its own: the window's Back leaves it.
     assert(pages()[0].querySelector('[aria-label="Close task"]') === null, 'A task shown as the page has no second way out');
     button('Back', element('.window-bar')).click();
@@ -205,20 +220,19 @@ export async function run(): Promise<{ name: string }[]> {
       }
       if (list) assert(reachable(button('Filter work (/)', list)), 'The list takes clicks alongside the card');
       const head = element('.work-head', card);
-      assert(card.querySelectorAll('h1').length === 1 && element('.work-head__title > span', head).textContent === titles[7], 'The card names the pull request once, in its header');
+      assert(card.querySelectorAll('h1').length === 1 && element('.work-heading .work-head__title > span', card).textContent === titles[7], 'The card names the pull request once, above its description');
       assert(head.scrollWidth <= head.clientWidth + 1 && reachable(button('More', head)), 'The header fits, with its menu in reach');
-      const views = element('.pull-detail__views', card);
-      assert(views.getBoundingClientRect().top >= head.getBoundingClientRect().bottom, 'Views sit below the header');
-      for (const label of ['Pull request', 'Changes', 'Summary', 'Code']) {
+      const views = element('.pull-detail__views', head);
+      for (const label of ['Overview', 'Changes', 'Summary', 'Code']) {
         const control = element(`[role="tab"][aria-label^="${label}"]`, views);
-        assert(reachable(control) && control.textContent === label && control.clientHeight >= 32, label + ' is visible and in reach');
+        assert(reachable(control) && control.textContent?.startsWith(label) === true && control.clientHeight >= 28, label + ' is visible and in reach');
       }
       for (const label of ['Enter full screen', 'Close pull request details']) {
         const control = button(label, card);
         assert(reachable(control) && control.querySelector('svg')?.checkVisibility(), label + ' is in reach');
       }
     };
-    await until(() => card.querySelector('.work-head .work-fact--branches') !== null, 'The pull request loads');
+    await until(() => card.querySelector('.work-heading .work-fact--branches') !== null, 'The pull request loads');
     checkCard(false, window.innerWidth);
     browserChanged(browserState(web.id));
     await until(() => document.querySelector('.inapp-browser') !== null, 'The web page opens');
@@ -229,9 +243,10 @@ export async function run(): Promise<{ name: string }[]> {
     checkCard(true, edge);
     toggle.click(); await settle();
     checkCard(false, edge);
-    const submit = await headerChoice('Submit review', card);
-    assert(reachable(submit), 'The header opens its menu over the card');
-    submit.click();
+    const menu = await headerChoice('Copy link', card);
+    assert(reachable(menu), 'The header opens its menu over the card');
+    closeMenu(); await settle();
+    button('Submit review', card).click();
     await until(() => document.querySelector('.pr-review-sheet') !== null, 'The review sheet opens');
     const sheet = element('.pr-review-sheet');
     const close = button('Close review dialog', sheet);
@@ -249,7 +264,7 @@ export async function run(): Promise<{ name: string }[]> {
     summary.focus();
     summary.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true, cancelable: true }));
     await settle();
-    const overview = element('[role="tab"][aria-label^="Pull request"]', card);
+    const overview = element('[role="tab"][aria-label="Overview"]', card);
     assert(overview === document.activeElement && overview.ariaSelected === 'true' && summary.getAttribute('tabindex') === '-1', 'Home moves selection and focus to the first view');
     openPin(9);
     await until(() => !card.isConnected && floating().length === 1, 'Selecting an issue replaces the previous card');

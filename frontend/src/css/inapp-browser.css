@@ -452,7 +452,7 @@
 .browser-workspace.is-banded .inapp-browser__backdrop { background: linear-gradient(transparent var(--window-row-height), var(--scrim) var(--window-row-height)); }
 /* A page beside the open work list is clear of the window buttons, so its header keeps its own padding. */
 .browser-workspace.is-banded .zoom-card.is-full
-  :is(.agt-screen-head, .pull-detail__header, .work-head):not(.agt-panel *, .agt-card__open *) {
+  :is(.agt-screen-head, .pull-detail__header, .agr-workspace-conversation .task-bar, .agt-task-column .task-bar, .work-head.is-page > .work-head__row):not(.agt-panel:not(.is-alone) *, .agt-card__open *) {
   padding-left: var(--window-row-inset);
 }
 .zoom-card.is-full .pull-detail__header--tabs { padding-block: var(--space-1); }

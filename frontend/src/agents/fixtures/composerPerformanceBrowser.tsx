@@ -248,7 +248,7 @@ export async function sendProgress(renameWhileSending = false): Promise<string> 
       await settle();
       title.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
       // The pull request names the page; its task's name is in the relation chip.
-      await until(() => host.querySelector('.rel-chip')?.getAttribute('aria-label')?.includes('task Renamed during send') === true, 'Rename must finish while Send waits');
+      await until(() => host.querySelector('.task-bar__title')?.textContent === 'Renamed during send', 'Rename must finish while Send waits');
       assert(input.disabled && !answered, 'Rename must not unlock or replace the pending send');
     }
 

@@ -13,24 +13,21 @@
  */
 import { useAgentAvailability } from '../agents/availability';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Button } from '@shifting/ui/slate';
 import { CodeXml, Eye, LoaderCircle, RefreshCw } from 'lucide-react';
 import type { PageTarget } from '../workListOpening';
 import { errorMessage } from '../errorMessage';
 import { findConversationReview } from '../agents/agentConversations';
-import { ConfirmDialog } from '../ConfirmDialog';
+import type { PullRequestTaskLink } from '../types';
 import type { AgentReviewDto } from './agent-review/contracts';
 import type { MoreChoice } from '../home/MoreMenu';
+import StartPullTaskDialog, { type PullTaskLaunch } from './StartPullTaskDialog';
 
-/**
- * Starting a task on a pull request. While the task its viewer would start does not exist, that is the page's one filled button: Review on
- * someone else's pull request, Start development on your own. The other, and one that exists, wait in the header's menu.
- */
-export function usePullRequestTaskActions({ repo, number, authored, open: accepting, workspaceId, loading, contextError, existingTask, review, onOpen, onRetryContext }: {
+/** Starting a task on a pull request: one that develops it and one that reviews it, each while it has none and each from its own dialog. A closed pull request starts none. */
+export function usePullRequestTaskActions({ repo, number, title, authored, open: accepting, workspaceId, loading, contextError, existingTask, review, onOpen, onRetryContext }: {
   repo: string | undefined;
   number: number | undefined;
+  title: string | undefined;
   authored: boolean;
-  /** A closed pull request offers its tasks in the menu alone. */
   open: boolean;
   workspaceId?: string;
   loading: boolean;
@@ -39,11 +36,11 @@ export function usePullRequestTaskActions({ repo, number, authored, open: accept
   review: AgentReviewDto | null;
   onOpen: (target: PageTarget) => void;
   onRetryContext: () => void;
-}): { button: ReactNode; choices: MoreChoice[]; notes: ReactNode } {
+}): { choices: MoreChoice[]; notes: ReactNode } {
   const availability = useAgentAvailability(workspaceId);
   const [busy, setBusy] = useState<'development' | 'review' | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [confirming, setConfirming] = useState(false);
+  const [starting, setStarting] = useState<'development' | 'review' | null>(null);
   const operation = useRef(false);
   const generation = useRef(0);
   useEffect(() => {
@@ -51,37 +48,29 @@ export function usePullRequestTaskActions({ repo, number, authored, open: accept
     operation.current = false;
     setBusy(null);
     setError(null);
-    setConfirming(false);
+    setStarting(null);
     return () => { generation.current = current + 1; };
   }, [authored, workspaceId, repo, number]);
 
-  const open = async (kind: 'development' | 'review', confirmedOtherAuthor = false) => {
+  const reviewOf = (link: PullRequestTaskLink | null, workspace: string, at: { repo: string; number: number }) =>
+    // A reviewer started before publication can be linked only to the development task.
+    findConversationReview(window.bridge, workspace, link?.taskId, at).then(linked => linked ?? review);
+  const reviewTarget = (found: AgentReviewDto): PageTarget => ({ kind: 'review', workspaceId: found.workspaceId, reviewId: found.id });
+  const taskTarget = (found: PullRequestTaskLink): PageTarget => ({ kind: 'task', workspaceId: found.workspaceId, taskId: found.taskId });
+
+  /** Opens the task this pull request already has, which another window may have started, or asks how to start it. */
+  const open = async (kind: 'development' | 'review') => {
     if (workspaceId === undefined || repo === undefined || number === undefined || operation.current) return;
     operation.current = true;
     setBusy(kind);
     setError(null);
     const current = generation.current;
     try {
-      let target: PageTarget;
-      // Leaving the PR suppresses navigation, not the task creation requested by the click.
       const link = await window.bridge.findPullRequestTask(workspaceId, repo, number);
-      if (kind === 'development') {
-        if (link === null && !availability.development) return;
-        if (link === null && !authored && !confirmedOtherAuthor) {
-          if (current === generation.current) setConfirming(true);
-          return;
-        }
-        const task = link ?? await window.bridge.assignPullRequestAgent(workspaceId, repo, number, confirmedOtherAuthor);
-        target = { kind: 'task', workspaceId: task.workspaceId, taskId: task.taskId };
-      }
-      else {
-        // A reviewer started before publication can be linked only to the development task.
-        const linkedReview = await findConversationReview(window.bridge, workspaceId, link?.taskId, { repo, number });
-        if (linkedReview === null && review === null && !availability.review) return;
-        const task = linkedReview ?? review ?? await window.bridge.startAgentReview(workspaceId, repo, number);
-        target = { kind: 'review', workspaceId: task.workspaceId, reviewId: task.id };
-      }
-      if (current === generation.current) onOpen(target);
+      const found = kind === 'development' ? link && taskTarget(link) : await reviewOf(link, workspaceId, { repo, number }).then(value => value && reviewTarget(value));
+      if (current !== generation.current) return;
+      if (found !== null) onOpen(found);
+      else if (kind === 'development' ? availability.development : availability.review) setStarting(kind);
     }
     catch (failure) {
       if (current === generation.current) setError(errorMessage(failure));
@@ -93,36 +82,35 @@ export function usePullRequestTaskActions({ repo, number, authored, open: accept
       }
     }
   };
+  const start = async (kind: 'development' | 'review', { level, ...launch }: PullTaskLaunch) => {
+    if (workspaceId === undefined || repo === undefined || number === undefined) return;
+    const current = generation.current;
+    const target = kind === 'development'
+      ? taskTarget(await window.bridge.assignPullRequestAgent(workspaceId, repo, number, !authored, { ...launch, level }))
+      : reviewTarget(await window.bridge.startAgentReview(workspaceId, repo, number, undefined, { ...launch, serviceTier: null }));
+    // Leaving the PR suppresses navigation, not the task the click started.
+    if (current !== generation.current) return;
+    setStarting(null);
+    onOpen(target);
+  };
   const blocked = loading ? 'Loading workspace…' : contextError !== null ? `Workspace unavailable: ${contextError}`
     : workspaceId === undefined ? 'Add a workspace for this repository to use agent tasks' : null;
-  const kinds = (['development', 'review'] as const).filter(kind => kind === 'development' ? availability.development || existingTask : availability.review || review !== null);
-  const own = authored ? 'development' : 'review';
-  const assigned = (kind: 'development' | 'review') => kind === 'development' ? existingTask : review !== null;
-  const label = (kind: 'development' | 'review') => kind === 'development' ? assigned(kind) ? 'Open development' : 'Start development' : assigned(kind) ? 'Open review' : 'Review';
+  const kinds = (['development', 'review'] as const).filter(kind => kind === 'development' ? availability.development && !existingTask : availability.review && review === null);
   const icon = (kind: 'development' | 'review') => busy === kind
     ? <span className="sh-spinner is-spinning"><LoaderCircle className="pr-task-spinner" size={16} aria-hidden="true" /></span>
     : kind === 'development' ? <CodeXml aria-hidden="true" /> : <Eye aria-hidden="true" />;
-  const title = (kind: 'development' | 'review') => blocked ?? (kind === 'development'
-    ? existingTask ? 'Open assigned development task' : 'Create development task'
-    : review !== null ? 'Open assigned review task' : 'Start review task');
-  const offered = accepting && !loading && kinds.includes(own) && !assigned(own);
   return {
-    button: offered && <Button type="button" size="sm" title={title(own)} disabled={blocked !== null || busy !== null} onClick={() => { void open(own); }}>{icon(own)}{label(own)}</Button>,
-    // The header's own icon shows the development task, or the review while there is no other.
-    choices: kinds.filter(kind => (!offered || kind !== own) && !(assigned(kind) && (kind === 'development' || !existingTask))).map(kind => ({ id: kind, label: label(kind), icon: icon(kind), hint: '',
-      disabled: blocked !== null || busy !== null, run: () => { void open(kind); } })),
+    choices: !accepting || loading ? [] : kinds.map(kind => ({ id: kind, label: kind === 'development' ? 'Start development' : 'Start a review', icon: icon(kind),
+      hint: '', title: blocked ?? undefined, disabled: blocked !== null || busy !== null, run: () => { void open(kind); } })),
     notes: <>
-      {busy !== null && <span className="pr-task-message" role="status">{busy === 'development' ? 'Opening development task…' : 'Opening review task…'}</span>}
       {contextError !== null && <span className="pr-task-message" role="alert">{contextError}
         <button type="button" aria-label="Retry workspace lookup" title="Retry workspace lookup" onClick={onRetryContext}>
           <RefreshCw size={16} aria-hidden="true" />
         </button>
       </span>}
       {error !== null && <span className="pr-task-message" role="alert">{error}</span>}
-      {confirming && <ConfirmDialog title="Work on someone else's PR?" confirmLabel="Create task"
-        onConfirm={() => { setConfirming(false); void open('development', true); }} onCancel={() => setConfirming(false)}>
-        <p>The agent works on its own local branch. Nothing is pushed unless you ask.</p>
-      </ConfirmDialog>}
+      {starting !== null && workspaceId !== undefined && repo !== undefined && number !== undefined && <StartPullTaskDialog key={starting} kind={starting} workspaceId={workspaceId} repo={repo} title={title ?? ''} number={number} authored={authored}
+        onStart={launch => start(starting, launch)} onCancel={() => setStarting(null)} />}
     </>,
   };
 }

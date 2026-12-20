@@ -26,6 +26,7 @@ import { settingsRoute } from '../settings/routes';
 import { useNow } from '../useNow';
 import { useResizablePane } from '../useResizablePane';
 import type { SummaryBrief } from './agent-review/AgentReviewTab';
+import { PullSummary } from './PullSummary';
 import { Tile } from './agent-review/parts';
 import PullGuide, { GuideRow } from './guide/PullGuide';
 import type { PendingReviewCommentChange } from './ReviewDrafts';
@@ -192,7 +193,7 @@ export default function PullBrief({ workspaceId, repo, number, taskId, headSha, 
   }
   const guideRow = guideSubject && <GuideRow key={guideKey} subject={guideSubject} active={active} onOpen={() => setGuide({ key: guideKey, beside: false })} />;
   const review = children(workspaceId === undefined ? undefined
-    : { row, guide: guideRow, beside: shown && layout !== 'reading', folded: shown && layout === 'reading', onUnfold: () => setLayout('split') });
+    : { row, intent: number === undefined ? undefined : <PullSummary key={`${repo}#${number}`} repo={repo} number={number} />, guide: guideRow, beside: shown && layout !== 'reading', folded: shown && layout === 'reading', onUnfold: () => setLayout('split') });
   if (workspaceId === undefined) return <div ref={area} className="sm-area">{review}</div>;
 
   const verdict = newest?.verdict ?? null;

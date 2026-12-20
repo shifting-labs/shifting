@@ -131,6 +131,7 @@ import { readPicked, savedName, type PickedFile } from './agents/imageFiles';
 import { uploadLine } from './agents/pageBlocks';
 import type {
   AppPreferencesDto,
+  AutomationLevel,
   AgentApprovalDecision,
   LidClosedStatus,
   AgentAttachmentDto,
@@ -1060,11 +1061,11 @@ function registerIpc(): void {
     return value === null ? null : parsePullRequestTaskLink(value);
   });
   ipcMain.handle('agent:pr-task:assign', async (_event, workspaceId: string, repo: string, number: number, confirmedOtherAuthor: boolean,
-    launch?: { laneId: string; model: string; effort: string | null }) =>
+    launch?: { laneId: string; model: string; effort: string | null; level?: AutomationLevel }) =>
     parsePullRequestTaskLink(await backendJson(`${backendBase()}/agent/pull-request-task`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(15 * 60_000),
       body: JSON.stringify({ workspaceId, repo, number, confirmedOtherAuthor: confirmedOtherAuthor === true,
-        ...(launch === undefined ? {} : { laneId: launch.laneId, model: launch.model, effort: launch.effort }) }),
+        ...(launch === undefined ? {} : { laneId: launch.laneId, model: launch.model, effort: launch.effort, automation: launch.level }) }),
     })));
 
   ipcMain.handle('agent:tasks:running', async (_event, pinned: unknown, pulls: unknown) => {
@@ -2561,6 +2562,8 @@ function registerIpc(): void {
     backendJson(prUrl('/prs/ready-for-review', repo, number, {}, route), { method: 'POST' }));
   ipcMain.handle('prs:draft', (_event, repo: string, number: number, route?: PullRequestRoute) =>
     backendJson(prUrl('/prs/draft', repo, number, {}, route), { method: 'POST' }));
+  ipcMain.handle('prs:reopen', (_event, repo: string, number: number, route?: PullRequestRoute) =>
+    backendJson(prUrl('/prs/reopen', repo, number, {}, route), { method: 'POST' }));
   ipcMain.handle('prs:merge-queue:remove', (_event, repo: string, number: number, autoMerge: boolean, route?: PullRequestRoute) =>
     backendJson(prUrl('/prs/merge-queue', repo, number, { autoMerge: String(autoMerge) }, route), { method: 'DELETE' }));
   ipcMain.handle('prs:local-merge', (_event, prId: number) =>

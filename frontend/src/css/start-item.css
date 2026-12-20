@@ -88,3 +88,12 @@
 .start-item__edit {
   margin-right: auto;
 }
+
+.start-item__number {
+  color: var(--muted-foreground);
+  font-weight: var(--font-weight-regular);
+}
+
+.start-item small.start-item__says {
+  margin-top: 0;
+}

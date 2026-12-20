@@ -13,7 +13,7 @@
  */
 
 import '../../css/markdown-editor.css';
-import { timelineActivity, timelineComment, prDetail } from './pullRequest';
+import { pr, timelineActivity, timelineComment, prDetail } from './pullRequest';
 import { EMPTY_TIMELINE_PAYLOAD as payload, remotePullRequest } from '../model';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
@@ -27,13 +27,14 @@ import { MoreMenu } from '../../home/MoreMenu';
 import PullRequestHeader from '../PullRequestHeader';
 import { usePullRequestTaskActions } from '../PullRequestTaskActions';
 import AgentReviewTab from '../agent-review/AgentReviewTab';
-import { PullRequestEpicCard, PullRequestEpicLink, usePullRequestEpic } from '../PullRequestEpic';
+import PullDetails from '../PullDetails';
 import PullsScreen, { ReviewDialog } from '../PullsScreen';
-import MergeBox from '../MergeBox';
+import MergeButton, { PullChecks } from '../MergeBox';
 import ReviewTaskScreen from '../../agents/ReviewTaskScreen';
 import { TaskPullRequestView } from '../../agents/TaskPullRequestPanel';
 import type { AgentEventEnvelope } from '../../agents/events';
 import { createPreviewBridge, previewTask } from '../../agents/fixtures/previewBridge';
+import { taskStartKey } from '../../agents/taskStartPreferences';
 import type { CodeHostRef } from '../code-tests/contracts';
 import type { AgentReviewDto, ReviewDraftDto } from '../agent-review/contracts';
 import { reviewDraftFixture, reviewFixture } from '../agent-review/fixtures/review';
@@ -244,7 +245,7 @@ export async function runMainScreen(keepMounted = false, explore = false, missin
       'Unrelated timeline updates must retain the pending review');
     assert(host.querySelector('.pulls-list')?.textContent?.includes('reviewed-label') === true,
       'The shared detail update must reconcile the visible list row');
-    view('Pull request').click();
+    view('Overview').click();
     await settle();
     assert(host.textContent?.includes('New timeline discussion') === true, 'The overview must render the shared refreshed timeline');
     view('Changes').click();
@@ -257,7 +258,7 @@ export async function runMainScreen(keepMounted = false, explore = false, missin
       && host.querySelector('[aria-label="Submit review, 1 pending review comment"]') !== null,
     'Changed code must reset its obsolete range while keeping the staged review');
 
-    view('Pull request').click(); await settle();
+    view('Overview').click(); await settle();
     const zoom = fixtureElement<HTMLButtonElement>('[aria-label="Zoom pull request details"]', host, 'The list pane must offer the zoom action');
     zoom.click();
     await settle();
@@ -265,10 +266,11 @@ export async function runMainScreen(keepMounted = false, explore = false, missin
       && host.querySelector('.zoom-scrim') !== null, 'Zoom must open a card over the list, not cover the window');
     assert(host.querySelector('.pull-detail.zoom-card .attention-visit-status') === null, 'The zoom header must omit the visit label');
     const zoomed = fixtureElement('.pull-detail.zoom-card', host);
-    const submitSelector = '.pull-detail__next button[aria-label="Submit review, 1 pending review comment"]';
-    const submit = fixtureElement<HTMLButtonElement>(submitSelector, zoomed, 'The tabs must end in the staged review');
+    const submitSelector = '.work-head__tools button[aria-label="Submit review, 1 pending review comment"]';
+    const submit = fixtureElement<HTMLButtonElement>(submitSelector, zoomed, 'The header must offer the staged review');
     view('Summary', zoomed).click(); await settle();
-    assert(zoomed.querySelector(submitSelector) === submit, 'Summary must keep Submit review at the end of the tabs');
+    assert(zoomed.querySelector(submitSelector) === submit, 'Summary must keep Submit review in the header');
+    assert(submit.textContent === 'Submit1' && getComputedStyle(submit).backgroundColor === 'rgb(31, 136, 61)', `Submit is green: ${submit.textContent} ${getComputedStyle(submit).backgroundColor}`);
     // Open larger lives in the PR view's row; Changes inside the larger view opens its file sidebar.
     view('Changes', zoomed).click(); await settle();
     assert(host.querySelector('.pull-file-tree') !== null, 'Zoom must default the changed-file sidebar open');
@@ -402,7 +404,7 @@ export async function runReviewWorkspace(local = false, taskPr = false): Promise
       await until(() => pane.textContent?.includes('Publish the reviewed fix') === true, 'A local review shows its development task\'s pull request');
     }
     if (!local || taskPr) {
-      assert(pane.querySelector('[role="tab"][aria-label^="Pull request"]')?.getAttribute('aria-selected') === 'true',
+      assert(pane.querySelector('[role="tab"][aria-label="Overview"]')?.getAttribute('aria-selected') === 'true',
       'A linked review, or a local one whose development task has a PR, must open its PR page beside the response by default');
       [...pane.querySelectorAll<HTMLButtonElement>('button')].find(button => button.getAttribute('aria-label') === 'Changes')?.click(); await settle();
     }
@@ -444,7 +446,7 @@ export async function runReviewWorkspace(local = false, taskPr = false): Promise
     assert(Math.abs(initialWidth - resizedWidth - 80) < 1
       && Math.abs(conversation.getBoundingClientRect().width - initialConversationWidth - 80) < 1,
     `Dragging must resize the visible panes immediately, including when CSS constrained the starting width: PR ${initialWidth} -> ${resizedWidth}, conversation ${initialConversationWidth} -> ${conversation.getBoundingClientRect().width}`);
-    pane.querySelector<HTMLButtonElement>('[role="tab"][aria-label^="Pull request"]')?.click(); await settle();
+    pane.querySelector<HTMLButtonElement>('[role="tab"][aria-label="Overview"]')?.click(); await settle();
     const learningTab = [...pane.querySelectorAll<HTMLButtonElement>('button')].find(button => button.getAttribute('aria-label') === 'Changes');
     assert(learningTab !== undefined, 'The resized PR must retain its learning tab');
     learningTab.click(); await settle();
@@ -470,7 +472,7 @@ export async function runReviewWorkspace(local = false, taskPr = false): Promise
       'A reviewer workspace must not mount the development Summary or replace its conversation stream');
     if (!local) {
       // With a pull request, the review shares its header, and the window's Back leaves the page.
-      assert(host.querySelectorAll('.work-head').length === 1 && host.querySelector('[aria-label="Back to tasks"]') === null, 'A linked review has the one header over both sides');
+      assert(host.querySelectorAll('.work-head').length === 1 && host.querySelector('[aria-label="Back to tasks"]') === null, 'A linked review has its pull request\'s header beside its own bar');
       return 'Retained review workspace replays its conversation beside review cards';
     }
     const loadedBack = conversation.querySelector<HTMLButtonElement>('button[aria-label="Back to tasks"]');
@@ -547,7 +549,7 @@ export async function runOpenReviewWorkspaceStream(): Promise<string> {
     const cards = () => pane?.querySelector('.sm-review .rh__state') != null && pane.querySelector('.sm-review [data-finding-id]') !== null;
     assert(pane !== null && cards(), 'The open review must show its cards beside the conversation');
     // Leaving and returning to Summary remounts its cards while the conversation stays mounted.
-    pane.querySelector<HTMLButtonElement>('[role="tab"][aria-label^="Pull request"]')?.click();
+    pane.querySelector<HTMLButtonElement>('[role="tab"][aria-label="Overview"]')?.click();
     await settle();
     [...pane.querySelectorAll<HTMLButtonElement>('button')].find(button => button.getAttribute('aria-label') === 'Summary')?.click();
     await settle();
@@ -612,7 +614,7 @@ export async function runOverlayChangesStream(): Promise<string> {
     flushSync(() => root.render(<PullsScreen initialPr={{ repo: review.repo, number: review.number ?? 0 }} initialReviewId={review.id}
       repositoryScope={{ workspaceId: review.workspaceId, repository: review.repo }} onClose={() => {}} />));
     for (let attempt = 0; attempt < 30 && !busy(); attempt++) await settle();
-    assert(host.querySelector('[role="tab"][aria-label^="Pull request"]')?.getAttribute('aria-selected') === 'true',
+    assert(host.querySelector('[role="tab"][aria-label="Overview"]')?.getAttribute('aria-selected') === 'true',
       'A review opened from the task list must start on its PR page');
     [...host.querySelectorAll<HTMLButtonElement>('button')].find(button => button.getAttribute('aria-label') === 'Changes')?.click();
     for (let attempt = 0; attempt < 30 && !(busy() && host.querySelector('.pull-diff-file') !== null && live().length === 1); attempt++) await settle();
@@ -672,13 +674,13 @@ export async function runMergeWhenReady(): Promise<string> {
   } satisfies Pick<Bridge, 'mergePr' | 'removePrFromMergeQueue' | 'fetchMergeMode' | 'fetchLocalMerge' | 'cancelLocalMerge'>;
   Object.assign(window, { bridge: { ...originalBridge, ...bridge } });
   const render = (detail: PullRequestDetailDto, key: string) => flushSync(() => root.render(
-    <MergeBox key={key} pr={pr} detail={detail} onRefresh={async () => { refreshes++; }} onDetailUpdate={() => {}} />,
+    <MergeButton key={key} pr={pr} detail={detail} onRefresh={async () => { refreshes++; }} onDetailUpdate={() => {}} />,
   ));
   const button = (label: string) => [...host.querySelectorAll<HTMLButtonElement>('.merge-box__action button')].find(each => each.textContent?.trim() === label);
   try {
     render(running, 'queue');
     await until(() => button('Merge when ready') !== undefined, 'A queue repository must offer Merge when ready while checks run');
-    assert(!button('Merge when ready')?.disabled && button('Merge when ready')?.dataset.variant === 'outline', 'Merge when ready is outlined: the header holds the one primary action');
+    assert(!button('Merge when ready')?.disabled && button('Merge when ready')?.dataset.variant === 'default', 'Behind the header\'s button, Merge when ready is the one primary action');
     button('Merge when ready')?.click();
     button('Merge when ready')?.click();
     await settle();
@@ -757,13 +759,16 @@ export async function runMergeWhenReady(): Promise<string> {
     merging = Promise.withResolvers<void>();
     render(passing, 'direct');
     await until(() => button('Merge') !== undefined, 'Without a queue, passing checks offer Merge');
+    assert(!fixtureElement('.merge-box', host).checkVisibility(), 'What merging waits on stays behind the header\'s button');
+    fixtureElement<HTMLButtonElement>('.merge-button > button', host).click(); await settle();
+    assert(fixtureElement('.merge-box', host).checkVisibility() && host.textContent?.includes('checks passed') === true || host.textContent?.includes('check passed') === true, 'Pressed, it says what merging waits on');
     button('Merge')?.click();
     await settle();
     assert(Number(merges.length) === 3 && host.textContent?.includes(`Merge #${passing.number} into ${passing.baseRef}?`), 'Merge first asks in the box');
     assert(document.activeElement === button('Cancel'), 'The confirm starts on Cancel');
     button('Cancel')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
     await settle();
-    assert(button('Cancel') === undefined && Number(merges.length) === 3, 'Escape cancels the confirm without merging');
+    assert(button('Cancel') === undefined && Number(merges.length) === 3 && fixtureElement('.merge-box', host).checkVisibility(), 'Escape cancels the confirm without merging or closing');
     button('Merge')?.click();
     await settle();
     button('Merge')?.click();
@@ -805,8 +810,10 @@ export async function runMergeQueueRemoval(keepMounted = false): Promise<string>
     getPrCheckLog: async (...args: unknown[]) => { logs.push(args); return { text: '[ERROR] Tests run: 214, Failures: 1\njava.lang.AssertionError: expected NONE but was ALL', unavailableReason: null }; } } });
   try {
     host.style.width = '360px';
-    flushSync(() => root.render(<MergeBox pr={remotePullRequest(detail, 'bob')} detail={detail} onRefresh={async () => {}} onDetailUpdate={() => {}} />));
+    const props = { pr: remotePullRequest(detail, 'bob'), detail, onRefresh: async () => {} };
+    flushSync(() => root.render(<><div style={{ display: 'flex', justifyContent: 'end' }}><MergeButton {...props} onDetailUpdate={() => {}} /></div><PullChecks {...props} /></>));
     await settle();
+    fixtureElement<HTMLButtonElement>('.merge-button > button', host).click(); await settle();
     assert(host.textContent?.includes('Removed from queue') && host.textContent.includes('Checks failed on the queue branch'), 'The box names why GitHub removed the PR');
     assert(host.textContent?.includes('Checks failed on the merge-queue commit.') === false, 'Queue failures must not repeat the explanation above the failed checks');
     const toggle = host.querySelector<HTMLButtonElement>('.pr-queue-removal__toggle');
@@ -821,19 +828,15 @@ export async function runMergeQueueRemoval(keepMounted = false): Promise<string>
     assert(opened[0] === detail.recentActivity[0].payload.mergeQueueRemoval?.failedChecks[0].url,
       'Failed check links must open the exact merge-queue job in the embedded browser');
 
-    const checks = fixtureElement<HTMLButtonElement>('.merge-box__checks-head .merge-box__row', host);
-    assert(host.querySelector<HTMLElement>('.merge-box__checks')?.hidden === true, 'Checks start folded to counts');
-    checks.click();
-    await settle();
     const names = [...host.querySelectorAll('.merge-check__name')].map(each => each.textContent);
     assert(names[0] === longName, 'Failed checks come first');
     fixtureElement<HTMLButtonElement>('.merge-check.is-failing [aria-label="Show log"]', host).click();
     await until(() => host.querySelector('.merge-check__log mark') !== null, 'The log unfolds under its row with errors marked');
     assert(JSON.stringify(logs[0]) === JSON.stringify([detail.repo, detail.number, 77]), 'The log reads the job by its ID');
-    [...host.querySelectorAll<HTMLButtonElement>('button')].find(button => button.textContent?.includes('Rerun failed'))?.click();
+    fixtureElement<HTMLButtonElement>('[aria-label="Run the failed checks again"]', host).click();
     await settle();
-    assert(reruns.length === 1, 'Rerun failed sits in the Checks row');
-    const wide = [...host.querySelectorAll<HTMLElement>('.merge-box, .merge-box *')].filter(each => each.scrollWidth > each.clientWidth + 1 && getComputedStyle(each).overflowX !== 'hidden' && getComputedStyle(each).overflowX !== 'auto');
+    assert(reruns.length === 1 && host.querySelector('[aria-label="Rerun requested"]') !== null, 'The checks offer to run the failed ones again');
+    const wide = [...host.querySelectorAll<HTMLElement>('.merge-box, .merge-box *, .pull-details__section, .pull-details__section *')].filter(each => each.scrollWidth > each.clientWidth + 9 && getComputedStyle(each).overflowX !== 'hidden' && getComputedStyle(each).overflowX !== 'auto');
     assert(fixtureElement<HTMLElement>('.merge-box', host).scrollWidth <= 360 && wide.length === 0, `Nothing in the box scrolls sideways at 360px (${wide.map(each => each.className).join(', ')})`);
     return 'Merge queue removal shows reasons and opens exact failed jobs';
   }
@@ -1467,23 +1470,27 @@ export async function runCheckStatusSync(): Promise<string> {
   const checkTimer = controlTimers(30_000);
   const { host, root, dispose } = createFixtureRoot();
   const badge = () => host.querySelector('.pull-row__ci')?.textContent;
-  const summary = () => host.querySelector('.merge-box .pr-counts')?.getAttribute('title');
+  const summary = () => host.querySelector('.pull-details__section[aria-label="Checks"] .work-count')?.textContent;
   try {
     flushSync(() => root.render(<PullsScreen />));
-    await until(() => refreshes === 1 && summary() === '1 passed', 'The selected PR must load passing checks');
+    // A pane without room for the details beside its page waits to be asked for them.
+    await until(() => host.querySelector('[aria-label$=" details"][aria-pressed]') !== null, 'The header offers the details');
+    await settle();
+    host.querySelector<HTMLButtonElement>('[aria-label="Show details"]')?.click();
+    await until(() => refreshes === 1 && summary() === '1/1', 'The selected PR must load passing checks');
     assert(badge()?.includes('Passed'), 'A full detail read must replace the stale failed list badge');
 
     synced.forEach(listener => listener());
     await until(() => listReads === 2, 'A background sync must reload the list');
     await settle();
-    assert(badge()?.includes('Passed') && summary() === '1 passed',
+    assert(badge()?.includes('Passed') && summary() === '1/1',
       'A stale list summary must not undo the selected detail check status');
 
     flushSync(() => window.dispatchEvent(new CustomEvent('shifting:pr-attention-updated', { detail: [row] })));
     assert(badge()?.includes('Passed'), 'An attention update must preserve the selected detail check status while it refreshes');
     await until(() => listReads === 3 && refreshes === 2, 'Attention changes must refresh the selected PR and discover list updates');
     await settle();
-    assert(badge()?.includes('Passed') && summary() === '1 passed',
+    assert(badge()?.includes('Passed') && summary() === '1/1',
       'The list and selected detail must agree after an attention update');
 
     // A visit to a workspace's pull request and My work's refresh say only that something changed, with no rows.
@@ -1499,12 +1506,12 @@ export async function runCheckStatusSync(): Promise<string> {
 
     detail = { ...detail, ciStatus: 'PENDING', checkRuns: [{ ...check, status: 'in_progress', conclusion: null, category: 'pending' as const }] };
     assert(detailTimer.tick() === 1, 'Settled checks must schedule a detail poll');
-    await until(() => summary() === '1 running', 'A full detail poll must display the rerunning checks');
+    await until(() => summary() === '0/1', 'A full detail poll must display the rerunning checks');
     assert(badge()?.includes('Running'), 'The list badge must follow rerunning checks from a full detail poll');
 
     detail = { ...detail, ciStatus: 'PASSING', checkRuns: [check] };
     assert(checkTimer.tick() === 1, 'Running checks must schedule a check poll');
-    await until(() => summary() === '1 passed', 'A full refresh response must display completed checks');
+    await until(() => summary() === '1/1', 'A full refresh response must display completed checks');
     assert(badge()?.includes('Passed'), 'The list badge must turn green with the detail checks without a list refresh');
 
     const readsBeforeHiding = listReads;
@@ -1552,7 +1559,7 @@ export async function runCheckLogs(): Promise<string> {
     },
   } });
   const { host, root, dispose } = createFixtureRoot();
-  const render = () => flushSync(() => root.render(<PullOverview pr={remotePullRequest(detail, 'bob')} detail={{ ...detail }} onRefresh={async () => {}} />));
+  const render = () => flushSync(() => root.render(<PullChecks key={detail.number} pr={remotePullRequest(detail, 'bob')} detail={{ ...detail }} onRefresh={async () => {}} />));
   const button = (text: string) => {
     const found = [...host.querySelectorAll<HTMLButtonElement>('.merge-check button')].find(entry => entry.getAttribute('aria-label') === text);
     assert(found !== undefined, `Missing ${text} button`);
@@ -1689,25 +1696,28 @@ export async function runStartChosenCommits(): Promise<string> {
   }
 }
 
-/** The button and the menu choices as the header places them. */
+/** The tasks that can be started, as a menu. */
 function TaskActions(props: Parameters<typeof usePullRequestTaskActions>[0]) {
-  const { button, choices, notes } = usePullRequestTaskActions(props);
-  return <>{button}<MoreMenu options={choices} />{notes}</>;
+  const { choices, notes } = usePullRequestTaskActions(props);
+  return <><MoreMenu options={choices} />{notes}</>;
 }
 
 export async function runAssignedPrActions(): Promise<string> {
   const { host, root, dispose } = createFixtureRoot();
-  host.className = 'pr-overview__branches';
-  let assigned = 0;
-  const confirmations: boolean[] = [];
-  let reviewed = 0;
+  type Started = { confirmed: boolean; launch: Parameters<typeof window.bridge.assignPullRequestAgent>[4] };
+  const assigned: Started[] = [];
+  const reviewed: Parameters<typeof window.bridge.startAgentReview>[] = [];
+  const count = (items: unknown[]): number => items.length;
   let linkedReviewReads = 0;
   let route = '';
-  let resolveAssignment: ((value: { workspaceId: string; taskId: string }) => void) | undefined;
+  let answer: { resolve: (value: { workspaceId: string; taskId: string }) => void; reject: (failure: Error) => void } | undefined;
   const review = reviewFixture();
   const taskReview = reviewFixture({ id: 'development-review', sourceTaskId: 'development-task', number: null });
   const original = window.bridge;
+  window.localStorage.removeItem(taskStartKey('workspace'));
   window.bridge = { ...original,
+    ...createPreviewBridge('workspace'),
+    getDevelopmentAutomation: async () => ({ autoCommit: true, level: 'DRAFT_PR', ciLaneId: null }),
     findPullRequestTask: async () => null,
     findAgentReview: async () => null,
     findTaskAgentReview: async (workspaceId, taskId) => {
@@ -1715,140 +1725,136 @@ export async function runAssignedPrActions(): Promise<string> {
       linkedReviewReads++;
       return taskReview;
     },
-    assignPullRequestAgent: async (_workspaceId, _repo, _number, confirmedOtherAuthor) => {
-      assigned++;
-      confirmations.push(confirmedOtherAuthor);
-      return new Promise(resolve => { resolveAssignment = resolve; });
+    assignPullRequestAgent: async (_workspaceId, _repo, _number, confirmed, launch) => {
+      assigned.push({ confirmed, launch });
+      return new Promise((resolve, reject) => { answer = { resolve, reject }; });
     },
-    startAgentReview: async () => { reviewed++; return review; },
+    startAgentReview: async (...args) => { reviewed.push(args); return review; },
   };
   const render = (authored: boolean, workspaceId?: string, existing: AgentReviewDto | null = null, key = 'pr', existingTask = false) => {
-    flushSync(() => root.render(<TaskActions key={key} repo="owner/repo" number={7} authored={authored} open
+    flushSync(() => root.render(<TaskActions key={key} repo="owner/repo" number={7} title="Retry slow downloads" authored={authored} open
       workspaceId={workspaceId} loading={false} contextError={null} existingTask={existingTask} review={existing} onRetryContext={() => {}}
       onOpen={target => { route = target.kind === 'task' ? `task/${target.taskId}` : target.kind === 'review' ? `review/${target.reviewId}` : target.kind; }} />));
   };
   const menuItem = (name: string) => [...document.querySelectorAll<HTMLButtonElement>('.atn-menu__item')]
     .find(item => item.querySelector('.atn-menu__text')?.textContent === name);
-  const filled = () => host.querySelector<HTMLButtonElement>('[data-variant="default"]');
-  // The one to start is filled; the other waits behind ⋯.
   const button = (name: string): HTMLButtonElement => {
-    const start = filled();
-    if (start?.textContent === name) return start;
     if (menuItem(name) === undefined) flushSync(() => host.querySelector<HTMLButtonElement>('button[aria-label="More"]')?.click());
     const item = menuItem(name);
     assert(item !== undefined, `Missing ${name}`);
     return item;
   };
+  const dialog = () => host.querySelector('dialog');
   const dialogButton = (name: string): HTMLButtonElement => {
     const element = [...host.querySelectorAll<HTMLButtonElement>('dialog button')].find(candidate => candidate.textContent === name);
     assert(element !== undefined, `Missing dialog button ${name}`);
     return element;
   };
+  const field = (name: string) => [...host.querySelectorAll('dialog label')].find(label => label.querySelector('span')?.textContent === name)?.querySelector('select') ?? null;
+  const ask = async (name: string) => {
+    button(name).click();
+    await until(() => dialog() !== null && !dialogButton(name).disabled, `${name} asks which agent takes it`);
+  };
   try {
     render(true);
-    assert(host.querySelectorAll('button').length === 2, 'Own PRs offer distinct development and review tasks');
-    assert(filled()?.textContent === 'Start development', 'Own PRs fill Start development, the one primary action');
-    assert(button('Start development').querySelector('.lucide-code-xml') !== null && button('Review').querySelector('.lucide-eye') !== null, 'Development has the code icon and Review the eye');
-    assert(button('Start development').disabled && button('Review').disabled, 'Opening either task requires a workspace');
+    assert(button('Start development').querySelector('.lucide-code-xml') !== null && button('Start a review').querySelector('.lucide-eye') !== null, 'Development has the code icon and Review the eye');
+    assert(button('Start development').disabled && button('Start a review').disabled, 'Opening either task requires a workspace');
     render(true, 'workspace');
     await settle();
-    button('Start development').click();
-    button('Review').click();
-    button('Start development').click();
+    await ask('Start development');
+    assert(count(assigned) === 0 && dialog()?.textContent?.includes('Retry slow downloads #7') === true && field('Agent provider') !== null && field('Automation')?.value === 'DRAFT_PR',
+      'Nothing starts before the dialog, which names the pull request and fills in the saved automation');
+    const automation = field('Automation');
+    assert(automation !== null, 'An own pull request says how far its task goes');
+    automation.value = 'CI_FIX';
+    automation.dispatchEvent(new Event('change', { bubbles: true }));
     await settle();
-    assert(assigned === 1 && reviewed === 0, 'Own PR assignment must use one development task request, never a review');
-    assert(host.querySelector('dialog') === null && confirmations[0] === false, 'Own PRs create the task without a confirm step');
-    assert(button('Start development').disabled && button('Review').disabled, 'Do not start duplicate tasks while assigning');
-    resolveAssignment?.({ workspaceId: 'workspace', taskId: 'assigned-task' });
+    dialogButton('Start development').click();
     await settle();
-    assert(route === 'task/assigned-task', `Open the assigned conversation with its PR: ${route}`);
-    // Once there is a development task, the header's own icon opens it, and nothing is left to fill.
+    const launch = assigned[0]?.launch;
+    assert(count(assigned) === 1 && !assigned[0].confirmed && launch?.level === 'CI_FIX' && launch.model !== '' && count(reviewed) === 0, `One task starts as chosen, never a review: ${JSON.stringify(assigned)}`);
+    assert(dialogButton('Starting…').disabled && dialogButton('Cancel').disabled, 'A start in flight cannot be sent twice');
+    answer?.reject(new Error('The agent is busy'));
+    await settle();
+    assert(dialog()?.querySelector('[role="alert"]')?.textContent === 'The agent is busy' && !dialogButton('Start development').disabled, 'A refused start says why and can be tried again');
+    dialogButton('Start development').click();
+    await settle();
+    answer?.resolve({ workspaceId: 'workspace', taskId: 'assigned-task' });
+    await settle();
+    assert(route === 'task/assigned-task' && dialog() === null, `Open the assigned conversation with its PR: ${route}`);
+    // A task there already is listed beside the page, not offered again.
+    window.bridge.findPullRequestTask = async () => ({ workspaceId: 'workspace', taskId: 'development-task' });
     render(true, 'workspace', null, 'completed', true);
     await settle();
-    assert(filled() === null, 'A pull request with its development task has no filled button');
-    button('Review');
-    assert(menuItem('Start development') === undefined && menuItem('Open development') === undefined, 'An existing development task is not offered twice');
-    window.bridge.findPullRequestTask = async () => ({ workspaceId: 'workspace', taskId: 'development-task' });
-    render(true, 'workspace', review, 'both', true);
-    button('Open review').click();
+    const another = button('Start a review');
+    assert(menuItem('Start development') === undefined, 'An existing development task is not offered twice');
+    another.click();
     await settle();
-    assert(route.endsWith(`review/${taskReview.id}`) && linkedReviewReads === 1 && reviewed === 0,
-      'Open the development task reviewer even when it predates publication and another PR review exists');
+    assert(route.endsWith(`review/${taskReview.id}`) && linkedReviewReads === 1 && count(reviewed) === 0 && dialog() === null,
+      'The development task\'s own reviewer opens instead of starting another');
     window.bridge.findTaskAgentReview = async () => null;
-    button('Open review').click();
-    await settle();
-    assert(route.endsWith(`review/${review.id}`) && reviewed === 0, 'Fall back to the existing PR review when the developer has no reviewer');
     window.bridge.findPullRequestTask = async () => null;
     render(true, 'workspace', null, 'own-new-review');
-    assert(filled()?.textContent === 'Start development', 'Switching to a PR without tasks offers to start one');
-    button('Review').click();
     await settle();
-    assert(Number(reviewed) === 1 && assigned === 1, 'Starting a review on an own PR must not assign a developer');
+    await ask('Start a review');
+    assert(field('Automation') === null && dialog()?.textContent?.includes('Nothing is posted until you send it.') === true, 'A review has nothing to automate');
+    dialogButton('Start a review').click();
+    await settle();
+    assert(count(reviewed) === 1 && reviewed[0][4]?.model !== undefined && count(assigned) === 2 && route === `review/${review.id}`, 'A review starts on the chosen model and assigns no developer');
     render(false, 'workspace', review, 'other');
     await settle();
-    assert(filled() === null, 'A review on someone else\'s PR leaves nothing to fill');
-    button('Start development').click();
-    await settle();
-    assert(host.querySelector('dialog h2')?.textContent === "Work on someone else's PR?" && assigned === 1,
-      'Ask before creating a development task on someone else\'s PR');
+    await ask('Start development');
+    assert(field('Automation') === null && dialog()?.textContent?.includes('nothing is pushed unless you ask') === true && count(assigned) === 2,
+      'Someone else\'s pull request says what its task will not do');
     dialogButton('Cancel').click();
     await settle();
-    assert(host.querySelector('dialog') === null && assigned === 1 && !button('Start development').disabled, 'Cancel creates nothing');
-    button('Start development').click();
+    assert(dialog() === null && count(assigned) === 2 && !button('Start development').disabled, 'Cancel creates nothing');
+    await ask('Start development');
+    dialogButton('Start development').click();
     await settle();
-    dialogButton('Create task').click();
-    await settle();
-    assert(host.querySelector('dialog') === null && Number(assigned) === 2 && confirmations[1] === true, 'Confirm creates the task with the confirmation');
-    resolveAssignment?.({ workspaceId: 'workspace', taskId: 'other-task' });
+    assert(count(assigned) === 3 && assigned[2].confirmed && assigned[2].launch?.level === undefined, 'The dialog is the confirmation for someone else\'s pull request');
+    answer?.resolve({ workspaceId: 'workspace', taskId: 'other-task' });
     await settle();
     assert(String(route) === 'task/other-task', `Open the confirmed task: ${route}`);
     window.bridge.findPullRequestTask = async () => ({ workspaceId: 'workspace', taskId: 'other-linked-task' });
     render(false, 'workspace', review, 'other-linked');
+    await settle();
     button('Start development').click();
     await settle();
-    assert(host.querySelector('dialog') === null && String(route) === 'task/other-linked-task' && Number(assigned) === 2,
-      'A linked task on someone else\'s PR opens without asking again');
+    assert(dialog() === null && String(route) === 'task/other-linked-task' && count(assigned) === 3, 'A linked task opens without asking');
     window.bridge.findPullRequestTask = async () => null;
-    render(false, 'workspace', null, 'new-review');
-    button('Review').click();
-    await settle();
-    assert(Number(reviewed) === 2, 'An unassigned review opens via the existing review service');
     render(true, 'workspace', null, 'stale');
-    button('Start development').click();
+    await settle();
+    await ask('Start development');
+    assert(field('Automation')?.value === 'CI_FIX', 'The next task starts from the last choices');
+    dialogButton('Start development').click();
     await settle();
     route = '';
     render(true, 'workspace', null, 'replacement');
-    resolveAssignment?.({ workspaceId: 'workspace', taskId: 'old-selection' });
+    answer?.resolve({ workspaceId: 'workspace', taskId: 'old-selection' });
     await settle();
-    assert(route === '', 'A late assignment cannot navigate away from a different PR');
-    for (const kind of ['development', 'review'] as const) {
-      let resolveLookup: ((value: null) => void) | undefined;
-      window.bridge.findPullRequestTask = () => new Promise(resolve => { resolveLookup = resolve; });
-      const previous = kind === 'development' ? assigned : reviewed;
-      render(true, 'workspace', null, `leave-before-${kind}-lookup`);
-      button(kind === 'development' ? 'Start development' : 'Review').click();
-      route = '#/home';
-      flushSync(() => root.render(<div>Home</div>));
-      resolveLookup?.(null);
-      await settle();
-      assert((kind === 'development' ? assigned : reviewed) === previous + 1,
-        `Leaving the PR during lookup must still create the requested ${kind} task`);
-      if (kind === 'development') resolveAssignment?.({ workspaceId: 'workspace', taskId: 'background-task' });
-      await settle();
-      assert(route === '#/home' && host.textContent === 'Home', 'Background creation must not navigate away from the new page');
-    }
-    const previousReviews = reviewed;
+    assert(route === '' && dialog() === null, 'A late assignment cannot navigate away from a different PR');
+    let resolveLookup: ((value: null) => void) | undefined;
+    window.bridge.findPullRequestTask = () => new Promise(resolve => { resolveLookup = resolve; });
+    render(true, 'workspace', null, 'leave-before-lookup');
+    await settle();
+    button('Start development').click();
+    flushSync(() => root.render(<div>Home</div>));
+    resolveLookup?.(null);
+    await settle();
+    assert(dialog() === null && count(assigned) === 4 && host.textContent === 'Home', 'Leaving before the dialog starts nothing');
     window.bridge.findPullRequestTask = async () => { throw new Error('Task lookup failed'); };
     render(true, 'workspace', null, 'lookup-error');
-    button('Review').click();
     await settle();
-    assert(host.querySelector('[role="alert"]')?.textContent === 'Task lookup failed' && !button('Review').disabled,
+    button('Start a review').click();
+    await settle();
+    assert(host.querySelector('[role="alert"]')?.textContent === 'Task lookup failed' && !button('Start a review').disabled && count(reviewed) === 1,
       'A failed lookup reports the error and allows retry without starting a duplicate');
-    assert(reviewed === previousReviews, 'Lookup errors must not create reviews');
     return 'Open distinct development and review task conversations';
   }
   finally {
     dispose();
+    window.localStorage.removeItem(taskStartKey('workspace'));
     window.bridge = original;
   }
 }
@@ -1872,46 +1878,21 @@ export async function runPullRequestEpic(): Promise<string> {
       { id: epicId, title: LONG, work: null, reference: { kind: 'ISSUE', key: 'owner/repo#55', label: '#55' } } as UnifiedWorkItem,
     ],
   };
-  const Harness = () => {
-    const epic = usePullRequestEpic('workspace', 'owner/repo', 7);
-    return epic && <>{[1600, 900].map(width => <div key={width} className="pull-detail__body pull-detail__body--overview" style={{ width }} data-width={width}>
-      <div className="pr-overview pull-request-overview" style={{ maxWidth: 1048, margin: 0, padding: '16px 24px' }}>
-        <div className="pr-overview__actions"><PullRequestEpicLink value={epic} /></div>
-        <section className="pr-timeline"><PullRequestEpicCard value={epic} /><article className="description" style={{ height: 300 }} /></section>
-      </div>
-    </div>)}</>;
-  };
+  const detail = prDetail({ repo: 'owner/repo', number: 7, author: 'viewer' });
   const zoomed: unknown[] = [];
   const onZoom = (event: Event): void => { zoomed.push((event as CustomEvent).detail); };
   window.addEventListener(ZOOM_REFERENCE, onZoom);
   try {
-    flushSync(() => root.render(<Harness />));
-    await until(() => host.querySelector('.pr-epic-card') !== null, 'The Epic of the PR\'s task is found');
-    const shown = (width: number, selector: string) => getComputedStyle(fixtureElement(`[data-width="${width}"] ${selector}`, host)).display !== 'none';
-    assert(shown(1600, '.pr-epic-card') && !shown(1600, '.pr-epic-link'), 'A wide page shows the card in its margin instead of the link');
-    assert(!shown(900, '.pr-epic-card') && shown(900, '.pr-epic-link'), 'A narrow page shows the link above the description instead of the card');
-    const card = fixtureElement('[data-width="1600"] .pr-epic-card', host);
-    const description = fixtureElement('[data-width="1600"] .description', host);
-    assert(card.getBoundingClientRect().top === description.getBoundingClientRect().top, 'The card lines up with the description card');
-    const page = fixtureElement('[data-width="1600"]', host).getBoundingClientRect();
-    const box = card.getBoundingClientRect();
-    assert(box.width > 260 && box.right <= page.right - 16, `A wider page widens the card within its margin: ${box.width}, ${page.right - box.right}`);
-    const lines = fixtureElement('.pr-epic-card__title span', card).getBoundingClientRect().height / 19;
-    assert(lines === 2, `A long Epic title takes two lines of the card: ${lines}`);
-    const flag = fixtureElement('[data-width="900"] .pr-epic-link svg', host).getBoundingClientRect().width;
-    assert(flag === 16, `A long Epic title never squeezes the link's icon: ${flag}`);
-    const counts = fixtureElement('.pr-epic-card__counts', card);
-    assert(counts.textContent === '1/4' && counts.title === '1 of 4 done · 1 in progress', `Progress leaves dropped work out: ${counts.textContent} (${counts.title})`);
-    assert(!fixtureElement<HTMLDetailsElement>('details', card).open, 'Next tasks start folded');
-    const next = [...card.querySelectorAll('.pr-epic-card__next li button')].map(item => item.textContent);
-    assert(JSON.stringify(next) === '["Ready work"]', `Only work waiting on nothing open is next: ${JSON.stringify(next)}`);
-    fixtureElement('.pr-epic-card__title', card).click();
-    fixtureElement('.pr-epic-card__next li button', card).click();
-    fixtureElement('[data-width="900"] .pr-epic-link', host).click();
-    const issue = { kind: 'issue', workspaceId: 'workspace', repo: 'owner/repo', number: 55 };
-    assert(JSON.stringify(zoomed) === JSON.stringify([issue, { kind: 'work', workspaceId: 'workspace', itemId: 'Ready work' }, issue]),
-      `The Epic and its next work open over the page: ${JSON.stringify(zoomed)}`);
-    return 'Show the Epic of a PR beside or inside the page';
+    host.style.width = '320px';
+    flushSync(() => root.render(<PullDetails pr={pr({ repo: 'owner/repo', number: 7, origin: 'AUTHORED' })} detail={detail} workspaceId="workspace" over={false}
+      work={{ tasks: [], start: [], task: null, related: { items: [] }, onPick: () => {} }} onRefresh={async () => {}} onDetailUpdate={() => {}} />));
+    await until(() => host.querySelector('[title^="Open Epic"]') !== null, 'The Epic of the PR\'s task is found');
+    const epic = fixtureElement<HTMLButtonElement>('[title^="Open Epic"]', host);
+    assert(epic.textContent === `${LONG}1/4`, `The Epic is named with its progress, dropped work left out: ${epic.textContent}`);
+    assert(epic.getBoundingClientRect().right <= host.getBoundingClientRect().right && fixtureElement('small', epic).checkVisibility(), 'A long Epic title is cut before its progress');
+    epic.click();
+    assert(JSON.stringify(zoomed) === JSON.stringify([{ kind: 'issue', workspaceId: 'workspace', repo: 'owner/repo', number: 55 }]), `The Epic opens over the page: ${JSON.stringify(zoomed)}`);
+    return 'Name the Epic of a PR beside its page';
   }
   finally {
     window.removeEventListener(ZOOM_REFERENCE, onZoom);
@@ -2011,6 +1992,24 @@ export async function runAskBarRoom(): Promise<string> {
     content.style.width = '1400px';
     await settle();
     assert(meeting().startsWith('56px 32 ') && Number(meeting().split(' ')[2]) >= 12, `A wide pane keeps the mark too, so the title has the room: ${meeting()}`);
+    // With room the details stand beside the cards; without it they wait, and lie over them once asked for. Each choice is kept.
+    const details = () => content.querySelector<HTMLElement>('.pull-details');
+    const cards = () => fixtureElement('.pull-columns__page', content).getBoundingClientRect();
+    const toggle = async () => { fixtureElement<HTMLButtonElement>('.work-head__details button', content).click(); await settle(); };
+    await until(() => details() !== null, 'A page with room has its details beside it');
+    assert(Math.abs((details()?.getBoundingClientRect().left ?? 0) - cards().right) <= 1, 'The details stand beside the cards');
+    await toggle();
+    assert(details() === null, 'The header\'s button puts the details away');
+    content.style.width = '1040px';
+    await settle(); await settle();
+    assert(details() === null, 'A narrow page keeps its whole width');
+    await toggle();
+    assert(details()?.classList.contains('is-over') === true && (details()?.getBoundingClientRect().left ?? 0) < cards().right, 'Asked for, they lie over the cards');
+    await toggle();
+    content.style.width = '1400px';
+    await settle(); await settle();
+    assert(details() === null, 'A wide page remembers they were put away');
+    await toggle();
     // With a running task and a comment to send, the header still ends before the mark.
     flushSync(() => root.unmount());
     crowded = true;
@@ -2018,8 +2017,8 @@ export async function runAskBarRoom(): Promise<string> {
     flushSync(() => crowdedRoot.render(<PullsScreen />));
     try {
       await until(() => content.querySelector('.work-head__number') !== null, 'The pull request opens in the details pane');
-      const submit = () => [...content.querySelectorAll<HTMLButtonElement>('.pull-detail__next button')].find(button => button.textContent?.startsWith('Submit review'));
-      await until(() => content.querySelector('.work-live') !== null && submit() !== undefined, 'The header shows the run, and the tabs end in Submit review');
+      const submit = () => [...content.querySelectorAll<HTMLButtonElement>('.work-head__tools button')].find(button => button.ariaLabel?.startsWith('Submit review'));
+      await until(() => content.querySelector('.pull-details [data-status="running"]') !== null && submit() !== undefined, 'The details show the run, and the header ends in Submit review');
       await until(() => meeting().startsWith('56px 32 '), 'A busy pane has the bar rest as its mark')
         .catch(() => assert(false, `A busy pane has the bar rest as its mark: ${meeting()}`));
       assert(Number(meeting().split(' ')[2]) >= 12, `The crowded pane's buttons end before the mark: ${meeting()}`);
@@ -2056,8 +2055,7 @@ export async function runTitleEdit(): Promise<string> {
       return answer.promise;
     },
   };
-  const render = () => flushSync(() => root.render(<PullRequestHeader key={detail.number} pr={remotePullRequest(detail, 'viewer')} compact={false} task={null}
-    related={{ items: [] }} onPickRelated={() => {}} refreshing={false}
+  const render = () => flushSync(() => root.render(<PullRequestHeader key={detail.number} pr={remotePullRequest(detail, 'viewer')} beside compact={false} refreshing={false}
     detail={detail} onRefresh={async () => {}} onDetailUpdate={(repo, number, update) => {
       if (repo === detail.repo && number === detail.number) { detail = update(detail); render(); }
     }} />));
@@ -2080,8 +2078,8 @@ export async function runTitleEdit(): Promise<string> {
     render(); await settle();
     const heading = fixtureElement<HTMLElement>('.work-head__title', host);
     const tools = fixtureElement<HTMLElement>('.work-head__tools', host);
-    assert(heading.textContent === `${detail.title} #${detail.number}` && heading.getBoundingClientRect().right <= tools.getBoundingClientRect().left,
-      'The whole title shows before the header\'s controls, ending in its number');
+    assert(heading.textContent === `${detail.title} #${detail.number}` && heading.getBoundingClientRect().top >= tools.getBoundingClientRect().bottom - 1
+      && heading.scrollWidth <= heading.clientWidth, 'The whole title shows under the header\'s controls, ending in its number');
     await edit();
     assert(input().value === detail.title && document.activeElement === input(), 'Editing must focus and prefill the current title');
     const editorBounds = input().getBoundingClientRect();

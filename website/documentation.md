@@ -34,7 +34,7 @@ release notes.
 2. Follow the setup guide to connect GitHub or GitLab and, if you like, an agent.
 3. For GitHub, choose **Workspaces → New workspace** and pick a repository.
    For GitLab, follow [Set up a GitLab workspace](#set-up-a-gitlab-workspace).
-4. Open **Pull requests**, select a PR, and choose **Changes** under its title.
+4. Open **Pull requests**, select a PR, and choose **Changes** in its header.
 
 ### Update Shifting
 
@@ -883,7 +883,7 @@ reopen it. Each action leaves its own receipt, and a refusal that a page can
 settle opens that page.
 
 Ask it to work on one of your own pull requests and it uses that PR's
-development task, as the PR's **Start development** button does, and sends your
+development task, as **Start development** in the PR's details does, and sends your
 words there. A task started some other way can't be linked to a PR later.
 
 Ask it to backport a pull request into a repository and it starts a
@@ -986,17 +986,17 @@ download that translation. Hover the finished words to see what you said.
 
 ## Review a pull request
 
-The PR page and task panel share four tabs. Choose **Pull request**,
-**Changes**, **Summary**, or **Code**.
+A pull request has four views, in the header that stays at the top:
+**Overview**, **Changes**, **Summary** and **Code**.
 
 1. Open **Pull requests** and filter, or search by title, `#number`, or
    `@author`. The bell on a row (**Monitor PR**) follows its updates.
-2. Read activity in the **Pull request** view. Inspect files in **Changes**.
-3. Select diff lines, choose **Add to review**, then **Submit review** in the
-   Changes toolbar.
-4. Merge from the box at the end of the PR's activity. It folds checks to
-   counts (unfold them for **Show log** and **Open in browser**), lists
-   conflicting files, and offers one action. **Merge** asks once before
+2. Read activity in **Overview**. Inspect files in **Changes**.
+3. Select diff lines, choose **Add to review**, then the green **Submit** in the
+   header. On someone else's PR it is always there, to approve, comment or ask
+   for changes.
+4. Choose **Merge** in the header. It says what merging waits on: checks,
+   approvals and any conflicting files. **Merge** asks once before
    merging. **Merge when ready** uses GitHub auto-merge when available.
    **Queued in Shifting** means you need to keep Shifting running while it
    waits for checks. Once they pass, Shifting adds the PR to the target
@@ -1018,9 +1018,19 @@ under your words rewrites them, and **Discard** brings yours back. A private
 question to an agent has a one-line box marked **Private** instead. Files can't be
 added from Shifting; add them on the PR's GitHub page.
 
+The details beside the page list its reviewers, checks, tasks, labels, linked
+issues and pull requests, and its assignees, milestone and Epic. They show on
+every view while the page is wide enough. The panel icon in the header hides them
+until you leave the page, and opens them over a narrow one. **+** on a part adds
+to it, and a check shows its log and opens in the browser.
+
+The button under the title says where the pull request stands. Click it to make
+it a **Draft**, **Open** or **Closed**; a merged one can't change.
+
 To update **Reviewers** or **Assignees**, search and select each person (or
 reviewer team), then choose **Save changes** to apply the selection together.
-**Cancel** or closing the picker discards unsaved selections.
+**Cancel** or closing the picker discards unsaved selections. Linking an issue
+adds a line such as **Closes #123** to the description.
 
 <a id="explore-locally"></a>
 
@@ -1065,25 +1075,23 @@ Unsaved edits, running tests, pending operations, and open terminal sessions
 keep the runtime alive. A silent terminal is still protected; use `exit` when
 you are finished with its shell.
 
-A pull request and its task share one header: the title, then its state,
-author, repository, branches and checks, with the tabs under it. Click the
-branch to copy its name. The checklist icon shows or hides the task, and the
-pull request icon shows or hides the pull request, so you can read either one
-alone or both side by side. Once a PR has a development task and a review,
-**Dev** and **Review** above the conversation switch between them.
+A pull request's tasks are listed in its details: one develops it, one reviews
+it. Open one and its conversation takes the left side, with the pull request in a
+tab on the right. **+** beside the tabs opens another pull request or an issue
+there, and each closes with its own **×**. Close the task to read the pull
+request alone, or the pull request to give the task the page.
 
-The chip at the end of that line says where the work came from and how many pull
-requests it has. Click it to open the ticket, the task or another pull request,
-or to link one. While the agent runs, the line ends with how long it has taken
-and the tokens in and out. They go away when it finishes; if it needs you,
-**Needs your decision** takes their place.
+While the agent runs, the line above the message box says how long it has taken
+and the tokens in and out. Click the branch under a pull request's title to copy
+its name.
 
-On your own PR, **Start development** at the end of the tabs starts its agent
-task. On someone else's, **Review** starts a review task. **…** holds the
-rest: opening it on GitHub, the title, draft state, private threads and
-**Refresh**, and beside a task, **Rename**, **Mark complete** and **Archive**.
-Starting development on someone else’s PR asks first; the agent works on its
-own local branch and pushes nothing unless you ask.
+The code and eye icons in the header, like **Task** in the details, open the
+development task and the review. A green dot means there is one. Without one, a
+dialog asks which provider, model and effort to start on, and how far development
+may go by itself. On someone else’s PR the agent works on its own local branch and
+pushes nothing unless you ask. **…** in the header holds the rest: opening the PR
+on GitHub, the title, private threads and **Refresh**. The task's own **…** has
+**Rename**, **Mark complete** and **Archive**.
 
 A development task's **Summary** shows the [brief](#pull-request-brief) of its
 work beside the task's reviewer.
@@ -1189,8 +1197,8 @@ Watch the repository and pick a ready Review model first.
    wrong, then shows the fix; it is never posted.
    **Ask** on a finding opens a private discussion about it; the chat icon in
    the review's head asks about the review as a whole.
-   Above the findings, and above the merge box on the pull request's
-   overview, the review says whether to merge: **Not yet** (an open Critical,
+   Above the findings, and behind **Merge** in the pull request's header, the
+   review says whether to merge: **Not yet** (an open Critical,
    High or Medium finding, a comment of yours not addressed, failing checks,
    conflicts, or tests that pass with the change undone), **Needs your look**,
    or **Ready**. The arrow lists its reasons and the reviewer's own sentence.
@@ -1200,7 +1208,7 @@ Watch the repository and pick a ready Review model first.
    write join those findings in the same saved draft, and **My draft review**
    in Summary lists them. Home, Changes, Summary, and Tears of time show the
    draft's contents. You can edit or remove a comment from the draft, then use
-   **Submit review** to preview and publish its comments and summary. A
+   **Submit** to preview and publish its comments and summary. A
    finding's **More** menu has **Edit text before posting**, **Post now** for
    that one comment, and **Request fix → Send to developer**, which asks the
    development agent to fix it instead.
@@ -1661,7 +1669,7 @@ contribution is your work, not only the agent's.
 
 While a task works, **Steer** adds guidance to the turn, **Run next** lines up
 your words for the one after, and **Stop** interrupts. Check **Changes** and the
-tests before **Mark complete** in the header's **…** menu.
+tests before **Mark complete** in the task's **…** menu.
 
 When the agent works to a plan, a small line above the composer shows how far it
 is: one piece for each step, green when done. A light runs along it while the
@@ -1869,9 +1877,10 @@ guidance and lets a task start work there.
 
 When a task starts work in a related repository, its card leads with that
 task's pull request, checks and description; **Open task** opens the task over
-the current one, and Esc returns. The chip in the header lists the pull
-requests around a task: its own, those of tasks it started or that started it,
-those its messages mention, and ones you add with **Link pull request**. Links stay in Shifting; nothing is written to GitHub.
+the current one, and Esc returns. **Linked pull requests** in a pull request's
+details lists those around its task: those of tasks it started or that started
+it, those its messages mention, and ones you add with **+**. Links stay in
+Shifting; nothing is written to GitHub.
 
 1. In **Commits → History**, pick upstream commits or a merged PR.
 2. Choose **Cherry-pick**, check the **Dry run**, then **Start cherry-pick**.

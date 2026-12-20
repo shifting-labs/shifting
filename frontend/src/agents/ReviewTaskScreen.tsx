@@ -14,15 +14,16 @@
 import { Button } from '@shifting/ui/slate';
 import { Pin, PinOff } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import PullsScreen, { PullDetailViews } from '../pulls/PullsScreen';
-import PullRequestHeader from '../pulls/PullRequestHeader';
-import type { HeaderTab } from '../pulls/PullRequestViews';
+import PullsScreen from '../pulls/PullsScreen';
+import PullRequestViews, { ChangesTools, type HeaderTab } from '../pulls/PullRequestViews';
+import { zoomReference } from '../githubReference';
 import AgentReviewTab, { type ReviewNavigationTarget } from '../pulls/agent-review/AgentReviewTab';
 import CodeTestsTab from '../pulls/code-tests/CodeTestsTab';
 import WorktreeChanges from '../pulls/code-tests/WorktreeChanges';
 import TaskPaneDivider, { useTaskPane } from './TaskPaneDivider';
 import TaskHeader from './TaskHeader';
-import { RelatedPrView, useRelatedPullRequests } from './RelatedPullRequests';
+import RelatedPrView from './RelatedPrView';
+import { useRelatedPullRequests } from './RelatedPullRequests';
 import { ConfirmDialog } from '../ConfirmDialog';
 import type { IdeUnsavedChanges } from '../ide/contracts';
 import UnsavedChanges from '../ide/UnsavedChanges';
@@ -128,8 +129,8 @@ function LocalReviewWorkspace({ review, onReviewChange, onBack, headerAction }: 
     </section>
     <TaskPaneDivider pane={pane} />
     <section className="pull-detail agt-panel" style={{ width: pane.width }} aria-label="WorkBench">
-      <PullDetailViews pr={null} tab={tab === 'agents' || tab === 'discussions' ? null : tab} onTab={setTab}
-        agentTab={<span className="tb-slot" ref={setAgentTabTarget} />} onChangesToolbar={setChangesToolbar} />
+      <PullRequestViews tab={tab === 'agents' || tab === 'discussions' ? null : tab} changes="changes" onTab={setTab}><span className="tb-slot" ref={setAgentTabTarget} /></PullRequestViews>
+      {tab === 'changes' && <ChangesTools onToolbar={setChangesToolbar} />}
       <div className="agt-panel__scroll" ref={setAgentBodyTarget} hidden={tab !== 'agents' && tab !== 'discussions'} />
       <div className="pull-detail__body pull-detail__review" hidden={tab !== 'review'}>
         <AgentReviewTab workspaceId={review.workspaceId} viewer={null} review={review} onReviewChange={onReviewChange}
@@ -144,9 +145,8 @@ function LocalReviewWorkspace({ review, onReviewChange, onBack, headerAction }: 
         <CodeTestsTab workspaceId={review.workspaceId} review={review} onReviewChange={onReviewChange}
           active={tab === 'code'} ownReviewStream={false} onUnsavedChange={changes => { unsaved.current = changes; }} />
       </div>}
-      {tab === 'overview' && taskPr !== undefined ? <div className="pull-detail__body"><RelatedPrView key={`${taskPr.repo}#${taskPr.pullRequest?.number}`} shown={taskPr}
-          renderHeader={({ pr, detail, workspaceId, loading, refresh, update }) => <PullRequestHeader pr={pr} detail={detail} workspaceId={workspaceId} compact task={null}
-            related={related} onPickRelated={() => {}} refreshing={loading} onRefresh={refresh} onDetailUpdate={update} />} /></div>
+      {tab === 'overview' && taskPr?.pullRequest != null ? <RelatedPrView key={`${taskPr.repo}#${taskPr.pullRequest.number}`} repo={taskPr.repo} number={taskPr.pullRequest.number}
+          work={{ tasks: [], start: [], task: null, related, onPick: item => { if (item.pullRequest !== null) zoomReference({ kind: 'pull', repo: item.repo, number: item.pullRequest.number }); } }} />
         : (tab === 'overview' || tab === 'files') && <div className="agt-panel__empty">No pull request is linked to this local review.</div>}
     </section>
     {discard !== null && <ConfirmDialog title="Discard unsaved changes?" confirmLabel="Discard"

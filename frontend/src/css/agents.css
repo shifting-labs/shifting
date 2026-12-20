@@ -358,6 +358,9 @@
   margin: 0 auto var(--space-1-5);
 }
 .agt-auto-row .agt-pr-chip { margin: 0 0 0 auto; }
+/* What the task made, while none of it is open beside the conversation. */
+.agt-outs { display: flex; width: 100%; max-width: 760px; flex-wrap: wrap; gap: var(--space-2); margin: 0 auto var(--space-2); }
+:root .agt-outs > [data-slot="button"] { height: 28px; border-radius: var(--radius-full); }
 
 .agt-state.is-recovery {
   color: var(--warning-text);
@@ -2274,6 +2277,7 @@
 }
 
 /* The diff brings its own toolbar and scroller, so it fills the frame instead of a second one. */
+.agt-panel__flush[hidden] { display: none; }
 .agt-panel__flush {
   display: flex;
   flex: 1;

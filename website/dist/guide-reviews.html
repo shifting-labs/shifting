@@ -70,9 +70,9 @@
           <section id="pull-requests">
             <h2>Review a pull request</h2>
             <p>
-              The PR page and the task panel share four tabs: <strong>Pull
-              request</strong>, <strong>Changes</strong>,
-              <strong>Summary</strong>, and <strong>Code</strong>.
+              A pull request has four views, in the header that stays at the
+              top: <strong>Overview</strong>, <strong>Changes</strong>,
+              <strong>Summary</strong> and <strong>Code</strong>.
             </p>
             <ol>
               <li>
@@ -81,16 +81,16 @@
                 on a row (<strong>Monitor PR</strong>) follows its updates.
               </li>
               <li>
-                Read activity in the <strong>Pull request</strong> view.
-                Inspect files in <strong>Changes</strong>.
+                Read activity in <strong>Overview</strong>. Inspect files in
+                <strong>Changes</strong>.
               </li>
               <li>
                 Select diff lines, choose <strong>Add to review</strong>, then
-                <strong>Submit review</strong> in the Changes toolbar.
+                the green <strong>Submit</strong> in the header.
               </li>
               <li>
-                Merge from the box at the end of the activity. It shows checks
-                and conflicts. <strong>Fix conflicts</strong> asks the
+                Choose <strong>Merge</strong> in the header. It says what
+                merging waits on. <strong>Fix conflicts</strong> there asks the
                 developer agent to resolve them.
               </li>
             </ol>
@@ -103,6 +103,18 @@
               new commit or a change of target branch stops the local request.
               Choose <strong>Cancel</strong> to stop waiting or
               <strong>Remove</strong> to leave GitHub's queue.
+            </p>
+            <p>
+              The details beside the page list its reviewers, checks, tasks,
+              labels, linked issues and pull requests, while the page is wide
+              enough. The panel icon in the header shows or hides them, and
+              <strong>+</strong> on a part adds to it.
+            </p>
+            <p>
+              The button under the title says where the pull request stands.
+              Click it to make it a <strong>Draft</strong>,
+              <strong>Open</strong> or <strong>Closed</strong>; a merged one
+              can’t change.
             </p>
             <p>
               <strong>Comment now</strong> and <strong>Reply</strong> publish at
@@ -138,27 +150,19 @@
               </li>
             </ul>
             <p>
-              A pull request and its task share one header, with the tabs under
-              it. The checklist icon shows or hides the task, and the pull
-              request icon shows or hides the pull request, so you can read
-              either one alone or both side by side. Once a PR has a development
-              task and a review, <strong>Dev</strong> and
-              <strong>Review</strong> above the conversation switch between
-              them.
+              A pull request's tasks are listed in its details. Open one and its
+              conversation takes the left side, with the pull request in a tab on
+              the right. <strong>+</strong> beside the tabs opens another pull
+              request or an issue there. Close the task to read the pull request
+              alone, or the pull request to give the task the page.
             </p>
             <p>
-              The chip at the end of the line under the title says where the
-              work came from and how many pull requests it has. Click it to open
-              one, or to link another. While the agent runs, the line ends with
-              how long it has taken and the tokens in and out; if it needs you,
-              <strong>Needs your decision</strong> takes their place.
-            </p>
-            <p>
-              On your own PR, <strong>Start development</strong> starts its agent
-              task. On someone else’s, <strong>Review</strong> starts a review
-              task. <strong>…</strong> holds the rest. Starting development on
-              someone else’s PR asks first. The agent works on its own local
-              branch and pushes nothing unless you ask.
+              The code and eye icons in the header open the development task and
+              the review. Without one, a dialog asks which provider, model and
+              effort to start on. <strong>…</strong> holds the rest. While the
+              agent runs, the line above the message box says how long it has
+              taken and the tokens in and out. On someone else’s PR the agent
+              works on its own local branch and pushes nothing unless you ask.
             </p>
             <p>
               A development task's <strong>Summary</strong> shows the
@@ -308,7 +312,7 @@
               <li>
                 A completed pull request review adds its eligible inline
                 findings to your pending review; <strong>Add to review</strong>
-                adds one it left out. <strong>Submit review</strong> previews
+                adds one it left out. <strong>Submit</strong> previews
                 and publishes them. A finding's <strong>More</strong> menu has
                 <strong>Edit text before posting</strong>, <strong>Post
                 now</strong> for that one comment, and <strong>Request fix →

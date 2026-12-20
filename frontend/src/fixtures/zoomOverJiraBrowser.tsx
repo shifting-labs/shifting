@@ -289,6 +289,7 @@ async function expandedIssueBesideWorkList(): Promise<void> {
       if (list) assert(onTop(element('[aria-label="Filter work (/)"]', list)), 'The visible work list accepts input');
       assert(element('.app-content').closest('[inert]') !== null, 'The page under the issue waits');
     };
+    await until(() => onTop(button('Exit full screen', card)), 'The Assistant rests as its mark, clear of the card\'s controls');
     check(true, window.innerWidth);
     toggle.click(); await settle();
     check(false, window.innerWidth);

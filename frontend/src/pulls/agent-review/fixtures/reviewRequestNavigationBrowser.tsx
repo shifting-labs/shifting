@@ -197,7 +197,7 @@ export async function run(): Promise<string[]> {
     await open('turn-review', `[data-review-card="${current.id}:details"]`);
     assert(target(`[data-review-card="${current.id}:details"]`).matches(activityPanel) && button(pane, 'Summary').getAttribute('aria-selected') === 'true',
       'The review request must open its run’s Activity in Summary');
-    button(pane, `Pull request #${review.number}`).click(); await settle();
+    button(pane, 'Overview').click(); await settle();
     await open('turn-commit', `[data-review-card="${current.id}:ask"]`);
     const thread = target(`[data-review-card="${current.id}:ask"]`);
     assert(thread.matches(askPanel) && pane.querySelector(activityPanel) === null, 'A question about no finding must open the review’s one thread in place of Activity');
@@ -235,12 +235,14 @@ export async function run(): Promise<string[]> {
     assert(toggle.getAttribute('aria-expanded') === 'true' && replyCard.querySelector('.agt-instruction__prompt > pre')?.textContent === internal,
       'The separate disclosure must expose the exact sent prompt');
     results.push('Repeated clicks, older-run identity and sent-prompt disclosure work');
-    const head = fixtureElement<HTMLElement>('.work-head', host, 'One header must name the pull request over both sides');
-    assert(head.querySelector('.work-head__number')?.textContent === ` #${review.number}` && head.getBoundingClientRect().bottom <= conversation.getBoundingClientRect().top,
-      'The header names the pull request above the conversation and the pull request');
-    fixtureElement<HTMLButtonElement>('[aria-label="Hide the pull request"]', head, 'The header folds the pull request').click(); await settle();
-    assert(pane.isConnected === false && conversation.offsetWidth === head.offsetWidth, 'Folding the pull request gives the conversation the page');
-    results.push('One header names the pull request and folds it away');
+    const tabs = fixtureElement<HTMLElement>('[aria-label="Open pages"]', host, 'The pull request is a page beside the conversation');
+    assert(host.querySelector('.work-head__number')?.textContent === ` #${review.number}` && tabs.getBoundingClientRect().left >= conversation.getBoundingClientRect().right - 1,
+      'Its tab and its header name the pull request beside the conversation');
+    fixtureElement<HTMLButtonElement>(`[aria-label="Close #${review.number}"]`, tabs, 'The tab closes the pull request').click(); await settle();
+    assert(pane.isConnected === false && conversation.offsetWidth === conversation.parentElement?.offsetWidth, 'Closing the pull request gives the conversation the page');
+    button(conversation, `#${review.number}`).click(); await settle();
+    assert(host.querySelector('[aria-label="Open pages"]') !== null, 'The conversation brings its pull request back');
+    results.push('The pull request opens and closes as a tab beside its review');
     return results;
   }
   finally { dispose(); Object.assign(window, { bridge: previous }); }

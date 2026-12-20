@@ -313,7 +313,7 @@ async function scenario(mode: 'idle' | 'queued' | 'unsent' | 'published'): Promi
         'A private reply and agent answer must remain in the same persistent card');
       button(localCard, 'Resolve').click(); await settle();
       assert(saved.get(request.id)?.resolved === true, 'User resolution must be persisted');
-      const prTab = host.querySelector<HTMLButtonElement>('[role="tab"][aria-label="Pull request #7"]') ?? undefined;
+      const prTab = host.querySelector<HTMLButtonElement>('[role="tab"][aria-label="Overview"]') ?? undefined;
       assert(prTab !== undefined, 'The same task must expose its PR timeline');
       prTab.click(); await settle();
       const timelineCard = host.querySelector<HTMLElement>('.pr-timeline [data-local-review-thread]');
@@ -341,7 +341,7 @@ async function scenario(mode: 'idle' | 'queued' | 'unsent' | 'published'): Promi
       const earlierRequest = [...host.querySelectorAll<HTMLButtonElement>('.agt-instruction__open')]
         .find(candidate => candidate.textContent?.includes('Earlier limitations'));
       assert(earlierRequest !== undefined, 'Questions once asked on a summary card must retain their transcript navigation');
-      host.querySelector<HTMLButtonElement>('[aria-label="Hide the pull request"]')?.click(); await settle();
+      host.querySelector<HTMLButtonElement>('[aria-label="Open pages"] [aria-label^="Close #"]')?.click(); await settle();
       assert(host.querySelector('.agt-panel') === null, 'Fixture must exercise navigation from a hidden panel');
       earlierRequest.click(); await settle();
       const earlierCard = host.querySelector<HTMLDetailsElement>('.agt-panel .agr-local-comments [data-local-review-thread="earlier-learning-thread"]');

@@ -16,12 +16,13 @@ import { assert, button, changeInput, element, settle, until } from '../../fixtu
 import { createFixtureRoot } from '../../fixtures/reactFixture';
 import type { Bridge, PullRequestDetailDto } from '../../types';
 import type { PullDetailUpdater } from '../pullDetail';
-import PullOverview from '../PullOverview';
-import PullRequestHeader from '../PullRequestHeader';
+import PullDetails from '../PullDetails';
 import { pr, prDetail } from './pullRequest';
 import '../../css/base.css';
 
 type Kind = 'reviewers' | 'assignees';
+
+const opener = (host: ParentNode, kind: Kind | 'labels') => element<HTMLButtonElement>(kind === 'assignees' ? '.pull-details__value' : `[aria-label="Add ${kind}"]`, host);
 
 // The page copies the bridge when it first renders, so a scenario's own stubs go in before it mounts.
 function mount(failReviewerCall = 0, holdWrites = false, stubs: Partial<Bridge> = {}) {
@@ -55,17 +56,13 @@ function mount(failReviewerCall = 0, holdWrites = false, stubs: Partial<Bridge> 
   const apply: PullDetailUpdater = (repo, number, update) => {
     if (repo === detail.repo && number === detail.number) { detail = update(detail); render(); }
   };
-  const render = () => flushSync(() => root.render(<>
-    <PullRequestHeader pr={pr({})} detail={detail} compact={false} task={null} related={{ items: [] }} onPickRelated={() => {}} refreshing={false} onRefresh={async () => {}} onDetailUpdate={apply} />
-    <PullOverview pr={pr({})} detail={detail} onRefresh={async () => {}} onDetailUpdate={apply} />
-  </>));
+  const render = () => flushSync(() => root.render(<PullDetails pr={pr({})} detail={detail} over={false} work={{ tasks: [], start: [], task: null, related: { items: [] }, onPick: () => {} }}
+    onRefresh={async () => {}} onDetailUpdate={apply} />));
   render();
   const search = (kind: Kind) => element<HTMLInputElement>(`[aria-label="Search ${kind}"]`, host);
   const option = (login: string) => element<HTMLButtonElement>(`[role="option"][aria-label="${login}"]`, host);
   const open = async (kind: Kind) => {
-    const index = kind === 'reviewers' ? 0 : 1;
-    const chip = host.querySelectorAll<HTMLButtonElement>('.pr-meta__chip')[index];
-    assert(chip !== undefined, 'The metadata chip must be visible');
+    const chip = opener(host, kind);
     chip.click(); await settle();
   };
   const choose = async (kind: Kind, login: string) => {
@@ -168,7 +165,7 @@ export async function runPickerLoading(): Promise<string> {
   });
   try {
     await settle(); await f.open('reviewers');
-    const labels = f.host.querySelectorAll<HTMLButtonElement>('.pr-meta__chip')[2];
+    const labels = opener(f.host, 'labels');
     assert(labels.disabled, 'A pending people fetch must block switching to an unloaded picker');
     labels.click(); await settle();
     assert(f.host.querySelector('[aria-label="Search reviewers"]') !== null, 'A blocked switch keeps the current picker visible');
@@ -218,7 +215,7 @@ export async function runPendingSave(): Promise<string> {
     const save = button('Save changes', f.host);
     save.click(); save.click(); await settle();
     assert(f.reviewerWrites.length === 1 && save.disabled && button('Cancel', f.host).disabled
-      && [...f.host.querySelectorAll<HTMLButtonElement>('.pr-meta__chip')].every(chip => chip.disabled),
+      && (['reviewers', 'assignees', 'labels'] as const).every(kind => opener(f.host, kind).disabled),
     'A pending save must block duplicate submission, cancellation and switching pickers');
     f.search('reviewers').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
     document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
@@ -248,11 +245,10 @@ export async function runLinkedIssue(): Promise<string> {
   });
   try {
     f.refresh(value => ({ ...value, body: 'Fixes #7' }));
-    const chip = element<HTMLButtonElement>('.work-head .rel-chip', f.host);
-    assert(chip.textContent === '#7', 'The header says which issue the description closes');
-    chip.click();
-    await until(() => f.host.querySelector('[aria-label="Started from"] .rel-row')?.textContent === '#7Wrong rows from issue 7', 'The list must show its title once it is read');
-    assert(reads === 1, `The header and the description must share one read, not ${reads}`);
+    const issue = () => f.host.querySelector('[aria-label="Linked issues"] .pull-details__row');
+    assert(issue()?.textContent?.startsWith('#7') === true, 'The details name the issue the description closes');
+    await until(() => issue()?.textContent?.startsWith('Wrong rows from issue 7') === true && issue()?.querySelector('.is-closed') !== null, 'It shows its title and that it is closed once it is read');
+    assert(reads === 1, `One issue takes one read, not ${reads}`);
     return 'Passed';
   }
   finally { f.dispose(); }

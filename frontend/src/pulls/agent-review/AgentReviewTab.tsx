@@ -92,6 +92,8 @@ export type SummaryBrief = {
   /** The row that offers to write the brief until there is a pane for it; `start` asks for the taller row the two starts share. */
   row: (start: boolean) => ReactNode;
   guide?: ReactNode;
+  /** What the change does, as an agent read it before. */
+  intent?: ReactNode;
   /** Whether the brief's pane shares the area, so the review is one of two columns. */
   beside: boolean;
   /** Whether the brief has the whole area and the review is folded to a rail. */
@@ -942,6 +944,7 @@ export default function AgentReviewTab({
         {head}
         <ReviewCommentIndex className="agr-summary sm-cards" ref={cardsRef}>
           <div className="sm-inner" onClickCapture={followLink}>
+            {brief?.intent}
             {review.mergeVerdict != null && <MergeVerdict verdict={review.mergeVerdict} />}
             {run !== null && reportRunId !== null && run.id !== currentRun?.id && notice('neutral', Clock, `Earlier review · head ${shortSha(run.headSha)}`,
               <Button variant="outline" size="sm" type="button" className="sm-btn" onClick={() => setReportRunId(null)}>Show latest review</Button>)}
@@ -1067,9 +1070,9 @@ export default function AgentReviewTab({
 export function ReviewStartFrame({ brief, after, children }: { brief: SummaryBrief | undefined; after?: ReactNode; children: ReactNode }) {
   const local = <div className="sm-start__local"><LocalNote /></div>;
   return brief?.beside === true ? <div className="agr-pane sm-review sm-col is-beside" hidden={brief.folded}>
-    <div className="sm-scroll"><div className="sm-inner"><div className="sm-rows">{children}{brief.guide}</div>{local}{after}</div></div>
+    <div className="sm-scroll"><div className="sm-inner">{brief.intent}<div className="sm-rows">{children}{brief.guide}</div>{local}{after}</div></div>
   </div> : <div className="sm-center" hidden={brief?.folded}>
-    <div className="sm-start"><div className="sm-rows">{brief?.row(true)}{children}{brief?.guide}</div>{local}{after}</div>
+    <div className="sm-start">{brief?.intent}<div className="sm-rows">{brief?.row(true)}{children}{brief?.guide}</div>{local}{after}</div>
   </div>;
 }
 

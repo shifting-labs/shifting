@@ -116,12 +116,18 @@ export async function runScenarios(
   return results;
 }
 
-/** Opens the page header's menu and finds a choice in it. */
+/** Opens the menu of the pull request's header, or of its task's bar, and finds a choice in it. */
 export async function headerChoice(label: string, root: ParentNode = document): Promise<HTMLButtonElement> {
-  const head = [...root.querySelectorAll<HTMLElement>('.work-head')].find(candidate => candidate.offsetHeight > 0);
-  assert(head !== undefined, 'The page has no header');
+  const heads = [...root.querySelectorAll<HTMLElement>('.work-head, .task-bar')].filter(candidate => candidate.offsetHeight > 0);
+  assert(heads.length > 0, 'The page has no header');
   const choice = () => [...document.querySelectorAll<HTMLButtonElement>('.atn-menu__item')].find(item => item.querySelector('.atn-menu__text')?.textContent === label);
-  if (document.querySelector('.atn-menu') === null) { button('More', head).click(); await settle(); }
+  for (const head of heads) {
+    if (choice() !== undefined) break;
+    document.querySelector<HTMLElement>('.atn-menu-catcher')?.click();
+    await settle();
+    head.querySelector<HTMLButtonElement>('button[aria-label="More"]')?.click();
+    await settle();
+  }
   const found = choice();
   assert(found !== undefined, `The header's menu offers ${label}`);
   return found;

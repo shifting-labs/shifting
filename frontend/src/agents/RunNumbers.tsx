@@ -11,10 +11,9 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { ArrowDown, ArrowUp, CircleQuestionMark, LoaderCircle } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { ArrowDown, ArrowUp, LoaderCircle } from 'lucide-react';
+import { useCallback, useState } from 'react';
 import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
-import { pollVisible } from '../ide/pollVisible';
 import { useNow } from '../useNow';
 import { tokenCount } from '../usage/TokenCharts';
 import type { AgentEventEnvelope } from './events';
@@ -22,29 +21,13 @@ import { formatDuration } from './transcript';
 
 export type RunUsage = { inputTokens: number; cachedInputTokens: number; outputTokens: number };
 
-const USAGE_POLL_MS = 2_000;
-
 /** What a turn has used so far: the agent's own running total, which its subagents' events do not carry. */
 export function runUsage(events: AgentEventEnvelope[], turnId: string | null): RunUsage | null {
   const latest = events.findLast(event => event.type === 'usage' && event.turnId === turnId && event.source.parentProviderThreadId === null);
   return latest?.type === 'usage' ? latest.payload : null;
 }
 
-/** What another page's running task has used so far, read again while the page is visible. Null reads nothing. */
-export function useRunUsage(taskId: string | null): RunUsage | null {
-  const [read, setRead] = useState<{ taskId: string; usage: RunUsage | null } | null>(null);
-  useEffect(() => taskId === null ? undefined : pollVisible(async () => {
-    // A failed read keeps the last numbers; the next one tries again.
-    try {
-      const { events } = await window.bridge.readAgentHistory(taskId);
-      setRead({ taskId, usage: runUsage(events, events.findLast(event => event.turnId !== null)?.turnId ?? null) });
-    }
-    catch { /* kept */ }
-  }, USAGE_POLL_MS), [taskId]);
-  return read?.taskId === taskId ? read.usage : null;
-}
-
-/** How long a run has taken and the tokens it has used, in the header only while it runs. Pressed, it says the rest. */
+/** How long a run has taken and the tokens it has used, by the message box only while it runs. Pressed, it says the rest. */
 export default function RunNumbers({ startedAt, usage, model }: { startedAt: string | null; usage: RunUsage | null; model?: string | null }): React.JSX.Element {
   const [open, setOpen] = useState(false);
   const now = useNow(true);
@@ -66,9 +49,4 @@ export default function RunNumbers({ startedAt, usage, model }: { startedAt: str
       <dl>{rows.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>
     </div>}
   </span>;
-}
-
-/** In the run's place while its agent waits: the task holds the question. */
-export function NeedsDecision({ onOpen }: { onOpen: () => void }): React.JSX.Element {
-  return <button type="button" className="work-live is-waiting" onClick={onOpen}><CircleQuestionMark aria-hidden="true" />Needs your decision</button>;
 }

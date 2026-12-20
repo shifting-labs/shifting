@@ -32,16 +32,35 @@ button.tb-split:hover { background: var(--accent); }
 .tb-split.is-waiting { color: var(--warning-text); background: var(--warning-subtle); }
 /* Only the source's name can be long; it gives way before the other marks do. */
 .tb-split.is-from { flex: 0 1 auto; }
-/* The task side says which of its tasks it shows, once a pull request has both. */
-.task-roles { display: flex; flex: none; height: 40px; box-sizing: border-box; align-items: center; gap: var(--space-1); padding: 0 var(--space-6); border-bottom: var(--divider-width) solid var(--border); }
-.task-role { display: inline-flex; height: 28px; align-items: center; gap: var(--space-1-5); padding: 0 var(--space-2); border: 0; border-radius: var(--control-radius); background: none; color: var(--action-foreground); font: inherit; font-size: var(--ui-font-size); cursor: pointer; }
-.task-role > svg { width: 16px; height: 16px; }
-.task-role:hover { background: var(--accent); color: var(--foreground); }
-.task-role[aria-pressed="true"] { background: var(--selection-fill); color: var(--foreground); }
-.task-role__count { font-variant-numeric: tabular-nums; }
-.task-roles-slot { display: contents; }
+/* The bar over a task's conversation. */
+.task-bar { display: flex; height: var(--window-row-height); min-width: 0; flex: none; box-sizing: border-box; align-items: center; gap: var(--space-2); padding: 0 var(--space-3) 0 var(--space-6); background: var(--background); color: var(--foreground); }
+.task-bar > svg { width: 16px; height: 16px; flex: none; color: var(--muted-foreground); }
+.task-bar > .task-bar__asks { color: var(--warning-text); }
+.task-bar__spin { animation: sh-spin 1.4s linear infinite; }
+.task-bar__title { min-width: 0; margin: 0; overflow: hidden; font-size: var(--ui-font-size); font-weight: var(--font-weight-medium); line-height: 20px; text-overflow: ellipsis; white-space: nowrap; user-select: text; }
+.task-bar__title.is-provisional { color: var(--muted-foreground); }
 
-.agt-panel > .pull-detail__views { flex: none; font-size: var(--ui-font-size); }
+/* The pages open beside a conversation, as a browser's tabs. */
+.page-tabs { display: flex; height: var(--window-row-height); min-width: 0; flex: none; box-sizing: border-box; align-items: center; gap: var(--space-1); padding: 0 var(--space-3) 0 var(--space-4); background: var(--background); }
+.page-tabs__list { display: flex; min-width: 0; overflow: hidden; align-items: center; gap: var(--space-1); }
+.page-tabs__add { position: relative; display: flex; flex: none; }
+:root .page-tabs__add > [data-slot="button"] { width: 28px; height: 28px; color: var(--muted-foreground); }
+.page-tabs .tb-extra { min-width: 32px; height: 28px; flex: 0 1 auto; }
+.page-tabs .tb-extra { max-width: 240px; }
+.page-tabs .tb-extra.is-active { min-width: 72px; background: var(--muted); }
+.page-tabs .tb-view { min-width: 0; height: 28px; flex: 0 1 auto; padding: 0 var(--space-2); color: var(--muted-foreground); font-size: var(--ui-font-size); line-height: 20px; gap: var(--space-1-5); }
+.page-tabs .tb-view[aria-selected="true"] { color: var(--foreground); }
+.page-tabs .tb-view > svg { flex: none; }
+.tb-view__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.page-add { position: absolute; z-index: 20; top: calc(100% + var(--space-1-5)); left: 0; display: grid; width: 320px; grid-template-columns: minmax(0, 1fr); box-sizing: border-box; gap: var(--space-0-5); padding: var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--popover); box-shadow: var(--shadow-md); color: var(--foreground); font-size: var(--ui-font-size); line-height: 20px; }
+.page-add .pull-details__row { width: 100%; margin: 0; }
+.page-add > form { display: flex; padding: var(--space-1) 0 0; }
+.page-add > .pull-details__error { padding: var(--space-1) var(--space-2) 0; }
+@container (max-width: 420px) { .page-tabs__fill { display: none !important; } }
+/* A page of the app inside a tab: what opens over the window as a layer fills the tab instead. */
+.page-in-tab { --ask-bar-room: var(--space-4); position: relative; display: flex; min-width: 0; min-height: 0; flex: 1; }
+.page-in-tab :is(.zoom-card.zoom-card, .pulls-page--overlay) { position: absolute; z-index: auto; inset: 0; }
+
 .tb-view { position: relative; display: inline-flex; flex: none; min-width: var(--control-height); height: var(--control-height); align-items: center; justify-content: center; gap: var(--space-1); padding: 0 var(--space-2); border: 0; border-radius: var(--control-radius); background: none; color: var(--action-foreground); font: inherit; font-size: var(--font-size-sm); font-variant-numeric: tabular-nums; cursor: pointer; }
 .tb-view > svg { width: 16px; height: 16px; }
 .tb-view:hover:not([aria-disabled="true"]) { color: var(--foreground); background: var(--fill); }
@@ -52,7 +71,7 @@ button.tb-split:hover { background: var(--accent); }
 :root .tb-status { position: absolute; top: var(--space-1); right: var(--space-1); width: auto; height: auto; border-radius: var(--radius-full); background: var(--background); }
 .tb-status svg { width: 10px; height: 10px; }
 .tb-status i { width: 7px; height: 7px; }
-/* Reserve space for Close so revealing it never shifts the next tab. */
+/* Room is kept for Close, so a tab is as wide in front as behind and showing it never moves the next one. */
 .tb-extra { display: inline-flex; flex: none; height: var(--control-height); align-items: center; border-radius: var(--control-radius); }
 .tb-extra:hover { background: var(--fill); }
 .tb-extra.is-active { background: var(--selection-fill); }

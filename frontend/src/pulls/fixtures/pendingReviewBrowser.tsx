@@ -235,7 +235,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     assert(reviewedReads === 0 && !host.textContent?.includes('Unpublished reviewer edit'),
       'A different reviewer working copy must not replace the published diff');
 
-    button('Pull request').click();
+    button('Overview').click();
     await settle();
     button('Code').click();
     for (let attempt = 0; attempt < 30 && host.querySelector('.pull-detail__code') === null; attempt++) await settle();
@@ -254,7 +254,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     textButton('Save', fixtureElement('.pull-commit-picker__actions', host)).click(); await settle();
     assert(await staged(), 'Narrowing the diff to selected commits must keep the staged review');
 
-    button('Pull request').click(); await settle();
+    button('Overview').click(); await settle();
     button('Reply').click(); await settle();
     const reply = fixtureElement<HTMLTextAreaElement>('[aria-label="Reply to review thread"]', host, 'Existing review threads must offer a reply editor');
     changeInput(reply, 'Include this reply in my review'); await settle();
@@ -264,7 +264,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     // Submit review sits in the Changes toolbar.
     button('Changes').click(); await settle();
     assert(host.querySelector('[aria-label^="Submit review, 2 pending"]') !== null, 'Replies must count toward the pending review');
-    button('Pull request').click(); await settle();
+    button('Overview').click(); await settle();
     const thread = host.querySelector('.pr-inline-thread');
     assert(thread?.querySelector(':scope > summary .pull-diff-pending__badge')?.textContent === 'Pending',
       'Pending replies must mark the existing thread header');
@@ -282,7 +282,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
       && submissions.length === 0, 'Removing a pending reply must preserve the other reply without publishing');
     button('Summary').click(); await settle();
     button('Changes').click(); await settle();
-    button('Submit review').click(); await settle();
+    host.querySelector<HTMLButtonElement>('[aria-label^="Submit review"]')?.click(); await settle();
     const submit = host.querySelector<HTMLButtonElement>('.pr-review-sheet__footer .is-primary');
     assert(submit !== null && !submit.disabled, 'WorkBench Summary must open the shared review dialog with the staged comment');
     const card = fixtureElement<Element>('.pr-review-sheet__pending .pr-thread-comment', host, 'The pending comment must appear in the review sheet');

@@ -12,8 +12,9 @@
  * limitations under the License.
  */
 import { Button } from '@shifting/ui/slate';
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Maximize2, Minimize2, X } from 'lucide-react';
+import type { ZoomedReference } from './githubReference';
 import './css/zoom.css';
 
 /**
@@ -28,6 +29,12 @@ export const LayerCovered = createContext(false);
  * full-screen toggle, and Escape leaves it alone, as it leaves any page.
  */
 export const ZoomAsPage = createContext(false);
+
+/** Draws a page of the app inside another one, such as an issue in a tab beside a task. */
+export const PageView = createContext<((target: ZoomedReference, onClose: () => void) => ReactNode) | null>(null);
+
+/** Whether this page is in a tab beside a task's conversation, whose tab closes it. */
+export const PageInTab = createContext(false);
 
 /** The window's Back is about to leave the page a work-list row opened. A listener that prevents it runs the event's `detail` itself. */
 export const LEAVE_PAGE = 'shifting:leave-page';

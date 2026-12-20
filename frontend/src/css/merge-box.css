@@ -11,12 +11,14 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-/* Checks, conflicts and the merge action in one box at the end of the PR's activity. Nothing here is bold. */
-.merge-box { display: flex; flex-direction: column; min-width: 0; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--card); color: var(--foreground); font-size: var(--ui-font-size); }
-.merge-box > * + * { border-top: 1px solid var(--border); }
-.merge-box > [hidden] { display: none; }
-.merge-box__checks-head { display: flex; min-width: 0; align-items: center; }
-.merge-box__row { display: flex; flex: 1 1 auto; min-width: 0; min-height: 36px; align-items: center; gap: var(--space-2); padding: 0 var(--space-2-5) 0 var(--space-3); border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+/* Merging, behind its button in the header: what it waits on, the conflicts and the action that follows the state. */
+.merge-button { position: relative; display: flex; gap: 1px; }
+:root .merge-button > [data-slot="button"].is-stuck > svg:first-child { color: var(--destructive); }
+:root .merge-button > [data-slot="button"] + [data-slot="button"] { margin-left: -1px; border-radius: 0 var(--control-radius) var(--control-radius) 0; }
+:root .merge-button > [data-slot="button"]:has(+ [data-slot="button"]) { border-radius: var(--control-radius) 0 0 var(--control-radius); }
+.merge-box { position: absolute; z-index: 20; top: calc(100% + var(--space-1-5)); right: 0; display: flex; width: 344px; max-height: calc(100vh - 80px); box-sizing: border-box; flex-direction: column; padding: var(--space-2) 0 0; overflow: hidden auto; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--popover); box-shadow: var(--shadow-md); color: var(--foreground); font-size: var(--ui-font-size); line-height: 20px; white-space: normal; }
+.merge-box[hidden] { display: none; }
+.merge-box__row { display: flex; flex: 1 1 auto; min-width: 0; min-height: 28px; align-items: center; gap: var(--space-2); padding: 0 var(--space-3); border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .merge-box__row:hover:not(:disabled) { background: var(--fill); }
 .merge-box__row:disabled, .merge-box__row.is-static { cursor: default; }
 .merge-box__row:focus-visible { outline: none; box-shadow: inset 0 0 0 2px color-mix(in oklab, var(--ring) 50%, transparent); }
@@ -30,23 +32,16 @@
 .merge-box__mark.is-pending { color: var(--warning-text); }
 .sh-spinner.is-spinning.merge-box__turn { animation-duration: 3s; }
 .merge-box__mark.is-link { color: var(--brand-text); }
-.merge-box__mark.is-merged { color: var(--merged-text); }
 .merge-box__chevron { flex: none; width: 14px; height: 14px; color: var(--muted-foreground); transition: transform 0.15s; }
 .merge-box__row[aria-expanded="true"] .merge-box__chevron { transform: rotate(180deg); }
-.merge-box__rerun { margin-right: var(--space-2); }
 
-.merge-box__checks { display: flex; flex-direction: column; padding: var(--space-1) 0; background: var(--fill); }
 .merge-check__row { display: flex; min-width: 0; height: 30px; align-items: center; gap: var(--space-2); padding: 0 var(--space-1-5) 0 var(--space-3); font-size: var(--font-size-sm); }
-.merge-check__icon { flex: none; width: 14px; height: 14px; }
-.merge-check__icon.is-failed { color: var(--destructive); }
+.merge-check__icon { flex: none; width: 16px; height: 16px; }
 .merge-check__icon.is-pending { color: var(--warning-text); }
-.merge-check__icon.is-passed { color: var(--success-text); }
 .merge-check__icon.is-skipped { color: var(--muted-foreground); }
 .merge-check__name { flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .merge-check.is-skipped .merge-check__name, .merge-check.is-neutral .merge-check__name, .merge-check.is-cancelled .merge-check__name { color: var(--muted-foreground); }
-.merge-check__word, .merge-check__time { flex: none; color: var(--muted-foreground); font-size: var(--font-size-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.merge-check.is-failing .merge-check__word { color: var(--destructive); }
-.merge-check.is-pending .merge-check__word { color: var(--warning-text); }
+.merge-check__time { flex: none; color: var(--muted-foreground); font-size: var(--font-size-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* Show log and Open in browser appear on hover or focus, and stay while the log is open. */
 .merge-check__actions { display: flex; flex: none; align-items: center; opacity: 0; }
 .merge-check__row:hover .merge-check__actions, .merge-check__actions:focus-within, .merge-check.is-open .merge-check__actions { opacity: 1; }
@@ -85,10 +80,12 @@
 .merge-box__removed { display: flex; align-items: flex-start; gap: var(--space-2); padding: var(--card-pad-y) var(--space-3); }
 .merge-box__removed > div, .merge-box__local { display: flex; flex: 1 1 auto; flex-direction: column; gap: 1px; min-width: 0; overflow-wrap: anywhere; }
 
-.merge-box__action { display: flex; flex-wrap: wrap; min-width: 0; align-items: center; gap: var(--space-2) var(--space-2-5); padding: var(--card-pad-y) var(--space-3); background: var(--fill); }
+.merge-box__action { display: flex; flex-wrap: wrap; min-width: 0; align-items: center; gap: var(--space-2) var(--space-2-5); margin-top: var(--space-2); padding: var(--space-2) var(--space-3); border-top: 1px solid var(--border); }
 .merge-box__action .sh-btn { height: 28px; padding: 0 var(--space-3-5); font-size: var(--ui-font-size); }
 .merge-box__confirm { flex: 1 1 100%; min-width: 0; overflow-wrap: anywhere; }
 .merge-box__icon { display: grid; width: var(--control-height-sm); height: var(--control-height-sm); place-items: center; padding: 0; border: 0; border-radius: var(--radius-sm); background: none; color: var(--muted-foreground); cursor: pointer; }
 .merge-box__icon:hover { background: var(--accent); color: var(--foreground); }
 .merge-box__icon svg { width: 14px; height: 14px; }
 .merge-box__error { flex: 1 1 100%; color: var(--destructive); font-size: var(--font-size-sm); overflow-wrap: anywhere; }
+:root .merge-box__go { flex: 1; height: 32px; }
+.merge-box > .mv-card, .merge-box > [class*="verdict"] { margin: var(--space-2) var(--space-3) 0; }

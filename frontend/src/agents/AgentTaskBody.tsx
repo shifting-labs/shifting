@@ -13,13 +13,15 @@
  */
 
 import McpServerPicker from './McpServerPicker';
-import { Archive, ArchiveRestore, CircleCheck, ListChecks, Pin, PinOff, SquarePen } from 'lucide-react';
-import React, { useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ComponentProps } from 'react';
+import { Button } from '@shifting/ui/slate';
+import { Archive, ArchiveRestore, CircleCheck, FileDiff, GitPullRequest, Pin, PinOff, SquarePen } from 'lucide-react';
+import React, { useCallback, useContext, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import '../css/agents.css';
 import type { IdeUnsavedChanges } from '../ide/contracts';
 import { useNoticeSource } from '../notices/useNoticeSource';
 import type { CommitRange, DiffAgentComment } from '../pulls/PullChanges';
-import { createPortal } from 'react-dom';
+import { usePointTarget } from '../assistant/pointTargets';
+import StarButton from '../starred/StarButton';
 import { PendingReviewComments, type PendingReviewCommentChange } from '../pulls/ReviewDrafts';
 import type { LocalReviewThreads } from '../pulls/local-review/types';
 import { isDeepSeekKeyLane, providerAvailable } from '../settings/model';
@@ -42,16 +44,16 @@ import type { ReviewCardFocus, ReviewRequestTarget } from './InstructionCard';
 import { TaskSourceAttachment } from './TaskSourceAttachment';
 import { useTaskWorkItem } from './WorkItemPrompt';
 import { LinkedWorkCard, LinkedWorkRequest, SplitChips, SplitWaitRows, useLinkedWorkspaceWork } from './LinkedWorkspaceWork';
-import RunNumbers, { NeedsDecision, runUsage } from './RunNumbers';
-import { sameRelated, useRelatedPullRequests, WorkRelation, type RelatedKey } from './RelatedPullRequests';
 import { taskInputs } from './lineage';
-import PullRequestHeader, { BranchName, type PrivateThreadsChoice, type PullHeaderHost } from '../pulls/PullRequestHeader';
+import RunNumbers, { runUsage } from './RunNumbers';
+import { sameRelated, useRelatedPullRequests } from './RelatedPullRequests';
+import { TaskBar } from './TaskTopBar';
+import { issuePage, pullPage, useOpenPages } from './useOpenPages';
+import PullRequestHeader, { LineDelta, type PrivateThreadsChoice, type PullHeaderHost } from '../pulls/PullRequestHeader';
 import { setPinned, usePinnedItems } from '../home/pinned';
 import { useRenameDraft } from '../renameDraft';
 import { openInPlace } from '../workListOpening';
-import WorkHeader, { useScrolled } from '../WorkHeader';
 import { ZoomAsPage } from '../Zoom';
-import RepoCrumb from '../RepoCrumb';
 import TaskPaneDivider, { useTaskPane } from './TaskPaneDivider';
 import { NO_PULL_REQUEST_CHANGES, NO_PULL_REQUEST_DETAIL, samePullRequest, taskPullRequest, type TaskPullRequestChanges, type TaskPullRequestDetail } from './TaskPullRequestPanel';
 import { ProviderRecoveryCard, RecoveryCard, TerminalSummary } from './TaskRecovery';
@@ -402,8 +404,9 @@ export function AgentTaskBody({
   const taskPr = taskPullRequest(pullRequests, state.task?.pullRequest?.number);
   const resultBranch = state.task?.summary?.resultBranch ?? null;
   /** The chip and a transcript link both open the panel on the pull request, never another tab. */
-  const showPullRequest = (): void => {
-    onSelectPanelTab('pr');
+  const showPullRequest = (view: PanelTab = 'pr'): void => {
+    pages.showOwn();
+    onSelectPanelTab(view);
     if (!panelOpen) onTogglePanel();
   };
   /**
@@ -503,91 +506,71 @@ export function AgentTaskBody({
   const providerRecoveryRequired = status === 'idle' && !automationActive && (authenticationFailure || providerBlocked);
   const providerStartBlocked = providerBlocked || (authenticationFailure && !providerStatusFresh);
   const authenticationRetry = authenticationFailure ? retryableInput(state) : null;
+  const usage = useMemo(() => runUsage(state.events, state.turn?.id ?? null), [state.events, state.turn?.id]);
+  const runModel = state.turn?.settings?.model;
   const context = <>
+    {/* What the task made, while none of it is open beside the conversation. */}
+    {!panelOpen && state.task !== null && status !== 'loading' && <div className="agt-outs">
+      <Button variant="outline" size="sm" type="button" onClick={() => showPullRequest(taskPr === null ? 'changes' : 'files')}><FileDiff aria-hidden="true" />Changes
+        {pullRequestDetail.detail !== null && <LineDelta additions={pullRequestDetail.detail.additions} deletions={pullRequestDetail.detail.deletions} />}</Button>
+      {taskPr !== null && <Button variant="outline" size="sm" type="button" title={taskPr.title} onClick={() => showPullRequest()}><GitPullRequest aria-hidden="true" />#{taskPr.number}</Button>}
+    </div>}
+
     {state.task && <TaskSourceAttachment workspaceId={state.task.workspaceId} issue={state.task.issueSource} jira={state.task.jiraSource} workItem={workItem} />}
 
     {!terminal && <SplitWaitRows taskId={state.task?.id} links={linkedWork.links} />}
 
     {/* The agent's plan, and what automation is doing now. */}
-    {(plan.length > 0 || automationPill !== null) && <div className="agt-auto-row">
+    {(plan.length > 0 || automationPill !== null || status === 'running') && <div className="agt-auto-row">
       {plan.length > 0 && <PlanButton key={planTurnId} steps={plan} state={planState} repository={repository} />}
       {automationPill}
+      {status === 'running' && <RunNumbers startedAt={state.turn?.startedAt ?? null} usage={usage} model={runModel == null ? null : modelName(models, runModel)} />}
     </div>}
   </>;
-  const { scrolled, onScrollCapture } = useScrolled(`${visiblePanelTab}:${taskPr?.number ?? ''}`);
   const asPage = useContext(ZoomAsPage);
   const task = state.task;
   // The conversation folds away beside the pull request; without the panel it is all there is.
   const [talkOpen, setTalkOpen] = useState(true);
   const talkShown = talkOpen || !panelOpen;
   const related = useRelatedPullRequests(task?.interactive === true ? task.workspaceId : undefined, task?.interactive === true ? task.id : undefined);
-  const [shownKey, setShownKey] = useState<RelatedKey | null>(null);
-  useEffect(() => { setShownKey(null); }, [task?.id]);
-  const [headTarget, setHeadTarget] = useState<HTMLElement | null>(null);
-  const [rolesTarget, setRolesTarget] = useState<HTMLElement | null>(null);
+  const source = task === null ? null : taskInputs(task).find(input => input.target?.kind === 'issue') ?? null;
+  const pages = useOpenPages(task?.id, visiblePanelTab, source?.target?.kind === 'issue' ? issuePage(source.target, source.title) : null);
   const [privateThreadsChoice, setPrivateThreadsChoice] = useState<PrivateThreadsChoice | null>(null);
-  // A related PR shows in the PR view only, with its own header; a linked task without one opens over the task.
+  // Another pull request opens in a tab of its own; a linked task without one opens over this task.
   const pickRelated = (item: RelatedPullRequestDto): void => {
     if (item.pullRequest === null) {
       if (item.task !== null) zoomReference({ kind: 'task', workspaceId: item.task.workspaceId, taskId: item.task.taskId });
       return;
     }
-    setShownKey(taskPr !== null && sameRelated(item, taskPr) ? null : { repo: item.repo, number: item.pullRequest.number });
-    showPullRequest();
+    if (taskPr !== null && sameRelated(item, taskPr)) { showPullRequest(); return; }
+    if (!talkShown) { zoomReference({ kind: 'pull', repo: item.repo, number: item.pullRequest.number }); return; }
+    pages.show(pullPage(item.repo, item.pullRequest.number, item.pullRequest.title ?? undefined));
+    if (!panelOpen) onTogglePanel();
   };
   const rename = useRenameDraft(task?.title ?? 'Agent task', task === null ? undefined : onRename);
   const pin = task === null ? null : { key: `task:${task.id}`, title: task.title, reference: 'Task', target: { kind: 'task' as const, workspaceId: task.workspaceId, taskId: task.id } };
   const pinned = usePinnedItems().some(item => item.key === pin?.key);
   const needsYou = question !== null || waiting;
-  const usage = useMemo(() => runUsage(state.events, state.turn?.id ?? null), [state.events, state.turn?.id]);
-  const runModel = state.turn?.settings?.model;
-  const host: PullHeaderHost = {
-    compact: talkShown || visiblePanelTab !== 'pr' || scrolled,
-    panes: task === null || status === 'loading' ? undefined : {
-      task: { shown: talkShown, status: needsYou ? 'needs-you' : status === 'running' ? 'running' : null, onToggle: () => {
-        setTalkOpen(!talkShown);
-        if (!panelOpen) onTogglePanel();
-      } },
-      pull: { shown: panelOpen, changes: taskPr === null, onToggle: () => { setTalkOpen(true); onTogglePanel(); } },
-    },
-    // The task's own row also leads back from another pull request.
-    task, related, ownRepo: taskPr?.repo ?? repository ?? undefined, onPickRelated: pickRelated, onOpenTask: () => { setTalkOpen(true); setShownKey(null); },
-    taskChoices: taskMenu(state, { pinned, onPin: pin === null ? undefined : () => setPinned(pin, !pinned), onRename: onRename === undefined ? undefined : rename.start, onComplete, onArchive }),
-    marks: <>
-      <SplitChips taskId={task?.id} links={linkedWork.links} incoming={linkedWork.incoming} onShowSplits={showPullRequest} />
+  const taskStatus = needsYou ? 'needs-you' as const : status === 'running' ? 'running' as const : null;
+  const taskChoices = taskMenu(state, { pinned, onPin: pin === null ? undefined : () => setPinned(pin, !pinned), onRename: onRename === undefined ? undefined : rename.start, onComplete, onArchive });
+  // Closing the conversation leaves the pull request, whose details lead back to it.
+  const closeTalk = (): void => { showPullRequest(); setTalkOpen(false); };
+  const named = useRef<HTMLHeadingElement>(null);
+  usePointTarget(named, task === null ? null : { kind: 'task', ref: `task:${task.id}`, label: task.title });
+  const bar = <TaskBar status={taskStatus} menu={taskChoices} onClose={taskPr === null || status === 'loading' ? undefined : closeTalk} actions={panelOpen ? undefined : headerAction}
+    star={task !== null && taskPr === null && <StarButton card={{ target: { kind: 'task', workspaceId: task.workspaceId, taskId: task.id }, title: task.title, meta: repository === null ? 'Task' : `Task · ${repository}` }} />}
+    title={rename.editing ? <input className="work-head__rename" {...rename.inputProps} />
+      : <h1 ref={named} className={`task-bar__title${task?.titleSource === 'PROVISIONAL' ? ' is-provisional' : ''}`} title={task?.title}>{task?.title ?? 'Agent task'}</h1>}
+    marks={<>
+      <SplitChips taskId={task?.id} links={linkedWork.links} incoming={linkedWork.incoming} onShowSplits={() => showPullRequest()} />
       {attentionStatus && <span className="attention-visit-status" role="status">{attentionStatus}</span>}
-    </>,
-    live: needsYou ? <NeedsDecision onOpen={() => { setTalkOpen(true); changeFollowing(true); }} />
-      : status === 'running' ? <RunNumbers startedAt={state.turn?.startedAt ?? null} usage={usage} model={runModel == null ? null : modelName(models, runModel)} /> : null,
-    actions: headerAction,
-    renaming: rename.editing ? <input className="work-head__rename" {...rename.inputProps} /> : undefined,
-  };
-  const header = taskPr !== null && task !== null
-    ? <PullRequestHeader key={`${taskPr.repo.toLowerCase()}#${taskPr.number}`} {...host} pr={taskPr} detail={pullRequestDetail.detail} workspaceId={task.workspaceId}
-      threads={privateThreadsChoice} refreshing={pullRequestDetail.loading} onRefresh={pullRequestDetail.refresh} onDetailUpdate={pullRequestDetail.update} />
-    : <WorkHeader compact={host.compact} panes={host.panes} live={host.live} actions={host.actions}
-      title={host.renaming ?? <h1 className={`work-head__title${task?.titleSource === 'PROVISIONAL' ? ' is-provisional' : ''}`}><span title={task?.title}>{task?.title ?? 'Agent task'}</span></h1>}
-      star={task === null ? null : { target: { kind: 'task', workspaceId: task.workspaceId, taskId: task.id }, title: task.title, meta: repository === null ? 'Task' : `Task · ${repository}` }}
-      menu={(host.taskChoices ?? []).map(choice => ({ ...choice, section: 'Task' as const }))}
-      point={task === null ? null : { kind: 'task', ref: `task:${task.id}`, label: task.title }}
-      facts={<>
-        <span className="work-fact"><ListChecks aria-hidden="true" />Task</span>
-        {repository !== null && <RepoCrumb repo={repository} size={16} radius={4} className="work-fact work-fact--repo" workspaceId={task?.workspaceId} />}
-        {task?.generatedBranch != null && <span className="work-fact work-fact--branches"><BranchName name={task.generatedBranch} /></span>}
-        {task !== null && <WorkRelation inputs={taskInputs(task)} task={shownKey === null ? null : { title: task.title, onOpen: host.onOpenTask }} items={related.items} current={null} ownRepo={repository ?? ''} onPick={pickRelated} onLink={related.link} onUnlink={related.unlink} />}
-        {host.marks}
-      </>} />;
-  const renderRelatedHeader: ComponentProps<typeof TaskSidePanel>['renderHeader'] = ({ pr, detail, workspaceId, loading, refresh, update }) => headTarget && createPortal(
-    <PullRequestHeader key={`${pr.repo.toLowerCase()}#${pr.number}`} {...host} pr={pr} detail={detail} workspaceId={workspaceId} refreshing={loading} onRefresh={refresh} onDetailUpdate={update} />, headTarget);
+    </>} />;
   return (
     <PendingReviewComments value={{ target: taskPr, comments: pullRequestPendingComments, onChange: onPullRequestPendingCommentsChange }}>
     <div className="agt-screen">
-      {/* A related pull request in the panel brings its own header, in this one's place. */}
-      <div className="work-head-slot" ref={setHeadTarget} />
-      {header}
       <div className="agt-body" onClickCapture={selectPullRequestTab}>
       <section className="agt-task-column" aria-label="Agent conversation" hidden={!talkShown}>
-      <div className="task-roles-slot" ref={setRolesTarget} />
+      {bar}
       {/* Only connection states needing attention take space in the conversation. */}
       {((state.connection !== 'open' && state.connection !== 'connecting') || state.gap) && (
         <div className={`agt-conn is-${state.connection}`}>
@@ -777,13 +760,18 @@ export function AgentTaskBody({
             utilityTabs={utilityTabs}
             onCloseUtility={onCloseUtility}
             related={related}
-            shownKey={shownKey}
+            pages={pages}
             onPickRelated={pickRelated}
-            renderHeader={renderRelatedHeader}
-            rolesTarget={rolesTarget}
+            renderHeader={taskPr === null ? undefined : host => <PullRequestHeader key={`${taskPr.repo.toLowerCase()}#${taskPr.number}`} {...host} pr={taskPr} detail={pullRequestDetail.detail}
+              workspaceId={task?.workspaceId} threads={privateThreadsChoice} taskChoices={host.beside ? undefined : taskChoices} refreshing={pullRequestDetail.loading}
+              onRefresh={pullRequestDetail.refresh} onDetailUpdate={pullRequestDetail.update} />}
+            taskStatus={taskStatus}
+            onShowTask={() => setTalkOpen(true)}
+            onFillWindow={closeTalk}
+            onClose={onTogglePanel}
+            actions={headerAction}
             onOpenReviewTask={target => onLeave(() => openInPlace(target, asPage))}
             onPrivateThreads={setPrivateThreadsChoice}
-            onScrollCapture={onScrollCapture}
             logChoice={logChoice}
             onToggleLog={onToggleLog}
           />
