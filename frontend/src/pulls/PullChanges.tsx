@@ -14,7 +14,7 @@
 import { Button } from '@shifting/ui/slate';
 import { useHostingPresentation, usePullRequestBridge } from './PullRequestWorkspace';
 import { shortSha } from '@shifting/ui/displayText';
-import { Bot, Check, ChevronDown, ChevronRight, FileDiff, Folder, GitCommitHorizontal, PanelLeft } from 'lucide-react';
+import { Bot, Check, ChevronDown, ChevronRight, ChevronUp, CircleCheck, FileDiff, Folder, GitCommitHorizontal, Lock, MessageSquare, PanelLeft } from 'lucide-react';
 import { Fragment, useEffect, useId, useMemo, useReducer, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import Avatar from '../Avatar';
@@ -39,8 +39,11 @@ import { useResizablePane } from '../useResizablePane';
 import { useAsyncAction } from '../useAsyncAction';
 import type { ReviewNavigationTarget } from './agent-review/AgentReviewTab';
 import { findingLines, type AgentReviewDto, type ReviewDraftDto, type ReviewDraftItemDto, type ReviewFindingDto, type ReviewSide } from './agent-review/contracts';
-import { findingInResults } from './agent-review/model';
+import { draftItemFor, findingInResults, messagesFor } from './agent-review/model';
 import ReviewFindingCard from './agent-review/ReviewFindingCard';
+import FindingConversation from './agent-review/ReviewThread';
+import { commentLines, diffComments, filterComments, findingKey, findingsOnThreads, localKey, postedFindings, stepComment, threadKey, threadRootId,
+  type CommentFilter, type DiffComment } from './diffComments';
 import { useFindingActions } from './agent-review/useFindingActions';
 import BetterWordsButton from './BetterWordsButton';
 import CodeExcerpt, { codeLanguage, SourceCode, type ReviewCommentLine } from './CodeExcerpt';
@@ -289,6 +292,73 @@ export function DiffViewer({
     requestAnimationFrame(() => requestAnimationFrame(scroll));
   }, [files, navigation, navigationPath]);
 
+  const [sidePane, setSidePane] = useState<'files' | 'comments'>('files');
+  const [commentFilter, setCommentFilter] = useState<CommentFilter>('open');
+  const [focus, setFocus] = useState<{ key: string; token: number } | null>(null);
+  const reviewResult = agentReview?.review;
+  const posted = useMemo(() => postedFindings(reviewResult), [reviewResult]);
+  const threadActivities = reviewThreads?.activities;
+  const localThreads = localReview?.threads;
+  const comments = useMemo(() => diffComments({ activities: threadActivities ?? [], review: reviewResult, localThreads: localThreads ?? [],
+    paths: files.map(file => file.filename) }), [threadActivities, reviewResult, localThreads, files]);
+  const listedComments = filterComments(comments, commentFilter);
+  const commentAt = listedComments.findIndex(comment => comment.key === focus?.key);
+  const commentCounts = useMemo(() => {
+    const counts = new Map<string, { open: number; resolved: number }>();
+    for (const comment of comments) {
+      const count = counts.get(comment.path) ?? { open: 0, resolved: 0 };
+      if (comment.resolved) count.resolved++;
+      else count.open++;
+      counts.set(comment.path, count);
+    }
+    return counts;
+  }, [comments]);
+  const openCounts = useMemo(() => new Map([...commentCounts].map(([path, count]) => [path, count.open])), [commentCounts]);
+  const findingsShownAsThreads = useMemo(() => findingsOnThreads(threadActivities ?? [], posted), [threadActivities, posted]);
+  const goToComment = (comment: DiffComment) => {
+    if (files.some(file => file.filename === comment.path)) {
+      setSelected(comment.path);
+      setClosed(previous => reopened(previous, comment.path));
+    }
+    setFocus(previous => ({ key: comment.key, token: (previous?.token ?? 0) + 1 }));
+  };
+  const stepThroughComments = (step: 1 | -1) => {
+    const next = stepComment(listedComments, focus?.key ?? null, step);
+    if (next !== null) goToComment(next);
+  };
+  const openSidePane = (pane: 'files' | 'comments') => {
+    const closing = treeOpen && sidePane === pane;
+    setSidePane(pane);
+    setTreeOpenByMode(previous => ({ ...previous, [treeMode]: !closing }));
+  };
+
+  useEffect(() => {
+    if (focus === null) return;
+    // Two frames, as for findings: a resolved comment shows and its file opens before it is measured.
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      const container = scrollRef.current;
+      const target = container?.querySelector(`[data-comment-key="${CSS.escape(focus.key)}"]`);
+      if (!container || !target) return;
+      const top = target.getBoundingClientRect().top - container.getBoundingClientRect().top + container.scrollTop - 96;
+      container.scrollTo({ top: Math.max(0, top), behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+    }));
+  }, [focus]);
+
+  useEffect(() => {
+    if (comments.length === 0) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key.toLowerCase() !== 'n' || event.metaKey || event.ctrlKey || event.altKey || event.defaultPrevented) return;
+      const target = event.target;
+      if (target instanceof HTMLElement && (target.isContentEditable || target.closest('input, textarea, select') !== null)) return;
+      // A page kept mounted behind another tab has no box, and must not step.
+      if (scrollRef.current?.offsetParent == null) return;
+      event.preventDefault();
+      stepThroughComments(event.shiftKey ? -1 : 1);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  });
+
   const pick = (filename: string) => {
     setSelected(filename);
     setClosed(previous => reopened(previous, filename));
@@ -353,6 +423,18 @@ export function DiffViewer({
         <span>+{totals.additions}</span>
         <span>−{totals.deletions}</span>
       </span>
+      {comments.length > 0 && <div className="pull-changes__comment-step" role="group" aria-label="Step through review comments">
+        <button type="button" className="pull-changes__comment-count" aria-pressed={treeOpen && sidePane === 'comments'}
+          title={treeOpen && sidePane === 'comments' ? 'Hide the comment list' : 'Show the comment list'} onClick={() => openSidePane('comments')}>
+          <MessageSquare size={14} aria-hidden="true" />
+          <span aria-live="polite">{commentAt < 0 ? listedComments.length : `${commentAt + 1} of ${listedComments.length}`}{' '}
+            <span className="pull-changes__comment-filter">{commentFilter === 'all' ? 'comments' : commentFilter}</span></span>
+        </button>
+        <button type="button" aria-label="Previous comment" title="Previous comment (Shift N)" aria-keyshortcuts="Shift+N"
+          disabled={listedComments.length === 0} onClick={() => stepThroughComments(-1)}><ChevronUp size={16} aria-hidden="true" /></button>
+        <button type="button" aria-label="Next comment" title="Next comment (N)" aria-keyshortcuts="N"
+          disabled={listedComments.length === 0} onClick={() => stepThroughComments(1)}><ChevronDown size={16} aria-hidden="true" /></button>
+      </div>}
     </div>
   ) : null;
 
@@ -364,10 +446,18 @@ export function DiffViewer({
           <nav
             id={fileTreeId}
             className="pull-file-tree"
-            aria-label="Changed files"
+            aria-label={sidePane === 'comments' && comments.length > 0 ? 'Review comments' : 'Changed files'}
             style={{ width: filePane.width, flexBasis: filePane.width }}
           >
-            <FileTreeItems items={treeItems} selected={selected} onPick={pick} />
+            {comments.length > 0 && <div className="pull-side-switch" role="group" aria-label="Show in this pane">
+              <button type="button" aria-pressed={sidePane === 'files'} onClick={() => setSidePane('files')}>
+                Files <span>{files.length}</span></button>
+              <button type="button" aria-pressed={sidePane === 'comments'} onClick={() => setSidePane('comments')}>
+                Comments <span>{comments.length - comments.filter(comment => comment.resolved).length} open</span></button>
+            </div>}
+            {sidePane === 'comments' && comments.length > 0
+              ? <CommentList comments={comments} filter={commentFilter} onFilter={setCommentFilter} current={focus?.key ?? null} onPick={goToComment} />
+              : <FileTreeItems items={treeItems} selected={selected} onPick={pick} openCounts={openCounts} />}
           </nav>
           <div
             className={`pull-file-tree__resize${filePane.resizing ? ' is-resizing' : ''}`}
@@ -415,21 +505,26 @@ export function DiffViewer({
               loadFileContent={loadFileContent}
               open={isFileOpen(file.filename)}
               onToggle={() => toggle(file.filename)}
+              focusKey={focus?.key ?? null}
+              posted={posted}
+              commentCount={commentCounts.get(file.filename)}
             />
           ))}
-          {displayedAgentReview && <UnplacedAgentFindings agentReview={displayedAgentReview}
-            findings={findings.filter(finding => !files.some(file => file.filename === finding.path))}
+          {/* Off the diff there is no line to keep a check on, so a resolved comment shows only when picked. */}
+          {displayedAgentReview && <UnplacedAgentFindings agentReview={displayedAgentReview} focusKey={focus?.key ?? null}
+            findings={findings.filter(finding => !files.some(file => file.filename === finding.path) && !findingsShownAsThreads.has(finding.id)
+              && (finding.state !== 'RESOLVED' || focus?.key === findingKey(finding) || finding.id === navigation?.findingId))}
             label="Review findings on files outside this diff" />}
-          {reviewThreads && <UnplacedReviewThreads
-            reviewThreads={reviewThreads}
-            pendingReview={review === undefined ? undefined : { target: review, comments: review.pendingComments, onChange: review.onPendingCommentsChange }}
-            viewerLogin={viewer?.login}
+          {reviewThreads && <UnplacedReviewThreads focusKey={focus?.key ?? null}
+            draw={activity => <DiffReviewThread reviewThreads={reviewThreads} activity={activity} viewer={viewer} review={review}
+              agentReview={displayedAgentReview} finding={posted.get(threadRootId(activity) ?? -1)} open={activity.payload.resolved || undefined} />}
             activities={reviewThreads.activities.filter(activity => activity.eventType === 'review_thread'
-              && !files.some(file => file.filename === activity.payload.path))}
+              && !files.some(file => file.filename === activity.payload.path) && (!activity.payload.resolved || focus?.key === threadKey(activity)))}
             label="Review comments on files outside this diff"
           />}
-          {localReview && <UnplacedLocalReviewThreads localReview={localReview}
-            threads={localReview.threads.filter(thread => thread.learningAnchor == null && !files.some(file => file.filename === thread.path))}
+          {localReview && <UnplacedLocalReviewThreads localReview={localReview} focusKey={focus?.key ?? null}
+            threads={localReview.threads.filter(thread => thread.learningAnchor == null && !files.some(file => file.filename === thread.path)
+              && (!thread.resolved || focus?.key === localKey(thread)))}
             baseSha={baseSha} headSha={headSha} />}
           {review !== undefined && <PendingReviewCards items={pendingOutsideFiles} repository={review.repo} viewer={viewer}
             diff={{ files, headSha: headSha ?? null }} onChange={review.onPendingCommentsChange} />}
@@ -439,10 +534,12 @@ export function DiffViewer({
   );
 }
 
-function FileTreeItems({ items, selected, onPick, depth = 0 }: {
+function FileTreeItems({ items, selected, onPick, openCounts, depth = 0 }: {
   items: FileTreeItem<DiffFileDto>[];
   selected: string | null;
   onPick: (filename: string) => void;
+  /** Open review comments by file. */
+  openCounts: ReadonlyMap<string, number>;
   depth?: number;
 }) {
   const branchStyle = depth === 0
@@ -460,7 +557,7 @@ function FileTreeItems({ items, selected, onPick, depth = 0 }: {
               <Folder className="pull-file-tree__folder-icon" size={16} aria-hidden="true" />
               <span className="pull-file-tree__label">{item.name}</span>
             </summary>
-            <FileTreeItems items={item.children} selected={selected} onPick={onPick} depth={depth + 1} />
+            <FileTreeItems items={item.children} selected={selected} onPick={onPick} openCounts={openCounts} depth={depth + 1} />
           </details>
         </li>
       ) : (
@@ -483,11 +580,52 @@ function FileTreeItems({ items, selected, onPick, depth = 0 }: {
             <span className="pull-file-tree__spacer" aria-hidden="true" />
             <FileDiff className={`pull-file-tree__file-icon is-${fileStatusBadge(item.entry.status).kind}`} size={16} aria-hidden="true" />
             <span className="pull-file-tree__label">{item.name}</span>
+            {(openCounts.get(item.path) ?? 0) > 0 && <span className="pull-file-tree__comments" aria-label={`${openCounts.get(item.path)} open comments`}>
+              <MessageSquare size={12} aria-hidden="true" />{openCounts.get(item.path)}</span>}
           </button>
         </li>
       ))}
     </ul>
   );
+}
+
+const FILTER_LABELS: Record<CommentFilter, string> = { open: 'Open', resolved: 'Resolved', all: 'All' };
+
+/** Every review comment on the page by file, to pick one and go to it. */
+function CommentList({ comments, filter, onFilter, current, onPick }: {
+  comments: readonly DiffComment[];
+  filter: CommentFilter;
+  onFilter: (filter: CommentFilter) => void;
+  current: string | null;
+  onPick: (comment: DiffComment) => void;
+}) {
+  const resolved = comments.filter(comment => comment.resolved).length;
+  const counts: Record<CommentFilter, number> = { open: comments.length - resolved, resolved, all: comments.length };
+  const listed = filterComments(comments, filter);
+  const files = Map.groupBy(listed, comment => comment.path);
+  return <div className="pull-comment-list">
+    <div className="pull-comment-list__filters" role="group" aria-label="Show comments">
+      {(['open', 'resolved', 'all'] as const).map(value => <button type="button" key={value} aria-pressed={filter === value}
+        onClick={() => onFilter(value)}>{FILTER_LABELS[value]} <span>{counts[value]}</span></button>)}
+    </div>
+    {listed.length === 0 && <p className="pull-comment-list__empty">{filter === 'resolved' ? 'No resolved comments.' : 'No open comments.'}</p>}
+    {[...files].map(([path, fileComments]) => <section key={path} aria-label={path}>
+      <h3 title={path}><FileDiff size={14} aria-hidden="true" /><span>{path.slice(path.lastIndexOf('/') + 1)}</span></h3>
+      <ul>{fileComments.map(comment => <li key={comment.key}>
+        <button type="button" className={`pull-comment-list__row${comment.resolved ? ' is-resolved' : ''}`} aria-current={comment.key === current || undefined}
+          onClick={() => onPick(comment)}>
+          {comment.resolved ? <CircleCheck className="pull-comment-list__done" size={16} aria-label="Resolved" />
+            : comment.private ? <Lock size={16} aria-label="Only you" /> : <MessageSquare size={16} aria-label="Open" />}
+          <span>
+            <span className="pull-comment-list__meta">{commentLines(comment)} · {comment.private ? `Only you · ${comment.author}` : comment.author}
+              {comment.from !== null && ` · from your review ${comment.from}`}</span>
+            <span className="pull-comment-list__text">{comment.text || 'No comment text'}</span>
+          </span>
+        </button>
+      </li>)}</ul>
+    </section>)}
+    <p className="pull-comment-list__keys"><kbd>N</kbd> next · <kbd>Shift N</kbd> previous</p>
+  </div>;
 }
 
 export function filenameTooltip(filename: string, contentWidth: number, visibleWidth: number): string | undefined {
@@ -817,6 +955,9 @@ function DiffFileCard({
   loadFileContent,
   open,
   onToggle,
+  focusKey,
+  posted,
+  commentCount,
 }: {
   file: DiffFileDto;
   baseSha?: string;
@@ -832,6 +973,11 @@ function DiffFileCard({
   loadFileContent?: DiffViewerProps['loadFileContent'];
   open: boolean;
   onToggle: () => void;
+  /** The comment picked in the list or the stepper. */
+  focusKey: string | null;
+  /** The finding each posted GitHub comment came from. */
+  posted: ReadonlyMap<number, ReviewFindingDto>;
+  commentCount?: { open: number; resolved: number };
 }) {
   const bridge = usePullRequestBridge();
   // A provider without multi-line review comments selects one line at a time.
@@ -908,8 +1054,11 @@ function DiffFileCard({
   const fileLocalThreads = open ? localReview?.threads.filter(thread => thread.path === file.filename) ?? [] : [];
   const anchoredLocalThreads = fileLocalThreads.filter(thread => localReviewMatchesRevision(thread, baseSha, headSha)
     && sideLines(thread.side, thread.startLine ?? thread.line, thread.line)?.join('\n') === thread.code);
-  const fileFindings = open && reviewResult ? reviewResult.findings.filter(finding =>
-    findingInResults(reviewResult, finding) && finding.path === file.filename && finding.state !== 'WITHDRAWN') : [];
+  const findingOf = (activity: PullRequestDetailDto['recentActivity'][number]) => posted.get(threadRootId(activity) ?? -1);
+  // A finding posted on GitHub is drawn once, as the thread it became.
+  const shownAsThreads = findingsOnThreads(fileThreads, posted);
+  const fileFindings = open && reviewResult ? reviewResult.findings.filter(finding => findingInResults(reviewResult, finding)
+    && finding.path === file.filename && finding.state !== 'WITHDRAWN' && !shownAsThreads.has(finding.id)) : [];
   const anchoredFindings = fileFindings.filter(finding => {
     const lines = findingLines(finding);
     if (lines === null) return false;
@@ -944,6 +1093,42 @@ function DiffFileCard({
   const placedFindings = new Set<string>();
   const navigationFinding = anchoredFindings.find(finding => finding.id === agentReview?.navigation?.findingId);
   const navigation = navigationFinding === undefined ? null : findingLines(navigationFinding);
+  // A resolved comment takes no row: a check on its line number opens it, as do Show resolved, the list and Agent review's View in Changes.
+  const [revealed, setRevealed] = useState<ReadonlySet<string>>(() => new Set());
+  const [showResolved, setShowResolved] = useState(false);
+  const navigatedFinding = agentReview?.navigation?.findingId ?? null;
+  const shown = (key: string, resolved: boolean, findingId?: string) => !resolved || showResolved || revealed.has(key) || key === focusKey
+    || (findingId !== undefined && findingId === navigatedFinding);
+  const threadShown = (activity: PullRequestDetailDto['recentActivity'][number]) =>
+    shown(threadKey(activity), activity.payload.resolved, findingOf(activity)?.id);
+  const findingShown = (finding: ReviewFindingDto) => shown(findingKey(finding), finding.state === 'RESOLVED', finding.id);
+  const localShown = (thread: LocalReviewThreadDto) => shown(localKey(thread), thread.resolved);
+  const resolvedKeys = [...fileThreads.filter(activity => activity.payload.resolved).map(threadKey),
+    ...fileFindings.filter(finding => finding.state === 'RESOLVED').map(findingKey), ...fileLocalThreads.filter(thread => thread.resolved).map(localKey)];
+  const resolvedKeyList = resolvedKeys.join('\n');
+  // Reopening ends a reveal, so resolving again takes the comment off the diff.
+  useEffect(() => {
+    const stillResolved = new Set(resolvedKeyList.split('\n'));
+    setRevealed(previous => [...previous].every(key => stillResolved.has(key)) ? previous : new Set([...previous].filter(key => stillResolved.has(key))));
+  }, [resolvedKeyList]);
+  const reveal = (keys: readonly string[], visible: boolean) => {
+    if (!visible && showResolved) {
+      // Hiding one line's comments while all show leaves the file's other resolved comments open.
+      setShowResolved(false);
+      setRevealed(new Set(resolvedKeys.filter(key => !keys.includes(key))));
+      return;
+    }
+    setRevealed(previous => {
+      const next = new Set(previous);
+      for (const key of keys) {
+        if (visible) next.add(key);
+        else next.delete(key);
+      }
+      return next;
+    });
+  };
+  const current = (key: string) => key === focusKey ? ' is-current-comment' : '';
+  const isPrivateFinding = (finding: ReviewFindingDto) => reviewResult !== undefined && draftItemFor(reviewResult.draft, finding.id)?.published !== true;
 
   useEffect(() => {
     if (!selectingRange) return;
@@ -1100,6 +1285,9 @@ function DiffFileCard({
     rowThreads.forEach(activity => placedThreads.add(activity));
     const rowLocalThreads = localThreadsAt(oldLine, newLine);
     rowLocalThreads.forEach(thread => placedLocalThreads.add(thread.id));
+    const resolvedHere = [...rowFindings.filter(finding => finding.state === 'RESOLVED').map(findingKey),
+      ...rowThreads.filter(activity => activity.payload.resolved).map(threadKey), ...rowLocalThreads.filter(thread => thread.resolved).map(localKey)];
+    const resolvedShown = resolvedHere.every(key => shown(key, true));
     /** The selection call takes both line numbers whichever side was clicked. */
     const lineSelection = (side: ReviewSide, line: number) => ({
       onMouseDown: (event: ReactMouseEvent) => {
@@ -1116,6 +1304,10 @@ function DiffFileCard({
     /** One gutter cell. */
     const lineCell = (side: ReviewSide, line: number | null) => (
       <td className="is-line">
+        {side === rowSide && resolvedHere.length > 0 && <button type="button" className="pull-diff-code__resolved" aria-pressed={resolvedShown}
+          aria-label={`${resolvedShown ? 'Hide' : 'Show'} ${resolvedHere.length} resolved ${resolvedHere.length === 1 ? 'comment' : 'comments'} on line ${line}`}
+          title={`${resolvedHere.length} resolved ${resolvedHere.length === 1 ? 'comment' : 'comments'}`}
+          onClick={() => reveal(resolvedHere, !resolvedShown)}><CircleCheck size={12} aria-hidden="true" /></button>}
         {line !== null && canComment && (
           <button type="button"
             disabled={submitting}
@@ -1148,19 +1340,22 @@ function DiffFileCard({
             <span>{displayRow.kind === 'add' ? '+' : displayRow.kind === 'del' ? '−' : ' '}</span><SourceCode text={displayRow.content} language={language} />
           </td>
         </tr>
-        {agentReview !== undefined && rowFindings.map(finding => (
-          <tr className={`is-review-thread is-review-finding is-${displayRow.kind}`} key={`finding:${finding.id}`}><td colSpan={3}>
-            <DiffFindingCard agentReview={agentReview} finding={finding} />
+        {agentReview !== undefined && rowFindings.filter(findingShown).map(finding => (
+          <tr className={`is-review-thread is-review-finding is-${displayRow.kind}${isPrivateFinding(finding) ? ' is-private-finding' : ''}${current(findingKey(finding))}`}
+            key={`finding:${finding.id}`} data-comment-key={findingKey(finding)}><td colSpan={3}>
+            <DiffFindingCard agentReview={agentReview} finding={finding} open={finding.state === 'RESOLVED' || undefined} />
           </td></tr>
         ))}
-        {reviewThreads && rowThreads.map(activity => (
-          <tr className={`is-review-thread is-${displayRow.kind}`} key={`thread:${activity.remoteId}`}><td colSpan={3}>
-            <ReviewThread {...reviewThreads} activity={activity} viewerLogin={viewer?.login} showCode={false}
-              pendingReview={review === undefined ? undefined : { target: review, comments: review.pendingComments, onChange: review.onPendingCommentsChange }} />
+        {reviewThreads && rowThreads.filter(threadShown).map(activity => (
+          <tr className={`is-review-thread is-${displayRow.kind}${current(threadKey(activity))}`} key={`thread:${activity.remoteId}`}
+            data-comment-key={threadKey(activity)} data-finding-id={findingOf(activity)?.id}><td colSpan={3}>
+            <DiffReviewThread reviewThreads={reviewThreads} activity={activity} viewer={viewer} review={review} agentReview={agentReview}
+              finding={findingOf(activity)} showCode={false} open={activity.payload.resolved || undefined} />
           </td></tr>
         ))}
-        {localReview && rowLocalThreads.map(thread => <tr className="is-review-thread is-local-review-thread" key={`local:${thread.id}`}>
-          <td colSpan={3}><LocalReviewThreadCard {...localReview} thread={thread} showCode={false} /></td>
+        {localReview && rowLocalThreads.filter(localShown).map(thread => <tr className={`is-review-thread is-local-review-thread${current(localKey(thread))}`}
+          key={`local:${thread.id}`} data-comment-key={localKey(thread)}>
+          <td colSpan={3}><LocalReviewThreadCard {...localReview} thread={thread} showCode={false} open={thread.resolved || undefined} /></td>
         </tr>)}
         {review && rowComments.map((comment, index) => (
           <PendingReviewCommentRow
@@ -1248,6 +1443,11 @@ function DiffFileCard({
         </button>
         <CopyLinkButton value={file.filename} label="file path" />
         <span className="pull-diff-file__status">{file.status}</span>
+        {commentCount !== undefined && <span className="pull-diff-file__comments">
+          {commentCount.open > 0 && <span aria-label={`${commentCount.open} open comments`}><MessageSquare size={14} aria-hidden="true" />{commentCount.open} open</span>}
+          {open && commentCount.resolved > 0 && <button type="button" aria-pressed={showResolved} onClick={() => setShowResolved(value => !value)}>
+            <CircleCheck size={14} aria-hidden="true" />{showResolved ? 'Hide resolved' : 'Show resolved'} {commentCount.resolved}</button>}
+        </span>}
         <span className="pull-diff-file__stats">
           <span>+{file.additions}</span><span>−{file.deletions}</span>
         </span>
@@ -1317,17 +1517,16 @@ function DiffFileCard({
           </table>
         </div>
       )}
-      {open && reviewThreads && <UnplacedReviewThreads
-        reviewThreads={reviewThreads}
-        pendingReview={review === undefined ? undefined : { target: review, comments: review.pendingComments, onChange: review.onPendingCommentsChange }}
-        viewerLogin={viewer?.login}
-        activities={fileThreads.filter(activity => !placedThreads.has(activity))}
+      {open && reviewThreads && <UnplacedReviewThreads focusKey={focusKey}
+        draw={activity => <DiffReviewThread reviewThreads={reviewThreads} activity={activity} viewer={viewer} review={review}
+          agentReview={agentReview} finding={findingOf(activity)} open={activity.payload.resolved || undefined} />}
+        activities={fileThreads.filter(activity => !placedThreads.has(activity) && threadShown(activity))}
         label={fullDiff ? 'Review comments outside the visible lines' : 'Review comments on the full pull request'}
       />}
-      {open && localReview && <UnplacedLocalReviewThreads localReview={localReview}
-        threads={fileLocalThreads.filter(thread => !placedLocalThreads.has(thread.id))} baseSha={baseSha} headSha={headSha} />}
-      {open && agentReview && <UnplacedAgentFindings agentReview={agentReview}
-        findings={fileFindings.filter(finding => !placedFindings.has(finding.id))}
+      {open && localReview && <UnplacedLocalReviewThreads localReview={localReview} focusKey={focusKey}
+        threads={fileLocalThreads.filter(thread => !placedLocalThreads.has(thread.id) && localShown(thread))} baseSha={baseSha} headSha={headSha} />}
+      {open && agentReview && <UnplacedAgentFindings agentReview={agentReview} focusKey={focusKey}
+        findings={fileFindings.filter(finding => !placedFindings.has(finding.id) && findingShown(finding))}
         label="Review findings outside the visible lines" />}
       {open && review !== undefined && <PendingReviewCards items={review.reviewDraft?.items.filter(item =>
         item.path === file.filename && item.replyToCommentId == null && !placedPending.has(item.id)) ?? []}
@@ -1336,10 +1535,11 @@ function DiffFileCard({
   );
 }
 
-function DiffFindingCard({ agentReview, finding, showCode = false }: {
+function DiffFindingCard({ agentReview, finding, showCode = false, open }: {
   agentReview: AgentReviewProjection;
   finding: ReviewFindingDto;
   showCode?: boolean;
+  open?: boolean;
 }) {
   const { actions, busy, error } = useFindingActions({
     review: agentReview.review,
@@ -1349,49 +1549,97 @@ function DiffFindingCard({ agentReview, finding, showCode = false }: {
   return <>
     <ReviewFindingCard review={agentReview.review} finding={finding}
       viewerLogin={agentReview.viewer?.login ?? ''} viewerAvatarUrl={agentReview.viewer?.avatarUrl ?? null}
-      place={showCode ? 'file' : 'inline'} actions={actions} busy={busy} />
+      place={showCode ? 'file' : 'inline'} actions={actions} busy={busy} defaultOpen={open} />
     {error !== null && <div className="agr-error" role="alert">{error}</div>}
   </>;
 }
 
-function UnplacedAgentFindings({ agentReview, findings, label }: {
+function UnplacedAgentFindings({ agentReview, findings, label, focusKey }: {
   agentReview: AgentReviewProjection;
   findings: ReviewFindingDto[];
   label: string;
+  focusKey: string | null;
 }) {
   if (findings.length === 0) return null;
+  const draft = agentReview.review.draft;
   return <section className="pull-diff-threads" aria-label={label}>
     <p>{label}</p>
-    {findings.map(finding => <DiffFindingCard key={finding.id} agentReview={agentReview} finding={finding} showCode />)}
+    {findings.map(finding => <div key={finding.id} data-comment-key={findingKey(finding)}
+      className={`${draftItemFor(draft, finding.id)?.published === true ? '' : 'is-private-finding'}${findingKey(finding) === focusKey ? ' is-current-comment' : ''}`}>
+      <DiffFindingCard agentReview={agentReview} finding={finding} showCode open={finding.state === 'RESOLVED' || undefined} />
+    </div>)}
   </section>;
 }
 
-function UnplacedLocalReviewThreads({ localReview, threads, baseSha, headSha }: {
+function UnplacedLocalReviewThreads({ localReview, threads, baseSha, headSha, focusKey }: {
   localReview: LocalReviewThreads;
   threads: LocalReviewThreadDto[];
   baseSha?: string;
   headSha?: string;
+  focusKey: string | null;
 }) {
   if (threads.length === 0) return null;
   return <section className="pull-diff-threads" aria-label="Local review comments outside the visible lines">
     <p>Local review comments outside the visible lines</p>
-    {threads.map(thread => <LocalReviewThreadCard key={thread.id} {...localReview} thread={thread}
-      outdated={!localReviewMatchesRevision(thread, baseSha, headSha)} />)}
+    {threads.map(thread => <div key={thread.id} data-comment-key={localKey(thread)} className={localKey(thread) === focusKey ? 'is-current-comment' : undefined}>
+      <LocalReviewThreadCard {...localReview} thread={thread} open={thread.resolved || undefined}
+        outdated={!localReviewMatchesRevision(thread, baseSha, headSha)} />
+    </div>)}
   </section>;
 }
 
-function UnplacedReviewThreads({ reviewThreads, viewerLogin, activities, label, pendingReview }: {
-  reviewThreads: ReviewThreads;
-  viewerLogin?: string;
+function UnplacedReviewThreads({ activities, label, draw, focusKey }: {
   activities: PullRequestDetailDto['recentActivity'];
   label: string;
-  pendingReview?: Parameters<typeof ReviewThread>[0]['pendingReview'];
+  draw: (activity: PullRequestDetailDto['recentActivity'][number]) => ReactNode;
+  focusKey: string | null;
 }) {
   if (activities.length === 0) return null;
   return <section className="pull-diff-threads" aria-label={label}>
     <p>{label}</p>
-    {activities.map(activity => <ReviewThread {...reviewThreads} activity={activity} viewerLogin={viewerLogin} key={activity.remoteId} pendingReview={pendingReview} />)}
+    {activities.map(activity => <div key={activity.remoteId} data-comment-key={threadKey(activity)}
+      className={threadKey(activity) === focusKey ? 'is-current-comment' : undefined}>{draw(activity)}</div>)}
   </section>;
+}
+
+/** A GitHub thread on the diff; one posted from the viewer's review carries its finding, whose private notes stay with the viewer. */
+function DiffReviewThread({ reviewThreads, activity, viewer, review, agentReview, finding, showCode, open }: {
+  reviewThreads: ReviewThreads;
+  activity: PullRequestDetailDto['recentActivity'][number];
+  viewer?: PullRequestViewer | null;
+  review?: ReviewOptions;
+  agentReview?: AgentReviewProjection;
+  finding?: ReviewFindingDto;
+  showCode?: boolean;
+  open?: boolean;
+}) {
+  const origin = finding !== undefined && agentReview !== undefined;
+  return <ReviewThread {...reviewThreads} activity={activity} viewerLogin={viewer?.login} showCode={showCode} open={open}
+    pendingReview={review === undefined ? undefined : { target: review, comments: review.pendingComments, onChange: review.onPendingCommentsChange }}
+    origin={origin && <button type="button" className="pull-diff-origin" title="Your reviewer found this, and you posted it. Opens it in Agent review."
+      // Inside the thread's summary; the click opens the finding without folding the thread.
+      onClick={event => { event.preventDefault(); agentReview.onOpenInReview(finding.id); }}>
+      <Lock size={12} aria-hidden="true" />From your review <span>{finding.label}</span></button>}
+    notes={origin && <FindingNotes agentReview={agentReview} finding={finding} />} />;
+}
+
+/** The finding's walkthrough and the viewer's talk with the reviewer, which were never posted. */
+function FindingNotes({ agentReview, finding }: { agentReview: AgentReviewProjection; finding: ReviewFindingDto }) {
+  const messages = messagesFor(agentReview.review, finding.id);
+  if (finding.walkthrough == null && messages.length === 0) return null;
+  const parts = [finding.walkthrough != null ? 'walkthrough' : null,
+    messages.length > 0 ? `${messages.length} ${messages.length === 1 ? 'message' : 'messages'} with the reviewer` : null].filter(part => part !== null);
+  return <details className="pull-diff-notes">
+    <summary>
+      <ChevronRight className="pull-diff-notes__chevron" size={14} aria-hidden="true" /><Lock size={14} aria-hidden="true" />
+      Private notes<span>{parts.join(' and ')} · never posted</span>
+    </summary>
+    <div className="pull-diff-notes__body">
+      {finding.walkthrough != null && <MarkdownBody body={finding.walkthrough} repository={agentReview.review.repo} />}
+      {messages.length > 0 && <FindingConversation review={agentReview.review} messages={messages}
+        viewerLogin={agentReview.viewer?.login ?? ''} viewerAvatarUrl={agentReview.viewer?.avatarUrl ?? null} />}
+    </div>
+  </details>;
 }
 
 type PendingReviewCardProps = {

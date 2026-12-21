@@ -322,10 +322,11 @@ describe('DiffViewer', () => {
       reviewActivity(105, 'Resolved discussion', { line: 95, resolved: true }),
     ])} />);
 
-    expect(html.match(/<tr class="is-review-thread is-/g)).toHaveLength(4);
-    expect(html.match(/<tr class="is-review-thread is-context">/g)).toHaveLength(2);
-    expect(html).toContain('<tr class="is-review-thread is-add">');
-    expect(html).toContain('<tr class="is-review-thread is-del">');
+    // The resolved thread takes no row: a check on its line number shows it.
+    expect(html.match(/<tr class="is-review-thread is-/g)).toHaveLength(3);
+    expect(html.match(/<tr class="is-review-thread is-context"/g)).toHaveLength(1);
+    expect(html).toContain('<tr class="is-review-thread is-add" data-comment-key="thread:102"');
+    expect(html).toContain('<tr class="is-review-thread is-del" data-comment-key="thread:101"');
     expect(html.indexOf('Old-side discussion')).toBeGreaterThan(html.indexOf('old value'));
     expect(html.indexOf('Old-side discussion')).toBeLessThan(html.indexOf('aVeryLongReplacementValue'));
     expect(html.indexOf('New-side discussion')).toBeGreaterThan(html.indexOf('aVeryLongReplacementValue'));
@@ -337,9 +338,8 @@ describe('DiffViewer', () => {
     expect(html).toContain('A reply in this discussion');
     expect(html).toContain('src="https://example.com/bob.png"');
     expect(html).toContain('src="https://example.com/carol.png"');
-    expect(html).toContain('<details class="lrc is-github pr-thread-row" data-review-closed="true"><summary class="lrc__head">');
-    expect(html).toContain('Resolved discussion');
-    expect(html).toContain('>Unresolve</button>');
+    expect(html).not.toContain('Resolved discussion');
+    expect(html).toContain('aria-label="Show 1 resolved comment on line 95"');
     expect(html).toContain('>Resolve</button>');
     expect(html).not.toContain('is-excerpt');
     expect(html).not.toContain('Review comments outside the visible lines');

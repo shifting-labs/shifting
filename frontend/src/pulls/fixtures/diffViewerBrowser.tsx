@@ -16,11 +16,12 @@ import { createRoot } from 'react-dom/client';
 import { assert, settle, until } from '../../fixtures/harness';
 import type { DiffFileDto } from '../../types';
 import { DiffViewer, type AgentReviewProjection } from '../PullChanges';
-import { reviewFixture } from '../agent-review/fixtures/review';
+import { reviewDraftFixture, reviewFixture } from '../agent-review/fixtures/review';
 import { errorMessage } from '../../errorMessage';
+import { pr, timelineActivity, timelineComment } from './pullRequest';
 
 export async function run(): Promise<{ name: string; error?: string }[]> {
-  return [...await runLayout(), ...await runFindingNavigation()];
+  return [...await runLayout(), ...await runFindingNavigation(), ...await runReviewComments()];
 }
 
 async function runLayout(): Promise<{ name: string; error?: string }[]> {
@@ -176,4 +177,82 @@ async function runFindingNavigation(): Promise<{ name: string; error?: string }[
   }
   catch (error) { return [{ name, error: errorMessage(error) }]; }
   finally { flushSync(() => root.unmount()); host.remove(); }
+}
+
+async function runReviewComments(): Promise<{ name: string; error?: string }[]> {
+  const name = 'Review comments: one card per posted finding, a list, a stepper and resolved checks';
+  const host = document.createElement('div');
+  document.body.append(host);
+  const root = createRoot(host);
+  const originalBridge = window.bridge;
+  Object.defineProperty(window, 'bridge', { configurable: true, value: { getUserProfile: async () => ({ login: 'alex-kim', avatarUrl: null }) } });
+  const path = 'src/Cache.java';
+  const files: DiffFileDto[] = [{ filename: path, status: 'modified', additions: 6, deletions: 0,
+    patch: `@@ -0,0 +1,6 @@\n${Array.from({ length: 6 }, (_, index) => `+line ${index + 1}`).join('\n')}` }];
+  const base = reviewFixture();
+  const posted = { ...base.findings[0], path, side: 'RIGHT' as const, startLine: 3, endLine: 3, range: 'R3', excerpt: ['line 3'], walkthrough: 'Step one.' };
+  const mine = { ...base.findings[1], path, side: 'RIGHT' as const, startLine: 5, endLine: 5, range: 'R5', excerpt: ['line 5'] };
+  const review = { ...base, findings: [posted, mine], messages: [], draft: reviewDraftFixture({ items: [{ id: 'item-1', replyToCommentId: null,
+    source: 'AGENT_FINDING', findingId: posted.id, findingRevision: posted.revision, commitId: null, path, side: 'RIGHT', line: 3, startLine: null,
+    body: posted.body, included: true, published: true, publication: { state: 'PUBLISHED', remoteReviewId: 1, remoteCommentId: 501, url: null, at: posted.updatedAt } }] }) };
+  const thread = (remoteId: number, line: number, resolved: boolean, body: string) => timelineActivity({ remoteId },
+    { path, line, startLine: null, side: 'RIGHT', resolved, comments: [timelineComment({ remoteId: remoteId * 100 + 1, body })] });
+  const opened: string[] = [];
+  const reviewThreads = { activities: [thread(5, 3, false, 'Use replace here.'), thread(6, 1, true, 'Invalidate first.')], pr: pr({}),
+    unavailable: false, onRefresh: async () => {}, onDetailUpdate: () => {} };
+  const at = (key: string) => host.querySelector<HTMLElement>(`[data-comment-key="${key}"]`);
+  const button = (selector: string) => {
+    const value = host.querySelector<HTMLButtonElement>(selector);
+    assert(value !== null, `Missing ${selector}`);
+    return value;
+  };
+  const click = async (selector: string) => { button(selector).click(); await settle(); };
+  const step = () => host.querySelector('.pull-changes__comment-count')?.textContent?.trim();
+  try {
+    flushSync(() => root.render(<DiffViewer files={files} reviewThreads={reviewThreads}
+      agentReview={{ review, viewer: null, navigation: null, onReviewChange: () => {}, onOpenInReview: id => { opened.push(id); } }} />));
+    await settle();
+    assert(at(`finding:${posted.id}`) === null && host.querySelectorAll(`[data-finding-id="${posted.id}"]`).length === 1,
+      'A posted finding must be drawn once, as the GitHub thread it became');
+    const origin = button('[data-comment-key="thread:5"] .pull-diff-origin');
+    assert(origin.textContent === `From your review ${posted.label}`, `The thread must say which finding it came from: ${origin.textContent}`);
+    origin.click(); await settle();
+    assert(opened.join() === posted.id && at('thread:5')?.querySelector('details')?.open === true, 'The chip must open the finding without folding the thread');
+    assert(at('thread:5')?.querySelector('.pull-diff-notes > summary')?.textContent?.includes('Private notes') === true,
+      'The finding’s walkthrough must fold under Private notes on its thread');
+    assert(at(`finding:${mine.id}`)?.classList.contains('is-private-finding') === true, 'A finding not on GitHub must look like the viewer’s own');
+
+    assert(at('thread:6') === null, 'A resolved thread must take no row');
+    await click('.pull-diff-code__resolved[aria-label="Show 1 resolved comment on line 1"]');
+    assert(at('thread:6')?.querySelector('details')?.open === true, 'The check on its line must show the resolved thread open');
+    await click('.pull-diff-code__resolved[aria-label="Hide 1 resolved comment on line 1"]');
+    assert(at('thread:6') === null, 'The check must hide it again');
+    assert(host.querySelector('.pull-diff-file__comments')?.textContent?.includes('2 open') === true, 'The file must say how many comments are open');
+    await click('.pull-diff-file__comments > button');
+    assert(at('thread:6') !== null, 'Show resolved must show the file’s resolved comments');
+    await click('.pull-diff-file__comments > button');
+    assert(at('thread:6') === null, 'Hide resolved must take them off again');
+
+    assert(step() === '2 open', `The stepper must count open comments: ${step()}`);
+    await click('button[aria-label="Next comment"]');
+    await until(() => step() === '1 of 2 open' && at('thread:5')?.classList.contains('is-current-comment') === true,
+      'Next must go to the first open comment and mark it');
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'n', bubbles: true })); await settle();
+    assert(step() === '2 of 2 open' && at(`finding:${mine.id}`)?.classList.contains('is-current-comment') === true, 'N must go to the next open comment');
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'N', shiftKey: true, bubbles: true })); await settle();
+    assert(step() === '1 of 2 open', 'Shift N must go back');
+
+    await click('.pull-changes__comment-count');
+    assert(host.querySelector('nav[aria-label="Review comments"]') !== null && host.querySelectorAll('.pull-comment-list__row').length === 2,
+      'The count must open the comment list on its open comments');
+    await click('.pull-comment-list__filters button:nth-child(2)');
+    const rows = host.querySelectorAll<HTMLButtonElement>('.pull-comment-list__row');
+    assert(rows.length === 1 && rows[0].textContent?.includes('Invalidate first.') === true, 'Resolved must list only the resolved thread');
+    rows[0].click(); await settle();
+    assert(at('thread:6')?.classList.contains('is-current-comment') === true && step() === '1 of 1 resolved',
+      'Picking a resolved comment must show it in place and step through the resolved list');
+    return [{ name }];
+  }
+  catch (error) { return [{ name, error: errorMessage(error) }]; }
+  finally { flushSync(() => root.unmount()); host.remove(); Object.defineProperty(window, 'bridge', { configurable: true, value: originalBridge }); }
 }

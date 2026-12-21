@@ -651,8 +651,14 @@ export function updateReviewThreadResolution(
   };
 }
 
-export function ReviewThread({ activity, viewerLogin, privateThreads, pr, workspaceId, onDetailUpdate, showCode = true, pendingReview }: {
+export function ReviewThread({ activity, viewerLogin, privateThreads, pr, workspaceId, onDetailUpdate, showCode = true, pendingReview, open, origin, notes }: {
   activity: Activity;
+  /** Starts the thread open or folded; by default a resolved thread starts folded. */
+  open?: boolean;
+  /** Where the thread came from, such as the viewer's own review finding. */
+  origin?: ReactNode;
+  /** What only the viewer sees about this thread, after its comments. */
+  notes?: ReactNode;
   viewerLogin?: string;
   privateThreads?: PrivateThreads;
   pr: PullRequestDto;
@@ -840,9 +846,9 @@ export function ReviewThread({ activity, viewerLogin, privateThreads, pr, worksp
   const commentLocation = threadLocation(payload.path, targetLine, payload.side, startLine);
   const indexLabel = `${commentLocation} · ${resolved ? 'Resolved' : 'Open'} · ${payload.outdated ? 'Outdated · ' : ''}`;
   return (
-    <ReviewThreadCard ref={thread} title={location}
+    <ReviewThreadCard ref={thread} title={location} defaultOpen={open}
       resolved={resolved} outdated={payload.outdated}
-      badges={pendingReplies.length > 0 && <span className="pull-diff-pending__badge">Pending</span>}
+      badges={<>{origin}{pendingReplies.length > 0 && <span className="pull-diff-pending__badge">Pending</span>}</>}
       code={commentedLines.length > 0 && <CodeExcerpt path={payload.path} lines={commentedLines} />} controls={controls}>
       {payload.comments.map(comment => <ThreadComment comment={comment} fallbackUrl={payload.htmlUrl ?? pr.htmlUrl} suggestion={suggestion}
         location={commentLocation} indexLabel={indexLabel}
@@ -857,6 +863,7 @@ export function ReviewThread({ activity, viewerLogin, privateThreads, pr, worksp
           <Prose><MarkdownBody body={comment.body} repository={pr.repo} /></Prose>
         </ReviewThreadMessage>
       ))}
+      {notes}
     </ReviewThreadCard>
   );
 }

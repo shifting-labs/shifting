@@ -96,13 +96,32 @@ export async function resolveFinding(projection: 'review' | 'changes'): Promise<
     const value = fixtureElement<HTMLInputElement>('.sm-check input[type="checkbox"]', card(), 'Resolving a finding about a file must offer to remember the reason for it');
     return value;
   };
-  // A resolved finding folds to one row that leads with why.
-  const resolved = () => card().querySelector('details')?.open === false && card().querySelector('.sm-chip.is-resolved')?.getAttribute('title') === 'Resolved by you';
-  const folded = () => card().querySelector('.fc__line1')?.textContent;
+  const check = () => fixtureElement<HTMLButtonElement>('.pull-diff-code__resolved', host, 'A resolved finding must leave a check on its line number');
+  // Summary folds a resolved finding to one row that leads with why; Changes takes it off the diff and leaves a check on its line.
+  const resolved = () => projection === 'review'
+    ? card().querySelector('details')?.open === false && card().querySelector('.sm-chip.is-resolved')?.getAttribute('title') === 'Resolved by you'
+    : host.querySelector(`[data-finding-id="${finding.id}"]`) === null && check().getAttribute('aria-pressed') === 'false';
+  const folded = async () => {
+    if (projection === 'review') return card().querySelector('.fc__line1')?.textContent;
+    check().click(); await settle();
+    assert(card().querySelector('details')?.open === true && card().querySelector('.sm-chip.is-resolved') !== null,
+      'The check on its line must show the resolved finding open');
+    const reason = card().querySelector('.fc__reason > span:last-child')?.textContent;
+    check().click(); await settle();
+    return reason;
+  };
   const reopen = async () => {
-    fixtureElement<HTMLElement>('summary.fc__head', card(), 'A resolved finding keeps its head').click(); await settle();
-    assert(card().querySelector('details')?.open === true && card().querySelector('.fc__reason')?.textContent?.includes(folded() ?? 'missing') === true,
-      'Opening a resolved finding must show why it was resolved above its comment');
+    if (projection === 'review') {
+      const line = await folded() ?? 'missing';
+      fixtureElement<HTMLElement>('summary.fc__head', card(), 'A resolved finding keeps its head').click(); await settle();
+      assert(card().querySelector('details')?.open === true && card().querySelector('.fc__reason')?.textContent?.includes(line) === true,
+        'Opening a resolved finding must show why it was resolved above its comment');
+    }
+    else {
+      check().click(); await settle();
+      assert(card().querySelector('details')?.open === true && card().querySelector('.fc__reason') !== null,
+        'The check on its line must show a resolved finding open, with why');
+    }
     button('Reopen').click(); await settle();
   };
   const write = async (text: string) => {
@@ -160,7 +179,7 @@ export async function resolveFinding(projection: 'review' | 'changes'): Promise<
       'Only an explicit retry may resend the retained resolution');
     await startRefresh();
     completions[1](); await settle();
-    assert(card().querySelector('textarea') === null && resolved() && folded() === 'This case is already covered.',
+    assert(host.querySelector('textarea') === null && resolved() && await folded() === 'This case is already covered.',
       'Accepted resolution must fold the finding to its saved reason and close the input');
     assert(!host.textContent?.includes('The review changed; try again.'), 'Successful retry must clear its previous error');
     await finishRefresh();
@@ -175,7 +194,7 @@ export async function resolveFinding(projection: 'review' | 'changes'): Promise<
     assert(requests[2]?.[3] === '', 'Empty optional reason must reach the local resolution API');
     await startRefresh();
     completions[2](); await finishRefresh();
-    assert(resolved() && folded() === 'Resolved by you.', 'Resolution and an older refresh in the same batch must retain the resolution');
+    assert(resolved() && await folded() === 'Resolved by you.', 'Resolution and an older refresh in the same batch must retain the resolution');
     await reopen();
     button('Resolve').click(); await settle();
     const rule = fixtureElement<HTMLElement>('.sm-check', card(), 'Resolving a finding about a file must offer to remember the reason');

@@ -29,8 +29,10 @@ import { canSendAgain, localReviewConversation } from './conversation';
 import type { LocalReviewThreadActions, LocalReviewThreadDto, LocalReviewThreads } from './types';
 
 export default function LocalReviewThreadCard({ thread, viewer, onReply, onResolve, onRetry, disabledReason: codeDisabledReason, learningDisabledReason,
-  showCode = true, outdated = false, badges }: LocalReviewThreadActions & Pick<LocalReviewThreads, 'viewer'> & {
+  showCode = true, outdated = false, badges, open }: LocalReviewThreadActions & Pick<LocalReviewThreads, 'viewer'> & {
   thread: LocalReviewThreadDto;
+  /** Starts the card open or folded; by default a resolved one starts folded. */
+  open?: boolean;
   showCode?: boolean;
   outdated?: boolean;
   /** Actions the page adds beside the copy-link button. */
@@ -103,7 +105,7 @@ export default function LocalReviewThreadCard({ thread, viewer, onReply, onResol
       {(thread.side === 'LEFT' ? thread.baseSha : thread.headSha)?.slice(0, 8) ?? 'at recorded PR revision'}</>}
     lines={codeLines.map((text, index) => ({ lineNumber: numbered ? start + index : null, prefix: thread.side === 'LEFT' ? '-' : ' ', text }))} /> : undefined;
   return <LocalCard tone={learning === null ? 'local' : learningSha === undefined ? 'purpose' : 'commit'} compact={learning === null}
-    resolved={thread.resolved} outdated={outdated} attributes={{ 'data-local-review-thread': thread.id }}
+    resolved={thread.resolved} outdated={outdated} open={open} attributes={{ 'data-local-review-thread': thread.id }}
     badges={<>{badges}<CopyLinkButton label="conversation" value={localReviewConversation(thread, outdated)} /></>}
     title={learning !== null ? <SummaryCardTitle sha={learningSha} tooltip={learning.title} /> : <CodeCardTitle path={thread.path} range={range} />}
     code={snapshot} controls={controls}>

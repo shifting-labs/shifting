@@ -764,9 +764,16 @@ async function pendingFindingResponse(): Promise<void> {
       await checkPendingEditor('Edit text before posting', 'Save');
       review = { ...review, findings: [{ ...finding, state: 'RESOLVED' }, other] };
       setResponse('RUNNING');
-      assert(textButton('Reopen', card).disabled, 'Reopening must also wait for the finding’s response');
+      let resolved = card;
+      if (projection === 'changes') {
+        // Changes takes a resolved finding off the diff; the check on its line number brings it back.
+        assert(host.querySelector(`[data-finding-id="${finding.id}"]`) === null, 'A resolved finding must leave the Changes diff');
+        fixtureElement<HTMLButtonElement>('.pull-diff-code__resolved', host, 'A resolved finding must leave a check on its line').click(); await settle();
+        resolved = fixtureElement<HTMLElement>(`[data-finding-id="${finding.id}"]`, host, 'The check must bring the resolved finding back');
+      }
+      assert(textButton('Reopen', resolved).disabled, 'Reopening must also wait for the finding’s response');
       setResponse(null);
-      assert(!textButton('Reopen', card).disabled, 'Reopening must become available when the response ends');
+      assert(!textButton('Reopen', resolved).disabled, 'Reopening must become available when the response ends');
     }
     finally { dispose(); restoreBridge(); }
   }
