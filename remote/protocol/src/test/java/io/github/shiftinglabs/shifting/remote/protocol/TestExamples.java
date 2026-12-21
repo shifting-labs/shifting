@@ -78,7 +78,7 @@ class TestExamples
         try (Stream<Path> listed = Files.list(EXAMPLES.resolve("chat"))) {
             files = listed.collect(toImmutableList());
         }
-        assertThat(files).hasSize(11);
+        assertThat(files).hasSize(24);
         for (Path file : files) {
             ServerFrame frame = frame(file);
             JsonNode written = MAPPER.readTree(MAPPER.writerFor(ServerFrame.class).writeValueAsBytes(frame));
@@ -108,6 +108,22 @@ class TestExamples
         String find = Files.readString(EXAMPLES.resolve("chat/find.json"));
         assertThatThrownBy(() -> MAPPER.readValue(find.replace("jane", "jane doe"), ServerFrame.class)).isInstanceOf(IOException.class);
         assertThatThrownBy(() -> MAPPER.readValue(find.replace("\"find\"", "\"lookup\""), ServerFrame.class)).isInstanceOf(IOException.class);
+
+        // A message has words, at most 8,000 characters and tabs among them, and goes to a conversation or to a GitHub user, not both.
+        String send = Files.readString(EXAMPLES.resolve("chat/send.json"));
+        assertThat(MAPPER.readValue(send.replace("Looks good.", "x".repeat(ChatFrame.MAX_TEXT - 24) + "\\t"), ServerFrame.class)).isInstanceOf(Chat.class);
+        assertThatThrownBy(() -> MAPPER.readValue(send.replace("Looks good.", "x".repeat(ChatFrame.MAX_TEXT)), ServerFrame.class)).isInstanceOf(IOException.class);
+        assertThatThrownBy(() -> MAPPER.readValue(send.replace("Looks good. Can we ship it in 1.8?", " "), ServerFrame.class)).isInstanceOf(IOException.class);
+        assertThatThrownBy(() -> MAPPER.readValue(send.replace("\"id\" :", "\"githubID\" : 1003, \"id\" :"), ServerFrame.class)).isInstanceOf(IOException.class);
+        assertThat(((ChatFrame.Send) ((Chat) MAPPER.readValue(send.replace("\"conversation\" : \"3F2504E0-4F89-41D3-9A0C-0305E82C3310\"", "\"githubID\" : 1003"),
+                ServerFrame.class)).frame()).githubId()).contains(1003L);
+        // A deleted message keeps no words, and a reaction has no spaces.
+        String messages = Files.readString(EXAMPLES.resolve("chat/messages.json"));
+        assertThat(MAPPER.readValue(messages.replace("\"Looks good. Can we ship it in 1.9?\"", "\"\"").replace("\"deleted\" : false,\n        \"editedAt\"",
+                "\"deleted\" : true,\n        \"editedAt\""), ServerFrame.class)).isInstanceOf(Chat.class);
+        assertThatThrownBy(() -> MAPPER.readValue(messages.replace("\"deleted\" : false", "\"deleted\" : true"), ServerFrame.class)).isInstanceOf(IOException.class);
+        String react = Files.readString(EXAMPLES.resolve("chat/react.json"));
+        assertThatThrownBy(() -> MAPPER.readValue(react.replace("👍", "thumbs up"), ServerFrame.class)).isInstanceOf(IOException.class);
     }
 
     @Test

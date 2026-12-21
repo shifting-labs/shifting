@@ -14,6 +14,7 @@
 package io.github.shiftinglabs.shifting.remote.server.chat.entity;
 
 import com.google.common.collect.ImmutableSet;
+import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame.Notifications;
 import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame.Privacy;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -29,7 +30,7 @@ import java.util.Set;
 
 import static java.util.Objects.requireNonNull;
 
-/** One person's chat settings: their privacy, and the repositories their app says they work in, one owner/name a line. */
+/** One person's chat settings: their privacy and notifications, and the repositories their app says they work in, one owner/name a line. */
 @Entity
 @Table(name = "chat_person")
 @Getter
@@ -54,25 +55,42 @@ public class ChatPersonEntity
     @Column(nullable = false)
     private boolean findable;
 
+    @Column(nullable = false)
+    private boolean receipts;
+
+    @Column(nullable = false)
+    private boolean direct;
+
+    @Column(name = "show_text", nullable = false)
+    private boolean showText;
+
     protected ChatPersonEntity() {}
 
     public ChatPersonEntity(String accountId)
     {
         this.accountId = requireNonNull(accountId, "accountId is null");
         this.repositories = "";
-        privacy(Privacy.DEFAULT);
+        settings(Privacy.DEFAULT, Notifications.DEFAULT);
     }
 
     public Privacy privacy()
     {
-        return new Privacy(messages, requests, findable);
+        return new Privacy(messages, requests, findable, receipts);
     }
 
-    public void privacy(Privacy privacy)
+    public Notifications notifications()
+    {
+        return new Notifications(direct, showText);
+    }
+
+    public void settings(Privacy privacy, Notifications notifications)
     {
         this.messages = privacy.messages();
         this.requests = privacy.requests();
         this.findable = privacy.findable();
+        this.receipts = privacy.receipts();
+        this.direct = notifications.direct();
+        this.showText = notifications.showText();
     }
 
     public Set<String> repositories()

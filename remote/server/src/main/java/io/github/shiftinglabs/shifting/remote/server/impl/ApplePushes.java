@@ -21,6 +21,7 @@ import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Envelope;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.PushToken;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.PushToken.Environment;
 import io.github.shiftinglabs.shifting.remote.server.Pushes;
+import io.github.shiftinglabs.shifting.remote.server.chat.Chats;
 import io.github.shiftinglabs.shifting.support.JsonContracts;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -57,8 +58,8 @@ import static java.util.concurrent.CompletableFuture.completedFuture;
 /**
  * Apple's push service over HTTP/2, with the JDK alone: one request per alert or Live Activity update, carrying a provider token
  * signed with the server's push key and renewed every 40 minutes. Apple shows "Shifting" until the phone's notification extension
- * opens the sealed alert, which rides in the payload with its ID and sender; an activity's state goes plain, for Apple to draw. A
- * token Apple says is gone or wrong is dropped. Tokens and envelopes never reach a log line.
+ * opens the sealed alert, which rides in the payload with its ID and sender; a chat message and an activity's state go plain, for
+ * Apple to draw. A token Apple says is gone or wrong is dropped. Tokens, envelopes and messages never reach a log line.
  */
 public class ApplePushes
         implements Pushes
@@ -70,6 +71,8 @@ public class ApplePushes
     static final int MOST_PAYLOAD_BYTES = 4096;
     /** An activity that ended stays on the lock screen this long. */
     static final Duration SHOWN_AFTER_END = Duration.ofMinutes(15);
+    /** Apple keeps a chat push this long for a phone that's off. */
+    static final Duration CHAT_KEPT = Duration.ofDays(1);
     /** Apple's reasons that mean this token won't work again; a 410 means the same. */
     private static final Set<String> WRONG_TOKEN = ImmutableSet.of("BadDeviceToken", "DeviceTokenNotForTopic");
     private static final Logger log = LoggerFactory.getLogger(ApplePushes.class);
@@ -131,6 +134,33 @@ public class ApplePushes
                 .POST(BodyPublishers.ofByteArray(payload))
                 .build();
         return send(request, "an alert", () -> dropToken.accept(envelope.to(), to));
+    }
+
+    /**
+     * Without {@code mutable-content}, so the phone's notification extension, which opens sealed alerts and clears handled ones,
+     * never sees it. Its {@code chat} key names the conversation and message for the app to open; its thread groups a conversation.
+     */
+    @Override
+    public CompletableFuture<Boolean> chat(UUID phoneId, PushToken to, Chats.Alert alert)
+    {
+        byte[] payload;
+        try {
+            payload = MAPPER.writeValueAsBytes(ImmutableMap.of(
+                    "aps", ImmutableMap.of(
+                            "alert", ImmutableMap.of("title", alert.from(), "body", alert.text().orElse("New message")),
+                            "sound", "default",
+                            "thread-id", alert.conversation().toString()),
+                    "chat", ImmutableMap.of("conversation", alert.conversation().toString(), "message", alert.message().toString())));
+        }
+        catch (IOException impossible) {
+            throw new UncheckedIOException(impossible);
+        }
+        HttpRequest request = request(to, "alert", 10)
+                .header("apns-expiration", Long.toString(clock.millis() / 1000 + CHAT_KEPT.toSeconds()))
+                .header("apns-collapse-id", alert.message().toString())
+                .POST(BodyPublishers.ofByteArray(payload))
+                .build();
+        return send(request, "a chat message", () -> dropToken.accept(phoneId, to));
     }
 
     /**

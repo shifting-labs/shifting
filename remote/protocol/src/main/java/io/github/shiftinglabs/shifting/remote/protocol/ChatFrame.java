@@ -28,9 +28,11 @@ import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.Objects.requireNonNull;
 
 /**
- * What a person's devices and the server say about chat, inside a {@link ServerFrame.Chat}, named by {@code kind}. People are the
- * GitHub users an admin named for them; each app draws a person's name and picture from GitHub itself. A device whose hello lists
- * the {@code chat} feature hears its person's {@link State} on connecting and whenever it changes.
+ * What a person's devices and the server say about chat, inside a {@link ServerFrame.Chat}, named by {@code kind}: friends, requests
+ * and settings, and the messages of each conversation. People are the GitHub users an admin named for them; each app draws a
+ * person's name and picture from GitHub itself. A device whose hello lists the {@code chat} feature hears its person's
+ * {@link State} on connecting and whenever it changes, and each conversation's changes as they happen; it asks for what it missed
+ * with {@link CatchUp}.
  */
 @JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "kind")
 @JsonSubTypes({
@@ -44,20 +46,39 @@ import static java.util.Objects.requireNonNull;
         @JsonSubTypes.Type(value = ChatFrame.Unfriend.class, name = "unfriend"),
         @JsonSubTypes.Type(value = ChatFrame.Block.class, name = "block"),
         @JsonSubTypes.Type(value = ChatFrame.Unblock.class, name = "unblock"),
-        @JsonSubTypes.Type(value = ChatFrame.State.class, name = "state")})
+        @JsonSubTypes.Type(value = ChatFrame.State.class, name = "state"),
+        @JsonSubTypes.Type(value = ChatFrame.Send.class, name = "send"),
+        @JsonSubTypes.Type(value = ChatFrame.Edit.class, name = "edit"),
+        @JsonSubTypes.Type(value = ChatFrame.Delete.class, name = "delete"),
+        @JsonSubTypes.Type(value = ChatFrame.React.class, name = "react"),
+        @JsonSubTypes.Type(value = ChatFrame.Read.class, name = "read"),
+        @JsonSubTypes.Type(value = ChatFrame.Mute.class, name = "mute"),
+        @JsonSubTypes.Type(value = ChatFrame.Accept.class, name = "accept"),
+        @JsonSubTypes.Type(value = ChatFrame.Hide.class, name = "hide"),
+        @JsonSubTypes.Type(value = ChatFrame.CatchUp.class, name = "catchUp"),
+        @JsonSubTypes.Type(value = ChatFrame.Older.class, name = "older"),
+        @JsonSubTypes.Type(value = ChatFrame.Conversation.class, name = "conversation"),
+        @JsonSubTypes.Type(value = ChatFrame.Messages.class, name = "messages"),
+        @JsonSubTypes.Type(value = ChatFrame.CaughtUp.class, name = "caughtUp")})
 public sealed interface ChatFrame
 {
     /** What a device's hello and the server's welcome list when they speak chat. */
     String FEATURE = "chat";
     int MAX_NOTE = 280;
+    int MAX_TEXT = 8000;
     int MAX_REPOSITORIES = 1000;
     int MAX_FOUND = 20;
     int MAX_LISTED = 2000;
+    /** Messages in one {@link Messages}: a conversation's newest, or an older page. */
+    int MAX_PAGE = 50;
     Pattern REPOSITORY = Pattern.compile("[a-z0-9_.-]{1,100}/[a-z0-9_.-]{1,100}");
     /** The start of a GitHub username. */
     Pattern QUERY = Pattern.compile("[A-Za-z0-9-]{1,39}");
-    /** A note's characters: any but control characters, which leaves line breaks. */
-    Pattern NOTE = Pattern.compile("[^\\p{Cc}]|\n");
+    /** A reaction: an emoji, or a short word, without spaces. */
+    Pattern EMOJI = Pattern.compile("[^\\p{Cc}\\p{Z}]{1,32}");
+
+    /** What only the server says; a device that says one is closed. */
+    interface FromServer {}
 
     /**
      * Device to server: the repositories its person works in, as its app watches them, by lowercase owner/name. The server counts the
@@ -73,20 +94,21 @@ public sealed interface ChatFrame
         }
     }
 
-    /** Device to server: its person's privacy from now on. */
-    record Settings(Privacy privacy)
+    /** Device to server: its person's privacy and notifications from now on. */
+    record Settings(Privacy privacy, Notifications notifications)
             implements ChatFrame
     {
         public Settings
         {
             requireNonNull(privacy, "privacy is null");
+            requireNonNull(notifications, "notifications is null");
         }
     }
 
-    /** Who may message a person, who may ask to be their friend, and whether a search finds them. */
-    record Privacy(Who messages, Who requests, boolean findable)
+    /** Who may message a person, who may ask to be their friend, whether a search finds them, and whether others see what they've read. */
+    record Privacy(Who messages, Who requests, boolean findable, boolean receipts)
     {
-        public static final Privacy DEFAULT = new Privacy(Who.SHARED, Who.ANYONE, true);
+        public static final Privacy DEFAULT = new Privacy(Who.SHARED, Who.ANYONE, true, true);
 
         public Privacy
         {
@@ -115,7 +137,7 @@ public sealed interface ChatFrame
 
     /** Server to the device that searched: who it found, with the repositories they share, and whether they'd take a friend request. */
     record Found(String query, List<Match> people)
-            implements ChatFrame
+            implements ChatFrame, FromServer
     {
         public Found
         {
@@ -132,6 +154,12 @@ public sealed interface ChatFrame
                 checkArgument(shared >= 0, "Invalid shared count");
             }
         }
+    }
+
+    /** Whether a person's phones are pushed direct messages while closed, and with their text or only "New message". */
+    record Notifications(boolean direct, boolean showText)
+    {
+        public static final Notifications DEFAULT = new Notifications(true, false);
     }
 
     /** Device to server: ask this GitHub user to be friends, with a note. */
@@ -204,16 +232,17 @@ public sealed interface ChatFrame
     }
 
     /**
-     * Server to each of a person's chat devices, on connecting and whenever it changes: their privacy, their friends, the requests
+     * Server to each of a person's chat devices, on connecting and whenever it changes: their settings, their friends, the requests
      * waiting for their answer, the ones they asked that weren't accepted yet, and who they blocked. A request they asked stays
      * waiting to them for a week however it was answered, unless accepted.
      */
-    record State(Privacy privacy, List<Person> friends, List<Request> incoming, List<Request> outgoing, List<Person> blocked)
-            implements ChatFrame
+    record State(Privacy privacy, Notifications notifications, List<Person> friends, List<Request> incoming, List<Request> outgoing, List<Person> blocked)
+            implements ChatFrame, FromServer
     {
         public State
         {
             requireNonNull(privacy, "privacy is null");
+            requireNonNull(notifications, "notifications is null");
             friends = ImmutableList.copyOf(friends);
             incoming = ImmutableList.copyOf(incoming);
             outgoing = ImmutableList.copyOf(outgoing);
@@ -245,10 +274,232 @@ public sealed interface ChatFrame
         }
     }
 
+    /**
+     * Device to server: a message, with the ID its app made, to a conversation, or to a GitHub user, which starts their direct
+     * conversation. The same ID again is kept once. The device hears it back in {@link Messages}, with its number.
+     */
+    @JsonInclude(JsonInclude.Include.NON_ABSENT)
+    record Send(UUID id, Optional<UUID> conversation, @JsonProperty("githubID") Optional<Long> githubId, String text, Optional<UUID> replyTo)
+            implements ChatFrame
+    {
+        public Send
+        {
+            requireNonNull(id, "id is null");
+            checkArgument(requireNonNull(conversation, "conversation is null").isPresent() != requireNonNull(githubId, "githubId is null").isPresent(),
+                    "A message goes to a conversation or to a GitHub user");
+            checkArgument(githubId.orElse(1L) > 0, "Invalid GitHub user ID");
+            checkText(text, MAX_TEXT);
+            requireNonNull(replyTo, "replyTo is null");
+        }
+    }
+
+    /** Device to server: new words for one of its person's messages. */
+    record Edit(UUID id, String text)
+            implements ChatFrame
+    {
+        public Edit
+        {
+            requireNonNull(id, "id is null");
+            checkText(text, MAX_TEXT);
+        }
+    }
+
+    /** Device to server: take back one of its person's messages, which stays in its place as deleted. */
+    record Delete(UUID id)
+            implements ChatFrame
+    {
+        public Delete
+        {
+            requireNonNull(id, "id is null");
+        }
+    }
+
+    /** Device to server: add or take back its person's reaction to a message. */
+    record React(UUID id, String emoji, boolean on)
+            implements ChatFrame
+    {
+        public React
+        {
+            requireNonNull(id, "id is null");
+            checkArgument(emoji != null && EMOJI.matcher(emoji).matches(), "Invalid emoji");
+        }
+    }
+
+    /**
+     * Device to server: its person read a conversation up to this message number. Their other devices hear it, and the others in it
+     * only when they show read receipts.
+     */
+    record Read(UUID conversation, long number)
+            implements ChatFrame
+    {
+        public Read
+        {
+            requireNonNull(conversation, "conversation is null");
+            checkArgument(number >= 1, "Invalid message number");
+        }
+    }
+
+    /** Device to server: push nothing of a conversation to its person's phones, or push it again. */
+    record Mute(UUID conversation, boolean muted)
+            implements ChatFrame
+    {
+        public Mute
+        {
+            requireNonNull(conversation, "conversation is null");
+        }
+    }
+
+    /** Device to server: accept a message request, so both may write. */
+    record Accept(UUID conversation)
+            implements ChatFrame
+    {
+        public Accept
+        {
+            requireNonNull(conversation, "conversation is null");
+        }
+    }
+
+    /** Device to server: take a conversation off its person's list until a new message comes; a hidden request stays waiting to its sender. */
+    record Hide(UUID conversation)
+            implements ChatFrame
+    {
+        public Hide
+        {
+            requireNonNull(conversation, "conversation is null");
+        }
+    }
+
+    /**
+     * Device to server, once connected: the latest change it holds of each conversation. It hears each conversation on its person's
+     * list, what changed since, or the newest messages of one it doesn't hold, then {@link CaughtUp}.
+     */
+    record CatchUp(List<Seen> seen)
+            implements ChatFrame
+    {
+        public CatchUp
+        {
+            seen = ImmutableList.copyOf(seen);
+            checkArgument(seen.size() <= MAX_LISTED, "Too many conversations");
+        }
+
+        public record Seen(UUID conversation, long change)
+        {
+            public Seen
+            {
+                requireNonNull(conversation, "conversation is null");
+                checkArgument(change >= 0, "Invalid change");
+            }
+        }
+    }
+
+    /** Device to server: the page of messages before this number in a conversation. */
+    record Older(UUID conversation, long before)
+            implements ChatFrame
+    {
+        public Older
+        {
+            requireNonNull(conversation, "conversation is null");
+            checkArgument(before >= 1, "Invalid message number");
+        }
+    }
+
+    /**
+     * Server to a person's devices: a conversation as it stands for them, whenever that changes. Read marks show for them, and for
+     * others who show read receipts.
+     */
+    record Conversation(UUID id, Status status, List<Member> members, int unread, boolean muted)
+            implements ChatFrame, FromServer
+    {
+        public Conversation
+        {
+            requireNonNull(id, "id is null");
+            requireNonNull(status, "status is null");
+            members = ImmutableList.copyOf(members);
+            checkArgument(unread >= 0, "Invalid unread count");
+        }
+
+        /** Open; a message request for them to accept; their own request, waiting on the other; or off their list. */
+        public enum Status
+        {
+            @JsonProperty("open") OPEN,
+            @JsonProperty("request") REQUEST,
+            @JsonProperty("waiting") WAITING,
+            @JsonProperty("hidden") HIDDEN
+        }
+
+        @JsonInclude(JsonInclude.Include.NON_ABSENT)
+        public record Member(GitHubUser github, Optional<Long> read)
+        {
+            public Member
+            {
+                requireNonNull(github, "github is null");
+                requireNonNull(read, "read is null");
+            }
+        }
+    }
+
+    /**
+     * Server to a person's devices: messages of one conversation, oldest first: one as it's sent or changed, what changed since a
+     * catch-up, or an older page. A device keeps each message's latest change. With {@code gap}, messages just before these may be
+     * missing, so the device drops what it holds older than the first.
+     */
+    record Messages(UUID conversation, List<Message> messages, boolean gap)
+            implements ChatFrame, FromServer
+    {
+        public Messages
+        {
+            requireNonNull(conversation, "conversation is null");
+            messages = ImmutableList.copyOf(messages);
+            checkArgument(messages.size() <= MAX_PAGE, "Too many messages");
+        }
+    }
+
+    /** A message as it stands: its number in its conversation, the conversation's change that last touched it, and who reacted how. */
+    @JsonInclude(JsonInclude.Include.NON_ABSENT)
+    record Message(UUID id, long number, long change, GitHubUser from, String text, Optional<UUID> replyTo, long sentAt, Optional<Long> editedAt, boolean deleted,
+            List<Reaction> reactions)
+    {
+        public Message
+        {
+            requireNonNull(id, "id is null");
+            checkArgument(number >= 1 && change >= 1, "Invalid message number or change");
+            requireNonNull(from, "from is null");
+            if (deleted) {
+                checkArgument("".equals(text), "A deleted message has no text");
+            }
+            else {
+                checkText(text, MAX_TEXT);
+            }
+            requireNonNull(replyTo, "replyTo is null");
+            requireNonNull(editedAt, "editedAt is null");
+            reactions = ImmutableList.copyOf(reactions);
+        }
+
+        public record Reaction(String emoji, List<GitHubUser> people)
+        {
+            public Reaction
+            {
+                checkArgument(emoji != null && EMOJI.matcher(emoji).matches(), "Invalid emoji");
+                people = ImmutableList.copyOf(people);
+                checkArgument(!people.isEmpty(), "A reaction has someone behind it");
+            }
+        }
+    }
+
+    /** Server to the device that caught up: everything it missed has come. */
+    record CaughtUp()
+            implements ChatFrame, FromServer {}
+
     private static void checkNote(Optional<String> note)
     {
         requireNonNull(note, "note is null");
-        note.ifPresent(text -> checkArgument(!text.isBlank() && text.length() <= MAX_NOTE && text.codePoints().allMatch(point -> NOTE.matcher(Character.toString(point)).matches()),
-                "Invalid note"));
+        note.ifPresent(text -> checkText(text, MAX_NOTE));
+    }
+
+    /** Words a person wrote: not blank, and no control characters but line breaks and tabs. */
+    private static void checkText(String text, int most)
+    {
+        checkArgument(text != null && !text.isBlank() && text.length() <= most &&
+                text.codePoints().allMatch(point -> !Character.isISOControl(point) || point == '\n' || point == '\t'), "Invalid text");
     }
 }

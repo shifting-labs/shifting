@@ -1,0 +1,10 @@
+{
+  "frame" : {
+    "conversation" : "3F2504E0-4F89-41D3-9A0C-0305E82C3310",
+    "id" : "3F2504E0-4F89-41D3-9A0C-0305E82C3312",
+    "kind" : "send",
+    "replyTo" : "3F2504E0-4F89-41D3-9A0C-0305E82C3311",
+    "text" : "Looks good. Can we ship it in 1.8?"
+  },
+  "type" : "chat"
+}

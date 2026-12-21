@@ -1,9 +1,14 @@
 {
   "frame" : {
     "kind" : "settings",
+    "notifications" : {
+      "direct" : true,
+      "showText" : false
+    },
     "privacy" : {
       "findable" : true,
       "messages" : "shared",
+      "receipts" : true,
       "requests" : "anyone"
     }
   },

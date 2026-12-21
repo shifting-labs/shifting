@@ -23,6 +23,7 @@ import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Envelope;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.PushToken;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.PushToken.Environment;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Wake;
+import io.github.shiftinglabs.shifting.remote.server.chat.Chats;
 import io.github.shiftinglabs.shifting.support.JsonContracts;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -182,6 +183,32 @@ class TestApplePushes
         int before = asked.size();
         assertThat(pushes.alert(TOKEN, envelope(UUID.randomUUID(), mac, new byte[4096])).get()).isFalse();
         assertThat(asked).hasSize(before);
+    }
+
+    @Test
+    void aChatMessageGoesPlainPastThePhonesExtension()
+            throws Exception
+    {
+        UUID phone = UUID.randomUUID();
+        UUID conversation = UUID.randomUUID();
+        UUID message = UUID.randomUUID();
+        long before = clock.millis() / 1000;
+        assertThat(pushes.chat(phone, TOKEN, new Chats.Alert("account", conversation, message, "jane-example", Optional.of("Ship it in 1.8?"))).get()).isTrue();
+        Asked push = asked.getFirst();
+        assertThat(push.headers()).containsEntry("apns-push-type", "alert")
+                .containsEntry("apns-priority", "10")
+                .containsEntry("apns-collapse-id", message.toString());
+        assertThat(Long.parseLong(push.headers().get("apns-expiration"))).isBetween(before + 86_400, clock.millis() / 1000 + 86_400);
+        assertThat(push.body()).isEqualTo(MAPPER.readTree("""
+                {"aps": {"alert": {"title": "jane-example", "body": "Ship it in 1.8?"}, "sound": "default", "thread-id": "%s"},
+                 "chat": {"conversation": "%s", "message": "%s"}}""".formatted(conversation, conversation, message)));
+
+        // Without its text, it says only that a message came; a token Apple says is gone is dropped as the phone's.
+        assertThat(pushes.chat(phone, TOKEN, new Chats.Alert("account", conversation, message, "jane-example", Optional.empty())).get()).isTrue();
+        assertThat(asked.get(1).body().at("/aps/alert/body").asText()).isEqualTo("New message");
+        answer.set(new Answer(410, "{\"reason\":\"Unregistered\"}", Duration.ZERO));
+        assertThat(pushes.chat(phone, TOKEN, new Chats.Alert("account", conversation, message, "jane-example", Optional.empty())).get()).isFalse();
+        assertThat(dropped).containsExactly(TOKEN);
     }
 
     @Test

@@ -21,6 +21,7 @@ import com.google.common.collect.Maps;
 import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame;
 import io.github.shiftinglabs.shifting.remote.protocol.SealingKey;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Account;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.ActivityEnded;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.ActivityToken;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.ActivityUpdate;
@@ -154,6 +155,11 @@ public class ServerSocket
      * sent twice. ponytail: never dropped; fine for a personal or team server.
      */
     private final Map<UUID, Object> mailLocks = Maps.newConcurrentMap();
+    /**
+     * Held while a chat frame changes what's kept, so two messages to a conversation never take one number. ponytail: one lock for
+     * every person's chat; per-conversation locks if a server gets busy.
+     */
+    private final Object chatLock = new Object();
 
     public ServerSocket(RemoteServerProperties properties, Devices devices, Chats chats, Presences presences, Mailboxes mailboxes, Pushes pushes, DailyCounts counts,
             Clock clock)
@@ -503,11 +509,7 @@ public class ServerSocket
             case Revoke revoke when sender.role() == Role.MAC -> revoke(sender, revoke);
             case Decide decide -> decide(sender, decide);
             case Manage manage when sender.admin() -> manage(connection, sender, manage);
-            // Only the server says what it found and how a person's chat stands.
-            case Chat chat when connection.chat && !(chat.frame() instanceof ChatFrame.Found) && !(chat.frame() instanceof ChatFrame.State) -> {
-                chats.handle(sender.accountId(), chat.frame()).ifPresent(answer -> send(connection, new Chat(answer)));
-                share();
-            }
+            case Chat chat when connection.chat && !(chat.frame() instanceof ChatFrame.FromServer) -> chat(connection, sender, chat.frame());
             case Exchange exchange -> exchange(sender, exchange);
             case Leave ignored when sender.role() == Role.MAC -> leave(connection, sender);
             case Asleep ignored when sender.role() == Role.MAC -> asleep(connection, sender);
@@ -577,6 +579,43 @@ public class ServerSocket
             }
         }
         share();
+    }
+
+    /**
+     * The device hears its answers, every chat device of each person concerned hears what changed for them, and each new message
+     * goes to its recipient's phones that aren't connected, as a push.
+     */
+    private void chat(Connection connection, Admitted sender, ChatFrame frame)
+    {
+        Chats.Handled handled;
+        synchronized (chatLock) {
+            handled = chats.handle(sender.accountId(), frame);
+        }
+        if (frame instanceof ChatFrame.Send) {
+            counts.message(sender.accountId());
+        }
+        handled.answers().forEach(answer -> send(connection, new Chat(answer)));
+        for (Chats.Tell tell : handled.tells()) {
+            admitted.values().stream()
+                    .filter(to -> to.chat && to.device.accountId().equals(tell.accountId()))
+                    .forEach(to -> send(to, new Chat(tell.frame())));
+        }
+        handled.alerts().forEach(alert -> chatPush(sender, alert));
+        if (handled.stateChanged()) {
+            share();
+        }
+    }
+
+    /** A plain push, which the phone shows as it comes; one the phone's chat is connected for would only repeat what it heard. */
+    private void chatPush(Admitted sender, Chats.Alert alert)
+    {
+        devices.account(alert.accountId()).stream()
+                .flatMap(account -> account.devices().stream())
+                .filter(device -> device.kind() == Account.Device.Kind.PHONE && Optional.ofNullable(admitted.get(device.deviceId())).filter(to -> to.chat).isEmpty())
+                .forEach(phone -> devices.pushToken(phone.deviceId()).ifPresent(token -> {
+                    counts.push(sender.accountId());
+                    pushes.chat(phone.deviceId(), token, alert).exceptionally(failed -> false);
+                }));
     }
 
     /** A document for a device waiting to join the sender's account, or for another device of that account. */

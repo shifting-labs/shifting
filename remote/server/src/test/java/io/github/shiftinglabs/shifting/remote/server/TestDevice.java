@@ -79,6 +79,8 @@ final class TestDevice
     private final BlockingQueue<Account> accounts = new LinkedBlockingQueue<>();
     private final BlockingQueue<People> people = new LinkedBlockingQueue<>();
     private final BlockingQueue<ChatFrame.State> chats = new LinkedBlockingQueue<>();
+    /** Conversations, messages and catch-ups, as they come. */
+    private final BlockingQueue<ChatFrame> talk = new LinkedBlockingQueue<>();
     final List<ServerFrame> log = Collections.synchronizedList(new ArrayList<>());
     /** Each frame as the server wrote it. */
     final List<String> texts = Collections.synchronizedList(new ArrayList<>());
@@ -320,6 +322,25 @@ final class TestDevice
         return chats.poll(milliseconds, TimeUnit.MILLISECONDS);
     }
 
+    /** The next conversation, messages or catch-up of this kind that matches, past the rest. */
+    <T extends ChatFrame> T talk(Class<T> kind, Predicate<T> matches)
+            throws InterruptedException
+    {
+        while (true) {
+            ChatFrame heard = requireNonNull(talk.poll(5, TimeUnit.SECONDS), "no matching " + kind.getSimpleName() + " within 5 seconds");
+            if (kind.isInstance(heard) && matches.test(kind.cast(heard))) {
+                return kind.cast(heard);
+            }
+        }
+    }
+
+    /** Null when no conversation, messages or catch-up arrives within the wait. */
+    ChatFrame pollTalk(long milliseconds)
+            throws InterruptedException
+    {
+        return talk.poll(milliseconds, TimeUnit.MILLISECONDS);
+    }
+
     /** The next word of where a peer is. */
     Presence presence()
             throws InterruptedException
@@ -379,6 +400,9 @@ final class TestDevice
                     case Account account -> accounts.add(account);
                     case People heard -> people.add(heard);
                     case Chat(ChatFrame.State state) -> chats.add(state);
+                    case Chat(ChatFrame.Conversation conversation) -> talk.add(conversation);
+                    case Chat(ChatFrame.Messages messages) -> talk.add(messages);
+                    case Chat(ChatFrame.CaughtUp caughtUp) -> talk.add(caughtUp);
                     case ServerFrame frame -> frames.add(frame);
                 }
             }

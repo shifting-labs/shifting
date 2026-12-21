@@ -33,10 +33,15 @@
       }
     ],
     "kind" : "state",
+    "notifications" : {
+      "direct" : true,
+      "showText" : false
+    },
     "outgoing" : [],
     "privacy" : {
       "findable" : true,
       "messages" : "shared",
+      "receipts" : true,
       "requests" : "anyone"
     }
   },

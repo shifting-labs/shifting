@@ -16,14 +16,19 @@ package io.github.shiftinglabs.shifting.remote.server;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.ActivityUpdate;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Envelope;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.PushToken;
+import io.github.shiftinglabs.shifting.remote.server.chat.Chats;
 
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
-/** Asks Apple to show an alert envelope on a phone, or a Live Activity's new state. Tokens and envelopes never reach a log line. */
+/** Asks Apple to show an alert envelope or a chat message on a phone, or a Live Activity's new state. Tokens, envelopes and messages never reach a log line. */
 public interface Pushes
 {
     /** True once Apple took the push; false when it refused, failed or there's no push key. */
     CompletableFuture<Boolean> alert(PushToken to, Envelope envelope);
+
+    /** The same, for a new chat message, shown as it comes: its sender, and its text or "New message". */
+    CompletableFuture<Boolean> chat(UUID phoneId, PushToken to, Chats.Alert alert);
 
     /** The same, for a Live Activity's new state, which ends it when its phase does. */
     CompletableFuture<Boolean> activity(PushToken to, ActivityUpdate update);

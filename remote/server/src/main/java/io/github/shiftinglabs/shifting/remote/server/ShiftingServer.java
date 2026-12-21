@@ -16,6 +16,7 @@ package io.github.shiftinglabs.shifting.remote.server;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.ActivityUpdate;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Envelope;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.PushToken;
+import io.github.shiftinglabs.shifting.remote.server.chat.Chats;
 import io.github.shiftinglabs.shifting.remote.server.impl.ApplePushes;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.WebApplicationType;
@@ -30,6 +31,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
 import static java.util.concurrent.CompletableFuture.completedFuture;
@@ -64,8 +66,8 @@ public class ShiftingServer
     }
 
     /**
-     * Apple's push service when this server holds Apple's push key. Without it every push fails: phones get iCloud's alerts, and Live
-     * Activities change only while the app is open.
+     * Apple's push service when this server holds Apple's push key. Without it every push fails: phones get iCloud's alerts, chat
+     * messages only while the app is open, and Live Activities change only then too.
      */
     @Bean
     Pushes pushes(RemoteServerProperties properties, Devices devices, Clock clock)
@@ -75,6 +77,12 @@ public class ShiftingServer
             {
                 @Override
                 public CompletableFuture<Boolean> alert(PushToken to, Envelope envelope)
+                {
+                    return completedFuture(false);
+                }
+
+                @Override
+                public CompletableFuture<Boolean> chat(UUID phoneId, PushToken to, Chats.Alert alert)
                 {
                     return completedFuture(false);
                 }

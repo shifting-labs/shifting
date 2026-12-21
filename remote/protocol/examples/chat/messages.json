@@ -1,0 +1,48 @@
+{
+  "frame" : {
+    "conversation" : "3F2504E0-4F89-41D3-9A0C-0305E82C3310",
+    "gap" : false,
+    "kind" : "messages",
+    "messages" : [
+      {
+        "change" : 3,
+        "deleted" : false,
+        "from" : {
+          "id" : 1003,
+          "login" : "sam-example"
+        },
+        "id" : "3F2504E0-4F89-41D3-9A0C-0305E82C3311",
+        "number" : 1,
+        "reactions" : [
+          {
+            "emoji" : "👍",
+            "people" : [
+              {
+                "id" : 1002,
+                "login" : "jane-example"
+              }
+            ]
+          }
+        ],
+        "sentAt" : 2000000000000,
+        "text" : "Retries are capped at 30 seconds now: example/harbor#482."
+      },
+      {
+        "change" : 4,
+        "deleted" : false,
+        "editedAt" : 2000000090000,
+        "from" : {
+          "id" : 1002,
+          "login" : "jane-example"
+        },
+        "id" : "3F2504E0-4F89-41D3-9A0C-0305E82C3312",
+        "number" : 2,
+        "reactions" : [],
+        "replyTo" : "3F2504E0-4F89-41D3-9A0C-0305E82C3311",
+        "sentAt" : 2000000060000,
+        "text" : "Looks good. Can we ship it in 1.9?"
+      }
+    ]
+  },
+  "type" : "chat"
+}
