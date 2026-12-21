@@ -12,6 +12,7 @@
  * limitations under the License.
  */
 import { GitMerge } from 'lucide-react';
+import { SlackMark } from '../slack/SlackMark';
 import type { Bridge } from '../types';
 import { alreadySent } from './contracts';
 import type { ReviewRequest } from './InstructionCard';
@@ -130,5 +131,19 @@ export function conflictFixRequest(message: string): ReviewRequest | null {
     icon: GitMerge,
     action: 'Fix conflicts',
     topic: [header[1], `onto ${header[2]}`, files === 0 ? null : files === 1 ? '1 file' : `${files} files`].filter(Boolean).join(' · '),
+  };
+}
+
+const slackHandoffHeader = /^Answer a question from Slack\. The user handed it to you with these words; do what they ask, and no more:\n[\s\S]*?\n\nThe questions:\n((?:\d+\. [^\n]*\n)+)\n/;
+
+/** Recognizes the brief the backend's AssistantHandoff starts a Slack card's task with; anything else stays user text. */
+export function slackHandoffRequest(message: string): ReviewRequest | null {
+  const header = slackHandoffHeader.exec(message);
+  if (header === null) return null;
+  const questions = header[1].trimEnd().split('\n').map(line => line.replace(/^\d+\. /, ''));
+  return {
+    icon: SlackMark,
+    action: 'Answer from Slack',
+    topic: questions.length === 1 ? questions[0] : `${questions.length} questions · ${questions[0]}`,
   };
 }
