@@ -169,7 +169,9 @@
 :is(.card-thread, .home-chat) :is(.card-thread__text, .markdown-body, .agt-md) :is(strong, b, th, h1, h2, h3, h4, h5, h6) { font-size: inherit; font-weight: inherit; line-height: inherit; }
 .card-thread__text.is-failed { color: var(--destructive); }
 .card-thread__typing { display: flex; height: 22px; align-items: center; gap: var(--space-2); }
-.card-thread__spin { animation: sh-spin 1.6s linear infinite; }
+/* The drawing turns inside the icon: the turned icon's corners would stick out under a thread's end, and its scrollbar would come and go
+   as they pass. */
+.card-thread__spin > * { transform-box: view-box; transform-origin: center; animation: sh-spin 1.6s linear infinite; }
 
 .home-chat { display: flex; min-height: 0; flex: 1 1 0; flex-direction: column; gap: var(--space-3); overflow-x: hidden; overflow-y: auto; }
 .home-chat:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
@@ -241,7 +243,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .card-thread__spin { animation: none; }
+  .card-thread__spin > * { animation: none; }
 }
 
 /* Each is as tall as what it holds, a conversation too. Home scrolls as one page with actions in view (upfront.css). */
