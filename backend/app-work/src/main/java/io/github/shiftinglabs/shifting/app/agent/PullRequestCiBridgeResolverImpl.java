@@ -54,6 +54,8 @@ import io.github.shiftinglabs.shifting.core.store.PrDetailStore;
 import io.github.shiftinglabs.shifting.core.store.PullRequestStore;
 import io.github.shiftinglabs.shifting.core.store.PullRequestTaskStore;
 import io.github.shiftinglabs.shifting.core.store.WorkspaceStore;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
@@ -73,6 +75,7 @@ import static java.util.Objects.requireNonNull;
 public class PullRequestCiBridgeResolverImpl
         implements BridgeResolver<PullRequestCiBridge>
 {
+    private static final Logger log = LoggerFactory.getLogger(PullRequestCiBridgeResolverImpl.class);
     private static final int MAXIMUM_CANDIDATES = 20;
     private static final int MAXIMUM_LOG_BYTES = 1024 * 1024;
     private static final int SUMMARY_BUDGET = 30_000;
@@ -206,6 +209,7 @@ public class PullRequestCiBridgeResolverImpl
         }
         catch (RuntimeException failure) {
             // Provider exceptions can contain authenticated URLs or response bodies; never pass them to the model.
+            log.warn("Cannot read pull request CI evidence for task {}: {}", taskId, failure.toString());
             return message("unavailable", "Shifting could not verify the current pull request or read its CI evidence. Try again later.");
         }
     }

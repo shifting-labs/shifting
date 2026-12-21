@@ -100,6 +100,9 @@ public class GitHubActionsClient
 {
     private static final int PAGE_SIZE = 100;
     private static final int MAX_PAGES = 10;
+    // GitHub answers 502 to full 100-job pages of a large run, since each job carries all its steps; the 1,000-row limit stays.
+    private static final int JOB_PAGE_SIZE = 50;
+    private static final int JOB_PAGES = 20;
     private static final int MAX_ANNOTATIONS = 10;
     /** The job log already ends with this line. */
     private static final Pattern EXIT_STATUS_ANNOTATION = Pattern.compile("Process completed with exit code \\d+\\.?");
@@ -572,7 +575,7 @@ public class GitHubActionsClient
     {
         Map<String, JobResponse> latest = new LinkedHashMap<>();
         Set<Long> observedJobs = new HashSet<>();
-        forEachCompletePage(MAX_PAGES, page -> fetchJobPage(pat, pullRequest, workflowRunId, page), row -> {
+        forEachCompletePage(JOB_PAGES, page -> fetchJobPage(pat, pullRequest, workflowRunId, page), row -> {
             if (row == null || row.id() <= 0 || row.name() == null) {
                 throw badGateway("GitHub returned an invalid workflow job");
             }
@@ -593,7 +596,7 @@ public class GitHubActionsClient
                 "jobs/" + pullRequest.owner() + "/" + pullRequest.repo() + "/" + workflowRunId + "/" + page,
                 get(gitHubRestClient, pat, uri -> uri.path("/repos/{owner}/{repo}/actions/runs/{runId}/jobs")
                         .queryParam("filter", "all")
-                        .queryParam("per_page", PAGE_SIZE)
+                        .queryParam("per_page", JOB_PAGE_SIZE)
                         .queryParam("page", page)
                         .build(pullRequest.owner(), pullRequest.repo(), workflowRunId)),
                 JobsResponse.class));
