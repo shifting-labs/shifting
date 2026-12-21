@@ -28,7 +28,7 @@ import ReviewComposer from './ReviewComposer';
 import ReviewThread from './ReviewThread';
 import { findingLines, findingSuggestion } from './contracts';
 import type { AgentReviewDto, ReviewFindingDto } from './contracts';
-import { askLabel, draftItemFor, findingPublication, findingReviewText, messagesFor, queued } from './model';
+import { askLabel, draftItemFor, findingPublication, findingReviewText, firstLine, messagesFor, queued } from './model';
 import { shortSha } from '@shifting/ui/displayText';
 import { MenuButton, SeverityTile, severityOf } from './parts';
 import { usePointTarget } from '../../assistant/pointTargets';
@@ -58,12 +58,6 @@ export type FindingPlace = 'summary' | 'inline' | 'file';
 const EXCERPT_LINES = 8;
 const NARROW_EXCERPT_LINES = 6;
 const LINES_ABOVE = 5;
-
-/** The first sentence of a comment as plain words, for the one row a folded card has. */
-function firstLine(body: string): string {
-  const text = body.replace(/```[\s\S]*?```/g, ' ').replace(/[`*_>#]/g, '').replace(/\s+/g, ' ').trim();
-  return text.split(/(?<=[.!?])\s/)[0] ?? text;
-}
 
 /**
  * One finding: where it is, the code it is about, the comment that would be posted, and what can be done with it.

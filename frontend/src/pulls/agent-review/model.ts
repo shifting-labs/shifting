@@ -408,6 +408,12 @@ export function findingReviewText(finding: ReviewFindingDto): string {
   return finding.body.trim();
 }
 
+/** The first sentence of a comment as plain words, for the one row a folded card or a list has. */
+export function firstLine(body: string): string {
+  const text = body.replace(/```[\s\S]*?```/g, ' ').replace(/[`*_>#]/g, '').replace(/\s+/g, ' ').trim();
+  return text.split(/(?<=[.!?])\s/)[0] ?? text;
+}
+
 export function draftItemFor(draft: ReviewDraftDto | null, findingId: string): ReviewDraftItemDto | null {
   return draft?.items.find(item => item.findingId === findingId) ?? null;
 }
