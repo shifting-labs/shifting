@@ -257,7 +257,7 @@ function PrivateComposer({ className = '', value, repository, suggestion, previe
 /** Over a comment box: the user's own picture, and what the box is for. */
 export function CommentHeading({ viewer, children }: { viewer: PullRequestViewer | null | undefined; children: ReactNode }) {
   return <header className="pull-diff-review__header">
-    <Avatar login={viewer?.login ?? ''} avatarUrl={viewer?.avatarUrl} size={24} allowGitHubFallback={false} />
+    <Avatar login={viewer?.login ?? ''} avatarUrl={viewer?.avatarUrl} size={24} />
     <strong>{children}</strong>
   </header>;
 }

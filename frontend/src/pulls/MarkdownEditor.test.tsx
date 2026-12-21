@@ -16,7 +16,7 @@ import { resolve } from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import MarkdownBody from './MarkdownBody';
-import MarkdownEditor, { applyMarkdownCommand, insertSuggestion } from './MarkdownEditor';
+import MarkdownEditor, { applyMarkdownCommand, CommentHeading, insertSuggestion } from './MarkdownEditor';
 import { ReviewLineComposer } from './PullChanges';
 import ReviewComposer from './agent-review/ReviewComposer';
 
@@ -139,5 +139,13 @@ describe('the Private label', () => {
     expect(index.indexOf("@import './css/markdown-editor.css';")).toBeGreaterThan(-1);
     expect(index.indexOf("@import './css/markdown-editor.css';")).toBeLessThan(index.indexOf("@import './css/pulls.css';"));
     expect(css).toContain('.sr-only { position: absolute;');
+  });
+});
+
+describe('CommentHeading', () => {
+  it('shows the viewer picture when the repository has no saved avatar for them', () => {
+    const html = renderToStaticMarkup(<CommentHeading viewer={{ login: 'alice', avatarUrl: null }}>Add a comment</CommentHeading>);
+    expect(html).toContain('src="https://github.com/alice.png?size=48"');
+    expect(html).not.toContain('avatar--fallback');
   });
 });

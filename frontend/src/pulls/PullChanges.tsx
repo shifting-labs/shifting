@@ -1692,7 +1692,7 @@ export function PendingReviewCard({ comment, viewer, repository, suggestion, sho
         {error && <span role="alert">{error}</span>}
       </footer>}>
       <ReviewThreadMessage timestamp={null} author={<strong>{viewer?.login || 'You'}</strong>}
-        avatar={<Avatar login={viewer?.login ?? ''} avatarUrl={viewer?.avatarUrl} size={22} allowGitHubFallback={false} />}>
+        avatar={<Avatar login={viewer?.login ?? ''} avatarUrl={viewer?.avatarUrl} size={22} />}>
         {editBody === null || delivery !== undefined ? <MarkdownBody body={comment.body} repository={repository} suggestion={suggestionBase} />
           : <MarkdownEditor value={editBody} onChange={onEdit} repository={repository} suggestion={suggestionBase}
             autoFocus ariaLabel="Edit pending review comment" busy={busy} error={error}
