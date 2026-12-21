@@ -18,6 +18,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.ObjectWriter;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.Maps;
+import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame;
 import io.github.shiftinglabs.shifting.remote.protocol.SealingKey;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.ActivityEnded;
@@ -27,6 +28,7 @@ import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Ask;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Asleep;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.CaughtUp;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Challenge;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Chat;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Check;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.CloseCode;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Decide;
@@ -57,6 +59,7 @@ import io.github.shiftinglabs.shifting.remote.protocol.SignedPayload;
 import io.github.shiftinglabs.shifting.remote.server.Devices.Admitted;
 import io.github.shiftinglabs.shifting.remote.server.Devices.Joining;
 import io.github.shiftinglabs.shifting.remote.server.Devices.Role;
+import io.github.shiftinglabs.shifting.remote.server.chat.Chats;
 import io.github.shiftinglabs.shifting.remote.server.impl.MemoryMailboxes;
 import io.github.shiftinglabs.shifting.support.JsonContracts;
 import jakarta.websocket.CloseReason;
@@ -120,6 +123,7 @@ public class ServerSocket
 
     private final RemoteServerProperties properties;
     private final Devices devices;
+    private final Chats chats;
     private final Presences presences;
     private final Mailboxes mailboxes;
     /** Backend calls between two computers, which fail after a minute without an answer: they wait in memory, not on disk. */
@@ -150,10 +154,11 @@ public class ServerSocket
      */
     private final Map<UUID, Object> mailLocks = Maps.newConcurrentMap();
 
-    public ServerSocket(RemoteServerProperties properties, Devices devices, Presences presences, Mailboxes mailboxes, Pushes pushes, Clock clock)
+    public ServerSocket(RemoteServerProperties properties, Devices devices, Chats chats, Presences presences, Mailboxes mailboxes, Pushes pushes, Clock clock)
     {
         this.properties = requireNonNull(properties, "properties is null");
         this.devices = requireNonNull(devices, "devices is null");
+        this.chats = requireNonNull(chats, "chats is null");
         this.presences = requireNonNull(presences, "presences is null");
         this.mailboxes = requireNonNull(mailboxes, "mailboxes is null");
         this.pushes = requireNonNull(pushes, "pushes is null");
@@ -192,9 +197,12 @@ public class ServerSocket
         private volatile boolean caughtUp;
         /** Documents it passed on while waiting. */
         private final AtomicInteger exchanges = new AtomicInteger();
-        /** Its account and, for an admin's device, the people, as it last heard them, so it hears only changes. */
+        /** Its hello listed chat, so it hears its person's chat. */
+        private volatile boolean chat;
+        /** Its account, for an admin's device the people, and its person's chat, as it last heard them, so it hears only changes. */
         private volatile String account;
         private volatile String people;
+        private volatile String chatState;
 
         Connection(Session session, byte[] nonce, long now, Optional<String> address)
         {
@@ -339,7 +347,7 @@ public class ServerSocket
         Connection previous;
         synchronized (presenceLock) {
             List<Presence> where = peers.stream().map(this::presence).collect(toImmutableList());
-            send(connection, new Welcome(PROTOCOL, ImmutableList.of(), run, devices.sealingKeys(peers), where, device.admin()));
+            send(connection, new Welcome(PROTOCOL, ImmutableList.of(ChatFrame.FEATURE), run, devices.sealingKeys(peers), where, device.admin()));
             // Only now can other threads find it, so nothing, such as the roster each tick shares, reaches it before its Welcome.
             previous = admitted.put(device.id(), connection);
             present(device.id(), Presence.State.CONNECTED);
@@ -473,6 +481,7 @@ public class ServerSocket
         if (hello.protocol() != PROTOCOL) {
             throw new Refused(CloseCode.UPDATE_NEEDED);
         }
+        connection.chat = hello.features().contains(ChatFrame.FEATURE);
     }
 
     private void frame(Connection connection, String text)
@@ -490,6 +499,11 @@ public class ServerSocket
             case Revoke revoke when sender.role() == Role.MAC -> revoke(sender, revoke);
             case Decide decide -> decide(sender, decide);
             case Manage manage when sender.admin() -> manage(connection, sender, manage);
+            // Only the server says what it found and how a person's chat stands.
+            case Chat chat when connection.chat && !(chat.frame() instanceof ChatFrame.Found) && !(chat.frame() instanceof ChatFrame.State) -> {
+                chats.handle(sender.accountId(), chat.frame()).ifPresent(answer -> send(connection, new Chat(answer)));
+                share();
+            }
             case Exchange exchange -> exchange(sender, exchange);
             case Leave ignored when sender.role() == Role.MAC -> leave(connection, sender);
             case Asleep ignored when sender.role() == Role.MAC -> asleep(connection, sender);
@@ -752,6 +766,16 @@ public class ServerSocket
                 connection.people = text;
                 send(connection, people);
             }
+        }
+        // ponytail: every change works out every chat device's whole state again; per-person updates once a server has thousands.
+        if (connection.chat) {
+            chats.state(device.get().accountId()).map(Chat::new).ifPresent(chat -> {
+                String text = text(chat);
+                if (!text.equals(connection.chatState)) {
+                    connection.chatState = text;
+                    send(connection, chat);
+                }
+            });
         }
     }
 

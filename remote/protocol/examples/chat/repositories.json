@@ -1,0 +1,10 @@
+{
+  "frame" : {
+    "kind" : "repositories",
+    "repositories" : [
+      "example/harbor",
+      "example/lighthouse"
+    ]
+  },
+  "type" : "chat"
+}

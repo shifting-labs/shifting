@@ -16,12 +16,14 @@ package io.github.shiftinglabs.shifting.remote.server;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
 import io.github.shiftinglabs.shifting.remote.protocol.AccountEntry;
+import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame;
 import io.github.shiftinglabs.shifting.remote.protocol.SealingKey;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Account;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Ask;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.CaughtUp;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Challenge;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Chat;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Check;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Decide;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Envelope;
@@ -76,6 +78,7 @@ final class TestDevice
     private final BlockingQueue<CaughtUp> caughtUps = new LinkedBlockingQueue<>();
     private final BlockingQueue<Account> accounts = new LinkedBlockingQueue<>();
     private final BlockingQueue<People> people = new LinkedBlockingQueue<>();
+    private final BlockingQueue<ChatFrame.State> chats = new LinkedBlockingQueue<>();
     final List<ServerFrame> log = Collections.synchronizedList(new ArrayList<>());
     /** Each frame as the server wrote it. */
     final List<String> texts = Collections.synchronizedList(new ArrayList<>());
@@ -85,6 +88,8 @@ final class TestDevice
     private byte[] nonce;
     /** What it asks to join as. */
     private Account.Device.Kind kind = Account.Device.Kind.MAC;
+    /** What its hello says it speaks. */
+    private List<String> features = ImmutableList.of();
 
     TestDevice()
             throws Exception
@@ -142,7 +147,7 @@ final class TestDevice
     SignedPayload hello(String server)
             throws Exception
     {
-        return sign(ServerHello.PURPOSE, MAPPER.writeValueAsBytes(new ServerHello(1, server, id, nonce, 1, ImmutableList.of())));
+        return sign(ServerHello.PURPOSE, MAPPER.writeValueAsBytes(new ServerHello(1, server, id, nonce, 1, features)));
     }
 
     /** Joins as the first device of the account a setup line's or an invite's code makes. */
@@ -192,6 +197,13 @@ final class TestDevice
     TestDevice asClient()
     {
         kind = Account.Device.Kind.CLIENT;
+        return this;
+    }
+
+    /** Its hello lists chat, so it hears its person's chat. */
+    TestDevice speaksChat()
+    {
+        features = ImmutableList.of(ChatFrame.FEATURE);
         return this;
     }
 
@@ -289,6 +301,25 @@ final class TestDevice
         }
     }
 
+    /** Its person's chat as it stands once it matches. */
+    ChatFrame.State chat(Predicate<ChatFrame.State> matches)
+            throws InterruptedException
+    {
+        while (true) {
+            ChatFrame.State heard = requireNonNull(chats.poll(5, TimeUnit.SECONDS), "no matching chat within 5 seconds");
+            if (matches.test(heard)) {
+                return heard;
+            }
+        }
+    }
+
+    /** Null when no word of its person's chat arrives within the wait. */
+    ChatFrame.State pollChat(long milliseconds)
+            throws InterruptedException
+    {
+        return chats.poll(milliseconds, TimeUnit.MILLISECONDS);
+    }
+
     /** The next word of where a peer is. */
     Presence presence()
             throws InterruptedException
@@ -347,6 +378,7 @@ final class TestDevice
                     case CaughtUp caughtUp -> caughtUps.add(caughtUp);
                     case Account account -> accounts.add(account);
                     case People heard -> people.add(heard);
+                    case Chat(ChatFrame.State state) -> chats.add(state);
                     case ServerFrame frame -> frames.add(frame);
                 }
             }

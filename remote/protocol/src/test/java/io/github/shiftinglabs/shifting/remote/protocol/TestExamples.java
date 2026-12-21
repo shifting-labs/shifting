@@ -18,6 +18,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Account;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Ask;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Challenge;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Chat;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Decide;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Exchange;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Hello;
@@ -57,7 +58,7 @@ class TestExamples
     {
         List<Path> files;
         try (Stream<Path> listed = Files.list(EXAMPLES)) {
-            files = listed.filter(path -> !path.getFileName().toString().equals("devices.json")).collect(toImmutableList());
+            files = listed.filter(Files::isRegularFile).filter(path -> !path.getFileName().toString().equals("devices.json")).collect(toImmutableList());
         }
         assertThat(files).hasSize(32);
         for (Path file : files) {
@@ -67,6 +68,46 @@ class TestExamples
             assertThat(MAPPER.readTree(MAPPER.writerFor(ServerFrame.class).writeValueAsBytes(MAPPER.readValue(written.toString(), ServerFrame.class))))
                     .isEqualTo(written);
         }
+    }
+
+    @Test
+    void everyChatExampleReadsStrictlyAndWritesBack()
+            throws IOException
+    {
+        List<Path> files;
+        try (Stream<Path> listed = Files.list(EXAMPLES.resolve("chat"))) {
+            files = listed.collect(toImmutableList());
+        }
+        assertThat(files).hasSize(11);
+        for (Path file : files) {
+            ServerFrame frame = frame(file);
+            JsonNode written = MAPPER.readTree(MAPPER.writerFor(ServerFrame.class).writeValueAsBytes(frame));
+            assertThat(written.at("/frame/kind").asText()).isEqualTo(file.getFileName().toString().replace(".json", ""));
+            assertThat(MAPPER.readTree(MAPPER.writerFor(ServerFrame.class).writeValueAsBytes(MAPPER.readValue(written.toString(), ServerFrame.class))))
+                    .isEqualTo(written);
+        }
+        assertThat(((Welcome) frame(EXAMPLES.resolve("welcome.json"))).features()).containsExactly(ChatFrame.FEATURE);
+    }
+
+    @Test
+    void chatFramesOutsideTheContractAreRefused()
+            throws IOException
+    {
+        String ask = Files.readString(EXAMPLES.resolve("chat/ask.json"));
+        assertThatThrownBy(() -> MAPPER.readValue(ask.replace("Hi Jane", "x".repeat(ChatFrame.MAX_NOTE)), ServerFrame.class)).isInstanceOf(IOException.class);
+        // A note keeps its line breaks and no other control character, written as JSON escapes.
+        assertThatThrownBy(() -> MAPPER.readValue(ask.replace("Hi Jane", "Hi\\u0007Jane"), ServerFrame.class)).isInstanceOf(IOException.class);
+        assertThat(MAPPER.readValue(ask.replace("Hi Jane,", "Hi Jane,\\n"), ServerFrame.class)).isInstanceOf(Chat.class);
+        assertThatThrownBy(() -> MAPPER.readValue(ask.replace("1002", "0"), ServerFrame.class)).isInstanceOf(IOException.class);
+        // Friends never ask to be friends, and repositories go by lowercase owner/name.
+        String settings = Files.readString(EXAMPLES.resolve("chat/settings.json"));
+        assertThatThrownBy(() -> MAPPER.readValue(settings.replace("\"anyone\"", "\"friends\""), ServerFrame.class)).isInstanceOf(IOException.class);
+        String repositories = Files.readString(EXAMPLES.resolve("chat/repositories.json"));
+        assertThatThrownBy(() -> MAPPER.readValue(repositories.replace("example/harbor", "Example/Harbor"), ServerFrame.class)).isInstanceOf(IOException.class);
+        assertThatThrownBy(() -> MAPPER.readValue(repositories.replace("example/harbor", "harbor"), ServerFrame.class)).isInstanceOf(IOException.class);
+        String find = Files.readString(EXAMPLES.resolve("chat/find.json"));
+        assertThatThrownBy(() -> MAPPER.readValue(find.replace("jane", "jane doe"), ServerFrame.class)).isInstanceOf(IOException.class);
+        assertThatThrownBy(() -> MAPPER.readValue(find.replace("\"find\"", "\"lookup\""), ServerFrame.class)).isInstanceOf(IOException.class);
     }
 
     @Test

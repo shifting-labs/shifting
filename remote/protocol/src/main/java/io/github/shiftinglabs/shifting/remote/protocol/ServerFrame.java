@@ -69,7 +69,8 @@ import static java.util.Objects.requireNonNull;
         @JsonSubTypes.Type(value = ServerFrame.PushFailed.class, name = "pushFailed"),
         @JsonSubTypes.Type(value = ServerFrame.ActivityToken.class, name = "activityToken"),
         @JsonSubTypes.Type(value = ServerFrame.ActivityEnded.class, name = "activityEnded"),
-        @JsonSubTypes.Type(value = ServerFrame.ActivityUpdate.class, name = "activityUpdate")})
+        @JsonSubTypes.Type(value = ServerFrame.ActivityUpdate.class, name = "activityUpdate"),
+        @JsonSubTypes.Type(value = ServerFrame.Chat.class, name = "chat")})
 public sealed interface ServerFrame
 {
     int PROTOCOL = 1;
@@ -622,6 +623,19 @@ public sealed interface ServerFrame
         {
             @JsonProperty("high") HIGH,
             @JsonProperty("low") LOW
+        }
+    }
+
+    /**
+     * Between a device whose hello lists the {@code chat} feature and the server: friends, requests and the rest of chat, which the
+     * server reads and keeps, unlike envelopes.
+     */
+    record Chat(ChatFrame frame)
+            implements ServerFrame
+    {
+        public Chat
+        {
+            requireNonNull(frame, "frame is null");
         }
     }
 

@@ -1,0 +1,17 @@
+{
+  "frame" : {
+    "kind" : "found",
+    "people" : [
+      {
+        "askable" : true,
+        "github" : {
+          "id" : 1002,
+          "login" : "jane-example"
+        },
+        "shared" : 2
+      }
+    ],
+    "query" : "jane"
+  },
+  "type" : "chat"
+}

@@ -1,0 +1,87 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package io.github.shiftinglabs.shifting.remote.server.chat.entity;
+
+import com.google.common.collect.ImmutableSet;
+import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame.Privacy;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import lombok.AccessLevel;
+import lombok.Getter;
+
+import java.util.List;
+import java.util.Set;
+
+import static java.util.Objects.requireNonNull;
+
+/** One person's chat settings: their privacy, and the repositories their app says they work in, one owner/name a line. */
+@Entity
+@Table(name = "chat_person")
+@Getter
+public class ChatPersonEntity
+{
+    @Id
+    @Column(name = "account_id")
+    private String accountId;
+
+    @Getter(AccessLevel.NONE)
+    @Column(nullable = false)
+    private String repositories;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private Privacy.Who messages;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private Privacy.Who requests;
+
+    @Column(nullable = false)
+    private boolean findable;
+
+    protected ChatPersonEntity() {}
+
+    public ChatPersonEntity(String accountId)
+    {
+        this.accountId = requireNonNull(accountId, "accountId is null");
+        this.repositories = "";
+        privacy(Privacy.DEFAULT);
+    }
+
+    public Privacy privacy()
+    {
+        return new Privacy(messages, requests, findable);
+    }
+
+    public void privacy(Privacy privacy)
+    {
+        this.messages = privacy.messages();
+        this.requests = privacy.requests();
+        this.findable = privacy.findable();
+    }
+
+    public Set<String> repositories()
+    {
+        return repositories.isEmpty() ? ImmutableSet.of() : ImmutableSet.copyOf(repositories.split("\n"));
+    }
+
+    public void repositories(List<String> repositories)
+    {
+        this.repositories = String.join("\n", ImmutableSet.copyOf(repositories));
+    }
+}

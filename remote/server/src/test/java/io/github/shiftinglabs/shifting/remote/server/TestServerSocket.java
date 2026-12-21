@@ -15,6 +15,8 @@ package io.github.shiftinglabs.shifting.remote.server;
 
 import com.google.common.collect.ImmutableList;
 import io.github.shiftinglabs.shifting.remote.protocol.AccountEntry;
+import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame;
+import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame.Privacy;
 import io.github.shiftinglabs.shifting.remote.protocol.GitHubUser;
 import io.github.shiftinglabs.shifting.remote.protocol.SealingKey;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame;
@@ -24,6 +26,7 @@ import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.ActivityToken
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.ActivityUpdate;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Asleep;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.CaughtUp;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Chat;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Decide;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Delivered;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Envelope;
@@ -46,6 +49,12 @@ import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Request;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Revoke;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Taken;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Welcome;
+import io.github.shiftinglabs.shifting.remote.server.chat.Chats;
+import io.github.shiftinglabs.shifting.remote.server.chat.repository.ChatBlockRepository;
+import io.github.shiftinglabs.shifting.remote.server.chat.repository.ChatFriendRepository;
+import io.github.shiftinglabs.shifting.remote.server.chat.repository.ChatPersonRepository;
+import io.github.shiftinglabs.shifting.remote.server.chat.repository.ChatRequestRepository;
+import io.github.shiftinglabs.shifting.remote.server.entity.AccountEntity;
 import io.github.shiftinglabs.shifting.remote.server.impl.StoredMailboxes;
 import io.github.shiftinglabs.shifting.remote.server.repository.AccountEntryRepository;
 import io.github.shiftinglabs.shifting.remote.server.repository.AccountRepository;
@@ -158,6 +167,16 @@ class TestServerSocket
     @Autowired
     private WaitingEnvelopeRepository waitingEnvelopes;
     @Autowired
+    private Chats chats;
+    @Autowired
+    private ChatPersonRepository chatPeople;
+    @Autowired
+    private ChatFriendRepository chatFriends;
+    @Autowired
+    private ChatRequestRepository chatRequests;
+    @Autowired
+    private ChatBlockRepository chatBlocks;
+    @Autowired
     private JdbcTemplate jdbc;
 
     @DynamicPropertySource
@@ -256,6 +275,10 @@ class TestServerSocket
         sealingKeys.deleteAllInBatch();
         pushTokens.deleteAllInBatch();
         activityTokens.deleteAllInBatch();
+        chatPeople.deleteAllInBatch();
+        chatFriends.deleteAllInBatch();
+        chatRequests.deleteAllInBatch();
+        chatBlocks.deleteAllInBatch();
     }
 
     @AfterEach
@@ -1139,6 +1162,153 @@ class TestServerSocket
         TestDevice mac = new TestDevice().connect(port);
         assertThat(mac.join(devices.invite(Optional.of(ADMIN), email, Optional.empty()).orElseThrow().code(), HOST).admin()).isFalse();
         return mac;
+    }
+
+    @Test
+    void aFriendRequestBecomesAFriendshipOnTheirChatDevices()
+            throws Exception
+    {
+        admin();
+        TestDevice jane = chatter(JANE, JANE_GITHUB);
+        TestDevice sam = chatter(SAM, SAM_GITHUB);
+        assertThat(sam.chat(any -> true)).isEqualTo(new ChatFrame.State(Privacy.DEFAULT, ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), ImmutableList.of()));
+
+        // A search finds people by the start of their username, letter case aside.
+        jane.send(new Chat(new ChatFrame.Find("SAM")));
+        assertThat(((Chat) jane.next()).frame()).isEqualTo(new ChatFrame.Found("SAM", ImmutableList.of(new ChatFrame.Found.Match(SAM_GITHUB, 0, true))));
+        jane.send(new Chat(new ChatFrame.Ask(SAM_GITHUB.id(), Optional.of("Hi Sam, about example/harbor#482."))));
+        ChatFrame.Request asked = sam.chat(state -> !state.incoming().isEmpty()).incoming().getFirst();
+        assertThat(asked.person().github()).isEqualTo(JANE_GITHUB);
+        assertThat(asked.note()).contains("Hi Sam, about example/harbor#482.");
+        assertThat(jane.chat(state -> !state.outgoing().isEmpty()).outgoing()).extracting(ChatFrame.Request::id).containsExactly(asked.id());
+
+        sam.send(new Chat(new ChatFrame.Answer(asked.id(), ChatFrame.Answer.Choice.ACCEPT)));
+        ChatFrame.State janes = jane.chat(state -> !state.friends().isEmpty());
+        assertThat(janes.friends()).extracting(ChatFrame.Person::github).containsExactly(SAM_GITHUB);
+        assertThat(janes.outgoing()).isEmpty();
+        assertThat(sam.chat(state -> !state.friends().isEmpty()).incoming()).isEmpty();
+
+        // Either may end it; asking someone who asked first accepts theirs.
+        sam.send(new Chat(new ChatFrame.Unfriend(JANE_GITHUB.id())));
+        jane.chat(state -> state.friends().isEmpty());
+        jane.send(new Chat(new ChatFrame.Ask(SAM_GITHUB.id(), Optional.empty())));
+        sam.chat(state -> !state.incoming().isEmpty());
+        sam.send(new Chat(new ChatFrame.Ask(JANE_GITHUB.id(), Optional.empty())));
+        assertThat(jane.chat(state -> !state.friends().isEmpty()).outgoing()).isEmpty();
+
+        // A device whose hello doesn't list chat hears none of it, and may say none of it; nor may anyone say what only the server says.
+        TestDevice lee = member("lee@example.com");
+        assertThat(lee.pollChat(300)).isNull();
+        lee.send(new Chat(new ChatFrame.Find("sam")));
+        assertThat(lee.closeCode()).isEqualTo(4400);
+        jane.send(new Chat(new ChatFrame.Found("sam", ImmutableList.of())));
+        assertThat(jane.closeCode()).isEqualTo(4400);
+    }
+
+    @Test
+    void aBlockDropsWhatTheyAskWithoutTellingThemAndHidesFromTheirSearches()
+    {
+        String jane = chatAccount(JANE, JANE_GITHUB);
+        String sam = chatAccount(SAM, SAM_GITHUB);
+        chats.handle(sam, new ChatFrame.Block(JANE_GITHUB.id()));
+        assertThat(chatState(sam).blocked()).extracting(ChatFrame.Person::github).containsExactly(JANE_GITHUB);
+        assertThat(chats.handle(jane, new ChatFrame.Find("sam"))).contains(new ChatFrame.Found("sam", ImmutableList.of()));
+
+        // Jane's request waits as far as she can tell, and never reaches Sam, even once he unblocks her.
+        chats.handle(jane, new ChatFrame.Ask(SAM_GITHUB.id(), Optional.of("Hi")));
+        assertThat(chatState(jane).outgoing()).extracting(request -> request.person().github()).containsExactly(SAM_GITHUB);
+        chats.handle(sam, new ChatFrame.Unblock(JANE_GITHUB.id()));
+        assertThat(chatState(sam).incoming()).isEmpty();
+        assertThat(chatState(sam).blocked()).isEmpty();
+
+        // A request from someone Jane blocks after it came stops showing, and asking him back, which would accept it, does nothing.
+        chats.handle(sam, new ChatFrame.Ask(JANE_GITHUB.id(), Optional.empty()));
+        assertThat(chatState(jane).friends()).isEmpty();
+        assertThat(chatState(jane).incoming()).hasSize(1);
+        chats.handle(jane, new ChatFrame.Block(SAM_GITHUB.id()));
+        assertThat(chatState(jane).incoming()).isEmpty();
+        chats.handle(jane, new ChatFrame.Ask(SAM_GITHUB.id(), Optional.empty()));
+        assertThat(chatState(sam).friends()).isEmpty();
+    }
+
+    @Test
+    void someoneAsksThirtyTimesADayAndAgainAWeekAfterADecline()
+    {
+        String jane = chatAccount(JANE, JANE_GITHUB);
+        for (int index = 0; index < 31; index++) {
+            GitHubUser other = new GitHubUser(2000 + index, "person-" + index);
+            chatAccount("person" + index + "@example.com", other);
+            chats.handle(jane, new ChatFrame.Ask(other.id(), Optional.empty()));
+        }
+        assertThat(chatState(jane).outgoing()).hasSize(30);
+
+        // A decline tells Jane nothing; she may ask again once her request is a week old.
+        String sam = chatAccount(SAM, SAM_GITHUB);
+        clock.advance(Duration.ofDays(1));
+        chats.handle(jane, new ChatFrame.Ask(SAM_GITHUB.id(), Optional.empty()));
+        chats.handle(sam, new ChatFrame.Answer(chatState(sam).incoming().getFirst().id(), ChatFrame.Answer.Choice.DECLINE));
+        assertThat(chatState(sam).incoming()).isEmpty();
+        assertThat(chatState(jane).outgoing()).filteredOn(request -> request.person().github().equals(SAM_GITHUB)).hasSize(1);
+        chats.handle(jane, new ChatFrame.Ask(SAM_GITHUB.id(), Optional.empty()));
+        assertThat(chatState(sam).incoming()).isEmpty();
+        clock.advance(Duration.ofDays(7));
+        assertThat(chatState(jane).outgoing()).isEmpty();
+        chats.handle(jane, new ChatFrame.Ask(SAM_GITHUB.id(), Optional.empty()));
+        assertThat(chatState(sam).incoming()).extracting(request -> request.person().github()).containsExactly(JANE_GITHUB);
+    }
+
+    @Test
+    void privacyDecidesWhoFindsAndAsksSomeone()
+    {
+        String jane = chatAccount(JANE, JANE_GITHUB);
+        String sam = chatAccount(SAM, SAM_GITHUB);
+        String lee = chatAccount("lee@example.com", new GitHubUser(1005, "lee-example"));
+        Privacy shared = new Privacy(Privacy.Who.FRIENDS, Privacy.Who.SHARED, true);
+        chats.handle(sam, new ChatFrame.Settings(shared));
+        chats.handle(sam, new ChatFrame.Repositories(ImmutableList.of("example/harbor", "example/lighthouse")));
+        chats.handle(jane, new ChatFrame.Repositories(ImmutableList.of("example/harbor")));
+        assertThat(chatState(sam).privacy()).isEqualTo(shared);
+
+        // Sam takes requests only from people who share a repository with him: Lee's is dropped, Jane's arrives.
+        assertThat(chats.handle(lee, new ChatFrame.Find("sam"))).contains(new ChatFrame.Found("sam", ImmutableList.of(new ChatFrame.Found.Match(SAM_GITHUB, 0, false))));
+        assertThat(chats.handle(jane, new ChatFrame.Find("sam"))).contains(new ChatFrame.Found("sam", ImmutableList.of(new ChatFrame.Found.Match(SAM_GITHUB, 1, true))));
+        chats.handle(lee, new ChatFrame.Ask(SAM_GITHUB.id(), Optional.empty()));
+        chats.handle(jane, new ChatFrame.Ask(SAM_GITHUB.id(), Optional.empty()));
+        assertThat(chatState(sam).incoming()).extracting(ChatFrame.Request::person).containsExactly(new ChatFrame.Person(JANE_GITHUB, 1));
+
+        // Turned off, searches don't find him.
+        chats.handle(sam, new ChatFrame.Settings(new Privacy(Privacy.Who.FRIENDS, Privacy.Who.SHARED, false)));
+        assertThat(chats.handle(jane, new ChatFrame.Find("s"))).contains(new ChatFrame.Found("s", ImmutableList.of()));
+
+        // Someone without a GitHub user here has no chat, and someone removed takes theirs along.
+        String kim = accounts.save(new AccountEntity(UUID.randomUUID(), "kim@example.com", false, UUID.randomUUID(), clock.millis())).getId();
+        assertThat(chats.state(kim)).isEmpty();
+        assertThat(chats.handle(kim, new ChatFrame.Find("sam"))).isEmpty();
+        assertThat(devices.removePerson(SAM)).isTrue();
+        assertThat(chatState(jane).outgoing()).isEmpty();
+        assertThat(chatState(lee).outgoing()).isEmpty();
+    }
+
+    /** Someone else's first Mac, speaking chat, joined with an admin's invite that names their GitHub user. */
+    private TestDevice chatter(String email, GitHubUser github)
+            throws Exception
+    {
+        TestDevice mac = new TestDevice().speaksChat().connect(port);
+        assertThat(mac.join(devices.invite(Optional.of(ADMIN), email, Optional.of(github)).orElseThrow().code(), HOST).features()).containsExactly(ChatFrame.FEATURE);
+        return mac;
+    }
+
+    /** Someone with a GitHub user and no devices, for the rules of chat alone. */
+    private String chatAccount(String email, GitHubUser github)
+    {
+        AccountEntity account = new AccountEntity(UUID.randomUUID(), email, false, UUID.randomUUID(), clock.millis());
+        account.github(github);
+        return accounts.save(account).getId();
+    }
+
+    private ChatFrame.State chatState(String accountId)
+    {
+        return chats.state(accountId).orElseThrow();
     }
 
     /** A person's next Mac, approved by one of their devices. */

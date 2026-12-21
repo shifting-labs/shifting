@@ -1,0 +1,44 @@
+{
+  "frame" : {
+    "blocked" : [
+      {
+        "github" : {
+          "id" : 1005,
+          "login" : "lee-example"
+        },
+        "shared" : 0
+      }
+    ],
+    "friends" : [
+      {
+        "github" : {
+          "id" : 1003,
+          "login" : "sam-example"
+        },
+        "shared" : 1
+      }
+    ],
+    "incoming" : [
+      {
+        "askedAt" : 2000000000000,
+        "id" : "3F2504E0-4F89-41D3-9A0C-0305E82C3301",
+        "note" : "Hi, about example/harbor#482.",
+        "person" : {
+          "github" : {
+            "id" : 1002,
+            "login" : "jane-example"
+          },
+          "shared" : 2
+        }
+      }
+    ],
+    "kind" : "state",
+    "outgoing" : [],
+    "privacy" : {
+      "findable" : true,
+      "messages" : "shared",
+      "requests" : "anyone"
+    }
+  },
+  "type" : "chat"
+}

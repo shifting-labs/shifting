@@ -1,0 +1,11 @@
+{
+  "frame" : {
+    "kind" : "settings",
+    "privacy" : {
+      "findable" : true,
+      "messages" : "shared",
+      "requests" : "anyone"
+    }
+  },
+  "type" : "chat"
+}

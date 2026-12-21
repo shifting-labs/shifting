@@ -1,0 +1,8 @@
+{
+  "frame" : {
+    "githubID" : 1002,
+    "kind" : "ask",
+    "note" : "Hi Jane, about example/harbor#482: can we talk it over here?"
+  },
+  "type" : "chat"
+}

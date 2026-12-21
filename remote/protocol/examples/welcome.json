@@ -1,7 +1,7 @@
 {
   "admin" : false,
   "features" : [
-
+    "chat"
   ],
   "keys" : [
     {

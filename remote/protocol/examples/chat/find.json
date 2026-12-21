@@ -1,0 +1,7 @@
+{
+  "frame" : {
+    "kind" : "find",
+    "query" : "jane"
+  },
+  "type" : "chat"
+}

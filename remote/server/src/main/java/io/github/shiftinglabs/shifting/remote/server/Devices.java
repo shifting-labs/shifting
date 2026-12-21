@@ -27,6 +27,7 @@ import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.PushToken;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Request;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerMember;
 import io.github.shiftinglabs.shifting.remote.protocol.SignedPayload;
+import io.github.shiftinglabs.shifting.remote.server.chat.Chats;
 import io.github.shiftinglabs.shifting.remote.server.entity.AccountEntity;
 import io.github.shiftinglabs.shifting.remote.server.entity.AccountEntryEntity;
 import io.github.shiftinglabs.shifting.remote.server.entity.ActivityTokenEntity;
@@ -112,13 +113,14 @@ public class Devices
     private final SealingKeyRepository sealingKeys;
     private final PushTokenRepository pushTokens;
     private final ActivityTokenRepository activityTokens;
+    private final Chats chats;
     private final RemoteServerProperties properties;
     private final Clock clock;
     private final SecureRandom random = new SecureRandom();
 
     public Devices(AccountRepository accounts, MacRepository macs, SetupCodeRepository setupCodes, InviteRepository invites, AccountEntryRepository entries,
             JoinRequestRepository joins, MemberRepository members, SealingKeyRepository sealingKeys, PushTokenRepository pushTokens,
-            ActivityTokenRepository activityTokens, RemoteServerProperties properties, Clock clock)
+            ActivityTokenRepository activityTokens, Chats chats, RemoteServerProperties properties, Clock clock)
     {
         this.accounts = requireNonNull(accounts, "accounts is null");
         this.macs = requireNonNull(macs, "macs is null");
@@ -130,6 +132,7 @@ public class Devices
         this.sealingKeys = requireNonNull(sealingKeys, "sealingKeys is null");
         this.pushTokens = requireNonNull(pushTokens, "pushTokens is null");
         this.activityTokens = requireNonNull(activityTokens, "activityTokens is null");
+        this.chats = requireNonNull(chats, "chats is null");
         this.properties = requireNonNull(properties, "properties is null");
         this.clock = requireNonNull(clock, "clock is null");
     }
@@ -494,7 +497,7 @@ public class Devices
         return true;
     }
 
-    /** Takes a person, their devices and their invites off the server; the last admin stays. False when there was nothing to take. */
+    /** Takes a person, their devices, their invites and their chat off the server; the last admin stays. False when there was nothing to take. */
     @Transactional
     public boolean removePerson(String email)
     {
@@ -509,6 +512,7 @@ public class Devices
         }
         clear(account.get());
         joins.findByEmailAndStateAndExpiresAtGreaterThanOrderByAskedAt(person, Request.State.WAITING, clock.millis()).forEach(joins::delete);
+        chats.forget(account.get().getId());
         accounts.delete(account.get());
         return true;
     }

@@ -26,6 +26,8 @@ public interface AccountRepository
 
     Optional<AccountEntity> findByGithubId(long githubId);
 
+    List<AccountEntity> findTop50ByGithubLoginStartingWithIgnoreCaseOrderByGithubLogin(String prefix);
+
     boolean existsByAdminTrue();
 
     long countByAdminTrue();
