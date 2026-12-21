@@ -13,6 +13,7 @@
  */
 package io.github.shiftinglabs.shifting.app.review;
 
+import com.google.common.collect.ImmutableList;
 import io.github.shiftinglabs.shifting.agent.core.AgentTask;
 import io.github.shiftinglabs.shifting.agent.core.AgentTaskService;
 import io.github.shiftinglabs.shifting.agent.core.AgentTurnService;
@@ -22,7 +23,10 @@ import io.github.shiftinglabs.shifting.agent.core.TurnId;
 import io.github.shiftinglabs.shifting.app.agent.runtime.TaskInput;
 import io.github.shiftinglabs.shifting.core.review.AgentReview;
 import io.github.shiftinglabs.shifting.core.review.AgentReviewStore;
+import io.github.shiftinglabs.shifting.core.review.ReviewAside;
+import io.github.shiftinglabs.shifting.core.review.ReviewCandidateValidation;
 import io.github.shiftinglabs.shifting.core.review.ReviewConflictException;
+import io.github.shiftinglabs.shifting.core.review.ReviewEvidence;
 import io.github.shiftinglabs.shifting.core.review.ReviewFinding;
 import io.github.shiftinglabs.shifting.core.review.ReviewInvalidRequestException;
 import io.github.shiftinglabs.shifting.core.review.ReviewMessage;
@@ -34,6 +38,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -284,6 +289,52 @@ public class ReviewFindingService
             }
             return store.updateFinding(finding.withState(ReviewFinding.State.OPEN, Optional.empty(), Instant.now(clock)));
         });
+    }
+
+    /**
+     * Makes a point the latest round set aside a comment of its own, or drops it. Either way it becomes a finding, so the row goes away: a kept one waits
+     * like any finding, and a dropped one is resolved without posting, which learning reads as a comment the user did not want. Taking it twice returns
+     * the same finding.
+     */
+    public ReviewFinding takeAside(String reviewId, String runId, int candidate, boolean keep)
+    {
+        return withLock(locks.lock(reviewId), () -> {
+            AgentReview review = requireOpen(store, reviewId);
+            if (!review.latestCompletedRunId().equals(Optional.of(runId))) {
+                throw new ReviewConflictException("The review has a newer round; reload it");
+            }
+            ReviewRun run = store.findRun(runId).filter(found -> found.reviewId().equals(reviewId) && found.state() == ReviewRun.State.ACCEPTED)
+                    .orElseThrow(() -> new ReviewNotFoundException("Finished round not found: " + runId));
+            ReviewCandidateValidation validation = run.steps().reversed().stream().flatMap(step -> step.validation().stream()).findFirst().stream()
+                    .flatMap(found -> found.candidates().stream()).filter(found -> found.candidate() == candidate && found.aside().isPresent()).findFirst()
+                    .orElseThrow(() -> new ReviewNotFoundException("No point set aside as candidate " + candidate));
+            ReviewAside aside = validation.aside().orElseThrow();
+            List<ReviewFinding> findings = store.listFindings(reviewId);
+            Optional<ReviewFinding> taken = findings.stream().filter(finding -> madeFrom(finding, run, aside)).findFirst();
+            if (taken.isPresent()) {
+                return taken.orElseThrow();
+            }
+            List<ReviewEvidence> evidence = validation.evidenceRefs().stream().map(run.evidence()::get).filter(Objects::nonNull).collect(toImmutableList());
+            Instant now = Instant.now(clock);
+            return store.insertFinding(new ReviewFinding(UUID.randomUUID().toString(), reviewId, runId, findings.size() + 1, asideTitle(aside.comment()), aside.comment(),
+                    Optional.empty(), Optional.empty(), Optional.of(aside.anchor()), evidence, 1, keep ? ReviewFinding.State.OPEN : ReviewFinding.State.RESOLVED,
+                    keep ? Optional.empty() : Optional.of(ReviewFinding.DROPPED), run.sourceRevision(), false, 0, now, now, ImmutableList.of(), ReviewFinding.Origin.DISCUSSION,
+                    Optional.empty()));
+        });
+    }
+
+    // ponytail: a point is matched to the finding made from it by round, lines and words; the app hides the row by the same rule.
+    static boolean madeFrom(ReviewFinding finding, ReviewRun run, ReviewAside aside)
+    {
+        return finding.runId().equals(run.id()) && finding.body().equals(aside.comment())
+                && finding.anchor().filter(anchor -> anchor.path().equals(aside.anchor().path()) && anchor.startLine() == aside.anchor().startLine()).isPresent();
+    }
+
+    /** A nit titled by the comment's first line, as a reviewer would title it. */
+    static String asideTitle(String comment)
+    {
+        String first = comment.strip().lines().findFirst().orElse("").strip();
+        return "Nit: " + (first.length() > 100 ? first.substring(0, 99).strip() + "…" : first);
     }
 
     public ReviewFinding reopenFinding(String reviewId, String findingId, long expectedVersion)

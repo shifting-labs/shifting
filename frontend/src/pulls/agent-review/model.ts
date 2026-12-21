@@ -18,6 +18,7 @@ import { formatDuration } from '../../agents/transcript';
 import { clock, shortSha } from '@shifting/ui/displayText';
 import type {
   AgentReviewDto,
+  ReviewCandidateValidationDto,
   ReviewDraftDto,
   ReviewDraftItemDto,
   ReviewFindingDto,
@@ -123,8 +124,13 @@ export function reviewRecoveryRequired(review: AgentReviewDto): boolean {
     && (review.task.mutationClaim === 'RECOVERY' || (review.task.mutationClaim === 'TURN' && !reviewRunning(review)));
 }
 
+/** Why a finding made from a point set aside is resolved: the user dropped it (`ReviewFinding.DROPPED`). */
+export const ASIDE_DROPPED = 'Dropped from the points set aside';
+
 /** Automatic cards use the sealed selection, or each saved finding while the run is going; explicit discussion and user history remain visible. */
 export function findingInResults(review: AgentReviewDto, finding: ReviewFindingDto): boolean {
+  // A point the user dropped is kept only so learning reads it; it is no part of the review.
+  if (finding.stateReason === ASIDE_DROPPED) return false;
   if (review.draft?.items.some(item => item.findingId === finding.id && (item.published || item.publication !== null))) return true;
   const source = review.runs.find(run => run.id === finding.runId);
   // A running review shows each finding once it is saved, so the wait is not blank; it stays unpublishable until accepted.
@@ -137,6 +143,21 @@ export function findingInResults(review: AgentReviewDto, finding: ReviewFindingD
 /** Selected and discussion findings the user can still act on. */
 export function openFindings(review: AgentReviewDto): ReviewFindingDto[] {
   return review.findings.filter(finding => finding.state !== 'WITHDRAWN' && findingInResults(review, finding));
+}
+
+export type AsidePoint = NonNullable<ReviewCandidateValidationDto['aside']> & { runId: string; candidate: number };
+
+export const ASIDE_REASONS: Record<AsidePoint['kind'], string> = { SMALL_COST: 'Cost looks small', STYLE: 'Only style', TESTED: 'Tests may cover it' };
+
+/** The latest finished round's points that held but were too small to post, less those the user already made a comment or dropped. */
+export function setAside(review: AgentReviewDto): AsidePoint[] {
+  const run = review.runs.find(item => item.id === review.latestCompletedRunId);
+  if (run === undefined || run.state !== 'ACCEPTED' || !completeCoverage(run)) return [];
+  const candidates = run.steps.findLast(step => step.validation !== null)?.validation?.candidates ?? [];
+  return candidates.flatMap(item => item.aside === null ? [] : [{ ...item.aside, runId: run.id, candidate: item.candidate }])
+    // ponytail: the rule of ReviewFindingService.madeFrom: a point became the finding with its round, file, first line and words.
+    .filter(point => !review.findings.some(finding => finding.runId === point.runId && finding.body === point.comment
+      && finding.path === point.path && finding.startLine === point.startLine));
 }
 
 /**

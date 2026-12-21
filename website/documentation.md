@@ -1213,7 +1213,11 @@ Watch the repository and pick a ready Review model first.
    or **Ready**. The arrow lists its reasons and the reviewer's own sentence.
    It never approves or merges; that stays your click.
 3. A completed pull request review adds its eligible inline findings to the
-   pending review; **Add to review** adds one it left out. Comments you
+   pending review; **Add to review** adds one it left out. Points the review
+   found but judged too small to post wait in the same fold, under
+   **Set aside**, each with the comment it would be and why it was left.
+   **Make it a comment** adds one to the review's findings; **Drop** hides it,
+   and the reviewer learns you don't want that kind of comment there. Comments you
    write join those findings in the same saved draft, and **My draft review**
    in Summary lists them. Home, Changes, Summary, and Tears of time show the
    draft's contents. You can edit or remove a comment from the draft, then use

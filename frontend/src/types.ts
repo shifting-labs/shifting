@@ -3780,6 +3780,8 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
     remember: boolean,
   ) => Promise<AgentReviewDto>;
   reopenAgentReviewFinding: (reviewId: string, findingId: string, expectedVersion: number) => Promise<AgentReviewDto>;
+  /** Makes a point the latest round set aside a comment (keep), or drops it. */
+  takeAgentReviewAside: (reviewId: string, runId: string, candidate: number, keep: boolean) => Promise<AgentReviewDto>;
   readAgentReviewHistory: (reviewId: string, taskId: string, before?: string, after?: string) => Promise<AgentHistoryPageDto>;
   /** Up to 100 review task events after a sequence number, in order. */
   readAgentReviewEvents: (reviewId: string, after: number) => Promise<AgentEventEnvelope[]>;

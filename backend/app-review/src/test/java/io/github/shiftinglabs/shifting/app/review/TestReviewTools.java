@@ -77,6 +77,7 @@ import io.github.shiftinglabs.shifting.core.review.AgentReview;
 import io.github.shiftinglabs.shifting.core.review.LocalRun;
 import io.github.shiftinglabs.shifting.core.review.LocalRunStore;
 import io.github.shiftinglabs.shifting.core.review.ReviewAnchor;
+import io.github.shiftinglabs.shifting.core.review.ReviewAside;
 import io.github.shiftinglabs.shifting.core.review.ReviewCandidate;
 import io.github.shiftinglabs.shifting.core.review.ReviewCandidateCheck;
 import io.github.shiftinglabs.shifting.core.review.ReviewCandidateValidation;
@@ -848,6 +849,27 @@ class TestReviewTools
         assertThat(finished.path("status").asText()).isEqualTo("accepted");
         assertThat(store.findRun(RUN_ID).orElseThrow().currentStep().orElseThrow().validation().orElseThrow().readiness())
                 .contains(new ReviewReadiness(ReviewReadiness.Judgment.RISKY, "The lock order changed."));
+    }
+
+    @Test
+    void aRejectedPointTooSmallToPostIsSetAsideForTheUser()
+    {
+        readSource();
+        Map<String, Object> aside = ImmutableMap.of("kind", "STYLE", "startAnchor", "A2", "comment", "Name the 3, as MAX_DEPTH.", "why", "The number appears once.");
+        JsonNode supportedAside = call("review_finish", finish("supported-aside", ImmutableList.of(ImmutableMap.<String, Object>builder()
+                .putAll(assessment(1, "UNRESOLVED")).put("aside", aside).buildOrThrow())));
+        assertThat(supportedAside.at("/error/field").asText()).isEqualTo("aside");
+        Map<String, Object> rejected = ImmutableMap.<String, Object>builder().putAll(assessment(1, "REJECTED")).put("aside", aside).buildOrThrow();
+        assertThat(call("review_finish", finish("bad-kind", ImmutableList.of(with(rejected, "x", "aside", ImmutableMap.of("kind", "SMALL", "startAnchor", "A2",
+                "comment", "c", "why", "w"))))).at("/error/field").asText()).isEqualTo("kind");
+
+        assertThat(call("review_finish", finish("finish", ImmutableList.of(rejected))).path("status").asText()).isEqualTo("accepted");
+        ReviewAside saved = store.findRun(RUN_ID).orElseThrow().currentStep().orElseThrow().validation().orElseThrow().candidates().getFirst().aside().orElseThrow();
+        assertThat(saved.kind()).isEqualTo(ReviewAside.Kind.STYLE);
+        assertThat(saved.anchor().path()).isEqualTo(DIFF_PATH);
+        assertThat(saved.anchor().startLine()).isEqualTo(2);
+        assertThat(saved.comment()).isEqualTo("Name the 3, as MAX_DEPTH.");
+        assertThat(saved.why()).isEqualTo("The number appears once.");
     }
 
     @Test

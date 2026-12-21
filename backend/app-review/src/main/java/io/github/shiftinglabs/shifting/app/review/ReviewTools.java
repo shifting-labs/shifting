@@ -35,6 +35,7 @@ import io.github.shiftinglabs.shifting.core.review.AgentReviewStore;
 import io.github.shiftinglabs.shifting.core.review.LocalRun;
 import io.github.shiftinglabs.shifting.core.review.LocalRunStore;
 import io.github.shiftinglabs.shifting.core.review.ReviewAnchor;
+import io.github.shiftinglabs.shifting.core.review.ReviewAside;
 import io.github.shiftinglabs.shifting.core.review.ReviewCandidate;
 import io.github.shiftinglabs.shifting.core.review.ReviewCandidateCheck;
 import io.github.shiftinglabs.shifting.core.review.ReviewCandidateValidation;
@@ -108,6 +109,7 @@ import static io.github.shiftinglabs.shifting.app.review.ReviewToolDefinitions.M
 import static io.github.shiftinglabs.shifting.app.review.ReviewToolDefinitions.MAX_WALKTHROUGH;
 import static io.github.shiftinglabs.shifting.app.utils.Locks.withLock;
 import static io.github.shiftinglabs.shifting.core.review.ReviewCandidateValidation.Outcome.NEEDS_EVIDENCE;
+import static io.github.shiftinglabs.shifting.core.review.ReviewCandidateValidation.Outcome.REJECTED;
 import static io.github.shiftinglabs.shifting.core.review.ReviewCandidateValidation.Outcome.SUPPORTED;
 import static io.github.shiftinglabs.shifting.core.review.ReviewCandidateValidation.Outcome.UNRESOLVED;
 import static io.github.shiftinglabs.shifting.core.review.ReviewStep.Kind.COLLECT_EVIDENCE;
@@ -899,8 +901,18 @@ public class ReviewTools
             if (complete.asBoolean() && outcome == NEEDS_EVIDENCE) {
                 throw new ReviewInvalidRequestException("complete: candidates awaiting evidence require complete=false and explicit omissions");
             }
+            Optional<ReviewAside> aside = Optional.empty();
+            if (item.hasNonNull("aside")) {
+                if (outcome != REJECTED) {
+                    throw new ReviewInvalidRequestException("aside: only a REJECTED candidate is set aside");
+                }
+                JsonNode value = item.path("aside");
+                aside = Optional.of(new ReviewAside(choice(value, "kind", ReviewAside.Kind.class, "SMALL_COST, STYLE, or TESTED"),
+                        ReviewDiffAnchors.of(call.run().diff()).range(text(value, "startAnchor", 20), optionalText(value, "endAnchor", 20)),
+                        text(value, "comment", 1000), text(value, "why", 300)));
+            }
             validations.add(new ReviewCandidateValidation(candidate, outcome, text(item, "conclusion", 2000), refs,
-                    text(item, "counterevidence", 2000), findingId, findingRevision, request));
+                    text(item, "counterevidence", 2000), findingId, findingRevision, request, aside));
         }
         if (validations.size() != candidateCount) {
             throw new ReviewInvalidRequestException("validations: assess every candidate, including rejected and unresolved hypotheses; this report holds "

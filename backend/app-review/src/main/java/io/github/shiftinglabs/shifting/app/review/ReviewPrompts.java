@@ -197,6 +197,7 @@ final class ReviewPrompts
                     + "before deciding each one, and never support or reject one on the reader's word. "
                     + "Settle them quickly: a lead that repeats a candidate you already hold points to the same finding, "
                     + "and a preference with no concrete cost is rejected as that, but breaking a repository memory marked asked often is a concrete cost by itself. "
+                    + "A point that holds but is rejected only as too small to post is set aside with an aside the user can make a comment. "
                     + "When more than a dozen wait, give read-only children the leads of a few files each "
                     + "to confirm or refute with path and line, then read the decisive lines yourself before each verdict. "
                     + "Try to disprove each claim. Save every supported finding draft; merge shared root causes without erasing candidates. "

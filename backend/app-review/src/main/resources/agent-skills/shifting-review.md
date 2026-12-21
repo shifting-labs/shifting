@@ -187,6 +187,14 @@ discussions, resumed turns, and report repair.
    more when it has a consequence of its own, and pass the rule in memoryIds.
    Places that break one rule the same way are one finding. A rule or outcome
    note saying the user does not want such comments there wins over it.
+   A candidate that holds but is rejected only as too small to post, because
+   its cost looks small, it is only style, or other tests may cover it, is set
+   aside, not lost: give its review_finish assessment an `aside` with that
+   kind, the anchors of its lines, the comment as you would post it, written
+   like a Nit's comment, and one plain sentence on why it was set aside. The
+   user sees these points and can make one a comment. A claim the evidence
+   disproves, or behavior the change neither causes nor touches, is never set
+   aside.
    Reject or withdraw claims the evidence disproves; retain their recorded hypotheses. Correct general advice
    alone does not establish that this PR has a defect. Explain the independent
    contract or improvement basis and the observed behavior separately; mark either uncertain

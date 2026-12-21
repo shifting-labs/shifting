@@ -238,6 +238,14 @@ class TestReviewPrompts
     }
 
     @Test
+    void aSmallRealPointIsSetAsideForTheUser()
+    {
+        assertThat(ReviewPrompts.INSTRUCTION).contains("give its review_finish assessment an `aside` with that",
+                "disproves, or behavior the change neither causes nor touches, is never set");
+        assertThat(ReviewPrompts.stepGuidance(run(VALIDATE))).contains("A point that holds but is rejected only as too small to post is set aside");
+    }
+
+    @Test
     void validationJudgesWhetherTheChangeIsReadyToMerge()
     {
         String readiness = "Give review_finish readiness";

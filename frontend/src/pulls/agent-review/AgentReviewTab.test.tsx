@@ -16,6 +16,8 @@ import { resolve } from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import AgentReviewTab, { type SummaryBrief } from './AgentReviewTab';
+import SetAsidePoint from './SetAsidePoint';
+import { setAside } from './model';
 import { candidateFixture, explanationRunFixture, reviewFixture, runningReviewFixture } from './fixtures/review';
 import type { AgentReviewDto, ReviewCandidateValidationDto, ReviewFindingDto, ReviewInvestigationDto, ReviewStepDto } from './contracts';
 import { parseAgentReview } from './contracts';
@@ -320,6 +322,28 @@ describe('the review body', () => {
     expect(tab(runningReviewFixture())).not.toContain('>No findings</span>');
   });
 
+  it('folds the points the review set aside beside what it left out, each led by its comment', () => {
+    const original = reviewFixture();
+    const source = original.runs[0];
+    const asideOf = (candidate: number, kind: string, line: number, comment: string) => ({ candidate, outcome: 'REJECTED', conclusion: 'Too small to post.',
+      evidenceRefs: ['E1'], counterevidence: '', findingId: null, findingRevision: null, request: null,
+      aside: { kind, anchor: { path: 'src/main/java/IcebergMetadata.java', side: 'RIGHT', startLine: line, endLine: line, excerpt: [], addedLines: [] },
+        comment, why: 'The number appears once.' } });
+    const review = parseAgentReview(JSON.parse(JSON.stringify({ ...original, runs: [{ ...source, steps: source.steps.map(step => ({ ...step,
+      validation: step.validation === null ? null : { ...step.validation, candidates: [...step.validation.candidates,
+        asideOf(4, 'STYLE', 2405, 'Name the 3 in the nesting check, as MAX_SORT_DEPTH.'), asideOf(5, 'TESTED', 2410, 'Add a case for a map value.')] },
+    })) }] })));
+    expect(tab(review)).toMatch(/class="sm-fold"[^>]*>.*?<\/svg>2 set aside<\/button>/);
+    const [first] = setAside(review);
+    expect(first).toMatchObject({ runId: source.id, candidate: 4, kind: 'STYLE', startLine: 2405 });
+    const row = renderToStaticMarkup(<SetAsidePoint point={first} busy={false} onTake={() => {}} />);
+    expect(row).toContain('<span class="sa__point">Name the 3 in the nesting check, as MAX_SORT_DEPTH.</span>');
+    expect(row).toContain('IcebergMetadata.java:2405</span> · Only style</span>');
+    expect(row).toContain('Why it was set aside: The number appears once.');
+    expect(row).toContain('>Drop</button>');
+    expect(row).toContain('>Make it a comment</button>');
+  });
+
   it('shows a running review’s saved finding as provisional, and never its working notes', () => {
     const running = runningReviewFixture();
     const investigation: ReviewInvestigationDto = { changeMap: 'Changed teardown responsibility.', reviewedFiles: ['src/Factory.java'],
@@ -348,7 +372,7 @@ describe('the review body', () => {
     const claim: ReviewCandidateValidationDto = { candidate: 1, outcome: 'NEEDS_EVIDENCE', conclusion: 'The final owner has not been established.', evidenceRefs: ['E1'],
       counterevidence: 'One caller releases its reference, but the factory also retains one.', findingId: null, findingRevision: null,
       request: { question: 'Who releases the last reference?', check: 'Trace factory teardown and run the cleanup test.',
-        resolvesWhen: 'A final release is observed or a retained reference is reproduced.' } };
+        resolvesWhen: 'A final release is observed or a retained reference is reproduced.' }, aside: null };
     const review = parseAgentReview({ ...original, runs: [{ ...original.runs[0], state: 'INCOMPLETE', coverage, investigation, steps: [
       { number: 1, kind: 'INVESTIGATE', repair: false, investigation, validation: null },
       { number: 2, kind: 'VALIDATE', repair: false, investigation: null,

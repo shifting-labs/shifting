@@ -68,6 +68,8 @@ public record ReviewFinding(
 {
     /** Why a finding is resolved once its text was posted as the user's own review comment. */
     public static final String POSTED = "Accepted and posted to the remote";
+    /** Why a finding made from a point the review set aside is resolved: the user dropped it, which learning reads as a comment not wanted. */
+    public static final String DROPPED = "Dropped from the points set aside";
     /** Most severe first: the only severities the review tools save, in any letter case. */
     public static final List<String> SEVERITIES = ImmutableList.of("critical", "high", "medium", "low");
 

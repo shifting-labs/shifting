@@ -46,7 +46,7 @@ const RUN: ReviewRunDto = {
   steps: [{ number: 2, kind: 'VALIDATE', repair: false, investigation: null, validation: {
     investigationStep: 1, candidates: ['finding-1', 'finding-2', 'finding-3'].map((findingId, index): ReviewCandidateValidationDto => ({
       candidate: index + 1, outcome: 'SUPPORTED', conclusion: 'Confirmed against source.', evidenceRefs: [], counterevidence: '',
-      findingId, findingRevision: 1, request: null,
+      findingId, findingRevision: 1, request: null, aside: null,
     })), newCandidates: [], selectedFindingIds: ['finding-1', 'finding-2', 'finding-3'], selectionExplanation: 'Prioritized by impact.',
     coverage: { complete: true, omissions: [], warnings: [], recordedAt: '2026-09-06T16:15:00Z' },
   } }],

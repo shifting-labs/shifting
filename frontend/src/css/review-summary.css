@@ -212,6 +212,9 @@
 /* A long file name gives way before the row runs past the card. */
 .fc__short { min-width: 0; max-width: 45%; flex: 0 1 auto; overflow: hidden; color: var(--muted-foreground); font-family: var(--font-mono); font-size: var(--font-size-sm); text-overflow: ellipsis; white-space: nowrap; }
 .fc__line1 { min-width: 0; flex: 1; overflow: hidden; color: var(--muted-foreground); font-size: var(--ui-font-size); text-overflow: ellipsis; white-space: nowrap; }
+/* A point set aside leads with its comment, up to two lines, and puts its file and why under it. */
+.sa__text { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: var(--space-0-5); padding: var(--space-0-5) 0; }
+.sa__point { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
 .fc__id { display: inline-flex; flex: none; align-items: center; gap: var(--space-1); color: var(--muted-foreground); font-size: var(--font-size-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .fc__chev { display: inline-grid; width: 28px; height: 28px; flex: none; place-items: center; color: var(--muted-foreground); }
 .fc > details[open] > .fc__head > .fc__chev { transform: rotate(180deg); }

@@ -14,6 +14,7 @@
 import { ListChecks } from 'lucide-react';
 import { describe, expect, it } from 'vitest';
 import {
+  ASIDE_DROPPED,
   askLabel,
   askQueues,
   draftItemFor,
@@ -40,6 +41,7 @@ import {
   reviewRunning,
   reviewStatus,
   reviewWithDraft,
+  setAside,
   shortPath,
   workingCopyBehindNotice,
 } from './model';
@@ -302,7 +304,7 @@ describe('review progress', () => {
       contextEvidenceRefs: [], perspectives: [], candidates: [candidateFixture('First hypothesis')], validations: [], answers: [] };
     const validation: NonNullable<ReviewStepDto['validation']> = { investigationStep: 1, candidates: [{ candidate: 1, outcome: 'NEEDS_EVIDENCE',
       conclusion: 'A boundary check is missing.', evidenceRefs: ['E1'], counterevidence: 'Checked the guard.', findingId: null,
-      findingRevision: null, request: { question: 'Does the boundary fail?', check: 'Run a focused test.', resolvesWhen: 'The output shows the result.' } }],
+      findingRevision: null, request: { question: 'Does the boundary fail?', check: 'Run a focused test.', resolvesWhen: 'The output shows the result.' }, aside: null }],
       coverage: { complete: false, omissions: ['Boundary behavior unresolved'], warnings: ['Remote check unavailable'], recordedAt: '2026-09-06T16:15:00Z' },
       newCandidates: [], selectedFindingIds: [], selectionExplanation: '' };
     const review: AgentReviewDto = { ...running, runs: [{ ...running.runs[0], investigation, steps: [
@@ -327,7 +329,7 @@ describe('review progress', () => {
     const oldValidation: NonNullable<ReviewStepDto['validation']> = { investigationStep: 1,
       candidates: [{ candidate: 1, outcome: 'NEEDS_EVIDENCE', conclusion: 'More evidence needed.', evidenceRefs: ['E1'],
         counterevidence: '', findingId: null, findingRevision: null,
-        request: { question: 'Does it fail?', check: 'Run the boundary test.', resolvesWhen: 'The output settles it.' } }],
+        request: { question: 'Does it fail?', check: 'Run the boundary test.', resolvesWhen: 'The output settles it.' }, aside: null }],
       coverage: { complete: false, omissions: ['Boundary unresolved'], warnings: [], recordedAt: '2026-09-06T16:15:00Z' },
       newCandidates: [], selectedFindingIds: [], selectionExplanation: '' };
     const review: AgentReviewDto = { ...running, runs: [{ ...running.runs[0], investigation: { ...investigation, answers: [answer] }, steps: [
@@ -349,7 +351,7 @@ describe('review progress', () => {
       contextEvidenceRefs: [], perspectives: [], candidates: [candidateFixture('First hypothesis')], validations: [], answers: [] };
     const oldValidation: NonNullable<ReviewStepDto['validation']> = { investigationStep: 1,
       candidates: [{ candidate: 1, outcome: 'SUPPORTED', conclusion: 'Earlier conclusion.', evidenceRefs: ['E1'],
-        counterevidence: '', findingId: 'finding-1', findingRevision: 1, request: null }],
+        counterevidence: '', findingId: 'finding-1', findingRevision: 1, request: null, aside: null }],
       coverage: { complete: true, omissions: [], warnings: ['Earlier unavailable check'], recordedAt: '2026-09-06T16:15:00Z' },
       newCandidates: [], selectedFindingIds: [], selectionExplanation: '' };
     const review: AgentReviewDto = { ...running, runs: [{ ...running.runs[0], investigation, steps: [
@@ -475,7 +477,7 @@ describe('publication eligibility', () => {
     const validated: AgentReviewDto['runs'][number] = { ...review.runs[0], id: 'run-2', headSha: reassessed.validatedHeadSha,
       steps: [{ number: 1, kind: 'VALIDATE', repair: false, investigation: null, validation: { investigationStep: 1,
         candidates: [{ candidate: 1, outcome: 'SUPPORTED', conclusion: 'Verified at the new commit', evidenceRefs: [], counterevidence: '',
-          findingId: finding.id, findingRevision: finding.revision, request: null }], coverage: review.runs[0].coverage, newCandidates: [], selectedFindingIds: [], selectionExplanation: '' } }] };
+          findingId: finding.id, findingRevision: finding.revision, request: null, aside: null }], coverage: review.runs[0].coverage, newCandidates: [], selectedFindingIds: [], selectionExplanation: '' } }] };
     const accepted = { ...review, runs: [...review.runs, validated], findings: [reassessed] };
     expect(findingPublication(accepted, reassessed)).toEqual({ kind: 'publishable' });
     expect(findingPublication(accepted, { ...reassessed, revision: 2 }).kind).toBe('blocked');
@@ -816,5 +818,29 @@ describe('a review on the Summary timeline', () => {
       notes: 'Selected pull request owner/repository#31198 read by Shifting; cache freshness is not remote currentness',
       facts: [['Source updated at', '2026-10-08T17:07:30Z'], ['Stale', 'false']],
     });
+  });
+});
+
+describe('points set aside', () => {
+  const base = reviewFixture();
+  const source = base.runs[0];
+  const point = (candidate: number, comment: string) => ({ candidate, outcome: 'REJECTED' as const, conclusion: 'Too small.', evidenceRefs: ['E1'],
+    counterevidence: '', findingId: null, findingRevision: null, request: null,
+    aside: { kind: 'SMALL_COST' as const, path: 'src/App.java', startLine: 4, comment, why: 'Two lines.' } });
+  const withPoints: AgentReviewDto = { ...base, runs: [{ ...source, steps: source.steps.map((step): ReviewStepDto => ({ ...step,
+    validation: step.validation === null ? null : { ...step.validation, candidates: [...step.validation.candidates, point(4, 'One helper would do.'), point(5, 'Name the 3.')] },
+  })) }] };
+  const madeFrom = (comment: string, stateReason: string | null): ReviewFindingDto => ({ ...base.findings[0], id: `made:${comment}`, runId: source.id,
+    origin: 'DISCUSSION', body: comment, path: 'src/App.java', startLine: 4, state: stateReason === null ? 'OPEN' : 'RESOLVED', stateReason });
+
+  it('lists the latest finished round’s points until one becomes a comment or is dropped', () => {
+    expect(setAside(withPoints).map(each => each.candidate)).toEqual([4, 5]);
+    const kept = madeFrom('One helper would do.', null);
+    const dropped = madeFrom('Name the 3.', ASIDE_DROPPED);
+    const taken = { ...withPoints, findings: [...withPoints.findings, kept, dropped] };
+    expect(setAside(taken)).toEqual([]);
+    expect(openFindings(taken).map(each => each.id)).toContain(kept.id);
+    expect(openFindings(taken).map(each => each.id)).not.toContain(dropped.id);
+    expect(setAside({ ...withPoints, latestCompletedRunId: null })).toEqual([]);
   });
 });

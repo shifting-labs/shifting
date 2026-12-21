@@ -31,7 +31,8 @@ public record ReviewCandidateValidation(
         String counterevidence,
         Optional<String> findingId,
         Optional<Integer> findingRevision,
-        Optional<ReviewEvidenceRequest> request)
+        Optional<ReviewEvidenceRequest> request,
+        Optional<ReviewAside> aside)
 {
     public ReviewCandidateValidation
     {
@@ -44,6 +45,14 @@ public record ReviewCandidateValidation(
         requireNonNull(findingRevision, "findingRevision is null");
         checkArgument(findingRevision.map(value -> value > 0).orElse(true), "findingRevision is not positive");
         requireNonNull(request, "request is null");
+        aside = aside == null ? Optional.empty() : aside;
+        checkArgument(aside.isEmpty() || outcome == Outcome.REJECTED, "only a rejected candidate is set aside");
+    }
+
+    public ReviewCandidateValidation(int candidate, Outcome outcome, String conclusion, List<String> evidenceRefs, String counterevidence, Optional<String> findingId,
+            Optional<Integer> findingRevision, Optional<ReviewEvidenceRequest> request)
+    {
+        this(candidate, outcome, conclusion, evidenceRefs, counterevidence, findingId, findingRevision, request, Optional.empty());
     }
 
     public enum Outcome

@@ -64,10 +64,11 @@ import { PASSES, ReviewActivityPanel, ReviewEvidencePanel, useReviewActivity } f
 import ReviewHead, { SeverityCounts, StateTile, type ReviewHeadAction, type ReviewHeadState, type ReviewPanel } from './ReviewHead';
 import ReviewStart from './ReviewStart';
 import ReviewThread from './ReviewThread';
+import SetAsidePoint from './SetAsidePoint';
 import { LocalNote, SEVERITIES, severityOf, Tile, type Severity, type TileTone } from './parts';
 import type { AgentReviewDto, ReviewFindingDto } from './contracts';
 import { findingLines } from './contracts';
-import { askQueues, completeCoverage, findingInResults, isExplanationRun, latestRun, messagesFor, newCommits, openFindings, provisional, reviewConversationEvents, reviewElapsed, reviewPasses, reviewProgress, reviewRecoveryRequired, reviewRequests, reviewRunning, reviewStatus, reviewWorktreeNotice } from './model';
+import { askQueues, completeCoverage, findingInResults, isExplanationRun, latestRun, messagesFor, newCommits, openFindings, provisional, reviewConversationEvents, reviewElapsed, reviewPasses, reviewProgress, reviewRecoveryRequired, reviewRequests, reviewRunning, reviewStatus, reviewWorktreeNotice, setAside, ASIDE_DROPPED, type AsidePoint } from './model';
 import { clock, plural, shortSha } from '@shifting/ui/displayText';
 import { relativeTime } from '@shifting/ui/relativeTime';
 import { recordReviewAttentionAction, useFindingActions } from './useFindingActions';
@@ -710,11 +711,16 @@ export default function AgentReviewTab({
     recordReviewAttentionAction(review, 'prompt');
   });
 
+  const takeAside = (point: AsidePoint, keep: boolean) => run_(async () => {
+    onReviewChange(await window.bridge.takeAgentReviewAside(review.id, point.runId, point.candidate, keep));
+    recordReviewAttentionAction(review, 'update');
+  });
+
   const cardBusy = busy || recovery || findingActions.busy;
   const card = (finding: ReviewFindingDto, quiet = false) => <ReviewFindingCard review={review} finding={finding}
     viewerLogin={viewer?.login ?? ''} viewerAvatarUrl={viewer?.avatarUrl ?? null}
     actions={quiet ? { ...actions, onNavigate: undefined } : actions} busy={cardBusy} defaultOpen={quiet ? false : undefined} />;
-  const retained = review.findings.filter(finding => !findingInResults(review, finding));
+  const retained = review.findings.filter(finding => !findingInResults(review, finding) && finding.stateReason !== ASIDE_DROPPED);
   const elapsed = reviewElapsed(review, now);
   const progress = reviewProgress(review);
   const pass = run === null ? -1 : reviewPasses(run).indexOf('active');
@@ -784,8 +790,10 @@ export default function AgentReviewTab({
     { key: 'other', label: 'Other', sha: '', meta: '', items: [...open, ...settled].filter(finding => !rounds.some(item => item.id === finding.runId)) }]
     : [{ key: 'open', label: '', sha: '', meta: '', items: open }, { key: 'resolved', label: `Resolved · ${settled.length}`, sha: '', meta: '', items: settled }])
     .filter(group => group.items.length > 0);
-  const out = { withdrawn: withdrawn.filter(shown), left: retained.filter(finding => severity === null || severityOf(finding.severity) === severity) };
-  const outLabel = [out.withdrawn.length > 0 ? `${out.withdrawn.length} withdrawn` : '', out.left.length > 0 ? `${out.left.length} left out` : ''].filter(Boolean).join(' · ');
+  const out = { withdrawn: withdrawn.filter(shown), left: retained.filter(finding => severity === null || severityOf(finding.severity) === severity),
+    aside: severity === null ? setAside(review).filter(point => roundRun === null || point.runId === roundRun.id) : [] };
+  const outLabel = [out.withdrawn.length > 0 ? `${out.withdrawn.length} withdrawn` : '', out.left.length > 0 ? `${out.left.length} left out` : '',
+    out.aside.length > 0 ? `${out.aside.length} set aside` : ''].filter(Boolean).join(' · ');
   // Every card stays mounted under one parent, so a question being written survives a change of round, severity or grouping.
   const placed = new Set<string>();
   const place = (finding: ReviewFindingDto, hidden = false) => {
@@ -805,13 +813,16 @@ export default function AgentReviewTab({
     </div></div>] : [],
     ...outLabel === '' ? [] : [
       <button key="out" type="button" className={`sm-fold${findings.length === 0 ? ' is-centered' : ''}`} aria-expanded={outOpen}
-        title="Findings the reviewer withdrew, or left out of the result" onClick={() => setOutOpen(value => !value)}>
+        title="Findings the reviewer withdrew or left out, and points it set aside" onClick={() => setOutOpen(value => !value)}>
         {outOpen ? <ChevronDown size={12} aria-hidden="true" /> : <ChevronRight size={12} aria-hidden="true" />}{outLabel}
       </button>,
       ...out.withdrawn.map(finding => place(finding, !outOpen)),
       ...out.left.length === 0 ? [] : [<p key="left" className="sm-muted sm-small" hidden={!outOpen}>
         Left out of the result. Unfinished findings stay provisional; a supported one from a finished review can still be posted.</p>],
       ...out.left.map(finding => place(finding, !outOpen)),
+      ...out.aside.length === 0 || !outOpen ? [] : [<div key="aside" className="sm-group"><span className="sm-label">Set aside</span>
+        <span className="sm-dim sm-small">found, then judged too small to post</span></div>,
+      ...out.aside.map(point => <SetAsidePoint key={`aside:${point.runId}:${point.candidate}`} point={point} busy={cardBusy} onTake={keep => { void takeAside(point, keep); }} />)],
     ],
   ];
   cards.push(...review.findings.filter(finding => !placed.has(finding.id)).map(finding => place(finding, true)));

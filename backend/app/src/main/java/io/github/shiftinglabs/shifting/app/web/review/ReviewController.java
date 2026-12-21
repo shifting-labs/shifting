@@ -321,6 +321,17 @@ public class ReviewController
                 .orElseThrow(() -> new ReviewInvalidRequestException("A finding about the whole change has no file to remember its reason for"));
     }
 
+    @PostMapping("/{reviewId}/runs/{runId}/aside/{candidate}")
+    public ReviewHttpModels.ReviewResponse takeAside(
+            @PathVariable String reviewId,
+            @PathVariable String runId,
+            @PathVariable int candidate,
+            @RequestBody ReviewHttpModels.TakeAsideRequest request)
+    {
+        findings.takeAside(reviewId, runId, candidate, request.keep());
+        return ReviewHttpModels.review(reviews.get(reviewId));
+    }
+
     @PostMapping("/{reviewId}/findings/{findingId}/reopen")
     public ReviewHttpModels.ReviewResponse reopenFinding(
             @PathVariable String reviewId,

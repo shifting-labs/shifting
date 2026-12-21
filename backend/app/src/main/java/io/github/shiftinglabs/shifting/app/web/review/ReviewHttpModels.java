@@ -445,6 +445,9 @@ final class ReviewHttpModels
      */
     record MessageRequest(String message, Optional<String> delivery, String turnId) {}
 
+    /** Keep makes the point a comment; otherwise it is dropped. */
+    record TakeAsideRequest(boolean keep) {}
+
     /**
      * @param remember also save the reason as the user's rule for the finding's file
      */

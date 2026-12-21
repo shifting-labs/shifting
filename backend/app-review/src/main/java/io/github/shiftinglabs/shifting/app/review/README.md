@@ -656,6 +656,16 @@ wording, names, comments or docs. Without such a rule, a preference is still
 rejected. The checker cannot read memories, so it leaves a candidate that rests
 on a rule alone to validation.
 
+A candidate that holds but is rejected only as too small to post is set aside,
+not lost. Its assessment carries an `aside`: the kind (its cost looks small, it
+is only style, or other tests may cover it), its lines, the comment as it would
+be posted, and why (`ReviewAside`). A claim the evidence disproves, or behavior
+the change neither causes nor touches, has none. The review panel folds the
+latest round's points beside what was left out. **Make it a comment** turns one
+into a discussion finding at once; **Drop** saves it resolved without posting
+(`ReviewFinding.DROPPED`), which learning reads as a comment the user did not
+want there. Neither starts a turn (`ReviewFindingService.takeAside`).
+
 A question is the fourth kind and the last resort. Its title starts with
 `Question:` and it has no severity. It carries an observation verified in current
 source, the question it raises, and the two acceptable outcomes: a change, or the

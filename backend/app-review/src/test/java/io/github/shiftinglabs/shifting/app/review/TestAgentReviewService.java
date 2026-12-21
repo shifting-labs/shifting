@@ -87,6 +87,7 @@ import io.github.shiftinglabs.shifting.core.hosting.HostingRepository;
 import io.github.shiftinglabs.shifting.core.review.AgentReview;
 import io.github.shiftinglabs.shifting.core.review.AgentReviewStore;
 import io.github.shiftinglabs.shifting.core.review.ReviewAnchor;
+import io.github.shiftinglabs.shifting.core.review.ReviewAside;
 import io.github.shiftinglabs.shifting.core.review.ReviewCandidate;
 import io.github.shiftinglabs.shifting.core.review.ReviewCandidateCheck;
 import io.github.shiftinglabs.shifting.core.review.ReviewCandidateValidation;
@@ -2269,6 +2270,43 @@ class TestAgentReviewService
         assertThat(fixture.store.findReview(validating.reviewId()).orElseThrow().latestCompletedRunId()).contains(validating.id());
         assertThat(ReviewSelection.selected(finding, fixture.store.listRuns(validating.reviewId()))).isTrue();
         verify(fixture.turns, times(2)).start(any(StartAgentTurnCommand.class));
+    }
+
+    @Test
+    void aPointSetAsideBecomesACommentOrIsDropped()
+    {
+        ReviewRun validating = beginCandidateValidation(fixture, ImmutableList.of("The depth limit is unnamed", "The guard repeats the lookup", "The parser may leak"));
+        ReviewAnchor lines = new ReviewAnchor("src/App.java", "RIGHT", 4, 4, ImmutableList.of("int depth = 3;"), ImmutableList.of(4));
+        ReviewCandidateValidation named = new ReviewCandidateValidation(1, ReviewCandidateValidation.Outcome.REJECTED, "Only style", ImmutableList.of("E1"), "",
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(new ReviewAside(ReviewAside.Kind.STYLE, lines, "Name the 3, as MAX_DEPTH.", "It appears once.")));
+        ReviewCandidateValidation helper = new ReviewCandidateValidation(2, ReviewCandidateValidation.Outcome.REJECTED, "Saves two lines", ImmutableList.of("E1"), "",
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(new ReviewAside(ReviewAside.Kind.SMALL_COST, lines, "One helper would do.", "Two lines.")));
+        ReviewCandidateValidation disproved = new ReviewCandidateValidation(3, ReviewCandidateValidation.Outcome.REJECTED, "The owner closes it", ImmutableList.of("E1"), "",
+                Optional.empty(), Optional.empty(), Optional.empty());
+        ReviewValidation report = new ReviewValidation(1, ImmutableList.of(named, helper, disproved), coverage(), ImmutableList.of(), ImmutableList.of(),
+                "Nothing to select", ImmutableList.of(), Optional.empty());
+        fixture.store.updateRun(validating.replaceCurrentStep(validating.currentStep().orElseThrow().withValidation(report), NOW));
+        settleCurrentTurn(fixture, validating);
+        fixture.service.reconcile(validating.reviewId());
+        String reviewId = validating.reviewId();
+
+        assertThatThrownBy(() -> fixture.findings.takeAside(reviewId, validating.id(), 3, true)).isInstanceOf(ReviewNotFoundException.class);
+        assertThatThrownBy(() -> fixture.findings.takeAside(reviewId, "older-run", 1, true)).isInstanceOf(ReviewConflictException.class)
+                .hasMessageContaining("newer round");
+
+        ReviewFinding kept = fixture.findings.takeAside(reviewId, validating.id(), 1, true);
+        assertThat(kept.state()).isEqualTo(ReviewFinding.State.OPEN);
+        assertThat(kept.origin()).isEqualTo(ReviewFinding.Origin.DISCUSSION);
+        assertThat(kept.title()).isEqualTo("Nit: Name the 3, as MAX_DEPTH.");
+        assertThat(kept.body()).isEqualTo("Name the 3, as MAX_DEPTH.");
+        assertThat(kept.anchor()).contains(lines);
+        assertThat(fixture.findings.takeAside(reviewId, validating.id(), 1, false)).isEqualTo(kept);
+
+        ReviewFinding dropped = fixture.findings.takeAside(reviewId, validating.id(), 2, false);
+        assertThat(dropped.state()).isEqualTo(ReviewFinding.State.RESOLVED);
+        assertThat(dropped.stateReason()).contains(ReviewFinding.DROPPED);
+        assertThat(fixture.store.listFindings(reviewId)).hasSize(2);
+        assertThat(ReviewFindingService.asideTitle("x".repeat(120))).hasSize(105).endsWith("…");
     }
 
     @Test

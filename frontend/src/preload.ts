@@ -848,6 +848,7 @@ const bridge: Bridge = {
   removeAgentReviewQueued: invoke('review:queue:remove'),
   steerAgentReviewQueued: invoke('review:queue:steer'),
   resolveAgentReviewFinding: invoke('review:finding:resolve'),
+  takeAgentReviewAside: invoke('review:aside:take'),
   reopenAgentReviewFinding: invoke('review:finding:reopen'),
   readAgentReviewHistory: invoke('review:history:read'),
   readAgentReviewEvents: invoke('review:events:read'),

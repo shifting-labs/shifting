@@ -1614,6 +1614,9 @@ function registerIpc(): void {
   ipcMain.handle('review:finding:resolve', (_event, reviewId: string, findingId: string, expectedVersion: number, reason: string, remember: boolean) =>
     review(`/${encodeURIComponent(reviewId)}/findings/${encodeURIComponent(findingId)}/resolve`, {},
       jsonInit('POST', { expectedVersion, reason, remember: remember === true })));
+  ipcMain.handle('review:aside:take', (_event, reviewId: string, runId: string, candidate: number, keep: boolean) =>
+    review(`/${encodeURIComponent(reviewId)}/runs/${encodeURIComponent(runId)}/aside/${encodeURIComponent(String(candidate))}`, {},
+      jsonInit('POST', { keep: keep === true })));
   ipcMain.handle('review:finding:reopen', (_event, reviewId: string, findingId: string, expectedVersion: number) =>
     review(`/${encodeURIComponent(reviewId)}/findings/${encodeURIComponent(findingId)}/reopen`, {}, jsonInit('POST', { expectedVersion })));
   ipcMain.handle('review:events:read', async (_event, reviewId: string, after: number) =>

@@ -325,7 +325,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
         id: 'updated-run', ordinal: 2, headSha: head, mergeBaseSha: base, steps: [{ number: 2, kind: 'VALIDATE' as const,
           repair: false, investigation: null, validation: { investigationStep: 1, candidates: [{ candidate: 1,
             outcome: 'SUPPORTED' as const, conclusion: 'Still present', evidenceRefs: [], counterevidence: '', findingId: finding.id,
-            findingRevision: finding.revision, request: null }], coverage: { complete: true, omissions: [], warnings: [], recordedAt: '' }, newCandidates: [], selectedFindingIds: [finding.id], selectionExplanation: 'Still present.' } }],
+            findingRevision: finding.revision, request: null, aside: null }], coverage: { complete: true, omissions: [], warnings: [], recordedAt: '' }, newCandidates: [], selectedFindingIds: [finding.id], selectionExplanation: 'Still present.' } }],
       }] };
       install({ readWorktreeChanges: async (_host, request) => { requests.push(request); return { ...changes, scope: request.scope }; } });
       flushSync(() => root.render(<WorktreeChanges host={{ kind: 'review', reviewId: review.id }} review={updatedReview}

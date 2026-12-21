@@ -257,6 +257,10 @@ final class ReviewToolDefinitions
                         + "Once assignment evidenceRoundsRemaining is 0, NEEDS_EVIDENCE is refused: "
                         + "a candidate or new hypothesis the evidence at hand cannot settle is UNRESOLVED. "
                         + "SUPPORTED binds a saved findingId and findingRevision. "
+                        + "A REJECTED candidate that holds but is too small to post carries aside, which the user sees and can make a comment: "
+                        + "kind SMALL_COST when its cost looks small, STYLE when it is only style, TESTED when other tests may cover it; "
+                        + "the anchors of its lines; comment, the review comment as it would be posted; and why, one plain sentence on why it was set aside. "
+                        + "A candidate the evidence disproves, or that the change neither causes nor touches, has none. "
                         + "Each candidate's evidenceRefs allows at most " + MAX_EVIDENCE + " refs; SUPPORTED must include every ref cited by its saved finding. "
                         + "Use the same small decisive evidence set for the finding and its assessment. "
                         + "Every open finding, including carried findings, needs a current assessment or withdrawal. "
@@ -339,6 +343,12 @@ final class ReviewToolDefinitions
                         "question", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", 2000),
                         "check", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", 2000),
                         "resolvesWhen", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", 2000)), "question", "check", "resolvesWhen"))
+                .put("aside", object(ImmutableMap.of(
+                        "kind", ImmutableMap.of("type", "string", "enum", ImmutableList.of("SMALL_COST", "STYLE", "TESTED")),
+                        "startAnchor", ImmutableMap.of("type", "string"),
+                        "endAnchor", ImmutableMap.of("type", "string"),
+                        "comment", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", 1000),
+                        "why", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", 300)), "kind", "startAnchor", "comment", "why"))
                 .buildOrThrow(), "candidate", "outcome", "conclusion", "evidenceRefs", "counterevidence");
     }
 
