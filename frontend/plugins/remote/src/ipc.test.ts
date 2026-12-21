@@ -14,26 +14,47 @@
 
 import type { IpcMainInvokeEvent } from 'electron';
 import { expect, it, vi } from 'vitest';
-import { RemoteInvites, registerRemoteIpc, type RemoteMainHost } from './main';
+import { RemoteInvites, registerRemoteIpc, signInPage, type RemoteMainHost } from './main';
 import { createRemoteBridge } from './preload';
 
 const DEVICE = '0F8FAD5B-D9CB-469F-A165-70867728950E';
 
-function connect() {
+const KEY = 'QK_y6dLYki5Hr9RkjmlnSXFYeF-9Hahw5xECZr-USIA';
+
+function connect(signInServer?: string, signInKey: unknown = KEY) {
   const handlers = new Map<string, Parameters<RemoteMainHost['ipc']['handle']>[1]>();
   const helper = vi.fn<Parameters<RemoteMainHost['helper']>, ReturnType<RemoteMainHost['helper']>>(
-    async () => ({ server: { host: 'shifting.example.com', state: 'connecting' } }));
+    async operation => operation === 'serverSignIn' ? { signInKey } : { server: { host: 'shifting.example.com', state: 'connecting' } });
   const invites = new RemoteInvites();
   const openHost = vi.fn<Parameters<RemoteMainHost['openHost']>, ReturnType<RemoteMainHost['openHost']>>(async () => undefined);
-  registerRemoteIpc({ ipc: { handle: (channel, handler) => { handlers.set(channel, handler); } }, invites, helper, openHost });
+  const openBrowser = vi.fn<Parameters<RemoteMainHost['openBrowser']>, ReturnType<RemoteMainHost['openBrowser']>>(async () => undefined);
+  registerRemoteIpc({ ipc: { handle: (channel, handler) => { handlers.set(channel, handler); } }, invites, helper, openHost, signInServer, openBrowser });
   const heard = new Map<string, () => void>();
   const bridge = createRemoteBridge({ invoke: async (channel, ...args: unknown[]) => {
     const handler = handlers.get(channel);
     if (!handler) throw new Error(`Unregistered Remote channel: ${channel}`);
     return handler({} as IpcMainInvokeEvent, ...args);
   }, subscribe: (channel, callback) => { heard.set(channel, callback); return () => heard.delete(channel); } });
-  return { bridge, helper, invites, heard, openHost };
+  return { bridge, helper, invites, heard, openHost, openBrowser };
 }
+
+it('opens the sign-in page for this Mac’s key, only when there’s a server to sign in to', async () => {
+  const { bridge, helper, openBrowser } = connect('shifting.example.com');
+  expect(await bridge.remoteSignInServer()).toBe('shifting.example.com');
+  await bridge.signInToRemote();
+  expect(helper).toHaveBeenLastCalledWith('serverSignIn');
+  expect(openBrowser).toHaveBeenCalledWith(`https://shifting.example.com/sign-in?key=${KEY}`);
+  expect(signInPage('localhost:8080', KEY)).toBe(`http://localhost:8080/sign-in?key=${KEY}`);
+  // A key that isn't one opens nothing.
+  const odd = connect('shifting.example.com', 'not a key');
+  await expect(odd.bridge.signInToRemote()).rejects.toThrow('This Mac’s key couldn’t be read. Try again.');
+  expect(odd.openBrowser).not.toHaveBeenCalled();
+  for (const none of [connect(), connect('https://shifting.example.com/')]) {
+    expect(await none.bridge.remoteSignInServer()).toBeNull();
+    await expect(none.bridge.signInToRemote()).rejects.toThrow('Invalid Remote server request.');
+    expect(none.helper).not.toHaveBeenCalled();
+  }
+});
 
 it('keeps the newest invite link clicked in another app until the page takes it', async () => {
   const { bridge, invites, heard } = connect();

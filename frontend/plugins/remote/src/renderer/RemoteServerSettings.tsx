@@ -40,6 +40,8 @@ export type RemoteActions = {
   manage: (action: RemotePeopleAction, email: string, github?: RemoteGitHubUser) => Promise<boolean>;
   /** Opens a task host's own window; what went wrong shows above the page. */
   openHost: (deviceID: string) => Promise<void>;
+  /** Opens the sign-in page in the browser; what went wrong shows above the page. */
+  signIn: () => Promise<void>;
 };
 
 /** A code the server took, and what joining with it makes this Mac. */
@@ -166,20 +168,24 @@ export async function lookUpGitHubUser(typed: string, email: string, people: Rem
   return other === undefined ? found : `${found.login} is ${other.email} here already.`;
 }
 
-/** What joining with a code the server took means, before anything is sent: an invite's, or the setup line that makes the first admin. */
+/**
+ * What joining with a code the server took means, before anything is sent: an invite's, a sign-in's, or the setup line that makes the
+ * first admin. A sign-in's email with an account already asks one of its devices instead.
+ */
 export function JoinReview({ review, macName, busy, onCancel, onJoin }: {
   review: RemoteReview; macName: string; busy: boolean; onCancel: () => void; onJoin: () => void;
 }) {
-  const { email, admin, invitedBy, github } = review.invitation;
+  const { email, admin, invitedBy, github, nextDevice = false } = review.invitation;
   const { client = false } = useRemoteHost();
   return <SettingsCard footer={<Foot>
     <span>{client ? '' : 'Your iPhones join through this Mac. Nothing to type on them.'}</span>
     <Outline disabled={busy} onClick={onCancel}>Cancel</Outline>
-    <Primary disabled={busy} onClick={onJoin}>{admin ? 'Set up' : 'Join'}</Primary>
+    <Primary disabled={busy} onClick={onJoin}>{nextDevice ? 'Continue' : admin ? 'Set up' : 'Join'}</Primary>
   </Foot>}>
     <TileRow tile={<Tile><Server {...icon} /></Tile>} title={addressText(review)}
-      sub={admin ? `From the setup line. You become its first admin, ${email}, with ${macName} as your first device.`
-        : `${macName} joins as ${email}${github === undefined ? '' : `, ${github.login} on GitHub`}${invitedBy === undefined ? '' : `, invited by ${invitedBy}`}.`} />
+      sub={nextDevice ? `${email} has an account here already. A device you have lets ${macName} in.`
+        : admin ? `From the setup line. You become its first admin, ${email}, with ${macName} as your first device.`
+          : `${macName} joins as ${email}${github === undefined ? '' : `, ${github.login} on GitHub`}${invitedBy === undefined ? '' : `, invited by ${invitedBy}`}.`} />
     {admin && <SettingsRow title="Who gets in" subtitle="Only people you or another admin invite. Knowing the address lets nobody in." />}
     <SettingsRow title="What goes through it" subtitle="Messages between your devices, sealed so only the device each is for can open it." />
     <SettingsRow title="What the server can see" subtitle="Your email, your GitHub username, your devices’ names, which devices talk, when, and how big each message is. It can’t read them." />
@@ -331,10 +337,12 @@ function GitHubDialog({ email, you, people, now, busy, act, onClose }: {
  * The Remote server page for one helper status. `retrying` says the Mac has failed to connect since its last answer, so a
  * connection in progress reads "trying now" rather than "Connecting".
  */
-export function RemoteServerContents({ status, now, macName, busy, retrying, act, invite = null, usedInvite = () => undefined }: {
+export function RemoteServerContents({ status, now, macName, busy, retrying, act, invite = null, usedInvite = () => undefined, signInServer = null }: {
   status: RemoteServerStatus | null; now: number; macName: string; busy: boolean; retrying: boolean; act: RemoteActions;
   /** An invite link clicked in another app, which fills the field and is checked at once; `usedInvite` hears it was. */
   invite?: string | null; usedInvite?: () => void;
+  /** The server with open sign-up that Sign in uses; none leaves Sign in out. */
+  signInServer?: string | null;
 }) {
   const { Dialog, openExternal, openIPhoneAccess, client = false } = useRemoteHost();
   const here = client ? 'this computer' : 'this Mac';
@@ -412,8 +420,9 @@ export function RemoteServerContents({ status, now, macName, busy, retrying, act
   let body: ReactNode;
   if (review !== null) {
     body = <JoinReview review={review} macName={macName} busy={busy} onCancel={() => setReview(null)} onJoin={() => {
-      const { invitation: _invitation, ...code } = review;
-      void act.join({ ...code, name: macName }).then(joined => { if (joined) { setReview(null); setEntry(''); } });
+      const { invitation, code, ...server } = review;
+      const join = invitation.nextDevice === true ? { ...server, email: invitation.email, name: macName } : { ...server, code, name: macName };
+      void act.join(join).then(joined => { if (joined) { setReview(null); setEntry(''); } });
     }} />;
   }
   else if (status === null || status.state === 'wrongKey' || codeRefused) {
@@ -429,6 +438,9 @@ export function RemoteServerContents({ status, now, macName, busy, retrying, act
           </a>
           <Button type="submit" className="setw-btn-primary" disabled={busy}>Continue</Button>
         </Foot>}>
+          {signInServer !== null && !client && <SettingsRow title="Sign in with Google" subtitle={`Your browser opens to sign in, then this Mac joins your account on ${signInServer}.`}>
+            <Outline disabled={busy} onClick={() => void act.signIn()}>Sign in</Outline>
+          </SettingsRow>}
           <FieldRow id="remote-invite" label="Invite or setup line" sub="From an admin of the server. If you run it, paste the setup line it printed." note={entryNote}>
             <input id="remote-invite" className={`setw-input remote-mono${entryNote === null ? '' : ' is-invalid'}`} aria-invalid={entryNote !== null}
               placeholder="shifting://join?server=…" value={entry} spellCheck={false} autoCapitalize="off" autoCorrect="off"
@@ -654,7 +666,15 @@ export function useRemoteServer() {
       setActionError(null);
       return bridge.openRemoteHost(deviceID).catch(failure => setActionError(failureText(failure)));
     },
+    signIn: () => {
+      setActionError(null);
+      return bridge.signInToRemote().catch(failure => setActionError(failureText(failure)));
+    },
   };
+  const [signInServer, setSignInServer] = useState<string | null>(null);
+  useEffect(() => {
+    void bridge.remoteSignInServer().then(setSignInServer).catch(() => undefined);
+  }, [bridge]);
   // An invite link clicked in another app goes to the join form; a Mac with a server says so until it's removed.
   const [invite, setInvite] = useState<string | null>(null);
   useEffect(() => {
@@ -666,16 +686,17 @@ export function useRemoteServer() {
   const inviteWaits = invite !== null && status !== undefined && status !== null ? status : null;
   const error = actionError ?? readError ?? (inviteWaits === null ? null
     : `${client ? 'This computer' : 'This Mac'} is on ${addressText(inviteWaits)} already. To join with the invite, remove it first.`);
-  return { status, now, name, busy, retrying, act, error, invite: status === null ? invite : null, usedInvite };
+  return { status, now, name, busy, retrying, act, error, invite: status === null ? invite : null, usedInvite, signInServer };
 }
 
 export default function RemoteServerSettings() {
-  const { status, now, name, busy, retrying, act, error, invite, usedInvite } = useRemoteServer();
+  const { status, now, name, busy, retrying, act, error, invite, usedInvite, signInServer } = useRemoteServer();
   return <div className="setw-page remote-page">
     <h1>Remote server</h1>
     {error !== null && <div className="setw-error" role="alert">{error}</div>}
     {status === undefined
       ? error === null && <div className="setw-row-empty">Loading…</div>
-      : <RemoteServerContents status={status} now={now} macName={name} busy={busy} retrying={retrying} act={act} invite={invite} usedInvite={usedInvite} />}
+      : <RemoteServerContents status={status} now={now} macName={name} busy={busy} retrying={retrying} act={act} invite={invite} usedInvite={usedInvite}
+        signInServer={signInServer} />}
   </div>;
 }

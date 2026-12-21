@@ -63,6 +63,9 @@ public struct HelperRequest: Decodable, Sendable {
     /// An admin invites someone, naming who they are on GitHub, or cancels their invite; says who someone with an account is on
     /// GitHub; makes them an admin or a member; or removes them.
     case serverManage(action: String, email: String, github: GitHubUser?)
+    /// The hash of this Mac's key, which a server with open sign-up gets on its sign-in page: the code the page hands back works only
+    /// with that key.
+    case serverSignIn
     /// A task host's phones: the phones of its owner's account, as its list says once checked back to the account's first device.
     case accountPhones
     /// A task host's backend calls from its account's computers, oldest first, as many as one answer line holds.
@@ -86,7 +89,8 @@ public struct HelperRequest: Decodable, Sendable {
     public var isLink: Bool {
       switch self {
       case .linkInbox, .linkReceipts, .linkReadResult, .linkStatus, .activityUpdates, .configureServer, .checkServerCode, .serverStatus, .serverRetry,
-           .serverCompare, .serverConfirm, .serverDecide, .serverManage, .accountPhones, .linkCalls, .linkAnswer, .callBackend, .backendAnswers: true
+           .serverCompare, .serverConfirm, .serverDecide, .serverManage, .serverSignIn, .accountPhones, .linkCalls, .linkAnswer, .callBackend,
+           .backendAnswers: true
       default: false
       }
     }
@@ -126,7 +130,7 @@ public struct HelperRequest: Decodable, Sendable {
     id = try root.decode(UUID.self, forKey: Field("id"))
     let name = try root.decode(String.self, forKey: Field("operation"))
     if let bare = ["checkConnection": Operation.checkConnection, "serverStatus": .serverStatus, "serverRetry": .serverRetry,
-                   "accountPhones": .accountPhones, "linkCalls": .linkCalls, "backendAnswers": .backendAnswers][name]
+                   "serverSignIn": .serverSignIn, "accountPhones": .accountPhones, "linkCalls": .linkCalls, "backendAnswers": .backendAnswers][name]
     {
       guard !root.contains(Field("payload")) else { throw HelperError.invalidRequest }
       operation = bare
@@ -435,6 +439,8 @@ public struct HelperResponse: Encodable, Sendable {
   public var server: HelperServerStatus?
   /// What a server's code checked is for.
   public var serverInvitation: ServerInvitation?
+  /// The hash of this Mac's key, for a server's sign-in page.
+  public var signInKey: String?
   /// A task host's phones, once its account's list is checked; each gets a grant from the host's backend.
   public var accountPhones: [HelperAccountPhone]?
   /// Pieces of backend calls from the account's computers, checked, for a task host's backend.
@@ -623,21 +629,24 @@ public struct GitHubUser: Codable, Equatable, Sendable {
   }
 }
 
-/// What a setup line's or an invite's code is for: whose account it makes, whether that's an admin's, who invited them, when an
-/// invite ends, and who the invite says they are on GitHub.
+/// What a setup line's, an invite's or a sign-in's code is for: whose account it makes, whether that's an admin's, who invited them,
+/// when an invite or a sign-in's code ends, and who the invite says they are on GitHub. `nextDevice` when a sign-in's email has an
+/// account with devices already, so this Mac asks one of them to let it in; servers before open sign-up leave it out.
 public struct ServerInvitation: Codable, Equatable, Sendable {
   public let email: String
   public let admin: Bool
   public let invitedBy: String?
   public let expiresAt: Int64?
   public let github: GitHubUser?
+  public let nextDevice: Bool?
 
-  public init(email: String, admin: Bool, invitedBy: String? = nil, expiresAt: Int64? = nil, github: GitHubUser? = nil) {
+  public init(email: String, admin: Bool, invitedBy: String? = nil, expiresAt: Int64? = nil, github: GitHubUser? = nil, nextDevice: Bool? = nil) {
     self.email = email
     self.admin = admin
     self.invitedBy = invitedBy
     self.expiresAt = expiresAt
     self.github = github
+    self.nextDevice = nextDevice
   }
 }
 

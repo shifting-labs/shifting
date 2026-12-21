@@ -188,9 +188,9 @@ actor HostTransport {
         if await link?.send(answer: piece) != true {
           response = HelperResponse(id: request.id, status: .unavailable, message: "The computer that called can’t be reached now.")
         }
-      // A phone pairs with a host through the server, not by an invitation an iCloud record carries; and a host answers calls but
-      // makes none.
-      case .createInvitation, .callBackend, .backendAnswers:
+      // A phone pairs with a host through the server, not by an invitation an iCloud record carries; a host answers calls but
+      // makes none; and it joins with its owner's code, never on a sign-in page.
+      case .createInvitation, .callBackend, .backendAnswers, .serverSignIn:
         throw HelperError.invalidRequest
       }
     } catch HelperError.identityChanged {

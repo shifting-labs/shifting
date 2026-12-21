@@ -107,7 +107,7 @@ private actor Answers {
     case .configureServer(nil, nil, nil, nil, nil) = try operation("configureServer", "{}"),
     case .checkServerCode("shifting.example.com", nil, "WXYZ-2345-6789-ABCD") =
     try operation("checkServerCode", #"{"host":"shifting.example.com","code":"WXYZ-2345-6789-ABCD"}"#),
-    case .serverStatus = try operation("serverStatus"), case .serverRetry = try operation("serverRetry"),
+    case .serverStatus = try operation("serverStatus"), case .serverRetry = try operation("serverRetry"), case .serverSignIn = try operation("serverSignIn"),
     case .accountPhones = try operation("accountPhones"),
     case .serverCompare(device) = try operation("serverCompare", #"{"deviceID":"\#(device)"}"#),
     case .serverConfirm("482913") = try operation("serverConfirm", #"{"digits":"482913"}"#),
@@ -116,7 +116,7 @@ private actor Answers {
     case .serverManage("invite", "jane@example.com", GitHubUser(id: 1002, login: "jane-example")) =
     try operation("serverManage", #"{"action":"invite","email":"jane@example.com","github":{"id":1002,"login":"jane-example"}}"#)
   else { throw HelperError.invalidRequest }
-  #expect(try operation("serverRetry").isLink && operation("serverDecide", #"{"deviceID":"\#(device)","choice":"approve"}"#).isLink)
+  #expect(try operation("serverRetry").isLink && operation("serverSignIn").isLink && operation("serverDecide", #"{"deviceID":"\#(device)","choice":"approve"}"#).isLink)
   for payload in [#"{"host":"Shifting.Example.com","email":"a@b","name":"Mac"}"#, #"{"email":"a@b"}"#, #"{"host":"a.example","name":"Mac"}"#,
                   #"{"host":"a.example","email":"a.b","name":"Mac"}"#, #"{"host":"a.example","email":"a@b","name":" "}"#,
                   #"{"host":"a.example","name":"Mac","code":"ABCD-EFGH-JKLM-NPQ1"}"#,
@@ -125,7 +125,7 @@ private actor Answers {
   {
     #expect(throws: (any Error).self) { try operation("configureServer", payload) }
   }
-  for (name, payload) in [("serverStatus", "{}"), ("serverRetry", "{}"), ("accountPhones", "{}"), ("serverDecide", #"{"deviceID":"\#(device)","choice":"ban"}"#),
+  for (name, payload) in [("serverStatus", "{}"), ("serverRetry", "{}"), ("serverSignIn", "{}"), ("accountPhones", "{}"), ("serverDecide", #"{"deviceID":"\#(device)","choice":"ban"}"#),
                           ("serverDecide", #"{"deviceID":"\#(device)"}"#), ("serverDecide", #"{"deviceID":"\#(device)","choice":"approve","more":1}"#),
                           ("serverDecide", #"{"macID":"\#(device)","choice":"approve"}"#), ("serverCompare", #"{"deviceID":"me"}"#), ("serverConfirm", #"{"digits":"48291"}"#), ("serverConfirm", #"{"digits":"482 913"}"#),
                           ("serverManage", #"{"action":"promote","email":"jane@example.com"}"#), ("serverManage", #"{"action":"admin","email":"jane"}"#),

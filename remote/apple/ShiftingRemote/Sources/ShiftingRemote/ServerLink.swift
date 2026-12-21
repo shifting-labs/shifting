@@ -412,6 +412,12 @@ public final class ServerLink: @unchecked Sendable {
     return try answered.get()
   }
 
+  /// How a device names its key to a server's sign-in page: the SHA-256 of the key it joins with, in base64url.
+  public static func signInKey(of publicKey: Data) -> String {
+    Data(SHA256.hash(data: publicKey)).base64EncodedString()
+      .replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
+  }
+
   /// One answer, given once, to whoever waits for it.
   private final class Answer: @unchecked Sendable {
     private let lock = NSLock()

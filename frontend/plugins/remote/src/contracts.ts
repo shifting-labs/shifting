@@ -66,8 +66,11 @@ export type RemoteServerStatus = {
   invited?: { email: string; code: string; expiresAt: number; link: string };
 };
 
-/** What a setup line's or an invite's code is for: whose account, whether an admin's, who invited them, who they are on GitHub. */
-export type RemoteInvitation = { email: string; admin: boolean; invitedBy?: string; expiresAt?: number; github?: RemoteGitHubUser };
+/**
+ * What a setup line's, an invite's or a sign-in's code is for: whose account, whether an admin's, who invited them, who they are on
+ * GitHub. `nextDevice` when a sign-in's email has an account with devices already, so this Mac asks one of them to let it in.
+ */
+export type RemoteInvitation = { email: string; admin: boolean; invitedBy?: string; expiresAt?: number; github?: RemoteGitHubUser; nextDevice?: boolean };
 
 /** A setup line's or an invite's code, with the server it's for. */
 export type RemoteServerCode = { host: string; fingerprint?: string; code: string };
@@ -99,6 +102,10 @@ export type RemoteBridge = {
   manageRemotePerson: (action: RemotePeopleAction, email: string, github?: RemoteGitHubUser) => Promise<RemoteServerStatus | null>;
   /** Opens the Cloud host's own window, or brings it forward; fails while the host isn't on the server. */
   openRemoteHost: (deviceID: string) => Promise<void>;
+  /** The server with open sign-up that Sign in uses, or null where there's none. */
+  remoteSignInServer: () => Promise<string | null>;
+  /** Opens that server's sign-in page in the browser; the link it hands back comes in as an invite. */
+  signInToRemote: () => Promise<void>;
 };
 
 export const HOST = /^[a-z0-9.-]+(:[0-9]{1,5})?$/;

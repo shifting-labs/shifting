@@ -19,11 +19,11 @@ export const FRAME_BYTES = 512 * 1024;
 export type HelperOperation = 'checkConnection' | 'identity' | 'createInvitation' | 'synchronize' | 'publishStatus' | 'publishReceipts' | 'publishReadResult'
   | 'publishSources' | 'cloudCheck' | 'linkInbox' | 'linkReceipts' | 'linkReadResult' | 'linkStatus' | 'activityUpdates'
   | 'configureServer' | 'checkServerCode' | 'serverStatus' | 'serverRetry' | 'serverCompare' | 'serverConfirm' | 'serverDecide' | 'serverManage'
-  | 'accountPhones' | 'linkCalls' | 'linkAnswer' | 'callBackend' | 'backendAnswers';
+  | 'serverSignIn' | 'accountPhones' | 'linkCalls' | 'linkAnswer' | 'callBackend' | 'backendAnswers';
 // The same-Wi-Fi link and the Remote server never call iCloud, so an iCloud cooldown doesn't hold them.
 const LINK_OPERATIONS: readonly HelperOperation[] = ['linkInbox', 'linkReceipts', 'linkReadResult', 'linkStatus', 'activityUpdates', 'configureServer', 'checkServerCode',
-  'serverStatus', 'serverRetry', 'serverCompare', 'serverConfirm', 'serverDecide', 'serverManage', 'accountPhones', 'linkCalls', 'linkAnswer', 'callBackend',
-  'backendAnswers'];
+  'serverStatus', 'serverRetry', 'serverCompare', 'serverConfirm', 'serverDecide', 'serverManage', 'serverSignIn', 'accountPhones', 'linkCalls', 'linkAnswer',
+  'callBackend', 'backendAnswers'];
 export type HelperReply = { id: string; status: 'ok' | 'error' | 'unavailable' | 'invalidRequest' | 'requestTooLarge';
   message?: string; code?: string; identity?: unknown; invitation?: unknown; check?: unknown; claim?: unknown; contentBytes?: number;
   requests?: unknown; publishedReceipts?: unknown; publishedSources?: unknown; readRequests?: unknown; retryAfterSeconds?: number; moreChanges?: boolean;
@@ -40,6 +40,8 @@ export type HelperReply = { id: string; status: 'ok' | 'error' | 'unavailable' |
   server?: unknown;
   /** What a Remote server's setup line or invite code is for, before joining with it. */
   serverInvitation?: unknown;
+  /** The hash of this Mac's key, for a Remote server's sign-in page. */
+  signInKey?: unknown;
   /** A task host's phones, once its account's list is checked. */
   accountPhones?: unknown;
   /** Pieces of backend calls from a task host's fellow computers, checked. */

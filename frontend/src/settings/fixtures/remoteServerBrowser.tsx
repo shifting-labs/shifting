@@ -38,6 +38,9 @@ let inviteHeard: (() => void) | null = null;
 const DAY = 86_400_000;
 const INVITE = 'K7QF-2M9D-XW4H-PT6R';
 const SETUP = 'ABCD-EFGH-JKLM-NPQR';
+/** Codes a sign-in page hands back: for a new person, and for someone whose account has devices. */
+const SIGNED_IN = 'MN3P-QR4S-TU5V-WX6Y';
+const KNOWN = 'Z7Y8-X9W2-V3U4-T5S6';
 const STUDIO = '16fd2706-8baf-433b-82eb-8c7fada847da';
 const TRAVEL = '0f8fad5b-d9cb-469f-a165-70867728950e';
 const PHONE = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
@@ -46,7 +49,7 @@ const JANE_PHONE = 'a1b2c3d4-0000-4000-8000-000000000002';
 const server = { host: 'shifting.example.com', email: 'jane@example.com', name: 'Studio Mac' } as const;
 
 /** The settings window's page column at the narrowest window: 1000 wide less the 320 px sidebar. */
-async function mount(initial: RemoteServerStatus | null, helper: Partial<Helper> = {}, macName = 'Studio Mac') {
+async function mount(initial: RemoteServerStatus | null, helper: Partial<Helper> = {}, macName = 'Studio Mac', signInServer: string | null = null) {
   root?.unmount();
   document.body.innerHTML = '<div id="root" style="width:680px;height:100vh;overflow:auto;padding:34px 44px;box-sizing:border-box"></div>';
   status = initial === null ? null : structuredClone(initial);
@@ -73,6 +76,8 @@ async function mount(initial: RemoteServerStatus | null, helper: Partial<Helper>
     },
     decideRemoteDevice: async (deviceID, choice) => { calls.push(`${choice} ${deviceID}`); helper.decide?.(deviceID, choice); return answer(); },
     manageRemotePerson: async (action, email) => { calls.push(`${action} ${email}`); helper.manage?.(action, email); return answer(); },
+    remoteSignInServer: async () => signInServer,
+    signInToRemote: async () => { calls.push('sign in'); },
   };
   window.bridge = bridge as Bridge;
   root = createRoot(element('#root'));
@@ -141,6 +146,31 @@ export async function run() {
       button('Set up').click();
       await until(() => text().includes('Connecting…'), 'Set up connects');
       assert(calls.at(-1) === `join ${JSON.stringify({ host: '10.0.4.20', fingerprint: '7F3A-91C2', code: SETUP, name: 'Studio Mac' })}`, 'The fingerprint goes with the code');
+    },
+    async 'signs in, then joins, or asks the devices of an account that has some'() {
+      const check = (code: string) => code === KNOWN ? { email: 'jane@example.com', admin: false, expiresAt: Date.now() + 300_000, nextDevice: true }
+        : code === SIGNED_IN ? { email: 'sam@example.com', admin: false, expiresAt: Date.now() + 300_000 } : null;
+      await mount(null, { check, join: join => ({ ...server, ...join, email: join.email ?? '', joining: join.email === undefined ? 'code' : 'ask', state: 'connecting' }) },
+        'Travel Mac', 'shifting.example.com');
+      assert(text().includes('Sign in with Google Your browser opens to sign in, then this Mac joins your account on shifting.example.com.'), 'Sign in shows with its server');
+      button('Sign in').click(); await settle();
+      assert(calls.join() === 'sign in', 'Sign in opens the browser and nothing else');
+      // The page hands back a link with a code for this Mac's key, which comes in as an invite does.
+      invites = [`shifting://join?server=shifting.example.com&invite=${SIGNED_IN}`];
+      inviteHeard?.();
+      await until(() => text().includes('Travel Mac joins as sam@example.com.'), 'A new person joins with the code');
+      button('Join').click();
+      await until(() => calls.at(-1) === `join ${JSON.stringify({ host: 'shifting.example.com', code: SIGNED_IN, name: 'Travel Mac' })}`, 'Join uses the code');
+      status = null;
+      await until(() => document.querySelector('#remote-invite') !== null, 'The form shows again');
+      invites = [`shifting://join?server=shifting.example.com&invite=${KNOWN}`];
+      inviteHeard?.();
+      await until(() => text().includes('jane@example.com has an account here already. A device you have lets Travel Mac in.'), 'An account with devices says so');
+      button('Continue').click();
+      await until(() => calls.at(-1) === `join ${JSON.stringify({ host: 'shifting.example.com', email: 'jane@example.com', name: 'Travel Mac' })}`,
+        'Continue asks the account’s devices, with no code');
+      await mount(null, {}, 'Travel Mac');
+      assert(!text().includes('Sign in with Google'), 'No server to sign in to, no Sign in');
     },
     async 'fills and checks an invite link clicked in another app'() {
       const check = (code: string) => code === INVITE ? { email: 'jane@example.com', admin: false, invitedBy: 'admin@example.com' } : null;

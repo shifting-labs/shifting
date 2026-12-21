@@ -27,7 +27,7 @@ const host: RemoteHost = {
   findGitHubUser: vi.fn(), Dialog: () => null,
 };
 const act: RemoteActions = { join: vi.fn(), leave: vi.fn(), retry: vi.fn(), check: vi.fn(), compare: vi.fn(), confirm: vi.fn(), decide: vi.fn(), manage: vi.fn(),
-  openHost: vi.fn() };
+  openHost: vi.fn(), signIn: vi.fn() };
 const now = Date.UTC(2026, 11, 10, 12);
 const at = (day: number) => Date.UTC(2026, 11, day, 12);
 const base: RemoteServerStatus = { host: 'shifting.example.com', email: 'jane@example.com', name: 'Studio Mac', state: 'paused' };
@@ -87,6 +87,17 @@ it('shows what joining means before anything is sent', () => {
   expect(setup).toContain('From the setup line. You become its first admin, admin@example.com, with Studio Mac as your first device. '
     + 'Who gets in Only people you or another admin invite. Knowing the address lets nobody in.');
   expect(setup).toContain('Cancel Set up');
+  // A sign-in's email with an account asks one of its devices.
+  const known = words(markup(<JoinReview macName="Studio Mac" busy={false} onCancel={vi.fn()} onJoin={vi.fn()} review={{
+    host: 'shifting.example.com', code: 'K7QF-2M9D-XW4H-PT6R', invitation: { email: 'jane@example.com', admin: false, expiresAt: at(10), nextDevice: true } }} />));
+  expect(known).toContain('shifting.example.com jane@example.com has an account here already. A device you have lets Studio Mac in.');
+  expect(known).toContain('Cancel Continue');
+});
+
+it('offers Sign in only with a server to sign in to', () => {
+  const signIn = words(markup(<RemoteServerContents status={null} now={now} macName="Studio Mac" busy={false} retrying={false} act={act} signInServer="shifting.example.com" />));
+  expect(signIn).toContain('Sign in with Google Your browser opens to sign in, then this Mac joins your account on shifting.example.com. Sign in Invite or setup line');
+  expect(page(null)).not.toContain('Sign in');
 });
 
 it('waits for one of your devices, showing the digits once it compares, until you say they match', () => {

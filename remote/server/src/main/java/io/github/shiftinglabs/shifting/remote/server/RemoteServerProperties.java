@@ -25,8 +25,9 @@ import static java.util.Objects.requireNonNull;
 
 /**
  * How the server runs: the name devices sign into their hellos, the admin's email, whether it sits behind its proxy, how long
- * a new connection has to say hello, how often it pings, how long a silent connection lasts, and Apple's push key, if this
- * server holds it.
+ * a new connection has to say hello, how often it pings, how long a silent connection lasts, Apple's push key, if this server
+ * holds it, and who may make an account: the people admins invite, or anyone who signs in with Google, up to a number of
+ * accounts.
  */
 @ConfigurationProperties("shifting.server")
 public record RemoteServerProperties(
@@ -38,8 +39,17 @@ public record RemoteServerProperties(
         @DefaultValue("60s") Duration silenceLimit,
         @DefaultValue("") String apnsKeyFile,
         @DefaultValue("") String apnsKeyId,
-        @DefaultValue("") String apnsTeamId)
+        @DefaultValue("") String apnsTeamId,
+        @DefaultValue("invite") Signup signup,
+        @DefaultValue("500") int maxAccounts,
+        @DefaultValue("") String googleClientId,
+        @DefaultValue("") String googleClientSecret)
 {
+    public enum Signup
+    {
+        INVITE, OPEN
+    }
+
     /** Apple's key and team IDs: ten capitals and digits. */
     private static final Pattern APPLE_ID = Pattern.compile("[A-Z0-9]{10}");
 
@@ -55,6 +65,10 @@ public record RemoteServerProperties(
         boolean none = apnsKeyFile.isEmpty() && apnsKeyId.isEmpty() && apnsTeamId.isEmpty();
         checkArgument(none || !apnsKeyFile.isEmpty() && APPLE_ID.matcher(apnsKeyId).matches() && APPLE_ID.matcher(apnsTeamId).matches(),
                 "Set all of SHIFTING_APNS_KEY_FILE, SHIFTING_APNS_KEY_ID and SHIFTING_APNS_TEAM_ID, or none");
+        requireNonNull(signup, "signup is null");
+        checkArgument(maxAccounts > 0, "SHIFTING_SERVER_MAX_ACCOUNTS must be positive");
+        checkArgument(signup == Signup.INVITE || !googleClientId.isBlank() && !googleClientSecret.isBlank(),
+                "Open sign-up signs people in with Google: set SHIFTING_GOOGLE_CLIENT_ID and SHIFTING_GOOGLE_CLIENT_SECRET");
     }
 
     /** This server holds Apple's push key, so it pushes alerts itself. */

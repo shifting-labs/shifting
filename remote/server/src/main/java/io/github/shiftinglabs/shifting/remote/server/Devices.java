@@ -13,6 +13,8 @@
  */
 package io.github.shiftinglabs.shifting.remote.server;
 
+import com.google.common.cache.Cache;
+import com.google.common.cache.CacheBuilder;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
 import io.github.shiftinglabs.shifting.remote.protocol.AccountEntry;
@@ -57,8 +59,10 @@ import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.security.interfaces.ECPublicKey;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
+import java.util.Base64;
 import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
@@ -79,9 +83,9 @@ import static java.util.Objects.requireNonNull;
 
 /**
  * Who may use this server. Each person has an account: the first admin's comes from the setup line, anyone else's from an
- * admin's invite, each with the device that joins with it as its first. A person's next devices ask to join their account and
- * wait until one of its devices approves them with an entry it signs; phones come in on a Mac's note. Devices pass notes and
- * envelopes only within their account.
+ * admin's invite or, with open sign-up, from signing in on the server's page, each with the device that joins with it as its
+ * first. A person's next devices ask to join their account and wait until one of its devices approves them with an entry it
+ * signs; phones come in on a Mac's note. Devices pass notes and envelopes only within their account.
  */
 @Service
 public class Devices
@@ -101,7 +105,12 @@ public class Devices
     static final long ACTIVITY_TOKEN_KEPT = 12 * 3_600_000L;
     /** A phone's activities with a token kept at once; iOS runs far fewer. */
     static final int MOST_ACTIVITIES = 16;
+    /** How long a sign-in's code works: long enough to come back from the browser. */
+    static final long SIGN_IN_LIFETIME = 5 * 60_000L;
     private static final String ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+    /** Sign-ins whose code is still unused, by the code's hash. ponytail: in memory, so a restart means signing in again. */
+    private final Cache<String, SignIn> signIns = CacheBuilder.newBuilder().expireAfterWrite(Duration.ofMillis(2 * SIGN_IN_LIFETIME)).maximumSize(10_000).build();
 
     private final AccountRepository accounts;
     private final MacRepository macs;
@@ -154,6 +163,9 @@ public class Devices
         }
     }
 
+    /** Who signed in, for the device whose key has this hash, until when. */
+    private record SignIn(String email, String keyHash, long expiresAt) {}
+
     /** A device's request to join as it stands, and the key it asked with. */
     public record Joining(ECPublicKey key, Request request)
     {
@@ -198,25 +210,48 @@ public class Devices
         return accounts.existsByAdminTrue();
     }
 
-    /** What a setup line's or an open invite's code is for, without using it up. */
+    /**
+     * A code for someone who just signed in on this server's page, for the device whose key hash opened it: it works once, within
+     * {@link #SIGN_IN_LIFETIME}, and only with that key, so another app that catches it can't use it. With it the device makes the
+     * person's account, or asks to join it once it has devices. Empty when sign-up is full and they have no account.
+     */
+    @Transactional(readOnly = true)
+    public Optional<String> signIn(String email, String keyHash)
+    {
+        String person = normalized(email);
+        if (accounts.findByEmail(person).isEmpty() && accounts.count() >= properties.maxAccounts()) {
+            return Optional.empty();
+        }
+        String code = code();
+        signIns.put(hash(code), new SignIn(person, keyHash, clock.millis() + SIGN_IN_LIFETIME));
+        return Optional.of(code);
+    }
+
+    /** What a setup line's, an open invite's or a sign-in's code is for, without using it up. */
     @Transactional(readOnly = true)
     public Optional<Invitation> invitation(String code)
     {
         String hash = hash(code);
         Optional<SetupCodeEntity> setup = setupCodes.findById(hash);
         if (setup.isPresent()) {
-            return Optional.of(new Invitation(setup.get().getEmail(), true, Optional.empty(), OptionalLong.empty(), Optional.empty()));
+            return Optional.of(new Invitation(setup.get().getEmail(), true, Optional.empty(), OptionalLong.empty(), Optional.empty(), false));
         }
         long now = clock.millis();
+        Optional<SignIn> signIn = signIn(hash, now);
+        if (signIn.isPresent()) {
+            boolean nextDevice = accounts.findByEmail(signIn.get().email()).filter(account -> !macs.findByAccountIdOrderByJoinedAt(account.getId()).isEmpty()).isPresent();
+            return Optional.of(new Invitation(signIn.get().email(), false, Optional.empty(), OptionalLong.of(signIn.get().expiresAt()), Optional.empty(), nextDevice));
+        }
         return invites.findById(hash)
                 .filter(invite -> invite.open(now))
-                .map(invite -> new Invitation(invite.getEmail(), false, invite.getMadeBy(), OptionalLong.of(invite.getExpiresAt()), invite.getGitHub()));
+                .map(invite -> new Invitation(invite.getEmail(), false, invite.getMadeBy(), OptionalLong.of(invite.getExpiresAt()), invite.getGitHub(), false));
     }
 
     /**
      * Lets a device in with a code, which it uses up, as its account's first device, a Mac or a client. The setup line's makes the
-     * admin's account, or starts it again; an invite's makes the invited person's, as the GitHub user it names, or starts it again
-     * once it has no devices left. A device already in gets in again with its own key. Empty otherwise.
+     * admin's account, or starts it again; an invite's makes the invited person's, as the GitHub user it names, and a sign-in's the
+     * person's who signed in, only for the key it was made for; either starts it again once it has no devices left. A device already
+     * in gets in again with its own key. Empty otherwise.
      */
     @Transactional
     public Optional<Admitted> join(UUID deviceId, byte[] publicKey, String code, String name, Account.Device.Kind kind)
@@ -229,15 +264,22 @@ public class Devices
         String hash = hash(code);
         Optional<SetupCodeEntity> setup = setupCodes.findById(hash);
         Optional<InviteEntity> invite = setup.isPresent() ? Optional.empty() : invites.findById(hash).filter(found -> found.open(now));
-        if (setup.isEmpty() && invite.isEmpty()) {
+        Optional<SignIn> signIn = setup.isPresent() || invite.isPresent() ? Optional.empty()
+                : signIn(hash, now).filter(found -> found.keyHash().equals(keyHash(publicKey)));
+        if (setup.isEmpty() && invite.isEmpty() && signIn.isEmpty()) {
             return Optional.empty();
         }
-        String email = setup.map(SetupCodeEntity::getEmail).orElseGet(() -> invite.orElseThrow().getEmail());
+        String email = setup.map(SetupCodeEntity::getEmail).or(() -> invite.map(InviteEntity::getEmail)).orElseGet(() -> signIn.orElseThrow().email());
         Optional<AccountEntity> account = accounts.findByEmail(email);
-        if (invite.isPresent() && account.isPresent() && !macs.findByAccountIdOrderByJoinedAt(account.get().getId()).isEmpty()) {
+        if (setup.isEmpty() && account.isPresent() && !macs.findByAccountIdOrderByJoinedAt(account.get().getId()).isEmpty()) {
+            return Optional.empty();
+        }
+        // Sign-up may have filled up since the code was made.
+        if (signIn.isPresent() && account.isEmpty() && accounts.count() >= properties.maxAccounts()) {
             return Optional.empty();
         }
         pairingKey(publicKey);
+        signIn.ifPresent(used -> signIns.invalidate(hash));
         AccountEntity joined = account.orElseGet(() -> new AccountEntity(UUID.randomUUID(), email, false, deviceId, now));
         if (account.isPresent()) {
             clear(joined);
@@ -778,6 +820,22 @@ public class Devices
             code.append(ALPHABET.charAt(random.nextInt(ALPHABET.length())));
         }
         return code.toString();
+    }
+
+    private Optional<SignIn> signIn(String hash, long now)
+    {
+        return Optional.ofNullable(signIns.getIfPresent(hash)).filter(signIn -> signIn.expiresAt() > now);
+    }
+
+    /** How a device names its key when it opens the sign-in page: the SHA-256 of the key as it joins with it, in base64url. */
+    public static String keyHash(byte[] publicKey)
+    {
+        try {
+            return Base64.getUrlEncoder().withoutPadding().encodeToString(MessageDigest.getInstance("SHA-256").digest(publicKey));
+        }
+        catch (NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException(impossible);
+        }
     }
 
     private static String hash(String code)

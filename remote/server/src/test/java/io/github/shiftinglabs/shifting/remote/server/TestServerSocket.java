@@ -86,6 +86,10 @@ import org.springframework.test.context.DynamicPropertySource;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.PrintStream;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
@@ -189,7 +193,7 @@ class TestServerSocket
     static final class TestClock
             extends Clock
     {
-        private final AtomicLong ahead = new AtomicLong();
+        final AtomicLong ahead = new AtomicLong();
 
         void advance(Duration duration)
         {
@@ -726,8 +730,9 @@ class TestServerSocket
         admin();
         Invited invited = devices.invite(Optional.of(ADMIN), "Jane@Example.com", Optional.of(JANE_GITHUB)).orElseThrow();
         assertThat(new TestDevice().connect(port).check(invited.code()))
-                .isEqualTo(new Invitation(JANE, false, Optional.of(ADMIN), OptionalLong.of(invited.expiresAt()), Optional.of(JANE_GITHUB)));
-        assertThat(new TestDevice().connect(port).check(devices.setupCode())).isEqualTo(new Invitation(ADMIN, true, Optional.empty(), OptionalLong.empty(), Optional.empty()));
+                .isEqualTo(new Invitation(JANE, false, Optional.of(ADMIN), OptionalLong.of(invited.expiresAt()), Optional.of(JANE_GITHUB), false));
+        assertThat(new TestDevice().connect(port).check(devices.setupCode()))
+                .isEqualTo(new Invitation(ADMIN, true, Optional.empty(), OptionalLong.empty(), Optional.empty(), false));
         TestDevice guessing = new TestDevice().connect(port);
         assertThat(guessing.check("ABCD-EFGH-JKLM-NPQR")).isNull();
         assertThat(guessing.closeCode()).isEqualTo(4403);
@@ -1375,6 +1380,15 @@ class TestServerSocket
             Thread.sleep(50);
         }
         assertThat(condition.getAsBoolean()).isTrue();
+    }
+
+    @Test
+    void invitesOnlyServerHasNoSignIn()
+            throws Exception
+    {
+        TestDevice mac = new TestDevice();
+        URI page = URI.create("http://localhost:" + port + "/sign-in?key=" + Devices.keyHash(mac.keys.getPublic().getEncoded()));
+        assertThat(HttpClient.newHttpClient().send(HttpRequest.newBuilder(page).build(), HttpResponse.BodyHandlers.discarding()).statusCode()).isEqualTo(404);
     }
 
     private static Path temporaryFolder()

@@ -7,5 +7,6 @@
     "login" : "sam-example"
   },
   "invitedBy" : "admin@example.com",
+  "nextDevice" : false,
   "type" : "invitation"
 }

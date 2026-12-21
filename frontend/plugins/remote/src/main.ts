@@ -19,7 +19,7 @@ import { CODE, EMAIL, FINGERPRINT, GITHUB_LOGIN, HOST, MAC_NAME, parseAddress, t
 export { Forwarder, type ForwarderHelper } from './forwarder';
 
 export type RemoteOperation = 'configureServer' | 'checkServerCode' | 'serverStatus' | 'serverRetry' | 'serverCompare' | 'serverConfirm' | 'serverDecide'
-  | 'serverManage';
+  | 'serverManage' | 'serverSignIn';
 /** An invite link clicked in another app, kept until the Remote server page takes it: the newest one. */
 export class RemoteInvites {
   private pending: string | null = null;
@@ -46,10 +46,20 @@ export type RemoteMainHost = {
   ipc: Pick<IpcMain, 'handle'>;
   invites: RemoteInvites;
   /** One operation on this Mac's iPhone connection helper, which keeps the server connection. */
-  helper: (operation: RemoteOperation, payload?: object) => Promise<{ server?: unknown; serverInvitation?: unknown }>;
+  helper: (operation: RemoteOperation, payload?: object) => Promise<{ server?: unknown; serverInvitation?: unknown; signInKey?: unknown }>;
   /** Opens the window onto a task host of this Mac's account, or brings it forward. */
   openHost: (host: RemoteHostWindow) => Promise<void>;
+  /** The server with open sign-up that Sign in uses, as `shifting.example.com`; none leaves Sign in out. */
+  signInServer?: string;
+  /** Opens a web page in the person's own browser, where Google lets them sign in. */
+  openBrowser: (url: string) => Promise<void>;
 };
+
+/** A server's sign-in page for this Mac's key: over HTTPS, unless the server runs on this Mac. */
+export function signInPage(host: string, keyHash: string): string {
+  const name = host.replace(/:[0-9]+$/, '');
+  return `${name === 'localhost' || name === '127.0.0.1' ? 'http' : 'https'}://${host}/sign-in?key=${keyHash}`;
+}
 
 /** A task host whose own window opens on this Mac: its device, its name and the server it's on. */
 export type RemoteHostWindow = { deviceID: string; name: string; server: string };
@@ -88,8 +98,17 @@ function checkedDevice(deviceID: unknown): string {
   return deviceID as string;
 }
 
-export function registerRemoteIpc({ ipc, invites, helper, openHost }: RemoteMainHost): void {
+export function registerRemoteIpc({ ipc, invites, helper, openHost, signInServer, openBrowser }: RemoteMainHost): void {
   const status = async (operation: RemoteOperation, payload?: object) => ((await helper(operation, payload)).server ?? null) as RemoteServerStatus | null;
+  const service = signInServer !== undefined && text(signInServer, HOST, 253) ? signInServer : null;
+  ipc.handle('remote:sign-in-server', () => service);
+  // The page makes its code for this Mac's key only, so an app that catches the link that brings it back can't use it.
+  ipc.handle('remote:sign-in', async () => {
+    if (service === null) throw invalid();
+    const key = (await helper('serverSignIn')).signInKey;
+    if (!text(key, /^[A-Za-z0-9_-]{43}$/, 43)) throw new Error('This Mac’s key couldn’t be read. Try again.');
+    await openBrowser(signInPage(service, key as string));
+  });
   ipc.handle('remote:status', () => status('serverStatus'));
   ipc.handle('remote:set', (_event, join: unknown) => status('configureServer', checkedJoin(join) ?? {}));
   ipc.handle('remote:retry', () => status('serverRetry'));

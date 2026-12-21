@@ -209,6 +209,9 @@ private struct Connected {
   let macKey = try mac.publicIdentity.publicKey
   #expect(code == "ABCD-EFGH-JKLM-NPQR" && name == "Studio Mac" && publicKey == macKey)
   #expect(hello.server == host && hello.deviceID == mac.id && hello.nonce == nonce)
+  // A sign-in page gets the hash of the very key the join carries; the server's tests check the same answer for these bytes.
+  #expect(ServerLink.signInKey(of: Data(0 ... 255)) == "QK_y6dLYki5Hr9RkjmlnSXFYeF-9Hahw5xECZr-USIA")
+  #expect(ServerLink.signInKey(of: publicKey).count == 43)
 
   try sockets.all[0].deliver(.welcome(protocolVersion: 1, features: [], run: UUID(), keys: [], peers: [], admin: false))
   try await eventually { link.currentState == .connected(admin: false) && sockets.all[0].sent.count == 2 }

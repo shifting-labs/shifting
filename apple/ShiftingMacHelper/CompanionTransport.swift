@@ -189,7 +189,8 @@ actor CompanionTransport {
           presence(&response, authorized: true)
         }
       case .linkInbox, .linkReceipts, .linkReadResult, .linkStatus, .activityUpdates, .configureServer, .checkServerCode, .serverStatus, .serverRetry,
-           .serverCompare, .serverConfirm, .serverDecide, .serverManage, .accountPhones, .linkCalls, .linkAnswer, .callBackend, .backendAnswers:
+           .serverCompare, .serverConfirm, .serverDecide, .serverManage, .serverSignIn, .accountPhones, .linkCalls, .linkAnswer, .callBackend,
+           .backendAnswers:
         throw HelperError.invalidRequest
       }
     } catch let error as CloudKitConnectionError {
@@ -281,6 +282,8 @@ actor CompanionTransport {
       case let .serverManage(action, email, github):
         guard server.manage(action, email: email, github: github) else { throw HelperError.invalidRequest }
         response.server = server.status()
+      case .serverSignIn:
+        response.signInKey = try await ServerLink.signInKey(of: identities.loadOrCreate().publicIdentity.publicKey)
       // Answered once the piece went, so Electron reads a window's request no faster than the host takes it.
       case let .callBackend(call):
         let link = server.link

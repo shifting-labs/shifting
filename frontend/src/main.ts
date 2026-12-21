@@ -2702,7 +2702,10 @@ function registerIpc(): void {
     // A client joins your server through its own link; a Mac through its iPhone connection helper.
     helper: (operation, payload) => workRuns !== 'host' ? companionHelper.request(operation, payload)
       : clientLink?.request(operation, payload) ?? Promise.reject(new Error(clientLinkFailure ?? 'This computer’s link to your server isn’t running.')),
-    openHost: host => cloudHostWindows.show(host) });
+    openHost: host => cloudHostWindows.show(host),
+    // ponytail: only a test server until the hosted one has its address, which becomes the default here.
+    signInServer: process.env.SHIFTING_REMOTE_SIGN_IN?.trim().toLowerCase(),
+    openBrowser: openOutside });
   ipcMain.handle('jira:issue:local-child', (_event, location: JiraLocation, id: string, title: string, description: string) => {
     const path = `/api/jira/connections/${encodeURIComponent(location.connectionId)}/sites/${encodeURIComponent(location.cloudId)}/issues/${encodeURIComponent(location.issueId)}/local-children`;
     return backendJson(`${backendBase()}${path}`, jsonInit('POST', { id, title, description })).then(parseWorkItem);
