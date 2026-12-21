@@ -1967,6 +1967,9 @@ export async function runAskBarRoom(): Promise<string> {
     refreshPullRequestDetailByRef: async () => ({ full: true as const, detail, status: null }),
     refreshAllPullRequestDetailByRef: async () => detail,
     recordRecentTouch: async () => {},
+    fetchPrDiffFiles: async () => [],
+    fetchPrDiffCommits: async () => [],
+    refreshPrDiffFiles: async () => [],
   } satisfies Partial<Bridge> as unknown as Bridge;
   // The app's shell around the page, with the Assistant's bar resting at the top right.
   const shell = document.createElement('div');
@@ -2010,6 +2013,11 @@ export async function runAskBarRoom(): Promise<string> {
     await settle(); await settle();
     assert(details() === null, 'A wide page remembers they were put away');
     await toggle();
+    const view = async (name: string) => { fixtureElement<HTMLButtonElement>(`[role="tab"][aria-label="${name}"]`, content).click(); await settle(); };
+    await view('Changes');
+    assert(content.querySelector('[role="tab"][aria-label="Changes"]')?.getAttribute('aria-selected') === 'true' && details() === null, 'Only Overview opens the details by itself');
+    await view('Overview');
+    assert(details() !== null, 'Back on Overview they stand beside it again');
     // With a running task and a comment to send, the header still ends before the mark.
     flushSync(() => root.unmount());
     crowded = true;

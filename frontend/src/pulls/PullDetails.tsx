@@ -68,13 +68,14 @@ export type PullWork = {
 const ROOM = { reading: 960, code: 1320 };
 
 /**
- * Whether the details show beside a view: always while they fit, beside a task too. Without room they wait for their button and lie over the
- * page. Putting them away lasts until `page` is another one.
+ * Whether the details show beside a view: on Overview always while they fit, on the other views only once asked for. Without room they lie
+ * over the page. A choice lasts until `page` or `view` is another one.
  */
 export function usePullDetails(view: HeaderTab | null, page: string) {
   const [columns, setColumns] = useState<HTMLElement | null>(null);
   const [width, setWidth] = useState(0);
-  const [choice, setChoice] = useState<{ page: string; shown: boolean } | null>(null);
+  const [choice, setChoice] = useState<{ key: string; shown: boolean } | null>(null);
+  const key = `${page}\n${view ?? ''}`;
   useLayoutEffect(() => {
     if (columns === null) return;
     const measure = () => setWidth(columns.clientWidth);
@@ -84,8 +85,8 @@ export function usePullDetails(view: HeaderTab | null, page: string) {
     return () => sized.disconnect();
   }, [columns]);
   const room = width >= (view === 'files' || view === 'changes' || view === 'code' ? ROOM.code : ROOM.reading);
-  const shown = choice?.page === page ? choice.shown : room;
-  return { columns: setColumns, shown, over: !room, onToggle: () => setChoice({ page, shown: !shown }) };
+  const shown = choice?.key === key ? choice.shown : room && view === 'overview';
+  return { columns: setColumns, shown, over: !room, onToggle: () => setChoice({ key, shown: !shown }) };
 }
 
 /** A pull request's page, with its details standing beside it or laid over it. */
