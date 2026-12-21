@@ -460,6 +460,15 @@ class TestManagedWorktreeService
     }
 
     @Test
+    void finishedRebaseLeftoverIsNotAnOpenOperation()
+    {
+        TaskWorktree worktree = service.provision(command(TaskId.random()));
+        run(worktree.canonicalWorktree(), "update-ref", "REBASE_HEAD", startCommit);
+
+        assertThat(service.inspect(worktree).gitOperationInProgress()).isFalse();
+    }
+
+    @Test
     void ownershipMismatchIsPreservedAndReported()
     {
         TaskWorktree worktree = service.provision(command(TaskId.random()));

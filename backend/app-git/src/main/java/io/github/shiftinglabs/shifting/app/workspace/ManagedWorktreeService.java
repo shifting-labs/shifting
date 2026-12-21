@@ -57,11 +57,11 @@ public final class ManagedWorktreeService
         implements WorktreeService
 {
     private static final Logger log = LoggerFactory.getLogger(ManagedWorktreeService.class);
+    // No REBASE_HEAD: a finished `rebase -i` squash or a `rebase --quit` leaves it behind, and Git itself reads only the rebase folders.
     private static final List<String> GIT_OPERATION_PATHS = ImmutableList.of(
             "MERGE_HEAD",
             "CHERRY_PICK_HEAD",
             "REVERT_HEAD",
-            "REBASE_HEAD",
             "BISECT_LOG",
             "BISECT_START",
             "rebase-merge",

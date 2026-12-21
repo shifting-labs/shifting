@@ -157,6 +157,7 @@ class TestTaskPublicationService
     private Optional<String> remoteHead = Optional.empty();
     private String localHead = HEAD;
     private int uncommitted;
+    private boolean operationOpen;
     private PullRequestIdentity.State state = PullRequestIdentity.State.OPEN;
     private String author = "contributor";
     private String pullRequestHead = HEAD;
@@ -171,7 +172,7 @@ class TestTaskPublicationService
         when(replacements.eligible(id)).thenReturn(Optional.of(task));
         when(turns.findActive(id)).thenReturn(Optional.of(turn));
         when(git.capture(task)).thenAnswer(ignored -> new DevelopmentBaseline(worktree, route(),
-                new DevelopmentLocalFacts(BRANCH, localHead, localHead, uncommitted, 1, true, false)));
+                new DevelopmentLocalFacts(BRANCH, localHead, localHead, uncommitted, 1, true, operationOpen)));
         when(git.inspectPublication(eq(worktree), any())).thenAnswer(ignored -> new DevelopmentPublicationFacts(remoteHead, ImmutableList.of()));
         doAnswer(call -> {
             remoteHead = Optional.of(call.getArgument(2));
@@ -237,6 +238,9 @@ class TestTaskPublicationService
         uncommitted = 2;
         assertThatThrownBy(() -> service.push(id, turn.id(), Optional.empty())).hasMessageContaining("Commit the work first");
         uncommitted = 0;
+        operationOpen = true;
+        assertThatThrownBy(() -> service.push(id, turn.id(), Optional.empty())).hasMessageContaining("Finish or abort the open merge, rebase");
+        operationOpen = false;
         remoteHead = Optional.of(OLD);
         assertThatThrownBy(() -> service.push(id, turn.id(), Optional.empty())).hasMessageContaining("commits this task never had");
         verify(git, never()).pushDevelopmentHead(any(), any(), any(), any());

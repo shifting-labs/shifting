@@ -105,6 +105,7 @@ public class TaskPublicationService
     // Asks to open one, as "open a PR" or "create the draft pull request" do, rather than only naming it, as "once the PR is up" does.
     private static final Pattern PULL_REQUEST_REQUEST = Pattern.compile(
             "\\b(?:create|open|publish|raise|submit|file|make|send|put)(?: up)?(?: (?:an?|the|this|that|my|our|its|new|draft|task's))* (?:pr|pull request)\\b");
+    private static final String OPEN_OPERATION = "Finish or abort the open merge, rebase, cherry-pick, revert or bisect first";
     private static final Pattern REPOSITORY_REFERENCE = Pattern.compile("https?://[^\\s<>()\"'`]+|[\\w.-]+(?:/[\\w.-]+)+");
 
     private final TaskPullRequestReplacementService replacements;
@@ -160,7 +161,8 @@ public class TaskPublicationService
     {
         AgentTask task = requireTask(id, turnId);
         DevelopmentBaseline baseline = git.capture(task);
-        checkState(baseline.local().uncommittedFileCount() == 0 && !baseline.local().gitOperationInProgress(), "Commit the work first: only committed work is pushed");
+        checkState(!baseline.local().gitOperationInProgress(), OPEN_OPERATION);
+        checkState(baseline.local().uncommittedFileCount() == 0, "Commit the work first: only committed work is pushed");
         String head = baseline.local().headSha();
         Optional<String> remote = git.inspectPublication(baseline.worktree(), baseline.route()).remoteHeadSha();
         String where = baseline.route().headRepository().fullName() + ":" + baseline.route().headBranch();
@@ -194,7 +196,8 @@ public class TaskPublicationService
     {
         DevelopmentBaseline baseline = git.capture(requireTask(id, turnId));
         DevelopmentLocalFacts local = baseline.local();
-        checkState(local.uncommittedFileCount() == 0 && !local.gitOperationInProgress(), "Commit the work first: only committed work is published");
+        checkState(!local.gitOperationInProgress(), OPEN_OPERATION);
+        checkState(local.uncommittedFileCount() == 0, "Commit the work first: only committed work is published");
         checkState(local.commitCount() > 0 && local.diffFromBase(), "The task branch has no committed change to publish");
         DevelopmentPublicationRoute route = baseline.route();
         DevelopmentPublicationFacts facts = git.inspectPublication(baseline.worktree(), route);

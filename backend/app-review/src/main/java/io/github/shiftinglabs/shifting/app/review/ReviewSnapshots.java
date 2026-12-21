@@ -48,7 +48,7 @@ import static java.util.Objects.requireNonNull;
 final class ReviewSnapshots
 {
     static final List<String> GIT_OPERATION_PATHS = ImmutableList.of(
-            "MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "REBASE_HEAD", "BISECT_LOG", "BISECT_START", "rebase-merge", "rebase-apply");
+            "MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "BISECT_LOG", "BISECT_START", "rebase-merge", "rebase-apply");
 
     private final GitCommandRunner git;
     private final WorktreeDiffReader browse;
