@@ -534,7 +534,10 @@ private func exchanges(_ socket: FakeSocket) -> [Data] {
 
   // Only an admin's device changes who may use the server.
   #expect(approver.manage(.invite, email: "sam@example.com"))
-  try await eventually { studioSocket.sent.last == .manage(action: .invite, email: "sam@example.com") }
+  try await eventually { studioSocket.sent.last == .manage(action: .invite, email: "sam@example.com", github: nil) }
+  let sam = GitHubUser(id: 1003, login: "sam-example")
+  #expect(approver.manage(.invite, email: "sam@example.com", github: sam))
+  try await eventually { studioSocket.sent.last == .manage(action: .invite, email: "sam@example.com", github: sam) }
   #expect(try await !Connected().link.manage(.invite, email: "sam@example.com"))
 }
 

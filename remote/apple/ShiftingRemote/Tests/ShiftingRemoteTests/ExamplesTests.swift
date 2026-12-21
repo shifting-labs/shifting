@@ -50,8 +50,12 @@ private struct Devices: Decodable {
         case let .ask(email, askName, .mac, askKey, askHello, again) = try frame("ask"), case let .key(phoneKey) = try frame("key"),
         case let .welcome(_, _, _, keys, peers, admin) = try frame("welcome"), case let .request(request) = try frame("request"),
         case let .account(account) = try frame("account"), case let .decide(decided, choice, entry?) = try frame("decide"),
-        case let .exchange(other, document) = try frame("exchange")
+        case let .exchange(other, document) = try frame("exchange"), case let .people(people) = try frame("people"),
+        case let .manage(.invite, invitee, github?) = try frame("manage"), case let .invitation(invitation) = try frame("invitation")
   else { throw PairingError.invalidData }
+  // An admin names who someone is on GitHub; the server says so to that person's devices and to the admins.
+  #expect(invitee == "sam@example.com" && github == GitHubUser(id: 1003, login: "sam-example") && github.valid && invitation.github == github)
+  #expect(account.github?.login == "admin-example" && people.people.map(\.github?.login) == ["admin-example", "jane-example"] && people.invites.first?.github == github)
   let hello = try ServerHello.open(signed, publicKey: devices.phone.publicKey)
   #expect(hello.deviceID == devices.phone.id && hello.nonce == nonce && hello.server == "shifting.example.com")
   #expect(throws: (any Error).self) { try ServerHello.open(signed, publicKey: devices.mac.publicKey) }

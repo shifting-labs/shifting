@@ -28,6 +28,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.regex.Pattern;
 
 import static io.github.shiftinglabs.shifting.core.domain.Checks.checkText;
@@ -84,6 +85,13 @@ public class RepoService
     {
         checkText(login, "login");
         return accounts.fetchUserProfile(credentialService.resolveGitHubToken(), login);
+    }
+
+    /** A GitHub person's account ID, which a rename keeps, and their username as GitHub spells it; an organization is refused. */
+    public GitHubAccountClient.UserIdentity getUserIdentity(String login)
+    {
+        checkText(login, "login");
+        return accounts.fetchUserIdentity(credentialService.resolveGitHubToken(), Optional.of(login));
     }
 
     public HostedIssuePreview getIssuePreview(String owner, String repo, int number)

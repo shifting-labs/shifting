@@ -132,9 +132,9 @@ public final class ServerPath {
   }
 
   /// An admin's change to who may use the server.
-  public func manage(_ action: String, email: String) -> Bool {
+  public func manage(_ action: String, email: String, github: GitHubUser? = nil) -> Bool {
     guard let action = ServerFrame.Action(rawValue: action) else { return false }
-    return link?.manage(action, email: email) ?? false
+    return link?.manage(action, email: email, github: github) ?? false
   }
 
   public func start(_ settings: Settings, identity: DeviceIdentity, keys: [SealingKeyPair]) {

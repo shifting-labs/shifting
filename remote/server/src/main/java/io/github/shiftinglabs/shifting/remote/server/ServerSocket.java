@@ -548,8 +548,9 @@ public class ServerSocket
     private void manage(Connection connection, Admitted admin, Manage manage)
     {
         switch (manage.action()) {
-            case INVITE -> devices.invite(devices.email(admin.accountId()), manage.email()).ifPresent(invited -> send(connection, invited));
+            case INVITE -> devices.invite(devices.email(admin.accountId()), manage.email(), manage.github()).ifPresent(invited -> send(connection, invited));
             case UNINVITE -> devices.uninvite(manage.email());
+            case GITHUB -> devices.setGitHub(manage.email(), manage.github().orElseThrow());
             case ADMIN -> devices.setAdmin(manage.email(), true);
             case MEMBER -> devices.setAdmin(manage.email(), false);
             case REMOVE -> {

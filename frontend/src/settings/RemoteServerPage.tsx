@@ -23,6 +23,7 @@ const host = (): RemoteHost => ({
   macName: () => isClientWindow() ? window.bridge.computerName() : window.bridge.readCompanion().then(view => view.macName),
   openIPhoneAccess: () => { window.location.hash = settingsRoute('remote-access'); },
   openExternal: url => window.bridge.openInAppBrowser(url),
+  findGitHubUser: login => window.bridge.findGitHubUser(login),
   Dialog,
   client: isClientWindow(),
 });

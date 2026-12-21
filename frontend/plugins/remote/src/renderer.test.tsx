@@ -19,11 +19,12 @@ import type { RemoteAccount, RemoteServerStatus } from './contracts';
 import { createRemoteBridge } from './preload';
 import { RemoteServerContents, RemoteServerSettings, type RemoteActions, type RemoteHost } from './renderer';
 import { RemoteHostProvider } from './renderer/host';
-import { JoinReview } from './renderer/RemoteServerSettings';
+import { JoinReview, lookUpGitHubUser } from './renderer/RemoteServerSettings';
 
 const invoke = vi.fn();
 const host: RemoteHost = {
-  bridge: createRemoteBridge({ invoke, subscribe: () => () => undefined }), macName: vi.fn(), openIPhoneAccess: vi.fn(), openExternal: vi.fn(), Dialog: () => null,
+  bridge: createRemoteBridge({ invoke, subscribe: () => () => undefined }), macName: vi.fn(), openIPhoneAccess: vi.fn(), openExternal: vi.fn(),
+  findGitHubUser: vi.fn(), Dialog: () => null,
 };
 const act: RemoteActions = { join: vi.fn(), leave: vi.fn(), retry: vi.fn(), check: vi.fn(), compare: vi.fn(), confirm: vi.fn(), decide: vi.fn(), manage: vi.fn(),
   openHost: vi.fn() };
@@ -73,11 +74,13 @@ it('joins with an invite or a setup line, or adds this Mac to an account it has'
 it('shows what joining means before anything is sent', () => {
   const review = (admin: boolean) => words(markup(<JoinReview macName="Studio Mac" busy={false} onCancel={vi.fn()} onJoin={vi.fn()} review={{
     host: 'shifting.example.com', code: 'K7QF-2M9D-XW4H-PT6R',
-    invitation: admin ? { email: 'admin@example.com', admin } : { email: 'jane@example.com', admin, invitedBy: 'admin@example.com', expiresAt: at(17) },
+    invitation: admin ? { email: 'admin@example.com', admin }
+      : { email: 'jane@example.com', admin, invitedBy: 'admin@example.com', expiresAt: at(17), github: { id: 1002, login: 'jane-example' } },
   }} />));
   const invited = review(false);
-  expect(invited).toContain('shifting.example.com Studio Mac joins as jane@example.com, invited by admin@example.com. What goes through it');
-  expect(invited).toContain('What the server can see Your email, your devices’ names, which devices talk, when, and how big each message is. It can’t read them.');
+  expect(invited).toContain('shifting.example.com Studio Mac joins as jane@example.com, jane-example on GitHub, invited by admin@example.com. What goes through it');
+  expect(invited).toContain('What the server can see Your email, your GitHub username, your devices’ names, which devices talk, when, and how big each message is. '
+    + 'It can’t read them.');
   expect(invited).toContain('Your iPhones join through this Mac. Nothing to type on them. Cancel Join');
   expect(invited).not.toContain('Who gets in');
   const setup = review(true);
@@ -154,13 +157,13 @@ it('shows an admin the people, their devices and the open invites', () => {
   const studio = { deviceID: '16FD2706-8BAF-433B-82EB-8C7FADA847DA', name: 'Studio Mac', kind: 'mac', joinedAt: at(1) } as const;
   const iphone = { deviceID: '7C9E6679-7425-40DE-944B-E07FC1F90AE7', name: 'iPhone 15', kind: 'phone', joinedAt: at(2) } as const;
   const you = { email: 'admin@example.com', admin: true, joinedAt: at(1), devices: [studio, iphone] };
-  const jane = { email: 'jane@example.com', admin: false, joinedAt: at(8), devices: [
+  const jane = { email: 'jane@example.com', github: { id: 1002, login: 'jane-example' }, admin: false, joinedAt: at(8), devices: [
     { deviceID: TRAVEL, name: 'Travel Mac', kind: 'mac', joinedAt: at(8) } as const,
     { deviceID: 'A1B2C3D4-0000-4000-8000-000000000002', name: 'Jane’s iPhone', kind: 'phone', joinedAt: at(9) } as const] };
-  const sam = { email: 'sam@example.com', admin: true, joinedAt: at(4),
+  const sam = { email: 'sam@example.com', github: { id: 1003, login: 'sam-example' }, admin: true, joinedAt: at(4),
     devices: [{ deviceID: 'A1B2C3D4-0000-4000-8000-000000000001', name: 'Sam’s Mac mini', kind: 'mac', joinedAt: at(4) } as const] };
   const invites = [
-    { email: 'kim@example.com', madeAt: at(10) - 3_600_000, expiresAt: at(17) },
+    { email: 'kim@example.com', github: { id: 1004, login: 'kim-example' }, madeAt: at(10) - 3_600_000, expiresAt: at(17) },
     { email: 'jane@example.com', madeAt: at(6), expiresAt: at(13), usedAt: at(8) },
     { email: 'lee@example.com', madeAt: at(1), expiresAt: at(8) },
   ];
@@ -170,9 +173,11 @@ it('shows an admin the people, their devices and the open invites', () => {
   const people = page(admin);
   expect(people).toContain('shifting.example.com Connected as admin@example.com · you’re an admin Remove');
   expect(people).toContain('Your devices Studio Mac This Mac · first device iPhone 15 Approved by Studio Mac · joined Dec 2 Remove');
-  expect(people).toContain('People admin@example.com You · admin · 2 devices Step down sam@example.com Admin · 1 device · joined Dec 4 Make member Remove '
-    + 'jane@example.com Member · 2 devices · joined Dec 8 Make admin Remove kim@example.com Invited Dec 10 · ends Dec 17 New link Cancel invite '
-    + 'Invites work once, for 7 days, for the email you name. Admins never see anyone’s tasks, prompts or code. Invite someone');
+  // The setup line names nobody on GitHub, so the first admin adds their own username.
+  expect(people).toContain('People admin@example.com You · no GitHub username · admin · 2 devices Add GitHub username Step down '
+    + 'sam@example.com @sam-example · Admin · 1 device · joined Dec 4 Make member Remove '
+    + 'jane@example.com @jane-example · Member · 2 devices · joined Dec 8 Make admin Remove kim@example.com @kim-example · Invited Dec 10 · ends Dec 17 New link Cancel invite '
+    + 'Invites work once, for 7 days, for the email and GitHub username you name. Admins never see anyone’s tasks, prompts or code. Invite someone');
   // Used and ended invites go; a person's devices stay folded until their email is pressed.
   expect(people).not.toContain('lee@example.com');
   expect(people).not.toContain('Invited Dec 6');
@@ -181,10 +186,32 @@ it('shows an admin the people, their devices and the open invites', () => {
     .toContain('<button type="button" class="remote-person" aria-expanded="false">jane@example.com');
   // The last admin can't step down.
   const alone = page({ ...admin, people: { people: [you, jane], invites } });
-  expect(alone).toContain('You · admin · 2 devices jane@example.com');
+  expect(alone).toContain('You · no GitHub username · admin · 2 devices Add GitHub username jane@example.com');
   expect(alone).not.toContain('Step down');
   // A member sees no People, even if the helper still has them.
   expect(page({ ...admin, admin: false, account: { ...account, admin: false } })).not.toContain('People');
+});
+
+it('looks a GitHub username up for its account’s ID, and gives each GitHub user to one person', async () => {
+  const people = { people: [{ email: 'jane@example.com', github: { id: 1002, login: 'jane-example' }, admin: false, joinedAt: at(8), devices: [] }],
+    invites: [{ email: 'kim@example.com', github: { id: 1004, login: 'kim-example' }, madeAt: at(9), expiresAt: at(16) },
+      { email: 'lee@example.com', github: { id: 1005, login: 'lee-example' }, madeAt: at(1), expiresAt: at(8) }] };
+  const github: Record<string, { id: number; login: string }> = { 'sam-example': { id: 1003, login: 'Sam-Example' }, 'jane-renamed': { id: 1002, login: 'jane-renamed' },
+    'kim-example': { id: 1004, login: 'kim-example' }, 'lee-example': { id: 1005, login: 'lee-example' } };
+  const find = vi.fn(async (login: string) => github[login] ?? null);
+  const look = (typed: string, email = 'sam@example.com') => lookUpGitHubUser(typed, email, people, now, find);
+  // GitHub spells the username, and a leading @ is fine.
+  expect(await look(' @sam-example ')).toEqual({ id: 1003, login: 'Sam-Example' });
+  expect(await look('octo cat')).toBe('Enter their GitHub username, like octocat.');
+  expect(find).toHaveBeenCalledTimes(1);
+  expect(await look('nobody-here')).toBe('GitHub has no person named nobody-here.');
+  find.mockRejectedValueOnce(new Error('offline'));
+  expect(await look('sam-example')).toBe('GitHub couldn’t be asked about sam-example. Try again.');
+  // Someone here, or an open invite, has that GitHub user, even renamed; an ended invite doesn't, and it's the same person's own.
+  expect(await look('jane-renamed')).toBe('jane-renamed is jane@example.com here already.');
+  expect(await look('kim-example')).toBe('kim-example is kim@example.com here already.');
+  expect(await look('lee-example')).toEqual({ id: 1005, login: 'lee-example' });
+  expect(await look('jane-renamed', 'Jane@Example.com')).toEqual({ id: 1002, login: 'jane-renamed' });
 });
 
 it('marks a task host with the cloud and opens its own window while it’s on the server', () => {

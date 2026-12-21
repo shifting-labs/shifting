@@ -170,8 +170,8 @@ actor HostTransport {
       case let .serverDecide(deviceID, choice):
         guard server.decide(deviceID, choice) else { throw HelperError.invalidRequest }
         response.server = server.status()
-      case let .serverManage(action, email):
-        guard server.manage(action, email: email) else { throw HelperError.invalidRequest }
+      case let .serverManage(action, email, github):
+        guard server.manage(action, email: email, github: github) else { throw HelperError.invalidRequest }
         response.server = server.status()
       // None until the account's first device is known, so a host that hasn't joined revokes nothing.
       case .accountPhones:

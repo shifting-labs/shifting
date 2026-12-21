@@ -16,6 +16,7 @@ package io.github.shiftinglabs.shifting.remote.server;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
 import io.github.shiftinglabs.shifting.remote.protocol.AccountEntry;
+import io.github.shiftinglabs.shifting.remote.protocol.GitHubUser;
 import io.github.shiftinglabs.shifting.remote.protocol.SealingKey;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Account;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.ActivityToken;
@@ -201,18 +202,18 @@ public class Devices
         String hash = hash(code);
         Optional<SetupCodeEntity> setup = setupCodes.findById(hash);
         if (setup.isPresent()) {
-            return Optional.of(new Invitation(setup.get().getEmail(), true, Optional.empty(), OptionalLong.empty()));
+            return Optional.of(new Invitation(setup.get().getEmail(), true, Optional.empty(), OptionalLong.empty(), Optional.empty()));
         }
         long now = clock.millis();
         return invites.findById(hash)
                 .filter(invite -> invite.open(now))
-                .map(invite -> new Invitation(invite.getEmail(), false, invite.getMadeBy(), OptionalLong.of(invite.getExpiresAt())));
+                .map(invite -> new Invitation(invite.getEmail(), false, invite.getMadeBy(), OptionalLong.of(invite.getExpiresAt()), invite.getGitHub()));
     }
 
     /**
      * Lets a device in with a code, which it uses up, as its account's first device, a Mac or a client. The setup line's makes the
-     * admin's account, or starts it again; an invite's makes the invited person's, or starts it again once it has no devices left. A
-     * device already in gets in again with its own key. Empty otherwise.
+     * admin's account, or starts it again; an invite's makes the invited person's, as the GitHub user it names, or starts it again
+     * once it has no devices left. A device already in gets in again with its own key. Empty otherwise.
      */
     @Transactional
     public Optional<Admitted> join(UUID deviceId, byte[] publicKey, String code, String name, Account.Device.Kind kind)
@@ -244,6 +245,7 @@ public class Devices
             setupCodes.deleteAllInBatch();
         }
         invite.ifPresent(used -> used.use(now));
+        invite.flatMap(InviteEntity::getGitHub).ifPresent(joined::github);
         accounts.save(joined);
         joins.deleteById(deviceId.toString());
         macs.save(new MacEntity(deviceId, publicKey, name, kind, joined.getId(), now));
@@ -397,6 +399,7 @@ public class Devices
                 .forEach(join -> removed.add(UUID.fromString(join.getDeviceId())));
         return Optional.of(new Account(
                 account.get().getEmail(),
+                account.get().getGitHub(),
                 account.get().isAdmin(),
                 UUID.fromString(account.get().getRootId()),
                 joins.findByEmailAndStateAndExpiresAtGreaterThanOrderByAskedAt(account.get().getEmail(), Request.State.WAITING, now).stream()
@@ -419,30 +422,54 @@ public class Devices
         long now = clock.millis();
         return new People(
                 accounts.findAllByOrderByJoinedAt().stream()
-                        .map(account -> new People.Person(account.getEmail(), account.isAdmin(), account.getJoinedAt(), devices(account, notes(account, now))))
+                        .map(account -> new People.Person(account.getEmail(), account.getGitHub(), account.isAdmin(), account.getJoinedAt(),
+                                devices(account, notes(account, now))))
                         .collect(toImmutableList()),
                 invites.findAllByOrderByMadeAt().stream()
-                        .map(invite -> new People.Invite(invite.getEmail(), invite.getMadeAt(), invite.getExpiresAt(), invite.getUsedAt()))
+                        .map(invite -> new People.Invite(invite.getEmail(), invite.getGitHub(), invite.getMadeAt(), invite.getExpiresAt(), invite.getUsedAt()))
                         .collect(toImmutableList()));
     }
 
     /**
-     * An invite for this email, made by an admin or the server's command line, replacing an open one: its code, which only this
-     * answer holds. Empty when the email has an account with devices, who adds a device by asking instead.
+     * An invite for this email, and for the GitHub user an admin names, made by an admin or the server's command line, replacing an
+     * open one: its code, which only this answer holds. Empty when the email has an account with devices, who adds a device by
+     * asking instead, or when someone else here has that GitHub user.
      */
     @Transactional
-    public Optional<Invited> invite(Optional<String> madeBy, String email)
+    public Optional<Invited> invite(Optional<String> madeBy, String email, Optional<GitHubUser> github)
     {
         String person = normalized(email);
         Optional<AccountEntity> account = accounts.findByEmail(person);
-        if (account.isPresent() && !macs.findByAccountIdOrderByJoinedAt(account.get().getId()).isEmpty()) {
+        if (account.isPresent() && !macs.findByAccountIdOrderByJoinedAt(account.get().getId()).isEmpty() ||
+                github.map(user -> taken(user, person)).orElse(false)) {
             return Optional.empty();
         }
         uninvite(person);
         long now = clock.millis();
         String code = code();
-        invites.save(new InviteEntity(hash(code), person, madeBy, now, now + INVITE_LIFETIME));
+        invites.save(new InviteEntity(hash(code), person, github, madeBy, now, now + INVITE_LIFETIME));
         return Optional.of(new Invited(person, code, now + INVITE_LIFETIME));
+    }
+
+    /** An admin says who someone with an account is on GitHub; false when they have none, or someone else here has that GitHub user. */
+    @Transactional
+    public boolean setGitHub(String email, GitHubUser github)
+    {
+        String person = normalized(email);
+        Optional<AccountEntity> account = accounts.findByEmail(person);
+        if (account.isEmpty() || taken(github, person)) {
+            return false;
+        }
+        account.get().github(github);
+        return true;
+    }
+
+    /** Whether another person's account here, or an open invite for another email, has this GitHub user: one person each. */
+    private boolean taken(GitHubUser github, String person)
+    {
+        long now = clock.millis();
+        return accounts.findByGithubId(github.id()).filter(account -> !account.getEmail().equals(person)).isPresent() ||
+                invites.findByGithubId(github.id()).stream().anyMatch(invite -> invite.open(now) && !invite.getEmail().equals(person));
     }
 
     /** Cancels the open invites for this email; false when there was none. */
@@ -655,7 +682,8 @@ public class Devices
     {
         ImmutableList.Builder<String> lines = ImmutableList.builder();
         for (People.Person person : people().people()) {
-            lines.add(person.email() + (person.admin() ? "  admin" : "") + "  joined " + Instant.ofEpochMilli(person.joinedAt()));
+            lines.add(person.email() + person.github().map(user -> "  github " + user.login()).orElse("") + (person.admin() ? "  admin" : "") + "  joined "
+                    + Instant.ofEpochMilli(person.joinedAt()));
             for (Account.Device device : person.devices()) {
                 lines.add("  " + "%-6s".formatted(device.kind().name().toLowerCase(Locale.ROOT)) + device.deviceId() + "  " + device.name());
             }

@@ -15,10 +15,10 @@
 import { SettingsCard, SettingsRow } from '@shifting/ui/settings';
 import { Button } from '@shifting/ui/slate';
 import { ArrowUpRight, ChevronDown, CircleAlert, CircleX, Clock, Cloud, Copy, Laptop, LoaderCircle, Mail, Monitor, Pause, Server, Smartphone, TriangleAlert, User, X } from 'lucide-react';
-import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import {
-  EMAIL, addressText, parseAddress, type RemoteChoice, type RemoteDeviceKind, type RemoteInvitation, type RemotePeople, type RemotePeopleAction,
-  type RemoteServerCode, type RemoteServerJoin, type RemoteServerStatus,
+  EMAIL, GITHUB_LOGIN, addressText, parseAddress, type RemoteChoice, type RemoteDeviceKind, type RemoteGitHubUser, type RemoteInvitation, type RemotePeople,
+  type RemotePeopleAction, type RemoteServerCode, type RemoteServerJoin, type RemoteServerStatus,
 } from '../contracts';
 import { useRemoteHost } from './host';
 
@@ -37,7 +37,7 @@ export type RemoteActions = {
   /** While this Mac asks to join: its person says the digits it shows match. */
   confirm: (digits: string) => Promise<boolean>;
   decide: (deviceID: string, choice: RemoteChoice) => Promise<boolean>;
-  manage: (action: RemotePeopleAction, email: string) => Promise<boolean>;
+  manage: (action: RemotePeopleAction, email: string, github?: RemoteGitHubUser) => Promise<boolean>;
   /** Opens a task host's own window; what went wrong shows above the page. */
   openHost: (deviceID: string) => Promise<void>;
 };
@@ -48,7 +48,7 @@ export type RemoteReview = RemoteServerCode & { invitation: RemoteInvitation };
 /** An invite asked for, and the invite this Mac had before, so a link shows only once it's the new one. */
 type Asked = { email: string; before?: string };
 type Asking = { kind: 'server' } | { kind: 'device'; deviceID: string; name: string } | { kind: 'admin'; email: string }
-  | { kind: 'person'; email: string; devices: number } | { kind: 'invite'; email: string; asked: Asked | null };
+  | { kind: 'person'; email: string; devices: number } | { kind: 'invite'; email: string; login: string; asked: Asked | null } | { kind: 'github'; email: string; you: boolean };
 
 function Tile({ tone, spin, children }: { tone?: 'good' | 'warning' | 'bad'; spin?: boolean; children: ReactNode }) {
   return <span className={`setw-tile${tone === undefined ? '' : ` is-${tone}`}`} aria-hidden="true">
@@ -143,11 +143,34 @@ function same(one: string, other: string): boolean {
   return one.toLowerCase() === other.toLowerCase();
 }
 
+/** An invite still open, which the server counts as having its GitHub user. */
+function open(invite: RemotePeople['invites'][number], now: number): boolean {
+  return invite.usedAt === undefined && invite.expiresAt > now;
+}
+
+/**
+ * The GitHub person a typed username names, for this email, or what to say under the field. GitHub gives their account's ID, which
+ * a rename keeps; one person here has each, so a GitHub user someone else has, or an open invite for someone else, is refused.
+ */
+export async function lookUpGitHubUser(typed: string, email: string, people: RemotePeople | undefined, now: number,
+  find: (login: string) => Promise<RemoteGitHubUser | null>): Promise<RemoteGitHubUser | string> {
+  const login = typed.trim().replace(/^@/, '');
+  if (!GITHUB_LOGIN.test(login)) return 'Enter their GitHub username, like octocat.';
+  let user: RemoteGitHubUser | null;
+  try { user = await find(login); }
+  catch { return `GitHub couldn’t be asked about ${login}. Try again.`; }
+  if (user === null) return `GitHub has no person named ${login}.`;
+  const found = user;
+  const other = [...people?.people ?? [], ...people?.invites.filter(invite => open(invite, now)) ?? []]
+    .find(one => one.github?.id === found.id && !same(one.email, email));
+  return other === undefined ? found : `${found.login} is ${other.email} here already.`;
+}
+
 /** What joining with a code the server took means, before anything is sent: an invite's, or the setup line that makes the first admin. */
 export function JoinReview({ review, macName, busy, onCancel, onJoin }: {
   review: RemoteReview; macName: string; busy: boolean; onCancel: () => void; onJoin: () => void;
 }) {
-  const { email, admin, invitedBy } = review.invitation;
+  const { email, admin, invitedBy, github } = review.invitation;
   const { client = false } = useRemoteHost();
   return <SettingsCard footer={<Foot>
     <span>{client ? '' : 'Your iPhones join through this Mac. Nothing to type on them.'}</span>
@@ -156,10 +179,10 @@ export function JoinReview({ review, macName, busy, onCancel, onJoin }: {
   </Foot>}>
     <TileRow tile={<Tile><Server {...icon} /></Tile>} title={addressText(review)}
       sub={admin ? `From the setup line. You become its first admin, ${email}, with ${macName} as your first device.`
-        : `${macName} joins as ${email}${invitedBy === undefined ? '' : `, invited by ${invitedBy}`}.`} />
+        : `${macName} joins as ${email}${github === undefined ? '' : `, ${github.login} on GitHub`}${invitedBy === undefined ? '' : `, invited by ${invitedBy}`}.`} />
     {admin && <SettingsRow title="Who gets in" subtitle="Only people you or another admin invite. Knowing the address lets nobody in." />}
     <SettingsRow title="What goes through it" subtitle="Messages between your devices, sealed so only the device each is for can open it." />
-    <SettingsRow title="What the server can see" subtitle="Your email, your devices’ names, which devices talk, when, and how big each message is. It can’t read them." />
+    <SettingsRow title="What the server can see" subtitle="Your email, your GitHub username, your devices’ names, which devices talk, when, and how big each message is. It can’t read them." />
     <SettingsRow title="Where the work runs" subtitle={client ? 'On your Cloud host. This computer keeps only its keys.'
       : 'On this Mac. What the iPhone shows travels through the server sealed, as it travels through iCloud today.'} />
     <SettingsRow title="Stopping" subtitle={client ? 'Any time, with Remove.' : 'Any time, with Remove. iCloud keeps working.'} />
@@ -168,7 +191,8 @@ export function JoinReview({ review, macName, busy, onCancel, onJoin }: {
 
 /** Everyone with an account here, a person's devices when opened, and the open invites, for an admin. */
 function People({ people, you, now, busy, act, ask, newLink }: {
-  people: RemotePeople; you: string; now: number; busy: boolean; act: RemoteActions; ask: (asking: Asking) => void; newLink: (email: string) => void;
+  people: RemotePeople; you: string; now: number; busy: boolean; act: RemoteActions; ask: (asking: Asking) => void;
+  newLink: (email: string, github?: RemoteGitHubUser) => void;
 }) {
   const [opened, setOpened] = useState<string | null>(null);
   // The server always keeps one admin, so the last one can't step down.
@@ -176,35 +200,39 @@ function People({ people, you, now, busy, act, ask, newLink }: {
   return <>
     <Section>People</Section>
     <SettingsCard footer={<Foot>
-      <span>Invites work once, for 7 days, for the email you name. Admins never see anyone’s tasks, prompts or code.</span>
-      <Outline disabled={busy} onClick={() => ask({ kind: 'invite', email: '', asked: null })}>Invite someone</Outline>
+      <span>Invites work once, for 7 days, for the email and GitHub username you name. Admins never see anyone’s tasks, prompts or code.</span>
+      <Outline disabled={busy} onClick={() => ask({ kind: 'invite', email: '', login: '', asked: null })}>Invite someone</Outline>
     </Foot>}>
       {people.people.map(person => {
         const me = same(person.email, you);
         const opens = !me && person.devices.length > 0;
-        const open = opens && opened === person.email;
+        const unfolded = opens && opened === person.email;
+        const handle = person.github === undefined ? undefined : `@${person.github.login}`;
         return <Fragment key={person.email}>
           <TileRow tile={<Tile><User {...icon} /></Tile>}
-            title={opens ? <button type="button" className="remote-person" aria-expanded={open} onClick={() => setOpened(open ? null : person.email)}>
-              {person.email}{open && <ChevronDown {...icon} />}
+            title={opens ? <button type="button" className="remote-person" aria-expanded={unfolded} onClick={() => setOpened(unfolded ? null : person.email)}>
+              {person.email}{unfolded && <ChevronDown {...icon} />}
             </button> : person.email}
-            sub={me ? `You · ${person.admin ? 'admin' : 'member'} · ${devicesText(person.devices.length)}`
-              : `${person.admin ? 'Admin' : 'Member'} · ${devicesText(person.devices.length)} · joined ${day(person.joinedAt)}`}>
+            sub={me ? `You · ${handle ?? 'no GitHub username'} · ${person.admin ? 'admin' : 'member'} · ${devicesText(person.devices.length)}`
+              : `${handle ?? 'No GitHub username'} · ${person.admin ? 'Admin' : 'Member'} · ${devicesText(person.devices.length)} · joined ${day(person.joinedAt)}`}>
+            {/* The setup line names nobody on GitHub, so the first admin adds their own. */}
+            {person.github === undefined && <Outline disabled={busy} onClick={() => ask({ kind: 'github', email: person.email, you: me })}>Add GitHub username</Outline>}
             {me ? person.admin && admins > 1 ? <Outline disabled={busy} onClick={() => void act.manage('member', person.email)}>Step down</Outline> : undefined : <>
               {person.admin ? <Outline disabled={busy} onClick={() => void act.manage('member', person.email)}>Make member</Outline>
                 : <Outline disabled={busy} onClick={() => ask({ kind: 'admin', email: person.email })}>Make admin</Outline>}
               <Outline disabled={busy} onClick={() => ask({ kind: 'person', email: person.email, devices: person.devices.length })}>Remove</Outline>
             </>}
           </TileRow>
-          {open && person.devices.map(device => <TileRow key={device.deviceID} indent tile={<DeviceTile kind={device.kind} />} title={device.name}
+          {unfolded && person.devices.map(device => <TileRow key={device.deviceID} indent tile={<DeviceTile kind={device.kind} />} title={device.name}
             sub={`Joined ${day(device.joinedAt)}`}>
             <Outline disabled={busy} onClick={() => ask({ kind: 'device', deviceID: device.deviceID, name: device.name })}>Remove</Outline>
           </TileRow>)}
         </Fragment>;
       })}
-      {people.invites.filter(invite => invite.usedAt === undefined && invite.expiresAt > now).map(invite =>
-        <TileRow key={invite.email} tile={<Tile><Mail {...icon} /></Tile>} title={invite.email} sub={`Invited ${day(invite.madeAt)} · ends ${day(invite.expiresAt)}`}>
-          <Outline disabled={busy} onClick={() => newLink(invite.email)}>New link</Outline>
+      {people.invites.filter(invite => open(invite, now)).map(invite =>
+        <TileRow key={invite.email} tile={<Tile><Mail {...icon} /></Tile>} title={invite.email}
+          sub={`${invite.github === undefined ? '' : `@${invite.github.login} · `}Invited ${day(invite.madeAt)} · ends ${day(invite.expiresAt)}`}>
+          <Outline disabled={busy} onClick={() => newLink(invite.email, invite.github)}>New link</Outline>
           <Outline disabled={busy} onClick={() => void act.manage('uninvite', invite.email)}>Cancel invite</Outline>
         </TileRow>)}
     </SettingsCard>
@@ -212,15 +240,19 @@ function People({ people, you, now, busy, act, ask, newLink }: {
 }
 
 /**
- * Makes an invite for an email, then shows its link to send. Only this Mac ever has the link: the server keeps a hash. Its own
- * dialog, since once the invite is made the only way on is Done, and a Cancel there would read as cancelling the invite.
+ * Makes an invite for an email and a GitHub username, then shows its link to send. Only this Mac ever has the link: the server keeps
+ * a hash. Its own dialog, since once the invite is made the only way on is Done, and a Cancel there would read as cancelling the invite.
  */
-function InviteDialog({ start, people, invited, busy, act, onClose }: {
-  start: { email: string; asked: Asked | null }; people?: RemotePeople; invited: RemoteServerStatus['invited']; busy: boolean; act: RemoteActions; onClose: () => void;
+function InviteDialog({ start, people, invited, now, busy, act, onClose }: {
+  start: { email: string; login: string; asked: Asked | null }; people?: RemotePeople; invited: RemoteServerStatus['invited']; now: number; busy: boolean;
+  act: RemoteActions; onClose: () => void;
 }) {
+  const { findGitHubUser } = useRemoteHost();
   const dialog = useRef<HTMLDialogElement>(null);
   const [email, setEmail] = useState(start.email);
+  const [login, setLogin] = useState(start.login);
   const [asked, setAsked] = useState(start.asked);
+  const [looking, setLooking] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   useEffect(() => {
@@ -235,9 +267,13 @@ function InviteDialog({ start, people, invited, busy, act, onClose }: {
     // The server makes no invite for someone with devices here already; they add a device by asking instead.
     if (people?.people.some(person => same(person.email, mail) && person.devices.length > 0)) return setNote(`${mail} has an account here already.`);
     setNote(null);
+    setLooking(true);
     const before = invited?.code;
-    void act.manage('invite', mail).then(sent => sent ? setAsked({ email: mail, before }) : setNote('That invite wasn’t made. Try again.'));
+    void lookUpGitHubUser(login, mail, people, now, findGitHubUser).then(found => typeof found === 'string' ? setNote(found)
+      : act.manage('invite', mail, found).then(sent => sent ? setAsked({ email: mail, before }) : setNote('That invite wasn’t made. Try again.')))
+      .finally(() => setLooking(false));
   };
+  const enter = (event: KeyboardEvent<HTMLInputElement>) => { if (event.key === 'Enter' && asked === null && !busy && !looking) make(); };
   return <dialog ref={dialog} className="setw-dialog remote-dialog" aria-labelledby="remote-invite-title" onCancel={event => { event.preventDefault(); onClose(); }}>
     <div className="setw-dialog-head">
       <span id="remote-invite-title">Invite someone</span>
@@ -246,7 +282,10 @@ function InviteDialog({ start, people, invited, busy, act, onClose }: {
     <div className="setw-dialog-body">
       <label className="setw-field-label" htmlFor="remote-invite-email">Their email</label>
       <input id="remote-invite-email" type="email" placeholder="name@example.com" value={email} readOnly={asked !== null} spellCheck={false} aria-invalid={note !== null}
-        onChange={event => { setEmail(event.target.value); setNote(null); }} onKeyDown={event => { if (event.key === 'Enter' && asked === null && !busy) make(); }} />
+        onChange={event => { setEmail(event.target.value); setNote(null); }} onKeyDown={enter} />
+      <label className="setw-field-label" htmlFor="remote-invite-github">Their GitHub username</label>
+      <input id="remote-invite-github" placeholder="octocat" value={login} readOnly={asked !== null} spellCheck={false} autoCapitalize="off" autoCorrect="off"
+        aria-invalid={note !== null} onChange={event => { setLogin(event.target.value); setNote(null); }} onKeyDown={enter} />
       {note !== null && <Note>{note}</Note>}
       {made !== null && <>
         <label className="setw-field-label" htmlFor="remote-invite-link">Invite link</label>
@@ -260,10 +299,32 @@ function InviteDialog({ start, people, invited, busy, act, onClose }: {
     <div className="setw-dialog-foot">
       {made !== null ? <Primary onClick={onClose}>Done</Primary> : <>
         <Outline onClick={onClose}>Cancel</Outline>
-        <Primary disabled={busy || asked !== null} onClick={make}>Make invite</Primary>
+        <Primary disabled={busy || looking || asked !== null} onClick={make}>Make invite</Primary>
       </>}
     </div>
   </dialog>;
+}
+
+/** Says who someone with an account is on GitHub, as an invite does for someone new. */
+function GitHubDialog({ email, you, people, now, busy, act, onClose }: {
+  email: string; you: boolean; people?: RemotePeople; now: number; busy: boolean; act: RemoteActions; onClose: () => void;
+}) {
+  const { Dialog, findGitHubUser } = useRemoteHost();
+  const [login, setLogin] = useState('');
+  const [looking, setLooking] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const save = () => {
+    setLooking(true);
+    void lookUpGitHubUser(login, email, people, now, findGitHubUser).then(found => typeof found === 'string' ? setNote(found)
+      : act.manage('github', email, found).then(sent => sent ? onClose() : setNote('That wasn’t saved. Try again.')))
+      .finally(() => setLooking(false));
+  };
+  return <Dialog title={you ? 'Add your GitHub username' : `Add ${email}’s GitHub username`} confirmLabel="Add" confirmDisabled={busy || looking} onCancel={onClose} onConfirm={save}>
+    <label className="setw-field-label" htmlFor="remote-github">GitHub username</label>
+    <input id="remote-github" placeholder="octocat" value={login} spellCheck={false} autoCapitalize="off" autoCorrect="off" aria-invalid={note !== null}
+      onChange={event => { setLogin(event.target.value); setNote(null); }} onKeyDown={event => { if (event.key === 'Enter' && !busy && !looking) save(); }} />
+    {note !== null && <Note>{note}</Note>}
+  </Dialog>;
 }
 
 /**
@@ -343,9 +404,9 @@ export function RemoteServerContents({ status, now, macName, busy, retrying, act
     setNote(null);
     void act.join({ ...parsed, email: mail, name: macName });
   };
-  const newLink = (mail: string) => {
-    setAsking({ kind: 'invite', email: mail, asked: { email: mail, before: status?.invited?.code } });
-    void act.manage('invite', mail).then(sent => { if (!sent) close(); });
+  const newLink = (mail: string, github?: RemoteGitHubUser) => {
+    setAsking({ kind: 'invite', email: mail, login: github?.login ?? '', asked: { email: mail, before: status?.invited?.code } });
+    void act.manage('invite', mail, github).then(sent => { if (!sent) close(); });
   };
 
   let body: ReactNode;
@@ -526,7 +587,8 @@ export function RemoteServerContents({ status, now, macName, busy, retrying, act
       <p className="remote-text remote-quiet">To come back, they need a new invite.</p>
     </Dialog>}
     {asking?.kind === 'invite'
-      && <InviteDialog start={asking} people={status?.people} invited={status?.invited} busy={busy} act={act} onClose={close} />}
+      && <InviteDialog start={asking} people={status?.people} invited={status?.invited} now={now} busy={busy} act={act} onClose={close} />}
+    {asking?.kind === 'github' && <GitHubDialog email={asking.email} you={asking.you} people={status?.people} now={now} busy={busy} act={act} onClose={close} />}
   </>;
 }
 
@@ -587,7 +649,7 @@ export function useRemoteServer() {
     compare: deviceID => bridge.compareRemoteDevice(deviceID).then(() => true, () => false),
     confirm: digits => run(() => bridge.confirmRemoteDigits(digits)),
     decide: (deviceID, choice) => run(() => bridge.decideRemoteDevice(deviceID, choice)),
-    manage: (action, email) => run(() => bridge.manageRemotePerson(action, email)),
+    manage: (action, email, github) => run(() => bridge.manageRemotePerson(action, email, github)),
     openHost: deviceID => {
       setActionError(null);
       return bridge.openRemoteHost(deviceID).catch(failure => setActionError(failureText(failure)));

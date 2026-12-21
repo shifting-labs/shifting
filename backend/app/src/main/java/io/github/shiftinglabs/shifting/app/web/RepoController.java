@@ -14,6 +14,7 @@
 package io.github.shiftinglabs.shifting.app.web;
 
 import com.google.common.collect.ImmutableList;
+import io.github.shiftinglabs.shifting.app.repository.github.GitHubAccountClient;
 import io.github.shiftinglabs.shifting.app.service.RepoService;
 import io.github.shiftinglabs.shifting.app.workspace.RepositorySearchResult;
 import io.github.shiftinglabs.shifting.app.workspace.WorkspaceRepositoryService;
@@ -54,6 +55,12 @@ public class RepoController
     public UserProfile getProfile(@PathVariable String login)
     {
         return repos.getUserProfile(login);
+    }
+
+    @GetMapping("/profile/{login}/identity")
+    public GitHubAccountClient.UserIdentity getIdentity(@PathVariable String login)
+    {
+        return repos.getUserIdentity(login);
     }
 
     @GetMapping("/contribution-graph")

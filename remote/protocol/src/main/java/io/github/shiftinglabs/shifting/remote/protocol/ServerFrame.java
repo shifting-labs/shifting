@@ -117,10 +117,10 @@ public sealed interface ServerFrame
 
     /**
      * Server to a checking device, before it closes: whose account the code makes, whether that's an admin's, who invited them,
-     * and when an invite ends; a setup line has no inviter and doesn't end.
+     * when an invite ends, and who the invite says they are on GitHub; a setup line has no inviter and doesn't end.
      */
     @JsonInclude(JsonInclude.Include.NON_ABSENT)
-    record Invitation(String email, boolean admin, Optional<String> invitedBy, OptionalLong expiresAt)
+    record Invitation(String email, boolean admin, Optional<String> invitedBy, OptionalLong expiresAt, Optional<GitHubUser> github)
             implements ServerFrame
     {
         public Invitation
@@ -129,6 +129,7 @@ public sealed interface ServerFrame
             requireNonNull(invitedBy, "invitedBy is null");
             invitedBy.ifPresent(ServerFrame::checkEmail);
             requireNonNull(expiresAt, "expiresAt is null");
+            requireNonNull(github, "github is null");
         }
     }
 
@@ -219,12 +220,15 @@ public sealed interface ServerFrame
     }
 
     /**
-     * Server to each device of an account, on connecting and whenever it changes: the account's email and whether it's an admin's,
-     * its first device, the devices asking to join it, its devices, the signed entries that let them in, approvals and the notes
-     * that let phones in, and the devices removed from it this past week, so a phone's Mac forgets one someone else removed.
+     * Server to each device of an account, on connecting and whenever it changes: the account's email, who an admin said it is on
+     * GitHub, and whether it's an admin's, its first device, the devices asking to join it, its devices, the signed entries that let
+     * them in, approvals and the notes that let phones in, and the devices removed from it this past week, so a phone's Mac forgets
+     * one someone else removed.
      */
+    @JsonInclude(JsonInclude.Include.NON_ABSENT)
     record Account(
             String email,
+            Optional<GitHubUser> github,
             boolean admin,
             @JsonProperty("rootID") UUID rootId,
             List<Waiting> waiting,
@@ -236,6 +240,7 @@ public sealed interface ServerFrame
         public Account
         {
             checkEmail(email);
+            requireNonNull(github, "github is null");
             requireNonNull(rootId, "rootId is null");
             waiting = ImmutableList.copyOf(waiting);
             devices = ImmutableList.copyOf(devices);
@@ -317,40 +322,55 @@ public sealed interface ServerFrame
             checkArgument(people.size() <= 256 && invites.size() <= 256, "Too many people");
         }
 
-        public record Person(String email, boolean admin, long joinedAt, List<Account.Device> devices)
+        @JsonInclude(JsonInclude.Include.NON_ABSENT)
+        public record Person(String email, Optional<GitHubUser> github, boolean admin, long joinedAt, List<Account.Device> devices)
         {
             public Person
             {
                 checkEmail(email);
+                requireNonNull(github, "github is null");
                 devices = ImmutableList.copyOf(devices);
             }
         }
 
         @JsonInclude(JsonInclude.Include.NON_ABSENT)
-        public record Invite(String email, long madeAt, long expiresAt, OptionalLong usedAt)
+        public record Invite(String email, Optional<GitHubUser> github, long madeAt, long expiresAt, OptionalLong usedAt)
         {
             public Invite
             {
                 checkEmail(email);
+                requireNonNull(github, "github is null");
                 requireNonNull(usedAt, "usedAt is null");
             }
         }
     }
 
-    /** An admin's device to server: invite someone or cancel their invite, make them an admin or a member, or remove them and their devices. */
-    record Manage(Action action, String email)
+    /**
+     * An admin's device to server: invite someone, naming who they are on GitHub, or cancel their invite; say who someone with an
+     * account is on GitHub; make them an admin or a member; or remove them and their devices.
+     */
+    @JsonInclude(JsonInclude.Include.NON_ABSENT)
+    record Manage(Action action, String email, Optional<GitHubUser> github)
             implements ServerFrame
     {
         public Manage
         {
             requireNonNull(action, "action is null");
             checkEmail(email);
+            requireNonNull(github, "github is null");
+            checkArgument(action == Action.GITHUB ? github.isPresent() : github.isEmpty() || action == Action.INVITE, "Only an invite or a GitHub change names a GitHub user");
+        }
+
+        public Manage(Action action, String email)
+        {
+            this(action, email, Optional.empty());
         }
 
         public enum Action
         {
             @JsonProperty("invite") INVITE,
             @JsonProperty("uninvite") UNINVITE,
+            @JsonProperty("github") GITHUB,
             @JsonProperty("admin") ADMIN,
             @JsonProperty("member") MEMBER,
             @JsonProperty("remove") REMOVE

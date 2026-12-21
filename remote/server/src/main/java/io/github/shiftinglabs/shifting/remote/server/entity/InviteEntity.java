@@ -13,6 +13,7 @@
  */
 package io.github.shiftinglabs.shifting.remote.server.entity;
 
+import io.github.shiftinglabs.shifting.remote.protocol.GitHubUser;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
@@ -28,8 +29,8 @@ import static com.google.common.base.Preconditions.checkState;
 import static java.util.Objects.requireNonNull;
 
 /**
- * An admin's invite for one email, by its code's SHA-256 only: good once, until it expires. A used one stays a while, so admins
- * see who used it and when.
+ * An admin's invite for one email, and who the admin says that person is on GitHub, by its code's SHA-256 only: good once, until
+ * it expires. A used one stays a while, so admins see who used it and when.
  */
 @Entity
 @Table(name = "invite", indexes = @Index(name = "ix_invite_email", columnList = "email"))
@@ -42,6 +43,12 @@ public class InviteEntity
     @Column(nullable = false)
     private String email;
 
+    @Getter(AccessLevel.NONE)
+    @Column(name = "github_id")
+    private Long githubId;
+    @Getter(AccessLevel.NONE)
+    @Column(name = "github_login")
+    private String githubLogin;
     @Getter(AccessLevel.NONE)
     @Column(name = "made_by")
     private String madeBy;
@@ -59,13 +66,20 @@ public class InviteEntity
     protected InviteEntity() {}
 
     /** {@code madeBy} is the admin's email, or empty for the server's command line. */
-    public InviteEntity(String hash, String email, Optional<String> madeBy, long madeAt, long expiresAt)
+    public InviteEntity(String hash, String email, Optional<GitHubUser> github, Optional<String> madeBy, long madeAt, long expiresAt)
     {
         this.hash = requireNonNull(hash, "hash is null");
         this.email = AccountEntity.normalized(email);
+        this.githubId = github.map(GitHubUser::id).orElse(null);
+        this.githubLogin = github.map(GitHubUser::login).orElse(null);
         this.madeBy = madeBy.orElse(null);
         this.madeAt = madeAt;
         this.expiresAt = expiresAt;
+    }
+
+    public Optional<GitHubUser> getGitHub()
+    {
+        return githubId == null ? Optional.empty() : Optional.of(new GitHubUser(githubId, githubLogin));
     }
 
     public Optional<String> getMadeBy()

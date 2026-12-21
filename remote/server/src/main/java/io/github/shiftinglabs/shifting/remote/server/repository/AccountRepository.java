@@ -24,6 +24,8 @@ public interface AccountRepository
 {
     Optional<AccountEntity> findByEmail(String email);
 
+    Optional<AccountEntity> findByGithubId(long githubId);
+
     boolean existsByAdminTrue();
 
     long countByAdminTrue();

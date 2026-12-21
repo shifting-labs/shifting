@@ -3,6 +3,10 @@
     {
       "email" : "sam@example.com",
       "expiresAt" : 2000605000000,
+      "github" : {
+        "id" : 1003,
+        "login" : "sam-example"
+      },
       "madeAt" : 2000000200000
     }
   ],
@@ -24,6 +28,10 @@
         }
       ],
       "email" : "admin@example.com",
+      "github" : {
+        "id" : 1001,
+        "login" : "admin-example"
+      },
       "joinedAt" : 1999990000000
     },
     {
@@ -37,6 +45,10 @@
         }
       ],
       "email" : "jane@example.com",
+      "github" : {
+        "id" : 1002,
+        "login" : "jane-example"
+      },
       "joinedAt" : 2000000100000
     }
   ],

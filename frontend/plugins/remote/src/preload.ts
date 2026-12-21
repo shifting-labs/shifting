@@ -28,7 +28,7 @@ export function createRemoteBridge(ipcRenderer: Pick<IpcRenderer, 'invoke'> & { 
     compareRemoteDevice: deviceID => ipcRenderer.invoke('remote:compare', deviceID),
     confirmRemoteDigits: digits => ipcRenderer.invoke('remote:confirm', digits),
     decideRemoteDevice: (deviceID, choice) => ipcRenderer.invoke('remote:decide', deviceID, choice),
-    manageRemotePerson: (action, email) => ipcRenderer.invoke('remote:manage', action, email),
+    manageRemotePerson: (action, email, github) => ipcRenderer.invoke('remote:manage', action, email, github),
     openRemoteHost: deviceID => ipcRenderer.invoke('remote:open-host', deviceID),
   };
 }

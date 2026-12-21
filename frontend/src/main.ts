@@ -15,6 +15,7 @@
 import { chooseWork, clientBackend, clientHost, clientLink as clientLinkHelper, firstStart, guardClientCalls, isClient, workRuns } from './clientMode';
 import { fetchPart, listParts, needsPart, onPartProgress, PART_NAMES, removePart, settleParts } from './parts';
 import { backendJson, backendJsonIfChanged, sharedRead } from './backendJson';
+import { BackendHttpError } from './backendHttpError';
 import type { JiraLocation } from './jira/contracts';
 import { registerJiraIpc } from '@shifting/jira/main';
 import {
@@ -2956,6 +2957,13 @@ function registerIpc(): void {
   ipcMain.handle('repos:profile', () => backendJson(`${backendBase()}/api/profile`));
   ipcMain.handle('repos:user-profile', (_event, login: string) =>
     backendJson(`${backendBase()}/api/profile/${encodeURIComponent(login)}`));
+  // GitHub answers 404 for nobody by that name, and the backend 400 for an organization: neither is a person.
+  ipcMain.handle('repos:github-user', (_event, login: string) =>
+    backendJson<{ id: number; login: string }>(`${backendBase()}/api/profile/${encodeURIComponent(login)}/identity`)
+      .then(({ id, login: name }) => ({ id, login: name }), (failure: unknown) => {
+        if (failure instanceof BackendHttpError && (failure.status === 404 || failure.status === 400)) return null;
+        throw failure;
+      }));
   ipcMain.handle('repos:contribution', (_event, login: string) =>
     backendJson(`${backendBase()}/api/contribution-graph?${new URLSearchParams({ login })}`));
   ipcMain.handle('repos:contribution-day', (_event, login: string, date: string) =>

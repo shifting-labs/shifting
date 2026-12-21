@@ -85,7 +85,7 @@ it moves before it moves anything, and turning it off deletes what moved.
 | What you turn on | Where tasks run | What leaves your Mac | Who can read it |
 | --- | --- | --- | --- |
 | Nothing | your Mac | calls to GitHub and your model providers, and your private iCloud | you, and those services |
-| Messages through a server | your Mac | sealed messages, with device IDs, times and sizes, and which ones are status or notifications; when the Mac goes to sleep; your email and the Mac's name; your iPhone's push token, and a token for each Live Activity it shows, with that activity's phase, step count and start time | the server can't read messages; it sees who talks to whom, keeps a message, sealed, on its disk for up to a day until its device takes it, and keeps the push token a week after your iPhone last connects, and a Live Activity's token until it ends, 12 hours at most |
+| Messages through a server | your Mac | sealed messages, with device IDs, times and sizes, and which ones are status or notifications; when the Mac goes to sleep; your email, your GitHub username as an admin named it, and the Mac's name; your iPhone's push token, and a token for each Live Activity it shows, with that activity's phase, step count and start time | the server can't read messages; it sees who talks to whom, keeps a message, sealed, on its disk for up to a day until its device takes it, and keeps the push token a week after your iPhone last connects, and a Live Activity's token until it ends, 12 hours at most |
 | Tasks on a server | the server, for the repositories you pick | those repositories' code; the tasks' prompts, steps and results; agent sign-ins; a GitHub token | whoever runs the server |
 | Work on your Cloud host | the server, for everything | everything the app works on; the computer keeps only its keys and settings | whoever runs the server |
 
@@ -145,8 +145,12 @@ Let's Encrypt and renews by itself.
   new one, then approve it under **Waiting for you** on your Mac or your
   iPhone.
 - **Other people** need an invite: **Invite someone** under **People** on your
-  Mac, or `docker compose exec server shifting-server invite them@example.com`
-  on the server. An invite works once, within 7 days.
+  Mac, with their email and GitHub username, or
+  `docker compose exec server shifting-server invite them@example.com` on the
+  server. An invite works once, within 7 days. Your Mac checks the username
+  on GitHub, and each GitHub user is one person on the server.
+- **Your own GitHub username**, and that of anyone invited from the server's
+  command line, goes in with **Add GitHub username** under **People**.
 
 ### Turn on the Cloud host
 

@@ -25,6 +25,8 @@ public interface InviteRepository
 {
     List<InviteEntity> findByEmail(String email);
 
+    List<InviteEntity> findByGithubId(long githubId);
+
     List<InviteEntity> findAllByOrderByMadeAt();
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)

@@ -76,7 +76,7 @@ public class Commands
                     out.println("Usage: shifting-server invite <email>");
                     return 2;
                 }
-                Optional<Invited> invited = devices.invite(Optional.empty(), email.get());
+                Optional<Invited> invited = devices.invite(Optional.empty(), email.get(), Optional.empty());
                 if (invited.isEmpty()) {
                     out.println(email.get() + " already has devices here; they add another by asking from it");
                     return 1;

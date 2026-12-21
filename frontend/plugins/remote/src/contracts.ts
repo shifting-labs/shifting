@@ -26,10 +26,14 @@ export type RemoteAccount = {
   devices: { deviceID: string; name: string; kind: RemoteDeviceKind; joinedAt: number; approvedBy?: string; thisDevice: boolean; online: boolean }[];
 };
 
-/** What an admin's Mac sees: everyone with an account and their devices, and the invites. */
+/** Who a person is on GitHub, as an admin named them: the ID GitHub gave their account, which a rename keeps, and their username. */
+export type RemoteGitHubUser = { id: number; login: string };
+
+/** What an admin's Mac sees: everyone with an account and their devices, and the invites, each with who they are on GitHub. */
 export type RemotePeople = {
-  people: { email: string; admin: boolean; joinedAt: number; devices: { deviceID: string; name: string; kind: RemoteDeviceKind; joinedAt: number }[] }[];
-  invites: { email: string; madeAt: number; expiresAt: number; usedAt?: number }[];
+  people: { email: string; github?: RemoteGitHubUser; admin: boolean; joinedAt: number;
+    devices: { deviceID: string; name: string; kind: RemoteDeviceKind; joinedAt: number }[] }[];
+  invites: { email: string; github?: RemoteGitHubUser; madeAt: number; expiresAt: number; usedAt?: number }[];
 };
 
 /**
@@ -62,8 +66,8 @@ export type RemoteServerStatus = {
   invited?: { email: string; code: string; expiresAt: number; link: string };
 };
 
-/** What a setup line's or an invite's code is for: whose account, whether an admin's, who invited them. */
-export type RemoteInvitation = { email: string; admin: boolean; invitedBy?: string; expiresAt?: number };
+/** What a setup line's or an invite's code is for: whose account, whether an admin's, who invited them, who they are on GitHub. */
+export type RemoteInvitation = { email: string; admin: boolean; invitedBy?: string; expiresAt?: number; github?: RemoteGitHubUser };
 
 /** A setup line's or an invite's code, with the server it's for. */
 export type RemoteServerCode = { host: string; fingerprint?: string; code: string };
@@ -71,7 +75,7 @@ export type RemoteServerCode = { host: string; fingerprint?: string; code: strin
 /** Joins with a code as an account's first device, or asks to join the account with this email as its next device. */
 export type RemoteServerJoin = { host: string; fingerprint?: string; code?: string; email?: string; name: string };
 export type RemoteChoice = 'approve' | 'decline' | 'remove';
-export type RemotePeopleAction = 'invite' | 'uninvite' | 'admin' | 'member' | 'remove';
+export type RemotePeopleAction = 'invite' | 'uninvite' | 'github' | 'admin' | 'member' | 'remove';
 
 export type RemoteBridge = {
   /** An invite link clicked in another app waits for the Remote server page. */
@@ -91,7 +95,8 @@ export type RemoteBridge = {
   /** While this Mac asks to join: its person says these digits match the other device's. */
   confirmRemoteDigits: (digits: string) => Promise<RemoteServerStatus | null>;
   decideRemoteDevice: (deviceID: string, choice: RemoteChoice) => Promise<RemoteServerStatus | null>;
-  manageRemotePerson: (action: RemotePeopleAction, email: string) => Promise<RemoteServerStatus | null>;
+  /** An invite names who the person is on GitHub; `github` says it for someone with an account. */
+  manageRemotePerson: (action: RemotePeopleAction, email: string, github?: RemoteGitHubUser) => Promise<RemoteServerStatus | null>;
   /** Opens the Cloud host's own window, or brings it forward; fails while the host isn't on the server. */
   openRemoteHost: (deviceID: string) => Promise<void>;
 };
@@ -100,6 +105,8 @@ export const HOST = /^[a-z0-9.-]+(:[0-9]{1,5})?$/;
 export const FINGERPRINT = /^[0-9A-F]{4}-[0-9A-F]{4}$/;
 export const CODE = /^[A-HJ-NP-Z2-9]{4}(-[A-HJ-NP-Z2-9]{4}){3}$/;
 export const EMAIL = /^[^@\s]+@[^@\s]+$/;
+/** GitHub's usernames: letters, digits and hyphens, at most 39, not starting with a hyphen. */
+export const GITHUB_LOGIN = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
 export const MAC_NAME = /^[^\p{Cc}]{1,64}$/u;
 
 /**

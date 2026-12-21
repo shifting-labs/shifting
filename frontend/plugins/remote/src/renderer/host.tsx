@@ -22,6 +22,8 @@ export type RemoteHost = {
   /** Opens Settings → iPhone access, which a paused server waits on. */
   openIPhoneAccess: () => void;
   openExternal: (url: string) => Promise<void>;
+  /** A GitHub person by username, with their account's ID, through this Mac's own GitHub sign-in; null when GitHub has none. */
+  findGitHubUser: (login: string) => Promise<{ id: number; login: string } | null>;
   /** A client of the account, which runs no work and has no iPhone access: the page says this computer, never this Mac or iCloud. */
   client?: boolean;
   /** The settings window's dialog, so removing asks first the way other settings do. */

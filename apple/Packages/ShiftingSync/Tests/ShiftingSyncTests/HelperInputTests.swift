@@ -112,7 +112,9 @@ private actor Answers {
     case .serverCompare(device) = try operation("serverCompare", #"{"deviceID":"\#(device)"}"#),
     case .serverConfirm("482913") = try operation("serverConfirm", #"{"digits":"482913"}"#),
     case .serverDecide(device, "remove") = try operation("serverDecide", #"{"deviceID":"\#(device)","choice":"remove"}"#),
-    case .serverManage("admin", "jane@example.com") = try operation("serverManage", #"{"action":"admin","email":"jane@example.com"}"#)
+    case .serverManage("admin", "jane@example.com", nil) = try operation("serverManage", #"{"action":"admin","email":"jane@example.com"}"#),
+    case .serverManage("invite", "jane@example.com", GitHubUser(id: 1002, login: "jane-example")) =
+    try operation("serverManage", #"{"action":"invite","email":"jane@example.com","github":{"id":1002,"login":"jane-example"}}"#)
   else { throw HelperError.invalidRequest }
   #expect(try operation("serverRetry").isLink && operation("serverDecide", #"{"deviceID":"\#(device)","choice":"approve"}"#).isLink)
   for payload in [#"{"host":"Shifting.Example.com","email":"a@b","name":"Mac"}"#, #"{"email":"a@b"}"#, #"{"host":"a.example","name":"Mac"}"#,
@@ -127,6 +129,10 @@ private actor Answers {
                           ("serverDecide", #"{"deviceID":"\#(device)"}"#), ("serverDecide", #"{"deviceID":"\#(device)","choice":"approve","more":1}"#),
                           ("serverDecide", #"{"macID":"\#(device)","choice":"approve"}"#), ("serverCompare", #"{"deviceID":"me"}"#), ("serverConfirm", #"{"digits":"48291"}"#), ("serverConfirm", #"{"digits":"482 913"}"#),
                           ("serverManage", #"{"action":"promote","email":"jane@example.com"}"#), ("serverManage", #"{"action":"admin","email":"jane"}"#),
+                          ("serverManage", #"{"action":"github","email":"jane@example.com"}"#),
+                          ("serverManage", #"{"action":"admin","email":"jane@example.com","github":{"id":1002,"login":"jane-example"}}"#),
+                          ("serverManage", #"{"action":"github","email":"jane@example.com","github":{"id":1002,"login":"-jane"}}"#),
+                          ("serverManage", #"{"action":"github","email":"jane@example.com","github":{"id":0,"login":"jane-example"}}"#),
                           ("checkServerCode", #"{"host":"shifting.example.com","code":"abcd-efgh-jklm-npqr"}"#),
                           ("checkServerCode", #"{"code":"WXYZ-2345-6789-ABCD"}"#)]
   {

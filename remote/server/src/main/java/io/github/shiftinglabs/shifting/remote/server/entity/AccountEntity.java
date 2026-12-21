@@ -13,24 +13,30 @@
  */
 package io.github.shiftinglabs.shifting.remote.server.entity;
 
+import io.github.shiftinglabs.shifting.remote.protocol.GitHubUser;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Index;
 import jakarta.persistence.Table;
+import lombok.AccessLevel;
 import lombok.Getter;
 
 import java.util.Locale;
+import java.util.Optional;
 import java.util.UUID;
 
 import static java.util.Objects.requireNonNull;
 
 /**
- * One person on this server, by email: whether they're an admin, and their account's first device, which every entry in the
- * account's list leads back to. Starting the account again, from an invite or the setup line, makes a new first device.
+ * One person on this server, by email: who an admin said they are on GitHub, whether they're an admin, and their account's first
+ * device, which every entry in the account's list leads back to. Starting the account again, from an invite or the setup line,
+ * makes a new first device.
  */
 @Entity
-@Table(name = "account", indexes = @Index(name = "ux_account_email", columnList = "email", unique = true))
+@Table(name = "account", indexes = {
+        @Index(name = "ux_account_email", columnList = "email", unique = true),
+        @Index(name = "ux_account_github", columnList = "github_id", unique = true)})
 @Getter
 public class AccountEntity
 {
@@ -40,6 +46,12 @@ public class AccountEntity
     @Column(nullable = false)
     private String email;
 
+    @Getter(AccessLevel.NONE)
+    @Column(name = "github_id")
+    private Long githubId;
+    @Getter(AccessLevel.NONE)
+    @Column(name = "github_login")
+    private String githubLogin;
     @Column(nullable = false)
     private boolean admin;
 
@@ -64,6 +76,17 @@ public class AccountEntity
     public static String normalized(String email)
     {
         return requireNonNull(email, "email is null").toLowerCase(Locale.ROOT);
+    }
+
+    public Optional<GitHubUser> getGitHub()
+    {
+        return githubId == null ? Optional.empty() : Optional.of(new GitHubUser(githubId, githubLogin));
+    }
+
+    public void github(GitHubUser github)
+    {
+        this.githubId = github.id();
+        this.githubLogin = github.login();
     }
 
     public void admin(boolean admin)

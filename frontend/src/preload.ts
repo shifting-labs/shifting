@@ -321,6 +321,7 @@ const bridge: Bridge = {
   getRepositoryAvatar: invoke('repos:avatar'),
   getUserProfile: invoke('repos:profile'),
   getGitHubUserProfile: invoke('repos:user-profile'),
+  findGitHubUser: invoke('repos:github-user'),
   getContributionCalendar: invoke('repos:contribution'),
   getUserCommitsOnDate: invoke('repos:contribution-day'),
   fetchGitHubIssuePreview: invoke('repos:issue-preview'),

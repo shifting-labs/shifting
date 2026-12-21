@@ -60,8 +60,9 @@ public struct HelperRequest: Decodable, Sendable {
     case serverConfirm(digits: String)
     /// Approve or decline a device asking to join this Mac's account, or remove one of its devices; an admin may remove anyone's.
     case serverDecide(deviceID: UUID, choice: String)
-    /// An admin invites someone or cancels their invite, makes them an admin or a member, or removes them.
-    case serverManage(action: String, email: String)
+    /// An admin invites someone, naming who they are on GitHub, or cancels their invite; says who someone with an account is on
+    /// GitHub; makes them an admin or a member; or removes them.
+    case serverManage(action: String, email: String, github: GitHubUser?)
     /// A task host's phones: the phones of its owner's account, as its list says once checked back to the account's first device.
     case accountPhones
     /// A task host's backend calls from its account's computers, oldest first, as many as one answer line holds.
@@ -224,11 +225,14 @@ public struct HelperRequest: Decodable, Sendable {
       guard ["approve", "decline", "remove"].contains(choice) else { throw HelperError.invalidRequest }
       operation = try .serverDecide(deviceID: payload.decode(UUID.self, forKey: Field("deviceID")), choice: choice)
     case "serverManage":
-      guard keys == ["action", "email"] else { throw HelperError.invalidRequest }
+      guard keys == ["action", "email"] || keys == ["action", "email", "github"] else { throw HelperError.invalidRequest }
       let action = try payload.decode(String.self, forKey: Field("action"))
       let email = try payload.decode(String.self, forKey: Field("email"))
-      guard ["invite", "uninvite", "admin", "member", "remove"].contains(action), Self.isEmail(email) else { throw HelperError.invalidRequest }
-      operation = .serverManage(action: action, email: email)
+      let github = try payload.decodeIfPresent(GitHubUser.self, forKey: Field("github"))
+      guard ["invite", "uninvite", "github", "admin", "member", "remove"].contains(action), Self.isEmail(email), github?.valid ?? true,
+            action == "github" ? github != nil : github == nil || action == "invite"
+      else { throw HelperError.invalidRequest }
+      operation = .serverManage(action: action, email: email, github: github)
     case "linkAnswer":
       guard keys.isSubset(of: ["callID", "to", "part", "response", "body", "end", "failed"]) else { throw HelperError.invalidRequest }
       let answer = try root.decode(HelperAnswer.self, forKey: Field("payload"))
@@ -602,25 +606,44 @@ public struct HelperServerInvite: Encodable, Equatable, Sendable {
   }
 }
 
-/// What a setup line's or an invite's code is for: whose account it makes, whether that's an admin's, who invited them, and when
-/// an invite ends.
+/// Who a person is on GitHub, as an admin named them: the ID GitHub gave their account, which a rename keeps, and their username
+/// when the admin's Mac looked it up.
+public struct GitHubUser: Codable, Equatable, Sendable {
+  public let id: Int64
+  public let login: String
+
+  public init(id: Int64, login: String) {
+    self.id = id
+    self.login = login
+  }
+
+  /// GitHub's usernames: letters, digits and hyphens, at most 39, not starting with a hyphen.
+  public var valid: Bool {
+    id > 0 && login.range(of: #"^[A-Za-z0-9][A-Za-z0-9-]{0,38}$"#, options: .regularExpression) != nil
+  }
+}
+
+/// What a setup line's or an invite's code is for: whose account it makes, whether that's an admin's, who invited them, when an
+/// invite ends, and who the invite says they are on GitHub.
 public struct ServerInvitation: Codable, Equatable, Sendable {
   public let email: String
   public let admin: Bool
   public let invitedBy: String?
   public let expiresAt: Int64?
+  public let github: GitHubUser?
 
-  public init(email: String, admin: Bool, invitedBy: String? = nil, expiresAt: Int64? = nil) {
+  public init(email: String, admin: Bool, invitedBy: String? = nil, expiresAt: Int64? = nil, github: GitHubUser? = nil) {
     self.email = email
     self.admin = admin
     self.invitedBy = invitedBy
     self.expiresAt = expiresAt
+    self.github = github
   }
 }
 
-/// What the server tells each device of an account: its email and whether it's an admin's, its first device, the devices asking to
-/// join it, its devices, the signed entries that let them in (approvals and the notes that let phones in), and the devices removed
-/// from it this past week.
+/// What the server tells each device of an account: its email, who an admin said it is on GitHub, and whether it's an admin's, its
+/// first device, the devices asking to join it, its devices, the signed entries that let them in (approvals and the notes that let
+/// phones in), and the devices removed from it this past week.
 public struct ServerAccount: Codable, Equatable, Sendable {
   public struct Waiting: Codable, Equatable, Sendable {
     public let deviceID: UUID
@@ -662,6 +685,7 @@ public struct ServerAccount: Codable, Equatable, Sendable {
   }
 
   public let email: String
+  public let github: GitHubUser?
   public let admin: Bool
   public let rootID: UUID
   public let waiting: [Waiting]
@@ -669,8 +693,10 @@ public struct ServerAccount: Codable, Equatable, Sendable {
   public let entries: [SignedPayload]
   public let removed: [UUID]
 
-  public init(email: String, admin: Bool, rootID: UUID, waiting: [Waiting], devices: [Device], entries: [SignedPayload], removed: [UUID]) {
+  public init(email: String, github: GitHubUser? = nil, admin: Bool, rootID: UUID, waiting: [Waiting], devices: [Device], entries: [SignedPayload],
+              removed: [UUID]) {
     self.email = email
+    self.github = github
     self.admin = admin
     self.rootID = rootID
     self.waiting = waiting
@@ -684,6 +710,7 @@ public struct ServerAccount: Codable, Equatable, Sendable {
 public struct ServerPeople: Codable, Equatable, Sendable {
   public struct Person: Codable, Equatable, Sendable {
     public let email: String
+    public let github: GitHubUser?
     public let admin: Bool
     public let joinedAt: Int64
     public let devices: [ServerAccount.Device]
@@ -691,6 +718,7 @@ public struct ServerPeople: Codable, Equatable, Sendable {
 
   public struct Invite: Codable, Equatable, Sendable {
     public let email: String
+    public let github: GitHubUser?
     public let madeAt: Int64
     public let expiresAt: Int64
     public let usedAt: Int64?

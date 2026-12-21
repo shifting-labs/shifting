@@ -13,7 +13,8 @@
  */
 
 import type { IpcMain } from 'electron';
-import { CODE, EMAIL, FINGERPRINT, HOST, MAC_NAME, parseAddress, type RemoteInvitation, type RemoteServerCode, type RemoteServerJoin, type RemoteServerStatus } from './contracts';
+import { CODE, EMAIL, FINGERPRINT, GITHUB_LOGIN, HOST, MAC_NAME, parseAddress, type RemoteGitHubUser, type RemoteInvitation, type RemoteServerCode, type RemoteServerJoin,
+  type RemoteServerStatus } from './contracts';
 
 export { Forwarder, type ForwarderHelper } from './forwarder';
 
@@ -57,6 +58,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const invalid = () => new Error('Invalid Remote server request.');
 const text = (value: unknown, pattern: RegExp, most: number) => typeof value === 'string' && value.length <= most && pattern.test(value);
 const oneOf = (value: unknown, values: string[]) => typeof value === 'string' && values.includes(value);
+const gitHubUser = (value: unknown): value is RemoteGitHubUser => typeof value === 'object' && value !== null && Object.keys(value).sort().join() === 'id,login'
+  && Number.isSafeInteger((value as RemoteGitHubUser).id) && (value as RemoteGitHubUser).id > 0 && text((value as RemoteGitHubUser).login, GITHUB_LOGIN, 39);
 
 /** Only these fields, each checked below; the helper reads a field left out as absent and checks them all again. */
 function fields(value: unknown, names: string[]): Record<string, unknown> {
@@ -102,9 +105,11 @@ export function registerRemoteIpc({ ipc, invites, helper, openHost }: RemoteMain
     if (!oneOf(choice, ['approve', 'decline', 'remove'])) throw invalid();
     return status('serverDecide', { deviceID: checkedDevice(deviceID), choice });
   });
-  ipc.handle('remote:manage', (_event, action: unknown, email: unknown) => {
-    if (!oneOf(action, ['invite', 'uninvite', 'admin', 'member', 'remove']) || !text(email, EMAIL, 254)) throw invalid();
-    return status('serverManage', { action, email });
+  ipc.handle('remote:manage', (_event, action: unknown, email: unknown, github: unknown) => {
+    if (!oneOf(action, ['invite', 'uninvite', 'github', 'admin', 'member', 'remove']) || !text(email, EMAIL, 254)) throw invalid();
+    if (github === undefined && action !== 'github') return status('serverManage', { action, email });
+    if (!oneOf(action, ['invite', 'github']) || !gitHubUser(github)) throw invalid();
+    return status('serverManage', { action, email, github: { id: github.id, login: github.login } });
   });
   // Only onto a task host of this Mac's own account, as the server lists it, and only while it's there.
   ipc.handle('remote:open-host', async (_event, deviceID: unknown) => {

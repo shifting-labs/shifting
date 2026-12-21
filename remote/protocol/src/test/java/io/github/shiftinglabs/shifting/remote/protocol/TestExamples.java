@@ -23,6 +23,7 @@ import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Exchange;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Hello;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Join;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Key;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Manage;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Member;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Presence;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Request;
@@ -153,6 +154,10 @@ class TestExamples
                 .isInstanceOf(IOException.class);
         String manage = Files.readString(EXAMPLES.resolve("manage.json"));
         assertThatThrownBy(() -> MAPPER.readValue(manage.replace("\"invite\"", "\"promote\""), ServerFrame.class)).isInstanceOf(IOException.class);
+        // Only an invite or a GitHub change names a GitHub user, by a username GitHub would take.
+        assertThatThrownBy(() -> MAPPER.readValue(manage.replace("\"invite\"", "\"admin\""), ServerFrame.class)).isInstanceOf(IOException.class);
+        assertThatThrownBy(() -> MAPPER.readValue(manage.replace("sam-example", "-sam"), ServerFrame.class)).isInstanceOf(IOException.class);
+        assertThat(MAPPER.readValue(manage.replace("\"invite\"", "\"github\""), ServerFrame.class)).isInstanceOf(Manage.class);
         // An approval carries the entry that lets the device in, and nothing else does.
         String decide = Files.readString(EXAMPLES.resolve("decide.json"));
         assertThatThrownBy(() -> MAPPER.readValue(decide.replace("\"approve\"", "\"decline\""), ServerFrame.class)).isInstanceOf(IOException.class);

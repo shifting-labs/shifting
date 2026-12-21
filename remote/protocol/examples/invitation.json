@@ -2,6 +2,10 @@
   "admin" : false,
   "email" : "sam@example.com",
   "expiresAt" : 2000605000000,
+  "github" : {
+    "id" : 1003,
+    "login" : "sam-example"
+  },
   "invitedBy" : "admin@example.com",
   "type" : "invitation"
 }

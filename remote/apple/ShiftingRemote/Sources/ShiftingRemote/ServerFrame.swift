@@ -48,8 +48,9 @@ public enum ServerFrame: Equatable, Sendable {
   case decide(deviceID: UUID, choice: Choice, entry: SignedPayload?)
   /// Server to an admin's devices, on connecting and whenever it changes: everyone with an account here, and the invites.
   case people(ServerPeople)
-  /// An admin's device to server: invite someone or cancel their invite, make them an admin or a member, or remove them.
-  case manage(action: Action, email: String)
+  /// An admin's device to server: invite someone, naming who they are on GitHub, or cancel their invite; say who someone with an
+  /// account is on GitHub; make them an admin or a member; or remove them.
+  case manage(action: Action, email: String, github: GitHubUser?)
   /// Server to the admin's device that invited someone, once: the invite's code; the server keeps only its hash.
   case invited(email: String, code: String, expiresAt: Int64)
   /// Server to device once its hello checks out: the server's run, the sealing-key notes of its own devices, where each of those
@@ -156,7 +157,7 @@ public enum ServerFrame: Equatable, Sendable {
   }
 
   public enum Action: String, Codable, Sendable {
-    case invite, uninvite, admin, member, remove
+    case invite, uninvite, github, admin, member, remove
   }
 
   /// How Apple reaches a phone's app; the server keeps it a week, and again each time the phone sends it.
@@ -209,7 +210,7 @@ public enum ServerFrame: Equatable, Sendable {
 extension ServerFrame: Codable {
   private enum Field: String, CodingKey {
     case type, nonce, signed, code, email, name, kind, publicKey, hello, again, features, run, keys, peers, admin, deviceID, document, choice, entry, action,
-         phoneID, id, from, to, expiresAt, wake, sealed, activityID
+         github, phoneID, id, from, to, expiresAt, wake, sealed, activityID
     case protocolVersion = "protocol"
   }
 
@@ -237,7 +238,9 @@ extension ServerFrame: Codable {
       self = try .decide(deviceID: values.decode(UUID.self, forKey: .deviceID), choice: values.decode(Choice.self, forKey: .choice),
                          entry: values.decodeIfPresent(SignedPayload.self, forKey: .entry))
     case "people": self = try .people(ServerPeople(from: decoder))
-    case "manage": self = try .manage(action: values.decode(Action.self, forKey: .action), email: values.decode(String.self, forKey: .email))
+    case "manage":
+      self = try .manage(action: values.decode(Action.self, forKey: .action), email: values.decode(String.self, forKey: .email),
+                         github: values.decodeIfPresent(GitHubUser.self, forKey: .github))
     case "invited":
       self = try .invited(email: values.decode(String.self, forKey: .email), code: values.decode(String.self, forKey: .code),
                           expiresAt: values.decode(Int64.self, forKey: .expiresAt))
@@ -316,10 +319,11 @@ extension ServerFrame: Codable {
     case let .people(people):
       try values.encode("people", forKey: .type)
       try people.encode(to: encoder)
-    case let .manage(action, email):
+    case let .manage(action, email, github):
       try values.encode("manage", forKey: .type)
       try values.encode(action, forKey: .action)
       try values.encode(email, forKey: .email)
+      try values.encodeIfPresent(github, forKey: .github)
     case let .invited(email, code, expiresAt):
       try values.encode("invited", forKey: .type)
       try values.encode(email, forKey: .email)

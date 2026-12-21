@@ -15,6 +15,7 @@ package io.github.shiftinglabs.shifting.remote.server;
 
 import com.google.common.collect.ImmutableList;
 import io.github.shiftinglabs.shifting.remote.protocol.AccountEntry;
+import io.github.shiftinglabs.shifting.remote.protocol.GitHubUser;
 import io.github.shiftinglabs.shifting.remote.protocol.SealingKey;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Account;
@@ -117,6 +118,9 @@ class TestServerSocket
     static final String ADMIN = "admin@example.com";
     private static final String JANE = "jane@example.com";
     private static final String SAM = "sam@example.com";
+    private static final GitHubUser ADMIN_GITHUB = new GitHubUser(1001, "admin-example");
+    private static final GitHubUser JANE_GITHUB = new GitHubUser(1002, "jane-example");
+    private static final GitHubUser SAM_GITHUB = new GitHubUser(1003, "sam-example");
     private static final Path DATA = temporaryFolder();
     private static final PushToken TOKEN = new PushToken(new byte[] {1, 2, 3}, "io.github.shifting-labs.shifting.iphone", PushToken.Environment.DEVELOPMENT);
     private static final String ACTIVITY_TOPIC = "io.github.shifting-labs.shifting.iphone.push-type.liveactivity";
@@ -697,10 +701,10 @@ class TestServerSocket
             throws Exception
     {
         admin();
-        Invited invited = devices.invite(Optional.of(ADMIN), "Jane@Example.com").orElseThrow();
+        Invited invited = devices.invite(Optional.of(ADMIN), "Jane@Example.com", Optional.of(JANE_GITHUB)).orElseThrow();
         assertThat(new TestDevice().connect(port).check(invited.code()))
-                .isEqualTo(new Invitation(JANE, false, Optional.of(ADMIN), OptionalLong.of(invited.expiresAt())));
-        assertThat(new TestDevice().connect(port).check(devices.setupCode())).isEqualTo(new Invitation(ADMIN, true, Optional.empty(), OptionalLong.empty()));
+                .isEqualTo(new Invitation(JANE, false, Optional.of(ADMIN), OptionalLong.of(invited.expiresAt()), Optional.of(JANE_GITHUB)));
+        assertThat(new TestDevice().connect(port).check(devices.setupCode())).isEqualTo(new Invitation(ADMIN, true, Optional.empty(), OptionalLong.empty(), Optional.empty()));
         TestDevice guessing = new TestDevice().connect(port);
         assertThat(guessing.check("ABCD-EFGH-JKLM-NPQR")).isNull();
         assertThat(guessing.closeCode()).isEqualTo(4403);
@@ -738,11 +742,45 @@ class TestServerSocket
         assertThat(admin.poll(300)).isNull();
 
         // After 7 days it's no good.
-        Invited sam = devices.invite(Optional.of(ADMIN), SAM).orElseThrow();
+        Invited sam = devices.invite(Optional.of(ADMIN), SAM, Optional.empty()).orElseThrow();
         clock.advance(Duration.ofDays(8));
         TestDevice late = new TestDevice().connect(port);
         late.joins(sam.code(), HOST);
         assertThat(late.closeCode()).isEqualTo(4403);
+    }
+
+    @Test
+    void anInviteNamesWhoSomeoneIsOnGitHubAndOnePersonHasEachGitHubUser()
+            throws Exception
+    {
+        TestDevice admin = admin();
+        admin.send(new Manage(Manage.Action.INVITE, JANE, Optional.of(JANE_GITHUB)));
+        Invited invited = (Invited) admin.next();
+        assertThat(admin.people(heard -> !heard.invites().isEmpty()).invites()).singleElement()
+                .satisfies(invite -> assertThat(invite.github()).contains(JANE_GITHUB));
+
+        // Joining with it makes the account that GitHub user's, which a rename on GitHub doesn't change.
+        TestDevice jane = new TestDevice().connect(port);
+        jane.join(invited.code(), HOST);
+        assertThat(jane.account(any -> true).github()).contains(JANE_GITHUB);
+        assertThat(admin.people(heard -> heard.people().size() == 2).people()).extracting(People.Person::github)
+                .containsExactly(Optional.empty(), Optional.of(JANE_GITHUB));
+
+        // Nobody else gets the same GitHub user, by invite or by an admin saying so.
+        GitHubUser renamed = new GitHubUser(JANE_GITHUB.id(), "jane-renamed");
+        admin.send(new Manage(Manage.Action.INVITE, SAM, Optional.of(renamed)));
+        assertThat(admin.poll(300)).isNull();
+        admin.send(new Manage(Manage.Action.GITHUB, ADMIN, Optional.of(renamed)));
+        admin.send(new Manage(Manage.Action.INVITE, SAM, Optional.of(SAM_GITHUB)));
+        assertThat(admin.next()).isInstanceOf(Invited.class);
+        assertThat(devices.people().people()).extracting(People.Person::github).containsExactly(Optional.empty(), Optional.of(JANE_GITHUB));
+
+        // The setup line names nobody, so an admin says who they are themselves; only an admin may.
+        admin.send(new Manage(Manage.Action.GITHUB, ADMIN, Optional.of(ADMIN_GITHUB)));
+        assertThat(admin.account(account -> account.github().isPresent()).github()).contains(ADMIN_GITHUB);
+        jane.send(new Manage(Manage.Action.GITHUB, JANE, Optional.of(SAM_GITHUB)));
+        assertThat(jane.closeCode()).isEqualTo(4400);
+        assertThat(run("people")).contains(ADMIN + "  github " + ADMIN_GITHUB.login() + "  admin");
     }
 
     @Test
@@ -1099,7 +1137,7 @@ class TestServerSocket
             throws Exception
     {
         TestDevice mac = new TestDevice().connect(port);
-        assertThat(mac.join(devices.invite(Optional.of(ADMIN), email).orElseThrow().code(), HOST).admin()).isFalse();
+        assertThat(mac.join(devices.invite(Optional.of(ADMIN), email, Optional.empty()).orElseThrow().code(), HOST).admin()).isFalse();
         return mac;
     }
 

@@ -89,6 +89,12 @@ it('passes each server operation to the helper as it expects', async () => {
     await bridge.manageRemotePerson(action, 'jane@example.com');
     expect(helper).toHaveBeenLastCalledWith('serverManage', { action, email: 'jane@example.com' });
   }
+  // An invite names who the person is on GitHub, and an admin says it for someone with an account.
+  const jane = { id: 1002, login: 'jane-example' };
+  for (const action of ['invite', 'github'] as const) {
+    await bridge.manageRemotePerson(action, 'jane@example.com', jane);
+    expect(helper).toHaveBeenLastCalledWith('serverManage', { action, email: 'jane@example.com', github: jane });
+  }
   helper.mockResolvedValueOnce({});
   expect(await bridge.getRemoteServer()).toBeNull();
 });
@@ -114,6 +120,12 @@ it('refuses anything else before it reaches the helper', async () => {
   for (const choice of ['ban', ['approve'], undefined]) await refused(bridge.decideRemoteDevice(DEVICE, choice as never), choice);
   for (const action of ['ban', ['invite'], undefined]) await refused(bridge.manageRemotePerson(action as never, 'jane@example.com'), action);
   for (const email of ['jane', '', ['jane@example.com']]) await refused(bridge.manageRemotePerson('invite', email as never), email);
+  await refused(bridge.manageRemotePerson('github', 'jane@example.com'), 'github without a user');
+  await refused(bridge.manageRemotePerson('admin', 'jane@example.com', { id: 1002, login: 'jane-example' }), 'admin with a user');
+  for (const github of [{ id: 0, login: 'jane' }, { id: 1.5, login: 'jane' }, { id: 1002, login: '-jane' }, { id: 1002, login: 'a'.repeat(40) },
+    { id: 1002, login: 'jane', name: 'Jane' }, { id: '1002', login: 'jane' }, 'jane']) {
+    await refused(bridge.manageRemotePerson('invite', 'jane@example.com', github as never), github);
+  }
   expect(helper).not.toHaveBeenCalled();
 });
 

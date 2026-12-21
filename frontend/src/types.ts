@@ -3007,6 +3007,8 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   getRepositoryAvatar: (owner: string, refresh?: boolean) => Promise<string | null>;
   getUserProfile: () => Promise<UserProfileDto>;
   getGitHubUserProfile: (login: string) => Promise<UserProfileDto>;
+  /** A GitHub person's account ID and username as GitHub spells it; null when GitHub has no person by that name. */
+  findGitHubUser: (login: string) => Promise<{ id: number; login: string } | null>;
   getContributionCalendar: (login: string) => Promise<ContributionCalendarDto>;
   getUserCommitsOnDate: (login: string, date: string) => Promise<UserCommitDto[]>;
   fetchGitHubIssuePreview: (owner: string, repo: string, number: number) => Promise<GitHubIssuePreviewDto>;

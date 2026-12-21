@@ -1,5 +1,9 @@
 {
   "action" : "invite",
   "email" : "sam@example.com",
+  "github" : {
+    "id" : 1003,
+    "login" : "sam-example"
+  },
   "type" : "manage"
 }

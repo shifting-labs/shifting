@@ -503,12 +503,12 @@ public final class ServerLink: @unchecked Sendable {
     }
   }
 
-  /// An admin invites someone or cancels their invite, makes them an admin or a member, or removes them; false unless this is an
-  /// admin's device and it's connected.
-  public func manage(_ action: ServerFrame.Action, email: String) -> Bool {
+  /// An admin invites someone, naming who they are on GitHub, or cancels their invite; says who someone with an account is on
+  /// GitHub; makes them an admin or a member; or removes them. False unless this is an admin's device and it's connected.
+  public func manage(_ action: ServerFrame.Action, email: String, github: GitHubUser? = nil) -> Bool {
     queue.sync {
       guard state == .connected(admin: true) else { return false }
-      write(.manage(action: action, email: email))
+      write(.manage(action: action, email: email, github: github))
       return true
     }
   }
