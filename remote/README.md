@@ -9,6 +9,10 @@ own sign-in and its own rules for who may do what.
 It's optional. Without it, Shifting works entirely on your Mac, with iCloud
 between your Mac and your iPhone.
 
+**Work in progress.** Shifting Remote hasn't run in production yet, and only
+the personal setup below exists; the company parts are planned. If something
+breaks, [open an issue](https://github.com/shifting-labs/shifting/issues).
+
 ## Why
 
 Keeping everything on your Mac has limits:
