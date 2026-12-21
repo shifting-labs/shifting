@@ -618,13 +618,14 @@ export function useAgentTaskCreation({ workspaceId, repository, initialLaunch, b
   };
 }
 
-/** The creation steps in backend order; the image step exists only when images were attached. */
-const STARTUP_STEPS: { phase: AgentTaskStartupPhase; withImages?: true; label: (provider: string) => string }[] = [
+/** The creation steps in backend order; the image step exists only when images were attached, and the sign-in only while it waits. */
+const STARTUP_STEPS: { phase: AgentTaskStartupPhase; withImages?: true; whileCurrent?: true; label: (provider: string) => string }[] = [
   { phase: 'PROVIDER', label: (provider) => `Checking that ${provider} is installed and signed in` },
   { phase: 'REPOSITORY', label: () => 'Fetching the latest commits' },
   { phase: 'NAMING', label: () => 'Naming task and branch' },
   { phase: 'WORKTREE', label: () => 'Creating the task branch and worktree' },
   { phase: 'ATTACHMENTS', withImages: true, label: () => 'Storing the attached images' },
+  { phase: 'SIGN_IN', whileCurrent: true, label: () => 'Waiting for your sign-in in the browser' },
   { phase: 'SESSION', label: (provider) => `Starting ${provider} and sending your message` },
 ];
 
@@ -634,7 +635,7 @@ export function startupSteps(
   provider: string,
   withImages: boolean,
 ): { label: string; state: 'done' | 'current' | 'pending' }[] {
-  const steps = STARTUP_STEPS.filter((step) => withImages || step.withImages === undefined);
+  const steps = STARTUP_STEPS.filter((step) => (withImages || step.withImages === undefined) && (step.whileCurrent === undefined || step.phase === phase));
   const at = steps.findIndex((step) => step.phase === phase);
   return steps.map((step, index) => ({
     label: step.label(provider),

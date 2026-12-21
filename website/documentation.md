@@ -1616,6 +1616,30 @@ limit it to that repository. Existing tasks keep their account. The model list
 comes from Codex; gateway access is checked when a task runs. Native web search
 is unavailable through gateway accounts.
 
+## Sign in before work
+
+Some repositories can only build after a browser sign-in, such as a daily login
+to a company package server. Without it, a task cannot run its tests.
+
+1. In the repository's **Model overrides → Workflow**, enter the command that
+   signs in under **Sign in before work**, such as `./scripts/login.sh`, and how
+   many hours a sign-in lasts.
+2. Choose **Save**, then **Run now** to try it.
+
+Before an agent starts, Shifting checks when the repository last signed in. If
+it is older than that, Shifting runs the command and the agent waits: your
+browser opens, you sign in, and the task goes on. The task shows the command
+and what it printed. Tasks that start together share one sign-in.
+
+- The command runs in your login shell from the repository's own checkout, not
+  the task's copy, with your full access, as if you typed it in Terminal.
+- It cannot ask you to type anything. It can print a link or a code, which the
+  task shows.
+- If it fails, or nobody signs in within 10 minutes, the message is not sent.
+  Send it again.
+- If a sign-in ends sooner than the hours you set, tests fail. Choose
+  **Run now**, then ask the agent to continue.
+
 <a id="agent-tasks"></a>
 
 ## Start an agent task

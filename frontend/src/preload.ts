@@ -642,6 +642,8 @@ const bridge: Bridge = {
   setWorkspaceCommitsTarget: invoke('workspaces:commits-target:set'),
   clearWorkspaceCommitsTarget: invoke('workspaces:commits-target:clear'),
   setWorkspaceReviewer: invoke('workspaces:reviewer:set'),
+  setWorkspaceSignIn: invoke('workspaces:sign-in:set'),
+  runWorkspaceSignIn: invoke('workspaces:sign-in:run'),
   renameWorkspace: invoke('workspaces:rename'),
   setWorkspaceAgentModel: invoke('workspaces:agent-model:set'),
   clearWorkspaceAgentModel: invoke('workspaces:agent-model:clear'),

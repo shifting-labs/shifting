@@ -1086,8 +1086,9 @@ function registerIpc(): void {
   ipcMain.handle('agent:tasks:create', async (_event, request: CreateAgentTaskRequest) => {
     const { draftAttachmentIds = [], draftPageIds = [], ...metadata } = request;
     if (draftAttachmentIds.length === 0 && draftPageIds.length === 0) {
+      // The first turn may wait for the repository's browser sign-in, which the backend gives up on after 10 minutes.
       return parseAgentTask(await backendJson(`${backendBase()}/agent/tasks`,
-        jsonInit('POST', metadata)));
+        { ...jsonInit('POST', metadata), signal: AbortSignal.timeout(15 * 60_000) }));
     }
     if (draftAttachmentIds.length > MAX_DRAFT_ATTACHMENTS) throw new Error('Attach up to 8 images');
     const body = new FormData();
@@ -1103,7 +1104,7 @@ function registerIpc(): void {
       body.append('pages', new Blob([new Uint8Array(file.bytes)]), file.name);
     }
     return parseAgentTask(await backendJson(`${backendBase()}/agent/tasks`, {
-      method: 'POST', body,
+      method: 'POST', body, signal: AbortSignal.timeout(15 * 60_000),
     }));
   });
   ipcMain.handle('agent:tasks:get', (_event, taskId: string, workspaceId: string) =>
@@ -1252,12 +1253,16 @@ function registerIpc(): void {
       `/${encodeURIComponent(threadId)}/messages/${encodeURIComponent(messageId)}/retry`), jsonInit('POST', body)));
   });
   ipcMain.handle('agent:turns:start', (_event, request: StartAgentTurnRequest) =>
-    backendJson(taskUrl(request.taskId, '/turns'), jsonInit('POST', {
-      message: request.message,
-      expectedVersion: request.expectedTaskVersion,
-      developmentAutomation: request.developmentAutomation,
-      attachments: request.attachments ?? [],
-    }, { 'Idempotency-Key': request.idempotencyKey })).then((turn) => parseAgentTurn(turn)));
+    backendJson(taskUrl(request.taskId, '/turns'), {
+      ...jsonInit('POST', {
+        message: request.message,
+        expectedVersion: request.expectedTaskVersion,
+        developmentAutomation: request.developmentAutomation,
+        attachments: request.attachments ?? [],
+      }, { 'Idempotency-Key': request.idempotencyKey }),
+      // A turn may wait for the repository's browser sign-in, which the backend gives up on after 10 minutes.
+      signal: AbortSignal.timeout(15 * 60_000),
+    }).then((turn) => parseAgentTurn(turn)));
   ipcMain.handle('agent:turns:steer', (_event, request: SteerAgentTurnRequest) =>
     backendJson(`${backendBase()}/agent/turns/${encodeURIComponent(request.turnId)}/steer`,
       jsonInit('POST', { message: request.message, attachments: request.attachments ?? [] }, { 'Idempotency-Key': request.idempotencyKey }))
@@ -2170,6 +2175,11 @@ function registerIpc(): void {
     backendJson(workspaceUrl(workspaceId, `/commits-target`), { method: 'DELETE' }));
   ipcMain.handle('workspaces:reviewer:set', (_event, workspaceId: string, on: boolean) =>
     backendJson(workspaceUrl(workspaceId, `/reviewer`), jsonInit('PUT', { on })));
+  ipcMain.handle('workspaces:sign-in:set', (_event, workspaceId: string, command: string, hours: number) =>
+    backendJson(workspaceUrl(workspaceId, `/sign-in`), jsonInit('PUT', { command, hours })));
+  // Waits for the browser login, which the backend gives up on after 10 minutes.
+  ipcMain.handle('workspaces:sign-in:run', (_event, workspaceId: string) =>
+    backendJson(workspaceUrl(workspaceId, `/sign-in/run`), { method: 'POST', signal: AbortSignal.timeout(15 * 60_000) }));
   ipcMain.handle('workspaces:rename', (_event, workspaceId: string, name: string) =>
     backendJson(workspaceUrl(workspaceId), jsonInit('PATCH', { name })));
   ipcMain.handle('workspaces:agent-model:set', (

@@ -17,6 +17,7 @@ import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import io.github.shiftinglabs.shifting.app.agent.IssueDevelopmentService;
+import io.github.shiftinglabs.shifting.app.agent.RepositorySignIn;
 import io.github.shiftinglabs.shifting.app.config.WriteVersion;
 import io.github.shiftinglabs.shifting.app.review.ReviewRound;
 import io.github.shiftinglabs.shifting.app.service.hosting.HostingReadSession;
@@ -670,7 +671,7 @@ class TestPullRequestRefreshControllers
                 issues,
                 mock(ModelSettingsService.class),
                 mock(WorkspaceCommitsSettingsService.class), mock(IssueDevelopmentService.class),
-                mock(WorkspaceRelationships.class), mock(RelatedWorkspaceAvailability.class), new WriteVersion(), mock(ReviewRound.class));
+                mock(WorkspaceRelationships.class), mock(RelatedWorkspaceAvailability.class), new WriteVersion(), mock(ReviewRound.class), mock(RepositorySignIn.class));
 
         IssueStatus duplicate = IssueStatus.DUPLICATE;
         when(issues.updateStatus("workspace-id", 9, "Duplicate", Optional.of(4))).thenReturn(new IssueStanding(
@@ -694,7 +695,7 @@ class TestPullRequestRefreshControllers
                 workspaces, deletion, mock(OldWorkspaceFolderService.class), pullRequests(), mock(PullRequestRefreshService.class),
                 mock(WorkspaceMetadataService.class), mock(WorkspaceIssueService.class),
                 mock(ModelSettingsService.class), mock(WorkspaceCommitsSettingsService.class), mock(IssueDevelopmentService.class),
-                mock(WorkspaceRelationships.class), mock(RelatedWorkspaceAvailability.class), new WriteVersion(), mock(ReviewRound.class));
+                mock(WorkspaceRelationships.class), mock(RelatedWorkspaceAvailability.class), new WriteVersion(), mock(ReviewRound.class), mock(RepositorySignIn.class));
         var mvc = standaloneSetup(controller).build();
 
         mvc.perform(delete("/api/workspaces/workspace-id"))
@@ -724,7 +725,7 @@ class TestPullRequestRefreshControllers
                 workspaces, deletion, mock(OldWorkspaceFolderService.class), pullRequests(), refresh,
                 mock(WorkspaceMetadataService.class), mock(WorkspaceIssueService.class),
                 mock(ModelSettingsService.class), mock(WorkspaceCommitsSettingsService.class), mock(IssueDevelopmentService.class),
-                mock(WorkspaceRelationships.class), mock(RelatedWorkspaceAvailability.class), new WriteVersion(), mock(ReviewRound.class));
+                mock(WorkspaceRelationships.class), mock(RelatedWorkspaceAvailability.class), new WriteVersion(), mock(ReviewRound.class), mock(RepositorySignIn.class));
         var mvc = standaloneSetup(controller).build();
 
         mvc.perform(get("/api/workspaces/retired"))
@@ -759,7 +760,7 @@ class TestPullRequestRefreshControllers
                 mock(WorkspaceIssueService.class),
                 mock(ModelSettingsService.class),
                 mock(WorkspaceCommitsSettingsService.class), mock(IssueDevelopmentService.class),
-                mock(WorkspaceRelationships.class), mock(RelatedWorkspaceAvailability.class), new WriteVersion(), mock(ReviewRound.class));
+                mock(WorkspaceRelationships.class), mock(RelatedWorkspaceAvailability.class), new WriteVersion(), mock(ReviewRound.class), mock(RepositorySignIn.class));
 
         controller.syncPullRequests("workspace-id");
 

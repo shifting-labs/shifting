@@ -809,7 +809,7 @@ export function parseHeldReviewReplies(value: unknown): HeldReviewReplyDto[] {
   });
 }
 
-const STARTUP_PHASES: readonly AgentTaskStartupPhase[] = ['PROVIDER', 'REPOSITORY', 'NAMING', 'WORKTREE', 'ATTACHMENTS', 'SESSION'];
+const STARTUP_PHASES: readonly AgentTaskStartupPhase[] = ['PROVIDER', 'REPOSITORY', 'NAMING', 'WORKTREE', 'ATTACHMENTS', 'SIGN_IN', 'SESSION'];
 
 export function parseAgentTaskStartup(value: unknown, path = 'startup'): AgentTaskStartupDto {
   const phase = optionalText(object(value, path).phase, `${path}.phase`);

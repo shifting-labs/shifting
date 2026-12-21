@@ -43,6 +43,8 @@ public final class AgentTaskStartupProgress
         WORKTREE,
         /** Storing the first message's images. */
         ATTACHMENTS,
+        /** Waiting for the repository's own sign-in command, which the user finishes in the browser. */
+        SIGN_IN,
         /** Opening the provider session and sending the first message. */
         SESSION
     }

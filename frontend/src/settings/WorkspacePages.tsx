@@ -13,6 +13,7 @@
  */
 import { Button } from '@shifting/ui/slate';
 import { useState } from 'react';
+import { clock } from '@shifting/ui/displayText';
 import type {
   AgentModelType,
   ModelSettingsDto,
@@ -137,7 +138,7 @@ export function WorkspaceRepositoryPage({ workspace, settings, error, onUnlinkUp
 
 export function WorkspaceAgentsPage({
   workspace, settings, models, checking, saving = false, error, onChoose, onUseGlobal, onCheck, onSignIn, accountActions,
-  onAddAntigravityAccount, onRemoveAntigravityAccount, onRestrictAntigravityAccount, onSetReviewer,
+  onAddAntigravityAccount, onRemoveAntigravityAccount, onRestrictAntigravityAccount, onSetReviewer, onSaveSignIn, onRunSignIn,
 }: {
   workspace: WorkspaceDto;
   settings: WorkspaceSettingsDto | null;
@@ -155,6 +156,8 @@ export function WorkspaceAgentsPage({
   onRemoveAntigravityAccount?: (laneId: string) => Promise<void>;
   onRestrictAntigravityAccount?: (laneId: string) => Promise<void>;
   onSetReviewer?: (on: boolean) => void;
+  onSaveSignIn?: (command: string, hours: number) => void;
+  onRunSignIn?: () => Promise<void>;
 }) {
   const providers = (models?.providers ?? []).filter(provider => !isClaudeLane(provider.id) && !isCodexAccount(provider.id) && !isAntigravityAccount(provider.id));
   return (
@@ -181,10 +184,14 @@ export function WorkspaceAgentsPage({
         {settings === null
           ? <div className="setw-row-empty">Loading workflow…</div>
           : (
-            <SettingsRow title="Reviewer" subtitle="Reviews each task once before it publishes using the Review model.">
-              <Toggle on={settings.reviewer} label="Review each task once before it publishes" disabled={onSetReviewer === undefined}
-                onChange={on => onSetReviewer?.(on)} />
-            </SettingsRow>
+            <>
+              <SettingsRow title="Reviewer" subtitle="Reviews each task once before it publishes using the Review model.">
+                <Toggle on={settings.reviewer} label="Review each task once before it publishes" disabled={onSetReviewer === undefined}
+                  onChange={on => onSetReviewer?.(on)} />
+              </SettingsRow>
+              {/* Keyed by the saved command, so a save that lands clears what was typed. */}
+              <SignInRow key={settings.signIn?.command ?? ''} setting={settings.signIn} onSave={onSaveSignIn} onRun={onRunSignIn} />
+            </>
           )}
       </SettingsCard>
       <ProvidersHeading checkedAt={models?.checkedAt} checking={checking} onCheck={onCheck} />
@@ -206,6 +213,63 @@ export function WorkspaceAgentsPage({
       <CliAccountsCard providerName="Antigravity" providers={models?.providers ?? []} checking={checking} onCheck={onCheck} onSignIn={onSignIn}
         onAddProfile={onAddAntigravityAccount} onRemove={onRemoveAntigravityAccount} repository onRestrict={onRestrictAntigravityAccount} />
     </div>
+  );
+}
+
+const DEFAULT_SIGN_IN_HOURS = 12;
+
+/**
+ * The command a turn runs first, outside the agent, when this repository's last sign-in is too old: a company package
+ * server's daily browser login, for example.
+ */
+function SignInRow({ setting, onSave, onRun }: {
+  setting: WorkspaceSettingsDto['signIn'];
+  onSave?: (command: string, hours: number) => void;
+  onRun?: () => Promise<void>;
+}) {
+  const [command, setCommand] = useState<string | null>(null);
+  const [hours, setHours] = useState<string | null>(null);
+  const [running, setRunning] = useState(false);
+  const commandValue = command ?? setting?.command ?? '';
+  const hoursValue = hours ?? String(setting?.hours ?? DEFAULT_SIGN_IN_HOURS);
+  const parsedHours = Number(hoursValue);
+  const validHours = Number.isInteger(parsedHours) && parsedHours >= 1 && parsedHours <= 720;
+  const changed = commandValue.trim() !== (setting?.command ?? '') || (setting !== null && parsedHours !== setting.hours);
+  const subtitle = setting === null
+    ? 'Runs in your login shell before an agent starts, when the last sign-in is older than this'
+    : setting.signedInAt === null ? 'Not signed in yet' : `Last signed in ${clock(new Date(setting.signedInAt))}`;
+  return (
+    <SettingsRow title="Sign in before work" subtitle={subtitle}>
+      <input
+        className="setw-input setw-mono"
+        aria-label="Sign-in command"
+        placeholder="./scripts/login.sh"
+        style={{ width: 220 }}
+        value={commandValue}
+        onChange={event => setCommand(event.target.value)}
+      />
+      <input
+        className="setw-input"
+        type="number"
+        min={1}
+        max={720}
+        aria-label="Sign in again after this many hours"
+        style={{ width: 56 }}
+        value={hoursValue}
+        onChange={event => setHours(event.target.value)}
+      />
+      <span className="setw-row-sub">hours</span>
+      <Button type="button" className="setw-btn-primary" disabled={onSave === undefined || !changed || !validHours}
+        onClick={() => onSave?.(commandValue.trim(), parsedHours)}>
+        Save
+      </Button>
+      {setting !== null && onRun !== undefined && (
+        <Button variant="ghost" type="button" className="setw-btn is-quiet" disabled={running || changed}
+          onClick={() => { setRunning(true); void onRun().finally(() => setRunning(false)); }}>
+          {running ? 'Signing in…' : 'Run now'}
+        </Button>
+      )}
+    </SettingsRow>
   );
 }
 

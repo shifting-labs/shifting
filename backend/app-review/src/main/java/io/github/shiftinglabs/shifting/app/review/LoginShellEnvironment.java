@@ -39,7 +39,7 @@ import static java.util.Objects.requireNonNull;
  * Shifting's own {@code SHIFTING_*} variables, including the session token, never reach the probe or its result.
  */
 @Component
-class LoginShellEnvironment
+public class LoginShellEnvironment
 {
     private static final Duration PROBE_TIMEOUT = Duration.ofSeconds(10);
     private static final Pattern NAME = Pattern.compile("[A-Za-z_][A-Za-z0-9_]*");
@@ -61,7 +61,7 @@ class LoginShellEnvironment
     }
 
     /** The cached login environment; a failed probe is not cached, so the next run tries again. */
-    synchronized Map<String, String> get()
+    public synchronized Map<String, String> get()
     {
         if (environment.isEmpty()) {
             environment = Optional.of(probe());

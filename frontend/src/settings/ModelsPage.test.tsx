@@ -113,7 +113,7 @@ describe('models page', () => {
         onChoose: vi.fn(), onInherit: vi.fn(), onAddKey: vi.fn(), onRemoveKey: vi.fn() };
       return renderToStaticMarkup(surface === 'global' ? <ModelsPage {...props} settings={blocked} /> : <WorkspaceAgentsPage {...props}
         workspace={{ id: 'ws-1', name: 'repository', hostingServer: { provider: 'GITHUB', webBaseUrl: 'https://github.com', apiBaseUrl: 'https://api.github.com' }, selectedOwner: 'alice', selectedRepo: 'repository', localRepositoryPath: '/repos/repository' } as WorkspaceDto}
-        settings={{ commitsTarget: { remote: 'origin', branch: 'main', overridden: false }, agents: blocked.agents, reviewer: false }}
+        settings={{ commitsTarget: { remote: 'origin', branch: 'main', overridden: false }, agents: blocked.agents, reviewer: false, signIn: null }}
         models={blocked} onUseGlobal={vi.fn()} />);
     };
     const blockedMarkup = render(vi.fn());
@@ -130,7 +130,7 @@ describe('models page', () => {
     const render = (reviewer: boolean, onSetReviewer?: (on: boolean) => void) => renderToStaticMarkup(<WorkspaceAgentsPage checking={false} error={null}
       onCheck={vi.fn()} onChoose={vi.fn()} onUseGlobal={vi.fn()} models={SETTINGS} onSetReviewer={onSetReviewer}
       workspace={{ id: 'ws-1', name: 'repository', hostingServer: { provider: 'GITHUB', webBaseUrl: 'https://github.com', apiBaseUrl: 'https://api.github.com' }, selectedOwner: 'alice', selectedRepo: 'repository', localRepositoryPath: '/repos/repository' } as WorkspaceDto}
-      settings={{ commitsTarget: { remote: 'origin', branch: 'main', overridden: false }, agents: SETTINGS.agents, reviewer }} />);
+      settings={{ commitsTarget: { remote: 'origin', branch: 'main', overridden: false }, agents: SETTINGS.agents, reviewer, signIn: null }} />);
     const on = render(true, vi.fn());
     expect(on).toContain('>Workflow<');
     expect(on).toContain('Reviews each task once before it publishes');
@@ -138,6 +138,23 @@ describe('models page', () => {
     expect(render(false, vi.fn())).toMatch(/role="switch" aria-checked="false"/);
     // Without a handler the switch cannot change.
     expect(render(false)).toMatch(/aria-label="Review each task once before it publishes" disabled=""/);
+  });
+
+  it('shows the repository sign-in command with when it last signed in, and Run now once it is saved', () => {
+    const render = (signIn: { command: string; hours: number; signedInAt: string | null } | null) => renderToStaticMarkup(<WorkspaceAgentsPage checking={false}
+      error={null} onCheck={vi.fn()} onChoose={vi.fn()} onUseGlobal={vi.fn()} models={SETTINGS} onSaveSignIn={vi.fn()} onRunSignIn={vi.fn()}
+      workspace={{ id: 'ws-1', name: 'repository', hostingServer: { provider: 'GITHUB', webBaseUrl: 'https://github.com', apiBaseUrl: 'https://api.github.com' }, selectedOwner: 'alice', selectedRepo: 'repository', localRepositoryPath: '/repos/repository' } as WorkspaceDto}
+      settings={{ commitsTarget: { remote: 'origin', branch: 'main', overridden: false }, agents: SETTINGS.agents, reviewer: false, signIn }} />);
+    const none = render(null);
+    expect(none).toContain('>Sign in before work<');
+    expect(none).toContain('when the last sign-in is older than this');
+    expect(none).toMatch(/aria-label="Sign in again after this many hours"[^>]*value="12"/);
+    expect(none).not.toContain('Run now');
+    const saved = render({ command: './scripts/login.sh', hours: 8, signedInAt: null });
+    expect(saved).toMatch(/aria-label="Sign-in command"[^>]*value=".\/scripts\/login.sh"/);
+    expect(saved).toContain('Not signed in yet');
+    expect(saved).toContain('>Run now<');
+    expect(render({ command: './scripts/login.sh', hours: 8, signedInAt: '2026-12-21T09:00:00Z' })).toContain('Last signed in ');
   });
 
   it('offers Install on the missing Antigravity CLI row only, not on its accounts', () => {

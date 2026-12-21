@@ -1409,7 +1409,7 @@ export type AgentApprovalDto = {
 export type AgentRuntimeStopImpactDto = ReturnType<typeof agentContracts.parseAgentRuntimeStopImpact>;
 
 /** The creation step an in-flight createAgentTask is in; null before the first step and once the call has returned. */
-export type AgentTaskStartupPhase = 'PROVIDER' | 'REPOSITORY' | 'NAMING' | 'WORKTREE' | 'ATTACHMENTS' | 'SESSION';
+export type AgentTaskStartupPhase = 'PROVIDER' | 'REPOSITORY' | 'NAMING' | 'WORKTREE' | 'ATTACHMENTS' | 'SIGN_IN' | 'SESSION';
 export type AgentTaskStartupDto = { phase: AgentTaskStartupPhase | null };
 
 export type AgentCompletionDto = ReturnType<typeof agentContracts.parseAgentCompletion>;
@@ -1754,6 +1754,8 @@ export type WorkspaceSettingsDto = {
   agents: AgentModelSettingDto[];
   /** Each task gets one review before it publishes. */
   reviewer: boolean;
+  /** The command a turn runs first when this repository's last sign-in is older than `hours`; null when there is none. */
+  signIn: { command: string; hours: number; signedInAt: string | null } | null;
 };
 
 export type ModelOptionDto = {
@@ -3453,6 +3455,10 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   deleteReviewReplay: (workspaceId: string, replayId: string) => Promise<void>;
   setWorkspaceCommitsTarget: (workspaceId: string, branch: string) => Promise<WorkspaceCommitsTargetDto>;
   setWorkspaceReviewer: (workspaceId: string, on: boolean) => Promise<WorkspaceSettingsDto>;
+  /** A blank command turns the repository's sign-in off. */
+  setWorkspaceSignIn: (workspaceId: string, command: string, hours: number) => Promise<WorkspaceSettingsDto>;
+  /** Runs the repository's sign-in now and waits for the browser login. */
+  runWorkspaceSignIn: (workspaceId: string) => Promise<WorkspaceSettingsDto>;
   clearWorkspaceCommitsTarget: (workspaceId: string) => Promise<WorkspaceCommitsTargetDto>;
   renameWorkspace: (workspaceId: string, name: string) => Promise<WorkspaceDto>;
   setWorkspaceAgentModel: (

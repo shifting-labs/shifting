@@ -16,6 +16,7 @@ package io.github.shiftinglabs.shifting.app.web;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import io.github.shiftinglabs.shifting.app.agent.IssueDevelopmentService;
+import io.github.shiftinglabs.shifting.app.agent.RepositorySignIn;
 import io.github.shiftinglabs.shifting.app.config.WriteVersion;
 import io.github.shiftinglabs.shifting.app.review.ReviewRound;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestRefreshService;
@@ -90,6 +91,7 @@ public class WorkspaceController
     private final RelatedWorkspaceAvailability availability;
     private final WriteVersion writes;
     private final ReviewRound reviewRound;
+    private final RepositorySignIn signIn;
 
     public WorkspaceController(
             WorkspaceRepositoryService workspaces,
@@ -105,7 +107,8 @@ public class WorkspaceController
             WorkspaceRelationships relationships,
             RelatedWorkspaceAvailability availability,
             WriteVersion writes,
-            ReviewRound reviewRound)
+            ReviewRound reviewRound,
+            RepositorySignIn signIn)
     {
         this.workspaces = requireNonNull(workspaces, "workspaces is null");
         this.deletion = requireNonNull(deletion, "deletion is null");
@@ -121,6 +124,7 @@ public class WorkspaceController
         this.availability = requireNonNull(availability, "availability is null");
         this.writes = requireNonNull(writes, "writes is null");
         this.reviewRound = requireNonNull(reviewRound, "reviewRound is null");
+        this.signIn = requireNonNull(signIn, "signIn is null");
     }
 
     @PostMapping
@@ -318,7 +322,26 @@ public class WorkspaceController
                         .map(type -> models.agentModel(type, Optional.of(workspaceId)))
                         .collect(toImmutableList()),
                 commitsSettings.get(workspaceId),
-                reviewRound.reviewerOn(workspaceId));
+                reviewRound.reviewerOn(workspaceId),
+                signIn.setting(workspaceId)
+                        .map(setting -> new SignInResponse(setting.command(), setting.hours(), setting.signedInAt().map(Object::toString).orElse(null)))
+                        .orElse(null));
+    }
+
+    /** Saves the command a task runs before its agent when the repository's last sign-in is too old; a blank command turns it off. */
+    @PutMapping("/{workspaceId}/sign-in")
+    public WorkspaceSettingsResponse setSignIn(@PathVariable String workspaceId, @RequestBody SignInRequest request)
+    {
+        signIn.save(workspaceId, request.command(), request.hours());
+        return settings(workspaceId);
+    }
+
+    /** Runs the sign-in now; the request waits until the browser login finishes or the command gives up. */
+    @PostMapping("/{workspaceId}/sign-in/run")
+    public WorkspaceSettingsResponse runSignIn(@PathVariable String workspaceId)
+    {
+        signIn.runNow(workspaceId);
+        return settings(workspaceId);
     }
 
     /** Turns the repository's Reviewer on or off: with it on, each task gets one review before it publishes. */
@@ -419,11 +442,28 @@ public class WorkspaceController
 
     public record ReviewerRequest(boolean on) {}
 
+    public record SignInRequest(String command, int hours)
+    {
+        public SignInRequest
+        {
+            requireNonNull(command, "command is null");
+        }
+    }
+
+    /**
+     * The repository's sign-in command, as Settings shows it.
+     *
+     * @param signedInAt when the command last succeeded, or null before it has
+     */
+    public record SignInResponse(String command, int hours, String signedInAt) {}
+
     /**
      * @param reviewer each task gets one review before it publishes
+     * @param signIn the repository's sign-in command, or null when it has none
      */
     public record WorkspaceSettingsResponse(
             List<AgentModelSetting> agents,
             WorkspaceCommitsTarget commitsTarget,
-            boolean reviewer) {}
+            boolean reviewer,
+            SignInResponse signIn) {}
 }

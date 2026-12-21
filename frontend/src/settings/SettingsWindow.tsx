@@ -275,6 +275,25 @@ export default function SettingsWindow({ section, workspace, workspaces = [], on
       });
   };
 
+  const saveSignIn = (command: string, hours: number) => {
+    if (workspace === null) return;
+    const scope = workspace.id;
+    const request = ++workspaceRequest.current;
+    setError(null);
+    window.bridge.setWorkspaceSignIn(scope, command, hours)
+      .then(saved => { if (workspaceRef.current === scope && request === workspaceRequest.current) setWsSettings(saved); })
+      .catch(failure => { if (workspaceRef.current === scope) report(failure); });
+  };
+
+  const runSignIn = (): Promise<void> => {
+    if (workspace === null) return Promise.resolve();
+    const scope = workspace.id;
+    setError(null);
+    return window.bridge.runWorkspaceSignIn(scope)
+      .then(saved => { if (workspaceRef.current === scope) setWsSettings(saved); })
+      .catch(failure => { if (workspaceRef.current === scope) report(failure); });
+  };
+
   const chooseWorkspaceModel = (type: AgentModelType, choice: ModelChoice) => {
     if (workspace === null) return;
     saveWorkspaceModel(() => window.bridge.setWorkspaceAgentModel(workspace.id, type, choice.configId, choice.model, choice.effort));
@@ -569,6 +588,8 @@ export default function SettingsWindow({ section, workspace, workspaces = [], on
               error={error}
               onChoose={chooseWorkspaceModel}
               onSetReviewer={setReviewer}
+              onSaveSignIn={saveSignIn}
+              onRunSignIn={runSignIn}
               onUseGlobal={type => {
                 saveWorkspaceModel(() => window.bridge.clearWorkspaceAgentModel(workspace.id, type));
               }}

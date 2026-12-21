@@ -16,6 +16,7 @@ package io.github.shiftinglabs.shifting.app.web;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import io.github.shiftinglabs.shifting.app.agent.IssueDevelopmentService;
+import io.github.shiftinglabs.shifting.app.agent.RepositorySignIn;
 import io.github.shiftinglabs.shifting.app.config.WriteVersion;
 import io.github.shiftinglabs.shifting.app.review.ReviewRound;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestRefreshService;
@@ -41,6 +42,7 @@ import org.springframework.http.MediaType;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.Optional;
 import java.util.OptionalLong;
 
@@ -51,6 +53,7 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -75,10 +78,11 @@ class TestWorkspaceCommitsSettingsController
         WorkspaceDeletionService deletion = mock(WorkspaceDeletionService.class);
         PullRequestRefreshService refresh = mock(PullRequestRefreshService.class);
         ReviewRound reviewRound = mock(ReviewRound.class);
+        RepositorySignIn signIn = mock(RepositorySignIn.class);
         WorkspaceController controller = new WorkspaceController(workspaces, deletion, mock(OldWorkspaceFolderService.class), mock(PullRequestService.class), refresh,
                 mock(WorkspaceMetadataService.class), mock(WorkspaceIssueService.class),
                 models, settings, mock(IssueDevelopmentService.class),
-                mock(WorkspaceRelationships.class), mock(RelatedWorkspaceAvailability.class), new WriteVersion(), reviewRound);
+                mock(WorkspaceRelationships.class), mock(RelatedWorkspaceAvailability.class), new WriteVersion(), reviewRound, signIn);
         var mvc = standaloneSetup(controller).build();
 
         mvc.perform(get("/api/workspaces/workspace/settings"))
@@ -86,7 +90,17 @@ class TestWorkspaceCommitsSettingsController
                 .andExpect(jsonPath("$.commitsTarget.remote").value("upstream"))
                 .andExpect(jsonPath("$.commitsTarget.branch").value("master"))
                 .andExpect(jsonPath("$.commitsTarget.overridden").value(false))
-                .andExpect(jsonPath("$.reviewer").value(false));
+                .andExpect(jsonPath("$.reviewer").value(false))
+                .andExpect(jsonPath("$.signIn").doesNotExist());
+        when(signIn.setting("workspace")).thenReturn(Optional.of(new RepositorySignIn.Setting("./login.sh", 8, Optional.of(Instant.parse("2026-12-21T09:00:00Z")))));
+        mvc.perform(put("/api/workspaces/workspace/sign-in").contentType(MediaType.APPLICATION_JSON).content("{\"command\":\"./login.sh\",\"hours\":8}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.signIn.command").value("./login.sh"))
+                .andExpect(jsonPath("$.signIn.hours").value(8))
+                .andExpect(jsonPath("$.signIn.signedInAt").value("2026-12-21T09:00:00Z"));
+        verify(signIn).save("workspace", "./login.sh", 8);
+        mvc.perform(post("/api/workspaces/workspace/sign-in/run")).andExpect(status().isOk());
+        verify(signIn).runNow("workspace");
         when(reviewRound.reviewerOn("workspace")).thenReturn(true);
         mvc.perform(put("/api/workspaces/workspace/reviewer").contentType(MediaType.APPLICATION_JSON).content("{\"on\":true}"))
                 .andExpect(status().isOk())
@@ -133,7 +147,7 @@ class TestWorkspaceCommitsSettingsController
                 mock(PullRequestRefreshService.class), mock(WorkspaceMetadataService.class), mock(WorkspaceIssueService.class),
                 mock(ModelSettingsService.class),
                 mock(WorkspaceCommitsSettingsService.class), mock(IssueDevelopmentService.class), relationships,
-                new RelatedWorkspaceAvailability(relationships, workspaces), new WriteVersion(), mock(ReviewRound.class));
+                new RelatedWorkspaceAvailability(relationships, workspaces), new WriteVersion(), mock(ReviewRound.class), mock(RepositorySignIn.class));
         var mvc = standaloneSetup(controller).build();
         mvc.perform(get("/api/workspaces/repository/relationships"))
                 .andExpect(status().isOk())

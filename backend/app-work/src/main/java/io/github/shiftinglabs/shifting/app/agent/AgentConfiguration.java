@@ -277,6 +277,7 @@ public class AgentConfiguration
             BridgeResolver<TaskPublicationBridge> taskPublications,
             BridgeResolver<TaskPullRequestEditBridge> pullRequestEdits,
             BridgeResolver<DevelopmentResultBridge> developmentResults,
+            RepositorySignIn signIn,
             @Qualifier(IO_EXECUTOR) Executor ioExecutor,
             @Value("${shifting.credentials.key-file}") String credentialKey)
     {
@@ -334,6 +335,11 @@ public class AgentConfiguration
                     @Override
                     public Reference reference(AgentTask task, AgentTurn turn)
                     {
+                        // A repository whose builds need a recent browser sign-in gets it before anything else, shown as this turn's first step.
+                        AgentEventSource signInStep = new AgentEventSource(Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+                                Optional.of("repository-sign-in"), Optional.empty());
+                        signIn.beforeTurn(task, () -> turnStore.require(turn.id()).cancellationRequestedAt().isPresent(),
+                                step -> eventService.stream(task.id(), turn.id(), signInStep, step));
                         // Every turn passes here before its provider starts, so its files are frozen before any edit.
                         turnSnapshots.started(task, turn);
                         return guidelineReader.read(task)
