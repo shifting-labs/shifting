@@ -129,6 +129,7 @@ public class ServerSocket
     /** Backend calls between two computers, which fail after a minute without an answer: they wait in memory, not on disk. */
     private final Mailboxes calls = new MemoryMailboxes();
     private final Pushes pushes;
+    private final DailyCounts counts;
     private final Clock clock;
     private final UUID run = UUID.randomUUID();
     private final long startedAt;
@@ -154,7 +155,8 @@ public class ServerSocket
      */
     private final Map<UUID, Object> mailLocks = Maps.newConcurrentMap();
 
-    public ServerSocket(RemoteServerProperties properties, Devices devices, Chats chats, Presences presences, Mailboxes mailboxes, Pushes pushes, Clock clock)
+    public ServerSocket(RemoteServerProperties properties, Devices devices, Chats chats, Presences presences, Mailboxes mailboxes, Pushes pushes, DailyCounts counts,
+            Clock clock)
     {
         this.properties = requireNonNull(properties, "properties is null");
         this.devices = requireNonNull(devices, "devices is null");
@@ -162,6 +164,7 @@ public class ServerSocket
         this.presences = requireNonNull(presences, "presences is null");
         this.mailboxes = requireNonNull(mailboxes, "mailboxes is null");
         this.pushes = requireNonNull(pushes, "pushes is null");
+        this.counts = requireNonNull(counts, "counts is null");
         this.clock = requireNonNull(clock, "clock is null");
         this.startedAt = clock.millis();
     }
@@ -363,6 +366,7 @@ public class ServerSocket
             send(connection, new CaughtUp());
             connection.caughtUp = true;
         }
+        counts.connected(device.id());
         log.info("{} {} connected", device.role(), device.id());
     }
 
@@ -654,9 +658,11 @@ public class ServerSocket
             return;
         }
         if (envelope.wake() == Wake.ALERT) {
+            counts.push(sender.accountId());
             push(connection, envelope);
             return;
         }
+        counts.message(sender.accountId());
         synchronized (mailLock(envelope.to())) {
             Delivery known = deliveries.get(envelope.id());
             if (known != null) {
@@ -698,13 +704,16 @@ public class ServerSocket
     {
         devices.activityToken(update.activityId())
                 .filter(push -> push.phoneId().equals(update.phoneId()) && devices.peers(mac.id()).contains(push.phoneId()))
-                .ifPresent(push -> pushes.activity(push.token(), update)
-                        .exceptionally(failed -> false)
-                        .thenAccept(pushed -> {
-                            if (update.state().phase().ends()) {
-                                devices.endActivity(push.phoneId(), update.activityId());
-                            }
-                        }));
+                .ifPresent(push -> {
+                    counts.push(mac.accountId());
+                    pushes.activity(push.token(), update)
+                            .exceptionally(failed -> false)
+                            .thenAccept(pushed -> {
+                                if (update.state().phase().ends()) {
+                                    devices.endActivity(push.phoneId(), update.activityId());
+                                }
+                            });
+                });
     }
 
     private void received(Admitted recipient, Received received)
