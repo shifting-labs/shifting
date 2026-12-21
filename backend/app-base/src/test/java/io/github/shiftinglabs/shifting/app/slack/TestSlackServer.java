@@ -115,6 +115,6 @@ class TestSlackServer
     private static McpServerView view(String id, String name, String url)
     {
         return new McpServerView(id, name, McpServerConfig.Transport.HTTP, url, ImmutableList.of(), McpServerConfig.Auth.OAUTH, Optional.empty(), Optional.empty(), false,
-                false, false, ImmutableList.of());
+                false, false, false, ImmutableList.of());
     }
 }

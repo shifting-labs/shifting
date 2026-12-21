@@ -53,19 +53,27 @@ class TestMcpServerRegistry
     void definesEachServerAsAgentsDeclareItAndNeverShowsItsSecrets()
     {
         registry.save(Optional.empty(), remote("Docs search", Auth.BEARER, Optional.empty()), Optional.of("bearer-secret"), Optional.empty());
-        registry.save(Optional.empty(), remote("Tracker", Auth.OAUTH, Optional.of("client")), Optional.empty(), Optional.empty());
+        registry.save(Optional.empty(), remote("Tracker", Auth.OAUTH, Optional.of("client")), Optional.of("client-secret"), Optional.empty());
+        registry.save(Optional.empty(), remote("Wiki", Auth.OAUTH, Optional.of("public-client")), Optional.empty(), Optional.empty());
         List<McpServerView> views = registry.save(Optional.empty(), local("Data catalog"), Optional.empty(), Optional.of(ImmutableMap.of("CATALOG_TOKEN", "env-secret")));
 
-        assertThat(views).extracting(McpServerView::name).containsExactly("Data catalog", "Docs search", "Tracker");
-        assertThat(views).extracting(McpServerView::hasToken).containsExactly(false, true, false);
-        assertThat(views).extracting(McpServerView::hasEnvironment).containsExactly(true, false, false);
+        assertThat(views).extracting(McpServerView::name).containsExactly("Data catalog", "Docs search", "Tracker", "Wiki");
+        assertThat(views).extracting(McpServerView::hasToken).containsExactly(false, true, false, false);
+        assertThat(views).extracting(McpServerView::hasClientSecret).containsExactly(false, false, true, false);
+        assertThat(views).extracting(McpServerView::hasEnvironment).containsExactly(true, false, false, false);
         assertThat(views.toString()).doesNotContain("secret");
         assertThat(registry.definition(id("Docs search"))).isEqualTo(new McpServer.Remote("docs-search", URI.create("https://docs.example.com/mcp"),
                 ImmutableMap.of("Authorization", "Bearer bearer-secret"), Optional.empty(), Optional.empty()));
         assertThat(registry.definition(id("Tracker"))).isEqualTo(new McpServer.Remote("tracker", URI.create("https://tracker.example.com/mcp"),
-                ImmutableMap.of(), Optional.of("client"), Optional.of(5555)));
+                ImmutableMap.of(), Optional.of("client"), Optional.of("client-secret"), Optional.of(5555), ImmutableList.of()));
+        assertThat(((McpServer.Remote) registry.definition(id("Wiki"))).clientSecret()).isEmpty();
         assertThat(registry.definition(id("Data catalog"))).isEqualTo(new McpServer.Local("data-catalog", "/usr/local/bin/catalog", ImmutableList.of("--stdio"),
                 ImmutableMap.of("CATALOG_TOKEN", "env-secret")));
+        // A secret belongs to a client, and a header token to its own sign-in.
+        assertThatThrownBy(() -> registry.save(Optional.empty(), remote("Board", Auth.OAUTH, Optional.empty()), Optional.of("client-secret"), Optional.empty()))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("client ID");
+        assertThatThrownBy(() -> registry.save(Optional.empty(), remote("Board", Auth.NONE, Optional.empty()), Optional.of("token"), Optional.empty()))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
@@ -85,6 +93,13 @@ class TestMcpServerRegistry
         // A token is for one address; at a new one the user enters it again.
         registry.save(Optional.of(id("Docs")), moved, Optional.empty(), Optional.empty());
         assertThat(((McpServer.Remote) registry.definition(id("Docs"))).headers()).isEmpty();
+
+        // A client secret stays while its client does, and goes with it.
+        registry.save(Optional.empty(), remote("Tracker", Auth.OAUTH, Optional.of("client")), Optional.of("client-secret"), Optional.empty());
+        registry.save(Optional.of(id("Tracker")), remote("Tracker", Auth.OAUTH, Optional.of("client")), Optional.empty(), Optional.empty());
+        assertThat(((McpServer.Remote) registry.definition(id("Tracker"))).clientSecret()).contains("client-secret");
+        registry.save(Optional.of(id("Tracker")), remote("Tracker", Auth.OAUTH, Optional.of("other-client")), Optional.empty(), Optional.empty());
+        assertThat(((McpServer.Remote) registry.definition(id("Tracker"))).clientSecret()).isEmpty();
     }
 
     @Test
@@ -122,12 +137,14 @@ class TestMcpServerRegistry
     {
         store.save("old-oauth", remote("Old", Auth.OAUTH, Optional.empty()), true, Optional.of("{\"accessToken\":\"stale\"}"));
         store.save("bearer", remote("Bearer", Auth.BEARER, Optional.empty()), true, Optional.of("token"));
+        store.save("confidential", remote("Confidential", Auth.OAUTH, Optional.of("client")), true, Optional.of("client-secret"));
 
         registry.dropSavedSignIns();
 
         assertThat(store.credential("old-oauth")).isEmpty();
         assertThat(store.credential("bearer")).contains("token");
-        assertThat(registry.remove("old-oauth")).extracting(McpServerView::name).containsExactly("Bearer");
+        assertThat(store.credential("confidential")).contains("client-secret");
+        assertThat(registry.remove("old-oauth")).extracting(McpServerView::name).containsExactly("Bearer", "Confidential");
     }
 
     @Test

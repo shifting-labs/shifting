@@ -16,6 +16,7 @@ package io.github.shiftinglabs.shifting.app.mcp;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import io.github.shiftinglabs.codej.McpServer;
 import io.github.shiftinglabs.shifting.app.agent.runtime.LaneAgents;
@@ -45,7 +46,8 @@ import static java.util.Objects.requireNonNull;
 
 /**
  * The MCP servers the user added. Each agent connects to them with its own client and signs in to them itself; this keeps their
- * definitions, repository grants and the secrets an agent cannot hold for itself: a bearer token and a local command's variables.
+ * definitions, repository grants and the secrets an agent cannot hold for itself: a bearer token, a client secret and a local command's
+ * variables.
  */
 @Service
 public class McpServerRegistry
@@ -61,13 +63,26 @@ public class McpServerRegistry
         this.workspaces = requireNonNull(workspaces, "workspaces is null");
     }
 
-    /** Sign-ins belong to each agent now; the OAuth tokens an earlier version kept here are deleted. */
+    /**
+     * Sign-ins belong to each agent; the OAuth tokens an earlier version kept here, as a JSON object with an access token, are deleted.
+     * A browser sign-in server's credential is otherwise its client secret.
+     */
     @EventListener(ApplicationReadyEvent.class)
     public synchronized void dropSavedSignIns()
     {
         store.list().stream()
-                .filter(row -> row.config().auth() == Auth.OAUTH && row.hasCredential())
+                .filter(row -> row.config().auth() == Auth.OAUTH && row.hasCredential() && store.credential(row.id()).filter(McpServerRegistry::savedSignIn).isPresent())
                 .forEach(row -> store.save(row.id(), row.config(), row.enabled(), Optional.empty()));
+    }
+
+    private static boolean savedSignIn(String credential)
+    {
+        try {
+            return JSON.readTree(credential).has("accessToken");
+        }
+        catch (JsonProcessingException _) {
+            return false;
+        }
     }
 
     /**
@@ -105,10 +120,14 @@ public class McpServerRegistry
                 .collect(toImmutableList());
     }
 
-    /** A local command's saved secret is its environment; a bearer server's is its token. Either replaces the saved one when given. */
-    public synchronized List<McpServerView> save(Optional<String> id, McpServerConfig config, Optional<String> token, Optional<Map<String, String>> environment)
+    /**
+     * A local command's saved secret is its environment, a bearer server's its token, and a browser sign-in server's its client's secret.
+     * Any of them replaces the saved one when given.
+     */
+    public synchronized List<McpServerView> save(Optional<String> id, McpServerConfig config, Optional<String> secret, Optional<Map<String, String>> environment)
     {
-        checkArgument(token.isEmpty() || (config.auth() == Auth.BEARER && !token.orElseThrow().isBlank()), "Enter bearer tokens only for bearer authentication");
+        checkArgument(secret.isEmpty() || !secret.orElseThrow().isBlank() && (config.auth() == Auth.BEARER || config.auth() == Auth.OAUTH && config.clientId().isPresent()),
+                "Enter a token only for a header token, and a client secret only with its client ID");
         checkArgument(environment.isEmpty() || config.transport() == Transport.STDIO, "Environment variables apply only to local commands");
         List<McpServerStore.Saved> saved = store.list();
         Optional<McpServerStore.Saved> existing = id.map(value -> saved.stream().filter(row -> row.id().equals(value)).findFirst()
@@ -121,13 +140,13 @@ public class McpServerRegistry
         config.workspaceIds().stream()
                 .filter(workspace -> existing.map(row -> !row.config().workspaceIds().contains(workspace)).orElse(true))
                 .forEach(workspace -> checkArgument(workspaces.findById(workspace).isPresent(), "Unknown repository"));
-        Optional<String> entered = token.or(() -> environment.map(McpServerRegistry::encode));
-        // A bearer server keeps its token at the same address; a local command keeps its variables when only its command changes.
+        Optional<String> entered = secret.or(() -> environment.map(McpServerRegistry::encode));
+        // A token or client secret stays with the same address and client; a local command keeps its variables when only its command changes.
         boolean keep = existing.isPresent() && entered.isEmpty()
-                && (config.auth() == Auth.BEARER && existing.orElseThrow().config().sameEndpoint(config)
+                && ((config.auth() == Auth.BEARER || config.auth() == Auth.OAUTH) && existing.orElseThrow().config().sameEndpoint(config)
                         || config.transport() == Transport.STDIO && existing.orElseThrow().config().transport() == Transport.STDIO);
-        Optional<String> secret = keep ? store.credential(existing.orElseThrow().id()) : entered;
-        store.save(existing.map(McpServerStore.Saved::id).orElseGet(() -> UUID.randomUUID().toString()), config, true, secret);
+        Optional<String> credential = keep ? store.credential(existing.orElseThrow().id()) : entered;
+        store.save(existing.map(McpServerStore.Saved::id).orElseGet(() -> UUID.randomUUID().toString()), config, true, credential);
         return list(Optional.empty());
     }
 
@@ -172,7 +191,8 @@ public class McpServerRegistry
         Map<String, String> headers = config.auth() == Auth.BEARER
                 ? store.credential(row.id()).map(token -> ImmutableMap.of("Authorization", "Bearer " + token)).orElse(ImmutableMap.of())
                 : ImmutableMap.of();
-        return new McpServer.Remote(name, URI.create(config.target()), headers, config.clientId(), config.callbackPort());
+        Optional<String> clientSecret = config.auth() == Auth.OAUTH ? store.credential(row.id()) : Optional.empty();
+        return new McpServer.Remote(name, URI.create(config.target()), headers, config.clientId(), clientSecret, config.callbackPort(), ImmutableList.of());
     }
 
     /** The name agents know a server by: its own name in lowercase letters, digits and dashes. */
@@ -193,7 +213,7 @@ public class McpServerRegistry
         McpServerConfig config = row.config();
         return new McpServerView(row.id(), config.name(), config.transport(), config.target(), config.args(), config.auth(), config.clientId(), config.callbackPort(),
                 config.transport() == Transport.STDIO && row.hasCredential(), config.auth() == Auth.BEARER && row.hasCredential(),
-                config.allRepositories(), config.workspaceIds());
+                config.auth() == Auth.OAUTH && row.hasCredential(), config.allRepositories(), config.workspaceIds());
     }
 
     private static String encode(Map<String, String> environment)

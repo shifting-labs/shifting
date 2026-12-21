@@ -17,8 +17,8 @@ import { mcpArguments, mcpAuthorizationUrl, mcpEnvironment, mcpLaneId, parseMcpL
 describe('MCP bridge', () => {
   it('returns the public server configuration and omits credentials', () => {
     const row = { id: 'sample', name: 'Notes', transport: 'HTTP', target: 'https://example.com/mcp', args: [],
-      auth: 'BEARER', clientId: null, callbackPort: null, hasEnvironment: false, hasToken: true, allRepositories: false, workspaceIds: ['repo'] };
-    expect(parseMcpServers([{ ...row, token: 'private', refreshToken: 'private', environment: { KEY: 'private' } }])).toEqual([row]);
+      auth: 'BEARER', clientId: null, callbackPort: null, hasEnvironment: false, hasToken: true, hasClientSecret: false, allRepositories: false, workspaceIds: ['repo'] };
+    expect(parseMcpServers([{ ...row, token: 'private', refreshToken: 'private', clientSecret: 'private', environment: { KEY: 'private' } }])).toEqual([row]);
     expect(() => parseMcpServers([{ ...row, allRepositories: 'true' }])).toThrow();
   });
   it('reads each account\'s answers and rejects a lane that could leave its path', () => {

@@ -143,6 +143,7 @@ function ServerPage({ server, workspaces, rows, error, lanes, onBack, onEdit, on
       ['Variables', server.hasEnvironment ? 'Saved' : 'None', false], ['Sign-in', 'None', false]]
     : [['URL', server.target, true], ['Sign-in', signInWords(server), false],
       ...(server.clientId ? [['Client ID', server.clientId, true] as [string, string, boolean]] : []),
+      ...(server.hasClientSecret ? [['Client secret', 'Saved', false] as [string, string, boolean]] : []),
       ...(server.callbackPort !== null ? [['Callback port', String(server.callbackPort), false] as [string, string, boolean]] : [])];
   facts.push(['Repositories', repos.full || repos.short, false]);
   return <>
@@ -201,6 +202,7 @@ function ServerEditor({ server, workspaces, currentWorkspaceId, onSave, onCancel
   const [callbackPort, setCallbackPort] = useState(server?.callbackPort?.toString() ?? '');
   const [advanced, setAdvanced] = useState(Boolean(server?.clientId) || server?.callbackPort != null);
   const [token, setToken] = useState('');
+  const [clientSecret, setClientSecret] = useState('');
   const [environment, setEnvironment] = useState('');
   const [all, setAll] = useState(server?.allRepositories ?? true);
   const [selected, setSelected] = useState(server?.workspaceIds ?? (currentWorkspaceId ? [currentWorkspaceId] : []));
@@ -209,14 +211,17 @@ function ServerEditor({ server, workspaces, currentWorkspaceId, onSave, onCancel
   const target = (http ? url : command).trim();
   const bearer = http && auth === 'BEARER';
   const tokenKept = bearer && server?.auth === 'BEARER' && target === server.target && server.hasToken;
+  const client = http && auth === 'OAUTH' ? clientId.trim() : '';
+  // The backend keeps a secret only for the same address and client, as it keeps a token.
+  const secretKept = client !== '' && server?.auth === 'OAUTH' && target === server.target && client === server.clientId && server.hasClientSecret;
   const port = /^\d+$/.test(callbackPort.trim()) ? callbackPort.trim() : null;
   return <Dialog title={server ? `Edit ${server.name}` : 'Add server'} confirmLabel={server ? 'Save' : 'Add server'}
     confirmDisabled={busy || !name.trim() || !target || (bearer && !tokenKept && !token.trim()) || (!all && selected.length === 0)}
     onCancel={() => { if (!busy) onCancel(); }}
     onConfirm={() => void run(() => onSave({ name: name.trim(), transport, target, args: http ? [] : mcpArguments(args),
-      auth: http ? auth : 'NONE', clientId: http && auth === 'OAUTH' ? clientId.trim() || null : null,
+      auth: http ? auth : 'NONE', clientId: client || null,
       callbackPort: http && auth === 'OAUTH' && port !== null ? Number(port) : null,
-      ...(bearer && token.trim() ? { token: token.trim() } : {}), ...(!http && environment.trim() ? { environment: mcpEnvironment(environment) } : {}),
+      ...(bearer && token.trim() ? { token: token.trim() } : {}), ...(client && clientSecret.trim() ? { clientSecret: clientSecret.trim() } : {}), ...(!http && environment.trim() ? { environment: mcpEnvironment(environment) } : {}),
       allRepositories: all, workspaceIds: all ? [] : selected }))}>
     {error && <div className="setw-error" role="alert">{error}</div>}
     <fieldset className="mcp-fields" disabled={busy}>
@@ -238,6 +243,10 @@ function ServerEditor({ server, workspaces, currentWorkspaceId, onSave, onCancel
               <label className="mcp-field"><span className="mcp-label">Client ID</span><input className="is-mono" value={clientId} onChange={e => setClientId(e.target.value)} /></label>
               <label className="mcp-field"><span className="mcp-label">Callback port</span><input type="number" min={1} max={65535} value={callbackPort} onChange={e => setCallbackPort(e.target.value)} /></label>
             </div>
+            <label className="mcp-field"><span className="mcp-label">Client secret</span>
+              <input autoComplete="new-password" type="password" value={clientSecret} disabled={!client} placeholder={secretKept ? '••••••••••••••••••••' : ''}
+                onChange={e => setClientSecret(e.target.value)} />
+              <span className="mcp-hint">{secretKept ? 'Saved. Enter a new one to replace it.' : 'Leave empty unless the client has one.'} Claude signs in with it; Codex can’t.</span></label>
             {port !== null && <span className="mcp-hint">Register <span className="is-mono">http://localhost:{port}/callback</span> for Claude.
               Codex adds its own path after <span className="is-mono">http://127.0.0.1:{port}/callback/</span>.</span>}
           </>}

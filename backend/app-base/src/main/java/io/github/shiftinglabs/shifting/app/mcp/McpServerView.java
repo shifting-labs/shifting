@@ -32,6 +32,7 @@ public record McpServerView(
         Optional<Integer> callbackPort,
         boolean hasEnvironment,
         boolean hasToken,
+        boolean hasClientSecret,
         boolean allRepositories,
         List<String> workspaceIds)
 {

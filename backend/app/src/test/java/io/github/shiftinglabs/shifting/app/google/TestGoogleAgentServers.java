@@ -98,6 +98,6 @@ class TestGoogleAgentServers
     private static McpServerView view(String id, String name, String target, List<String> args)
     {
         return new McpServerView(id, name, McpServerConfig.Transport.STDIO, target, args, McpServerConfig.Auth.NONE, Optional.empty(), Optional.empty(), true, false,
-                true, ImmutableList.of());
+                false, true, ImmutableList.of());
     }
 }

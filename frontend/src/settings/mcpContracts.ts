@@ -63,6 +63,7 @@ export function parseMcpServers(value: unknown): McpServerDto[] {
       auth: oneOf(row.auth, ['NONE', 'BEARER', 'OAUTH'] as const, 'authentication'), clientId: optionalText(row.clientId, 'client ID'),
       callbackPort: optionalCount(row.callbackPort, 'callback port'),
       hasEnvironment: flag(row.hasEnvironment, 'saved environment'), hasToken: flag(row.hasToken, 'saved token'),
+      hasClientSecret: flag(row.hasClientSecret, 'saved client secret'),
       allRepositories: flag(row.allRepositories, 'all repositories'), workspaceIds: strings(row.workspaceIds, 'workspaces'),
     };
   });

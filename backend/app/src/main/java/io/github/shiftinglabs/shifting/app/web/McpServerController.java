@@ -67,13 +67,13 @@ public class McpServerController
     @PostMapping
     public List<McpServerView> add(@RequestBody ServerRequest request)
     {
-        return servers.save(Optional.empty(), request.config(), request.token(), request.environment());
+        return servers.save(Optional.empty(), request.config(), request.secret(), request.environment());
     }
 
     @PutMapping("/{id}")
     public List<McpServerView> update(@PathVariable String id, @RequestBody ServerRequest request)
     {
-        return servers.save(Optional.of(id), request.config(), request.token(), request.environment());
+        return servers.save(Optional.of(id), request.config(), request.secret(), request.environment());
     }
 
     /** Each agent account's own view of the servers, all of them unless named; one account when {@code laneId} is given. */
@@ -119,6 +119,7 @@ public class McpServerController
 
     public record ServerRequest(String name, Transport transport, String target, List<String> args, Auth auth, Optional<String> clientId, Optional<Integer> callbackPort,
             boolean allRepositories, List<String> workspaceIds, @JsonProperty(access = JsonProperty.Access.WRITE_ONLY) Optional<String> token,
+            @JsonProperty(access = JsonProperty.Access.WRITE_ONLY) Optional<String> clientSecret,
             @JsonProperty(access = JsonProperty.Access.WRITE_ONLY) Optional<Map<String, String>> environment)
     {
         private static final Pattern VARIABLE = Pattern.compile("[A-Za-z_][A-Za-z0-9_]{0,199}");
@@ -132,6 +133,13 @@ public class McpServerController
             checkArgument(transport != null && auth != null, "Choose a transport and authentication method");
             checkArgument(args != null && args.stream().noneMatch(Objects::isNull), "An argument list is required");
             checkArgument(workspaceIds != null && workspaceIds.stream().noneMatch(Objects::isNull), "A repository list is required");
+            checkArgument(token.isEmpty() || clientSecret.isEmpty(), "Enter a token or a client secret, not both");
+        }
+
+        /** The one secret a server's sign-in takes, which the registry checks against it. */
+        Optional<String> secret()
+        {
+            return token.or(() -> clientSecret);
         }
 
         McpServerConfig config()

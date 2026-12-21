@@ -1020,13 +1020,15 @@ export type McpServerConfig = {
   allRepositories: boolean;
   workspaceIds: string[];
 };
-export type McpServerInput = McpServerConfig & { token?: string; environment?: Record<string, string> };
+export type McpServerInput = McpServerConfig & { token?: string; clientSecret?: string; environment?: Record<string, string> };
 export type McpServerDto = McpServerConfig & {
   id: string;
   /** A local command has saved environment variables, whose values never come back. */
   hasEnvironment: boolean;
   /** A bearer server has a saved token, whose value never comes back. */
   hasToken: boolean;
+  /** A browser sign-in server's client has a saved secret, whose value never comes back. */
+  hasClientSecret: boolean;
 };
 export type McpLaneState = 'CONNECTED' | 'SIGN_IN_NEEDED' | 'WAITING' | 'FAILED' | 'UNKNOWN';
 /** One agent account and what it found for each server; `unavailable` says why it checked none. */

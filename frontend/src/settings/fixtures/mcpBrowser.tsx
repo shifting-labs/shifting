@@ -37,7 +37,8 @@ const ACCOUNTS: [string, string, McpLaneDto['agent']][] = [
 export async function run() {
   const workspace = workspaceFixture({ id: 'repo-a', selectedRepo: 'project' });
   let servers: McpServerDto[] = [{ id: 'observability', name: LONG_NAME, transport: 'HTTP', target: LONG_URL, args: [], auth: 'BEARER', clientId: null,
-    callbackPort: null, hasEnvironment: false, hasToken: true, allRepositories: false, workspaceIds: [workspace.id] }];
+    callbackPort: null, hasEnvironment: false, hasToken: true, hasClientSecret: false, allRepositories: false, workspaceIds: [workspace.id] }];
+  let savedSecret: string | undefined;
   // What each account would answer for each server; the fake agents change it as the person signs in and out.
   const states = new Map<string, McpLaneState>([['observability claude', 'FAILED'], ['observability codex', 'SIGN_IN_NEEDED']]);
   let signInFailure: string | null = null;
@@ -53,8 +54,9 @@ export async function run() {
   const bridge: Partial<Bridge> = {
     // IPC hands back fresh rows on every read.
     getMcpServers: async workspaceId => { scope = workspaceId; return servers.map(row => ({ ...row })); },
-    saveMcpServer: async (_id, input) => {
-      servers = [...servers, { ...input, id: 'docs', hasEnvironment: false, hasToken: false }];
+    saveMcpServer: async (_id, { clientSecret, ...input }) => {
+      savedSecret = clientSecret;
+      servers = [...servers, { ...input, id: 'docs', hasEnvironment: false, hasToken: false, hasClientSecret: clientSecret !== undefined }];
       states.set('docs claude', 'SIGN_IN_NEEDED');
       return servers;
     },
@@ -78,10 +80,18 @@ export async function run() {
   let editor = element('dialog[open]');
   changeInput(element('input', editor), 'docs-search');
   changeInput(element('input[type=url]', editor), 'https://mcp.example.com/docs/mcp');
+  button('Advanced', editor).click(); await settle();
+  const secret = element<HTMLInputElement>('input[type=password]', editor);
+  assert(secret.disabled, 'A client secret waits for the client ID it belongs to');
+  changeInput(element('input.is-mono', editor), 'registered-client');
+  await settle();
+  changeInput(secret, 'client-secret-value');
   await settle();
   button('Add server', editor).click();
   await until(() => document.querySelector('h1')?.textContent === 'docs-search', 'Adding a server opens its page');
   assert(servers[1].allRepositories && servers[1].auth === 'OAUTH', 'A new server signs in through the browser and serves every repository');
+  assert(savedSecret === 'client-secret-value' && servers[1].clientId === 'registered-client', 'The client secret is sent with its client ID');
+  assert(document.body.textContent?.includes('Client secretSaved') === true, 'The server page says a client secret is saved, never what it is');
   await until(() => document.body.textContent?.includes('Sign-in needed') === true, 'Each account says whether it needs a sign-in');
   assert(document.body.textContent?.includes('Not supported'), 'Antigravity cannot sign in through the browser');
   const timers = controlTimers(WAIT_POLL_MS);

@@ -92,6 +92,27 @@ class TestMcpServerController
     }
 
     @Test
+    void keepsAClientSecretWithoutEverSendingItBack()
+            throws Exception
+    {
+        String body = mvc.perform(post("/api/settings/mcp-servers").contentType(MediaType.APPLICATION_JSON).content("""
+                        {"name":"Telemetry","target":"https://telemetry.example.test/mcp","args":[],"transport":"HTTP","auth":"OAUTH",
+                        "clientId":"client","callbackPort":8099,"allRepositories":true,"workspaceIds":[],"clientSecret":"client-secret-value"}
+                        """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].hasClientSecret").value(true))
+                .andExpect(jsonPath("$[0].hasToken").value(false))
+                .andReturn().getResponse().getContentAsString();
+        assertThat(body).doesNotContain("client-secret-value");
+        assertThat(store.credentials.values()).containsExactly("client-secret-value");
+        mvc.perform(post("/api/settings/mcp-servers").contentType(MediaType.APPLICATION_JSON).content("""
+                        {"name":"Other","target":"https://other.example.test/mcp","args":[],"transport":"HTTP","auth":"OAUTH",
+                        "clientId":"client","allRepositories":true,"workspaceIds":[],"token":"token","clientSecret":"client-secret-value"}
+                        """))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void signsInPerAccountAndSignsEveryAccountOutBeforeRemovingAServer()
             throws Exception
     {
