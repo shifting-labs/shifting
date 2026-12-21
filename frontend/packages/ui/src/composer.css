@@ -7,7 +7,7 @@
  */
 
 /*
- * The app's two composers. Thin answers something on the page: a line for the words, with every button under it. Fat starts
+ * The app's two composers. Thin answers something on the page: a line for the words ending in Send, with every other button under it. Fat starts
  * something: a box that also holds what acts on the message, over the buttons for where it runs.
  */
 .agt-compose { position: relative; display: grid; width: 100%; max-width: 760px; min-width: 0; box-sizing: border-box; margin: 0 auto; font-size: var(--ui-font-size); line-height: 20px; }
@@ -20,7 +20,11 @@
 .agt-compose__box:hover { border-color: color-mix(in oklab, var(--muted-foreground) 45%, var(--input)); }
 .agt-compose__box:has(textarea:focus) { border-color: var(--ring); outline: var(--field-focus-halo) solid color-mix(in oklab, var(--ring) 50%, transparent); }
 
-.agt-compose__field { position: relative; display: grid; min-width: 0; }
+.agt-compose__field { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; }
+/* All four lines: an absolutely placed mirror's missing end line is the field's edge, not one cell, and it would wrap wider than the words. */
+.agt-compose__field > :is(.agt-compose__highlights, .agt-compose__input) { grid-area: 1 / 1 / 2 / 2; }
+/* A thin composer's Send ends its line, and stays by the last line as the words wrap. */
+.agt-compose__send { grid-area: 1 / 2; align-self: end; display: flex; padding: 0 7px 7px 0; }
 .agt-compose__highlights,
 .agt-compose__input {
   display: block;
@@ -120,7 +124,7 @@
 .agt-stop-square { display: inline-block; width: 10px; height: 10px; flex: none; border-radius: 2px; background: currentColor; }
 
 /* A thin composer's buttons are a step smaller, so a task's all fit one line of a narrow column. */
-:is(.is-thin > .agt-compose__row, .agt-compose__add) :is(.agt-compose__chip, .agt-send) {
+:is(.is-thin > .agt-compose__row, .agt-compose__add, .agt-compose__send) :is(.agt-compose__chip, .agt-send) {
   height: 24px;
   gap: var(--space-1);
   border-radius: var(--radius-sm);
@@ -128,8 +132,9 @@
   font-size: var(--font-size-sm);
   line-height: 16px;
 }
-:is(.is-thin > .agt-compose__row, .agt-compose__add) .agt-compose__chip.is-icon { width: 24px; padding: 0; }
-.is-thin > .agt-compose__row :is(.agt-compose__chip, .agt-send) > svg:not(.chev) { width: 14px; height: 14px; }
+:is(.is-thin > .agt-compose__row, .agt-compose__add) .agt-compose__chip.is-icon,
+.agt-compose__send .agt-send:not(.is-label) { width: 24px; padding: 0; }
+:is(.is-thin > .agt-compose__row, .agt-compose__send) :is(.agt-compose__chip, .agt-send) > svg:not(.chev) { width: 14px; height: 14px; }
 .is-thin > .agt-compose__row .agt-stop-square { width: 8px; height: 8px; }
 /* Slate's own sizes are important utilities, which only an important rule of an earlier layer overrides. */
 @layer base {

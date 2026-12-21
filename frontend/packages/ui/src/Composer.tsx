@@ -16,7 +16,7 @@ import { ArrowUp, X } from 'lucide-react';
 import './composer.css';
 
 export type ComposerProps = Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'children' | 'className' | 'onSubmit'> & {
-  /** Thin answers something on the page, with every button under its line. Fat starts something: its box also holds what acts on the message. */
+  /** Thin answers something on the page: Send at the end of its line, every other button under it. Fat starts something: its box also holds what acts on the message. */
   variant: 'thin' | 'fat';
   className?: string;
   inputRef?: Ref<HTMLTextAreaElement>;
@@ -27,14 +27,14 @@ export type ComposerProps = Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'c
   notice?: ReactNode;
   /** The + at the left end of a thin composer's line; a fat one's is the first of its buttons. */
   add?: ReactNode;
-  /** The buttons: in a fat box, or after a thin one's first button. */
+  /** The buttons: in a fat box, or under a thin one's line. */
   children?: ReactNode;
   /** Under a fat box: where the message runs. */
   under?: ReactNode;
   /** The right end of the buttons under the box or line: where to go, or what the agent runs on. */
   end?: ReactNode;
   mic?: ReactNode;
-  /** Beside or in place of the first button, such as Stop while a reply is written. */
+  /** Beside a fat box's arrow, or first under a thin line, such as Stop while a reply is written. */
   trailingActions?: ReactNode;
   busy?: boolean;
   onSubmit: () => void;
@@ -42,7 +42,7 @@ export type ComposerProps = Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'c
   showSubmit?: boolean;
   submitLabel?: string;
   submitTitle?: string;
-  /** What a thin composer's first button says; a fat one always shows an arrow. */
+  /** Words for a thin composer's Send in place of its arrow; a fat one always shows the arrow. */
   submitContent?: ReactNode;
   submitShortcut?: 'enter' | 'mod-enter';
   /** Colors host-owned references without changing native textarea editing or layout; overlapping or out-of-range ones are left plain. */
@@ -79,13 +79,11 @@ export default function Composer({
     at = each.end;
   }
   const submit = () => { if (submitEnabled) onSubmit(); };
-  const send = <>
-    {showSubmit && <button type="button" className={`agt-send${variant === 'thin' ? ' is-label' : ''}`} aria-label={submitLabel} title={submitTitle}
-      disabled={!submitEnabled} onClick={submit}>
-      {variant === 'fat' ? <ArrowUp size={16} aria-hidden="true" /> : submitContent ?? <><ArrowUp size={16} aria-hidden="true" />Send</>}
-    </button>}
-    {trailingActions}
-  </>;
+  const worded = variant === 'thin' && submitContent !== undefined;
+  const send = showSubmit && <button type="button" className={`agt-send${worded ? ' is-label' : ''}`} aria-label={submitLabel} title={submitTitle}
+    disabled={!submitEnabled} onClick={submit}>
+    {worded ? submitContent : <ArrowUp size={16} aria-hidden="true" />}
+  </button>;
   return <div className={`agt-compose is-${variant} ${className}`.trim()} aria-busy={busy}>
     {destination && <div className="agt-compose__to">{destination}</div>}
     <div className="agt-compose__box" onMouseDown={toField}>
@@ -126,12 +124,13 @@ export default function Composer({
             event.preventDefault();
             submit();
           }} />
+        {variant === 'thin' && send && <div className="agt-compose__send">{send}</div>}
       </div>
-      {variant === 'fat' && <div className="agt-compose__row">{children}<div className="agt-compose__end">{mic}{send}</div></div>}
+      {variant === 'fat' && <div className="agt-compose__row">{children}<div className="agt-compose__end">{mic}{send}{trailingActions}</div></div>}
     </div>
     {notice}
     {variant === 'thin'
-      ? <div className="agt-compose__row">{send}{children}{(end || mic) && <div className="agt-compose__end">{end}{mic}</div>}</div>
+      ? (trailingActions || children || end || mic) && <div className="agt-compose__row">{trailingActions}{children}{(end || mic) && <div className="agt-compose__end">{end}{mic}</div>}</div>
       : (under || end) && <div className="agt-compose__under">{under}{end && <div className="agt-compose__end">{end}</div>}</div>}
   </div>;
 }

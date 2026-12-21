@@ -252,16 +252,16 @@ describe('agent task layout', () => {
     expect(markup).toContain('placeholder="Describe a task…"');
   });
 
-  it('puts a task\'s buttons under its one line of words, with only the + in it', () => {
+  it('puts a task\'s + and Send at the ends of its one line of words, and its other buttons under it', () => {
     const markup = body({ connection: 'open' });
     expect(markup).toContain('class="agt-compose is-thin"');
     const box = markup.slice(markup.indexOf('class="agt-compose__box"'), markup.indexOf('class="agt-compose__row"'));
-    expect(box).toContain('<textarea');
-    expect(box.match(/<button/g)).toHaveLength(1);
+    expect(box.match(/<button/g)).toHaveLength(2);
     expect(box.indexOf('aria-label="Add files or photos"')).toBeLessThan(box.indexOf('<textarea'));
+    expect(box.indexOf('<textarea')).toBeLessThan(box.indexOf('aria-label="Send message"'));
     // What the agent runs on stands at the row's right end.
     const row = markup.slice(markup.indexOf('class="agt-compose__row"'));
-    expect(row.indexOf('aria-label="Send message"')).toBeLessThan(row.indexOf('class="agt-compose__end"'));
+    expect(row).not.toContain('aria-label="Send message"');
     expect(row.indexOf('class="agt-compose__end"')).toBeLessThan(row.indexOf('agt-picker__chip'));
   });
 
@@ -1023,13 +1023,13 @@ describe('agent task detail', () => {
       .toMatch(/@media \(prefers-reduced-motion: reduce\)[^]*?\.sh-spinner\.is-spinning[^]*?animation: none/);
   });
 
-  it('fills one button under the words, Send while idle and Steer beside Stop while a turn runs', () => {
+  it('fills one button, Send in the line while idle and Steer beside Stop under it while a turn runs', () => {
     const vision = { ...task('t-1', 'OPEN', 'x'), defaults: { model: 'gpt-5.6-codex', effort: 'high', permissionPolicy: 'AUTO' } };
     const idle = body({ task: vision, connection: 'open', composer: 'go' });
 
     expect(idle).toContain('Message the agent');
-    expect(idle).toMatch(/<button[^>]*class="agt-send is-label"[^>]*aria-label="Send message"/);
-    expect(idle).not.toMatch(/class="agt-send is-label"[^>]*disabled/);
+    expect(idle).toMatch(/<button[^>]*class="agt-send"[^>]*aria-label="Send message"/);
+    expect(idle).not.toMatch(/class="agt-send"[^>]*disabled/);
     expect(idle).not.toContain('is-stop');
     // The bounded status line is what assistive technology hears; it names the state, not tokens.
     expect(idle).toContain('aria-live="polite"');
