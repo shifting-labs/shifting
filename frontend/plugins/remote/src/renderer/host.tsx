@@ -19,8 +19,6 @@ export type RemoteHost = {
   bridge: RemoteBridge;
   /** This Mac's name as iPhone access keeps it; the server shows it to the account's other devices and its admins. */
   macName: () => Promise<string | null>;
-  /** Opens Settings → iPhone access, which a paused server waits on. */
-  openIPhoneAccess: () => void;
   openExternal: (url: string) => Promise<void>;
   /** A GitHub person by username, with their account's ID, through this Mac's own GitHub sign-in; null when GitHub has none. */
   findGitHubUser: (login: string) => Promise<{ id: number; login: string } | null>;

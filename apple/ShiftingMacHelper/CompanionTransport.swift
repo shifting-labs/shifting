@@ -181,7 +181,7 @@ actor CompanionTransport {
           response.sessions = sessions.count
           timing.notice("Quick check, \(response.changed == true ? "new phone work" : "nothing new", privacy: .public)")
           serveLink(state, identity: identity)
-          await serveServer(state, identity: identity)
+          await serveServer(state.grants, identity: identity)
           var note: String?
           // A server this Mac just joined reaches its phones within a look, not at the next full sync; unchanged, it writes nothing.
           try await deferrable("Your iPhones could not be told about the Remote server. It will retry.", to: &note) {
@@ -271,6 +271,8 @@ actor CompanionTransport {
           response = HelperResponse(id: request.id, status: .unavailable, message: "Can’t reach \(host). Check the address, then try again.")
         }
       case .serverStatus:
+        // A helper that started again connects here, with iPhone access and chat off too.
+        try await runServer()
         response.server = server.status()
       case .serverRetry:
         server.link?.retryNow()
@@ -318,10 +320,8 @@ actor CompanionTransport {
         response.computersOnline = Array(server.link?.currentOnline ?? [])
       case let .serverChat(on):
         server.configure(chat: on)
-        try await runServer()
         response.server = server.status()
       case .chatInbox:
-        // A helper that started again runs the server for chat here, with iPhone access off too.
         try await runServer()
         let drained = server.drainChat()
         response.chat = drained.chat
@@ -423,11 +423,7 @@ actor CompanionTransport {
       // Off means off: nothing listens or advertises, and turning access off also drops the link's key.
       link.stop(removeIdentity: !state.enabled)
     }
-    if state.enabled {
-      await serveServer(state, identity: identity)
-    } else {
-      server.pause()
-    }
+    await serveServer(state.enabled ? state.grants : [], identity: identity)
     if authorized {
       if let snapshot, let source {
         guard source == publishedSource, let name = state.macName else { throw HelperError.invalidRequest }
@@ -561,10 +557,10 @@ actor CompanionTransport {
     return server.link?.send(message, to: phone) == true
   }
 
-  /// Keeps the server path running while iPhone access is on, trusting the phones the active grants name; a weekly new sealing
-  /// key goes to the server too.
-  private func serveServer(_ state: HelperState, identity: DeviceIdentity) async {
-    server.trust(state.grants, now: milliseconds())
+  /// Keeps the server path running once a server is set, trusting the phones the active grants name; a weekly new sealing key goes
+  /// to the server too.
+  private func serveServer(_ grants: [PairingGrant], identity: DeviceIdentity) async {
+    server.trust(grants, now: milliseconds())
     guard server.settings != nil, let keys = try? await identities.sealingKeys() else { return }
     server.serve(identity: identity, keys: keys)
   }
@@ -574,20 +570,19 @@ actor CompanionTransport {
     server.changed()
   }
 
-  /// A new server, joined with a code or by asking to join a person's account, or none: this Mac leaves the old one first. While
-  /// iPhone access is off, the new one waits for it, or for chat.
+  /// A new server, joined with a code or by asking to join a person's account, or none: this Mac leaves the old one first.
   private func configureServer(host: String?, fingerprint: String?, code: String?, email: String?, name: String?) async throws {
     server.configure(host: host, fingerprint: fingerprint, code: code, email: email, name: name)
     try await runServer()
   }
 
-  /// Starts a server that is set and not running yet, while iPhone access or chat is on.
+  /// Starts a server that is set and not running yet.
   private func runServer() async throws {
-    guard server.wanted, server.link == nil, server.settings != nil else { return }
+    guard server.link == nil, server.settings != nil else { return }
     let identity = try await identities.loadOrCreate()
     let keys = try await identities.sealingKeys()
-    // Another request may have started it, or chat may be off, by the time the Keychain answered.
-    guard server.wanted, server.link == nil, let settings = server.settings else { return }
+    // Another request may have started it, or left it, by the time the Keychain answered.
+    guard server.link == nil, let settings = server.settings else { return }
     server.start(settings, identity: identity, keys: keys)
   }
 

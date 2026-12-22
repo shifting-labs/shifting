@@ -75,11 +75,7 @@ actor HostTransport {
       case let .synchronize(state, snapshot, source):
         let (identity, scope) = try await validate(state)
         let authorized = Self.authorized(state)
-        if state.enabled {
-          await serve(state, identity: identity)
-        } else {
-          server.pause()
-        }
+        await serve(state.enabled ? state.grants : [], identity: identity)
         if authorized, let snapshot, let source {
           guard source == publishedSource, let name = state.macName else { throw HelperError.invalidRequest }
           try await publish(snapshot, source: source, name: name, identity: identity, scope: scope, alerts: true)
@@ -94,7 +90,7 @@ actor HostTransport {
       case let .cloudCheck(state):
         let (identity, _) = try await validate(state)
         if Self.authorized(state) {
-          await serve(state, identity: identity)
+          await serve(state.grants, identity: identity)
           response.changed = false
           presence(&response, authorized: true)
         }
@@ -145,7 +141,7 @@ actor HostTransport {
         updates.forEach { server.link?.update(activity: $0) }
       case let .configureServer(host, fingerprint, code, email, name):
         server.configure(host: host, fingerprint: fingerprint, code: code, email: email, name: name)
-        if server.serving == true, let settings = server.settings {
+        if let settings = server.settings {
           try await server.start(settings, identity: identities.loadOrCreate(), keys: identities.sealingKeys())
         }
         response.server = server.status()
@@ -215,12 +211,12 @@ actor HostTransport {
     state.enabled && state.grants.contains { $0.status == .active }
   }
 
-  /// Keeps the server path running while phone access is on, trusting the phones the active grants name, and hands each its grant.
-  private func serve(_ state: HelperState, identity: DeviceIdentity) async {
-    server.trust(state.grants, now: milliseconds())
+  /// Keeps the server path running, trusting the phones the active grants name, and hands each its grant.
+  private func serve(_ grants: [PairingGrant], identity: DeviceIdentity) async {
+    server.trust(grants, now: milliseconds())
     guard server.settings != nil, let keys = try? await identities.sealingKeys() else { return }
     server.serve(identity: identity, keys: keys)
-    handOut(state.grants, identity: identity)
+    handOut(grants, identity: identity)
   }
 
   /// The phones of this host's account, as its list says once checked back to the account's first device.

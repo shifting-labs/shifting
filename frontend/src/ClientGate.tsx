@@ -82,8 +82,6 @@ export default function ClientGate({ children }: { children: ReactNode }) {
   const [host] = useState<RemoteHost>(() => ({
     bridge: window.bridge,
     macName: () => window.bridge.computerName(),
-    // A client has no iPhone access, so its server never waits on it.
-    openIPhoneAccess: () => undefined,
     openExternal: url => window.bridge.openExternal(url),
     findGitHubUser: login => window.bridge.findGitHubUser(login),
     Dialog,
