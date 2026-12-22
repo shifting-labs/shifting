@@ -187,6 +187,12 @@ class InMemoryReviewStore
     }
 
     @Override
+    public long countWrites(String reviewId)
+    {
+        return listRuns(reviewId).stream().mapToLong(run -> run.version() + 1).sum() + listFindings(reviewId).stream().mapToLong(finding -> finding.version() + 1).sum();
+    }
+
+    @Override
     public Map<String, ReviewRunOverview> summarizeRuns(Set<String> reviewIds)
     {
         ImmutableMap.Builder<String, ReviewRunOverview> result = ImmutableMap.builder();

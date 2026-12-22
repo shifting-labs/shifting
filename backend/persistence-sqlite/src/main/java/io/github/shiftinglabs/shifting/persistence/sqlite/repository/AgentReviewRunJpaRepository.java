@@ -43,6 +43,13 @@ public interface AgentReviewRunJpaRepository
             """, nativeQuery = true)
     List<RunOverview> summarizeRuns(@Param("reviewIds") Set<String> reviewIds);
 
+    // A row's version starts at zero and moves with each update, and none is deleted before its workspace is.
+    @Query(value = """
+            SELECT (SELECT COUNT(*) + COALESCE(SUM(version), 0) FROM agent_review_run WHERE review_id = :reviewId)
+                + (SELECT COUNT(*) + COALESCE(SUM(version), 0) FROM agent_review_finding WHERE review_id = :reviewId)
+            """, nativeQuery = true)
+    long countWrites(@Param("reviewId") String reviewId);
+
     interface RunOverview
     {
         String getReviewId();

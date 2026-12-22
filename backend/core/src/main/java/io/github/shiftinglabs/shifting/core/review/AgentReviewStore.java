@@ -73,6 +73,9 @@ public interface AgentReviewStore
     /** Latest-run counts and whether any run is active, without loading retained diffs or conversation data. Reviews without runs are omitted. */
     Map<String, ReviewRunOverview> summarizeRuns(Set<String> reviewIds);
 
+    /** How many writes the review's runs and findings have had, which says whether to read them again without loading any. */
+    long countWrites(String reviewId);
+
     ReviewFinding insertFinding(ReviewFinding finding);
 
     ReviewFinding updateFinding(ReviewFinding finding);

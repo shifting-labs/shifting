@@ -900,7 +900,7 @@ class TestAppNoticeService
         ReviewFinding high = finding("high", 3, "Stale recovery state", "High", "src/Recovery.java", 40);
         ReviewFinding resolved = finding("resolved", 1, "Missing null check", "Critical", "src/Load.java", 7)
                 .withState(ReviewFinding.State.RESOLVED, Optional.empty(), NOW.plusSeconds(20));
-        writes.written("agent_review_finding");
+        writeReview(review);
         when(reviews.listFindings(review.id())).thenReturn(ImmutableList.of(medium, high, resolved));
         assertThat(service.current(ImmutableList.of(task.id())).getFirst().message())
                 .isEqualTo("2 open findings (1 high, 1 medium). Stale recovery state · src/Recovery.java:40.");
@@ -925,7 +925,12 @@ class TestAppNoticeService
         assertThat(service.current()).singleElement().extracting(AppNotice::message).isEqualTo("No open findings.");
         verify(reviews, times(1)).listRuns(review.id());
 
+        // Another review's tool call wrote the same tables: this one's runs are left alone.
         writes.written("agent_review_run");
+        service.current();
+        verify(reviews, times(1)).listRuns(review.id());
+
+        writeReview(review);
         service.current();
         verify(reviews, times(2)).listRuns(review.id());
     }
@@ -1400,11 +1405,19 @@ class TestAppNoticeService
                 .map(turn -> ImmutableMap.of(current.id(), turn)).orElse(ImmutableMap.of()));
     }
 
+    /** A write to one review's own runs or findings. */
+    private void writeReview(AgentReview review)
+    {
+        writes.written("agent_review_run");
+        long written = reviews.countWrites(review.id()) + 1;
+        when(reviews.countWrites(review.id())).thenReturn(written);
+    }
+
     private void showRuns(AgentReview review, ReviewRun... history)
     {
         var runs = ImmutableList.copyOf(history);
         ReviewRun latest = runs.stream().max(comparing(ReviewRun::ordinal)).orElseThrow();
-        writes.written("agent_review_run");
+        writeReview(review);
         when(reviews.listRuns(review.id())).thenReturn(ImmutableList.sortedCopyOf(comparing(ReviewRun::ordinal), runs));
         when(reviews.summarizeRuns(anySet())).thenReturn(ImmutableMap.of(review.id(), new ReviewRunOverview(
                 runs.stream().anyMatch(ReviewRun::active), latest.scope(), latest.commits().size(), latest.diff().size(),

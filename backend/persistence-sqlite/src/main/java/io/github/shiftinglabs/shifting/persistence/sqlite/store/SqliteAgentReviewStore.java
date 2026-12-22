@@ -221,6 +221,12 @@ public class SqliteAgentReviewStore
     }
 
     @Override
+    public long countWrites(String reviewId)
+    {
+        return runs.countWrites(reviewId);
+    }
+
+    @Override
     @Transactional
     public ReviewFinding insertFinding(ReviewFinding finding)
     {

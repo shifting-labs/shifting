@@ -209,6 +209,20 @@ class TestSqliteReviewStores
     }
 
     @Test
+    void countsEveryWriteToOneReviewsRunsAndFindings()
+    {
+        assertThat(store.countWrites("review")).isZero();
+        ReviewRun run = store.insertRun(newRun("run", "review"));
+        ReviewFinding finding = store.insertFinding(newFinding("finding", "review", "run"));
+        store.insertRun(newRun("other", "another-review"));
+        assertThat(store.countWrites("review")).isEqualTo(2);
+
+        store.updateRun(run.withTurn("later-turn", NOW.plusSeconds(1)));
+        store.updateFinding(finding.withState(ReviewFinding.State.RESOLVED, Optional.of("fixed upstream"), NOW.plusSeconds(1)));
+        assertThat(store.countWrites("review")).isEqualTo(4);
+    }
+
+    @Test
     void readsOnlyTheHighestOrdinalForOneReview()
     {
         ReviewRun latest = store.insertRun(newRun("second", "review", 2, ReviewRun.Scope.FULL, ImmutableList.of(), ImmutableList.of()));

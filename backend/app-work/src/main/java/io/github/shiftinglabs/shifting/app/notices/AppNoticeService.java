@@ -141,8 +141,8 @@ public class AppNoticeService
     private final ObjectProvider<AssistantDecisions> decisions;
     private final WriteVersion writes;
     private final AssistantSettings assistant;
-    // Kept until a review run or finding is written; most rebuilds follow writes elsewhere, such as a pull request sync.
-    private volatile Verdicts verdicts = new Verdicts("", new ConcurrentHashMap<>());
+    // Each review's is kept until that review's own runs or findings are written.
+    private final Map<String, HeldVerdict> verdicts = new ConcurrentHashMap<>();
 
     public AppNoticeService(
             AgentTaskStore tasks,
@@ -717,21 +717,25 @@ public class AppNoticeService
     /** The review's latest accepted report, when it has one: the turns that made it and what it found. */
     private Optional<Verdict> verdict(AgentReview review)
     {
-        // The version is read before the rows, so a write landing in between makes the next rebuild read them again.
+        // The version and the count are read before the rows, so a write landing in between makes the next rebuild read them again.
         String version = writes.current(VERDICT_TABLES);
-        Verdicts held = verdicts;
-        if (!held.version().equals(version)) {
-            held = new Verdicts(version, new ConcurrentHashMap<>());
-            verdicts = held;
+        HeldVerdict held = verdicts.get(review.id());
+        if (held != null && held.version().equals(version)) {
+            return held.verdict();
         }
-        return held.reviews().computeIfAbsent(review.id(), _ -> reviews.listRuns(review.id()).stream().filter(run -> !run.explanationOnly()).reduce((first, last) -> last)
-                .filter(run -> run.state() == ReviewRun.State.ACCEPTED)
-                .map(run -> new Verdict(ImmutableSet.copyOf(run.turnIds()), found(review, run))));
+        // Every tool call of a running review writes these tables, so the count tells whether this review is the one that moved.
+        long written = reviews.countWrites(review.id());
+        Optional<Verdict> verdict = held != null && held.written() == written ? held.verdict()
+                : reviews.listRuns(review.id()).stream().filter(run -> !run.explanationOnly()).reduce((first, last) -> last)
+                        .filter(run -> run.state() == ReviewRun.State.ACCEPTED)
+                        .map(run -> new Verdict(ImmutableSet.copyOf(run.turnIds()), found(review, run)));
+        verdicts.put(review.id(), new HeldVerdict(version, written, verdict));
+        return verdict;
     }
 
     private record Verdict(Set<String> turnIds, String found) {}
 
-    private record Verdicts(String version, Map<String, Optional<Verdict>> reviews) {}
+    private record HeldVerdict(String version, long written, Optional<Verdict> verdict) {}
 
     /** The open findings at the reviewed revision, by severity, and the most severe one with where it is; or that none are open. */
     private String found(AgentReview review, ReviewRun run)
