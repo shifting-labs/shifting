@@ -82,7 +82,7 @@
 .slate-thread:focus-visible { box-shadow: 0 0 0 3px color-mix(in oklch, var(--ring) 50%, transparent); }
 .slate-thread-avatars { display: inline-flex; }
 .slate-thread-avatars > * { border-radius: var(--radius-full); box-shadow: 0 0 0 2px var(--background); }
-.slate-thread-avatars > * + * { margin-left: calc(-1 * var(--space-1)); }
+.slate-thread-avatars > :where(:not(:first-child)) { margin-left: calc(-1 * var(--space-1)); }
 .slate-thread-count { color: var(--brand-text); font-weight: var(--font-weight-semibold); }
 .slate-thread[data-new] .slate-thread-last { color: var(--foreground); font-weight: var(--font-weight-medium); }
 .slate-thread-chevron { width: 14px; height: 14px; opacity: 0; }

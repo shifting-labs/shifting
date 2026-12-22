@@ -73,7 +73,7 @@
 .slate-witem-meta > * { flex-shrink: 0; }
 .slate-witem-meta > :last-child { min-width: 3em; flex: 1 1 0; overflow: hidden; text-overflow: ellipsis; }
 .slate-witem-input > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.slate-witem-meta > * + *::before { margin: 0 5px; content: '\00b7'; }
+.slate-witem-meta > :where(:not(:first-child))::before { margin: 0 5px; content: '\00b7'; }
 .slate-witem-repo, .slate-witem-input { display: inline-flex; align-items: center; gap: 5px; }
 .slate-witem-input svg { width: 12px; height: 12px; flex-shrink: 0; }
 .slate-wstatus { display: inline-flex; width: 16px; height: 20px; flex-shrink: 0; align-items: center; justify-content: center; }

@@ -74,3 +74,15 @@ it('ends every rule behind a :has() in a class', () => {
   expect(files.length).toBeGreaterThan(50);
   expect(files.flatMap(file => wideRules(readFileSync(file, 'utf8')).map(rule => `${file}: ${rule}`))).toEqual([]);
 });
+
+/** What styles any element by any other before it, as `> * + *` does. */
+const afterAny = (css: string): string[] => css.replace(/\/\*.*?\*\//gs, '').match(/[^{};]*(?<![\w-])\*\s*[+~]\s*(?:\*|:(?!is\(|where\())[^{};]*(?=\{)/g)?.map(rule => rule.trim()) ?? [];
+
+// One such rule, on a page that is not even open, makes each row added to a list restyle every row after it: a message in a long chat took a
+// second. `> :where(:not(:first-child))` says the same without that.
+it('never styles any element by just any before it', () => {
+  expect(afterAny('.a > * + * {} .a > * + *::before {} .a * ~ :hover {}')).toEqual(['.a > * + *', '.a > * + *::before', '.a * ~ :hover']);
+  expect(afterAny('.a > * + .b { margin: calc(1px + var(--c)) } .a + * {} .a > * + :is(.b, .c) {} .a > :where(:not(:first-child)) {}')).toEqual([]);
+
+  expect(globSync('{src,packages/ui/src,plugins/*/src}/**/*.css').flatMap(file => afterAny(readFileSync(file, 'utf8')).map(rule => `${file}: ${rule}`))).toEqual([]);
+});
