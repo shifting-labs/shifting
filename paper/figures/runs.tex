@@ -1,0 +1,21 @@
+% How often the next decision agreed, by the run before it (Figure 2). study/people.py writes the runs-*.dat files.
+\begin{tikzpicture}[x=0.47cm, y=0.034cm, font=\footnotesize]
+  \newcommand{\point}[5]{%
+    \draw[predicted, line width=1.6pt] ([xshift=-3.2pt]#1,#5) -- ([xshift=3.2pt]#1,#5);
+    \draw[measured, line width=0.8pt] (#1,#3) -- (#1,#4);
+    \fill[measured] (#1,#2) circle (1.9pt);}
+  \foreach \name/\title [count=\n from 0] in {quiet/Stay quiet, merge/Merge what was approved, take-person/{Take, a person opened it}, take-agent/{Take, the agent opened it}} {
+    \begin{scope}[xshift=\n*4.28cm]
+      \foreach \y in {0,20,...,100} {\draw[black!12] (-0.6,\y) -- (7.6,\y); \ifnum\n=0 \node[left, inner sep=2pt] at (-0.6,\y) {\y};\fi}
+      \draw[black!60] (-0.6,0) -- (7.6,0);
+      \foreach \label [count=\x from 0] in {0,1,2,3--4,5--9,10--19,20--49,50+} {\draw[black!60] (\x,0) -- ++(0,-2pt); \node[rotate=50, anchor=north east, inner sep=1.5pt, font=\scriptsize] at (\x,-3) {\label};}
+      \input{figures/runs-\name.dat}
+      \node[above] at (3.5,102) {\title};
+    \end{scope}}
+  \node[rotate=90, above=6mm] at (-0.6,50) {People agreed (\%)};
+  \node[below=8.5mm] at (17.2,0) {Decisions in a row that agreed before this one};
+  \begin{scope}[shift={(0,12)}]
+    \draw[measured, line width=0.8pt] (0,-6) -- (0,6); \fill[measured] (0,0) circle (1.9pt); \node[right, font=\scriptsize] at (0.2,0) {measured};
+    \draw[predicted, line width=1.6pt] ([xshift=-3.2pt]4,0) -- ([xshift=3.2pt]4,0); \node[right, font=\scriptsize] at (4.2,0) {predicted};
+  \end{scope}
+\end{tikzpicture}

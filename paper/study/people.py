@@ -55,6 +55,7 @@ AFTER = (0, 5, 10, 15, 20, 25, 30, 45, 60, 90, 120, 180)  # minutes after it: ea
 TOOK = ((0, 5), (5, 10), (10, 15), (15, None))  # minutes an agent worked
 WORD = re.compile(r"[a-z][a-z']+|[?!]|\d+")
 RUNS = ((0, 0), (1, 1), (2, 2), (3, 4), (5, 9), (10, 19), (20, 49), (50, None))
+ERRORS = (0.2, 0.1, 0.05)
 RULES = [(f"{n} in a row", lambda one, n=n: one["run"] >= n) for n in (1, 3, 5, 10, 20)]
 RULES += [(f"{n} of the last 10", lambda one, n=n: one["last"] is not None and one["last"] >= n) for n in (8, 9)]
 
@@ -236,11 +237,18 @@ def fit(rows):
     return best
 
 
+def bars(curve):
+    """How many agreements in a row it takes until the curve expects at most each share of ERRORS."""
+    return {str(error): max(0, math.ceil(curve[1] / error - sum(curve) - 1e-9)) for error in ERRORS}
+
+
 def follow(rows, curve):
     """How often people agreed, by the run before; what each rule for acting without asking would have done; the curve."""
     agrees = lambda some: share([(one["repository"], one["outcome"] == AGREED) for one in some])
     expected = lambda some: sum((curve[0] + one["run"]) / (curve[0] + curve[1] + one["run"]) for one in some) / len(some) if some else None
-    out = {"all": agrees(rows), "outcomes": dict(Counter(one["outcome"] for one in rows)), "curve": curve, "fitted_here": fit(rows),
+    here = fit(rows)
+    out = {"all": agrees(rows), "outcomes": dict(Counter(one["outcome"] for one in rows)), "curve": curve, "fitted_here": here,
+           "bars": bars(curve), "bars_fitted_here": bars(here),
            "streak": area([(one["repository"], one["outcome"] == AGREED, one["streak"]) for one in rows]), "runs": [], "rules": []}
     for low, high in RUNS:
         some = [one for one in rows if one["run"] >= low and (high is None or one["run"] <= high)]
@@ -354,12 +362,14 @@ def checks(prs, tables, commits):
 
 
 def write_figures(folder, out):
-    """The numbers the two figures plot, as whitespace tables."""
-    line = lambda values: " ".join(str(round(value, 3)) for value in values) + "\n"
-    Path(folder, "around.dat").write_text("minute rate low high\n" + "".join(line([int(name), one["per_100"], *one["interval"]]) for name, one in out["around"].items()))
+    """The numbers the two figures draw, as one TeX command a row."""
+    row = lambda *values: "\\point" + "".join(f"{{{round(value, 2)}}}" for value in values) + "%\n"
+    ends = {**{-start: 5 - start for start in BEFORE}, **dict(zip(AFTER, AFTER[1:]))}
+    Path(folder, "around.dat").write_text("% from and to in minutes, acts per 100 minutes, and their interval\n" + "".join(
+        row(int(name), ends[int(name)], one["per_100"], *one["interval"]) for name, one in out["around"].items() if ends[int(name)] <= 60))
     for name, kind in {"quiet": "quiet", "merge": "merge", "take-person": "take, a person opened it", "take-agent": "take, the agent opened it"}.items():
-        Path(folder, f"runs-{name}.dat").write_text("run share low high curve\n" + "".join(
-            line([n, *(100 * value for value in (one["share"], *one["interval"], one["curve"]))]) for n, one in enumerate(out[kind]["runs"]) if one.get("interval")))
+        Path(folder, f"runs-{name}.dat").write_text("% the bin of runs, the share that agreed, its interval, and the curve's prediction, in percent\n" + "".join(
+            row(n, *(100 * value for value in (one["share"], *one["interval"], one["curve"]))) for n, one in enumerate(out[kind]["runs"]) if one.get("interval")))
 
 
 def main(argv):
@@ -451,6 +461,7 @@ def self_test():
     assert series[-1]["last"] is None and with_runs([day(n, n != 3) for n in range(1, 13)])[-1]["last"] == 9
     a, b = fit([{"run": run, "outcome": AGREED if n < 1000 * (3 + run) / (5 + run) else "closed"} for run in range(12) for n in range(1000)])
     assert abs(a - 3) < 0.1 and abs(b - 2) < 0.1
+    assert bars((3, 2)) == {"0.2": 5, "0.1": 15, "0.05": 35} and bars((9, 1)) == {"0.2": 0, "0.1": 0, "0.05": 10}
     assert area([(1, True, 3), (2, True, 1), (3, False, 2), (4, False, 0)])["area"] == 0.75 and area([(1, True, 0), (2, False, 0), (3, True, 0)])["area"] == 0.5
     tell = learn([({"stuck"}, True), ({"fine"}, False)] * 5)
     assert tell({"stuck"}) > 0 > tell({"fine"}) and tell({"new"}) == 0

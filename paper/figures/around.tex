@@ -1,0 +1,16 @@
+% People's acts around the end of Copilot's runs (Figure 1). study/people.py writes around.dat.
+\begin{tikzpicture}[x=0.082cm, y=0.72cm, font=\footnotesize]
+  \newcommand{\point}[5]{%
+    \fill[measured!\ifdim#1pt<0pt 35\else 75\fi!white] (#1,0) rectangle ([xshift=-0.7pt]#2,#3);
+    \draw[line width=0.6pt] ({(#1+#2)/2},#4) -- ({(#1+#2)/2},#5);}
+  \foreach \y in {1,...,5} {\draw[black!12] (-30,\y) -- (60,\y); \node[left, inner sep=2pt] at (-30,\y) {\y};}
+  \node[left, inner sep=2pt] at (-30,0) {0};
+  \input{figures/around.dat}
+  \draw[black!60] (-30,0) -- (60,0);
+  \foreach \x in {-30,-20,...,60} {\draw[black!60] (\x,0) -- ++(0,-2pt); \node[below, inner sep=3pt] at (\x,0) {$\x$};}
+  \draw[densely dashed, black!60] (0,0) -- (0,5.35);
+  \node[anchor=east] at (-1,5.3) {agent at work};
+  \node[anchor=west] at (1,5.3) {agent finished};
+  \node[below=4mm] at (15,0) {Minutes from the finish};
+  \node[rotate=90, above=4.5mm] at (-30,2.5) {Acts per 100 minutes};
+\end{tikzpicture}
