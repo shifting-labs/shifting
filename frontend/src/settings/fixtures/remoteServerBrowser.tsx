@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 
-import type { RemoteAccount, RemoteInvitation, RemotePeople, RemoteServerJoin, RemoteServerStatus } from '@shifting/remote/contracts';
+import type { RemoteAccount, RemoteGitHubUser, RemoteInvitation, RemotePeople, RemoteServerJoin, RemoteServerStatus } from '@shifting/remote/contracts';
 import { createRoot, type Root } from 'react-dom/client';
 import { assert, button, changeInput, element, runScenarios, settle, until } from '../../fixtures/harness';
 import type { Bridge } from '../../types';
@@ -26,7 +26,7 @@ type Helper = {
   /** Null turns the code away. */
   check: (code: string) => RemoteInvitation | null;
   decide: (deviceID: string, choice: string) => void;
-  manage: (action: string, email: string) => void;
+  manage: (action: string, email: string, github?: RemoteGitHubUser) => void;
 };
 
 let root: Root | null = null;
@@ -46,6 +46,8 @@ const TRAVEL = '0f8fad5b-d9cb-469f-a165-70867728950e';
 const PHONE = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
 const SAM_MAC = 'a1b2c3d4-0000-4000-8000-000000000001';
 const JANE_PHONE = 'a1b2c3d4-0000-4000-8000-000000000002';
+/** Who GitHub knows. */
+const GITHUB: RemoteGitHubUser[] = [{ id: 1001, login: 'admin-example' }, { id: 1002, login: 'jane-example' }, { id: 1003, login: 'sam-example' }, { id: 1005, login: 'lee-example' }];
 const server = { host: 'shifting.example.com', email: 'jane@example.com', name: 'Studio Mac' } as const;
 
 /** The settings window's page column at the narrowest window: 1000 wide less the 320 px sidebar. */
@@ -75,7 +77,8 @@ async function mount(initial: RemoteServerStatus | null, helper: Partial<Helper>
       return answer();
     },
     decideRemoteDevice: async (deviceID, choice) => { calls.push(`${choice} ${deviceID}`); helper.decide?.(deviceID, choice); return answer(); },
-    manageRemotePerson: async (action, email) => { calls.push(`${action} ${email}`); helper.manage?.(action, email); return answer(); },
+    manageRemotePerson: async (action, email, github) => { calls.push(`${action} ${email}`); helper.manage?.(action, email, github); return answer(); },
+    findGitHubUser: async login => GITHUB.find(user => user.login === login.toLowerCase()) ?? null,
     remoteSignInServer: async () => signInServer,
     signInToRemote: async () => { calls.push('sign in'); },
   };
@@ -262,8 +265,8 @@ export async function run() {
       const people: RemotePeople = {
         people: [
           { email: 'admin@example.com', admin: true, joinedAt: Date.now() - 9 * DAY, devices: [device(STUDIO, 'Studio Mac', 'mac', 9), device(PHONE, 'iPhone 15', 'phone', 8)] },
-          { email: 'sam@example.com', admin: true, joinedAt: Date.now() - 6 * DAY, devices: [device(SAM_MAC, 'Sam’s Mac mini', 'mac', 6)] },
-          { email: 'jane@example.com', admin: false, joinedAt: Date.now() - 2 * DAY, devices: [device(TRAVEL, 'Travel Mac', 'mac', 2), device(JANE_PHONE, 'Jane’s iPhone', 'phone', 1)] },
+          { email: 'sam@example.com', github: GITHUB[2], admin: true, joinedAt: Date.now() - 6 * DAY, devices: [device(SAM_MAC, 'Sam’s Mac mini', 'mac', 6)] },
+          { email: 'jane@example.com', github: GITHUB[1], admin: false, joinedAt: Date.now() - 2 * DAY, devices: [device(TRAVEL, 'Travel Mac', 'mac', 2), device(JANE_PHONE, 'Jane’s iPhone', 'phone', 1)] },
         ],
         invites: [{ email: 'kim@example.com', madeAt: Date.now() - 3_600_000, expiresAt: Date.now() + 6 * DAY }],
       };
@@ -277,27 +280,40 @@ export async function run() {
         { ...device(STUDIO, 'Studio Mac', 'mac', 9), thisDevice: true, online: true },
         { ...device(PHONE, 'iPhone 15', 'phone', 8), approvedBy: 'Studio Mac', thisDevice: false, online: false }] },
       { host: '10.0.4.20', fingerprint: '7F3A-91C2', people }), {
-        manage: (action, email) => {
+        manage: (action, email, github) => {
           const current = ofPeople();
           if (action === 'invite') {
             const code = `NEW${++made}-AAAA-BBBB-CCCC`;
-            current.invites = [...current.invites.filter(invite => invite.email !== email), { email, madeAt: Date.now(), expiresAt: Date.now() + 7 * DAY }];
+            current.invites = [...current.invites.filter(invite => invite.email !== email), { email, github, madeAt: Date.now(), expiresAt: Date.now() + 7 * DAY }];
             if (status !== null) status.invited = { email, code, expiresAt: Date.now() + 7 * DAY, link: `shifting://join?server=10.0.4.20&key=7F3A-91C2&invite=${code}` };
           }
           if (action === 'uninvite') current.invites = current.invites.filter(invite => invite.email !== email);
           if (action === 'admin' || action === 'member') current.people = current.people.map(person => person.email === email ? { ...person, admin: action === 'admin' } : person);
+          if (action === 'github') current.people = current.people.map(person => person.email === email ? { ...person, github } : person);
           if (action === 'remove') current.people = current.people.filter(person => person.email !== email);
         },
         decide: (deviceID, choice) => {
           if (choice === 'remove') ofPeople().people = ofPeople().people.map(person => ({ ...person, devices: person.devices.filter(one => one.deviceID !== deviceID) }));
         },
       });
-      assert(text().includes('Connected as admin@example.com · you’re an admin') && text().includes('admin@example.com You · admin · 2 devices Step down'),
+      assert(text().includes('Connected as admin@example.com · you’re an admin') && text().includes('admin@example.com You · no GitHub username · admin · 2 devices Add GitHub username Step down'),
         'An admin sees People, themselves first');
+
+      // The setup line named nobody on GitHub, so the first admin says who they are.
+      button('Add GitHub username').click(); await settle();
+      const mine = element<HTMLInputElement>('#remote-github');
+      changeInput(mine, 'jane-example');
+      button('Add').click();
+      await until(() => mine.getAttribute('aria-invalid') === 'true' && !calls.some(call => call.startsWith('github')), 'Someone else’s GitHub user is refused');
+      changeInput(mine, 'admin-example');
+      button('Add').click();
+      await until(() => dialog() === null && text().includes('You · @admin-example · admin · 2 devices Step down') && calls.includes('github admin@example.com'), 'Adding it shows it in People');
 
       button('Invite someone').click(); await settle();
       const email = element<HTMLInputElement>('#remote-invite-email');
+      const login = element<HTMLInputElement>('#remote-invite-github');
       changeInput(email, 'jane@example.com');
+      changeInput(login, 'lee-example');
       button('Make invite').click(); await settle();
       assert(text().includes('jane@example.com has an account here already.') && !calls.some(call => call.startsWith('invite')), 'Someone with devices here gets no invite');
       changeInput(email, 'lee@example.com');
@@ -307,7 +323,7 @@ export async function run() {
         && text().includes('Works once, for 7 days, for lee@example.com. Send it however you like; Shifting sends no email.') && calls.includes('invite lee@example.com'),
         'The link is the new invite’s');
       button('Done').click();
-      await until(() => dialog() === null && text().includes('lee@example.com Invited'), 'Done closes it, and the invite waits in People');
+      await until(() => dialog() === null && text().includes('lee@example.com @lee-example · Invited'), 'Done closes it, and the invite waits in People');
 
       button('New link', row('kim@example.com')).click();
       await until(() => document.querySelector<HTMLInputElement>('#remote-invite-link')?.value.endsWith('invite=NEW2-AAAA-BBBB-CCCC') === true,
@@ -321,7 +337,7 @@ export async function run() {
       assert(text().includes('Make jane@example.com an admin?') && text().includes('They never see anyone’s tasks, prompts or code through Shifting.')
         && !calls.includes('admin jane@example.com'), 'Making an admin asks first');
       button('Make admin', element('dialog[open]')).click();
-      await until(() => calls.includes('admin jane@example.com') && dialog() === null && text().includes('jane@example.com Admin · 2 devices'), 'Confirming makes them an admin');
+      await until(() => calls.includes('admin jane@example.com') && dialog() === null && text().includes('jane@example.com @jane-example · Admin · 2 devices'), 'Confirming makes them an admin');
 
       assert(!text().includes('Sam’s Mac mini'), 'A person’s devices stay folded');
       button('sam@example.com').click();
@@ -338,7 +354,7 @@ export async function run() {
       await until(() => calls.includes('remove jane@example.com') && !text().includes('jane@example.com'), 'Confirming removes them');
 
       button('Make member', row('sam@example.com')).click();
-      await until(() => calls.includes('member sam@example.com') && text().includes('sam@example.com Member') && !text().includes('Step down'),
+      await until(() => calls.includes('member sam@example.com') && text().includes('sam@example.com @sam-example · Member') && !text().includes('Step down'),
         'Making the other admin a member leaves you the last admin, who can’t step down');
     },
     async 'counts down to the next try, opens iPhone access while paused, and fits real-length names'() {
