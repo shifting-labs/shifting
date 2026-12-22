@@ -104,6 +104,9 @@ public interface PullRequestJpaRepository
             + "AND e.discussionActivityAt IS NOT NULL")
     List<DiscussionActivity> findDiscussionActivities(@Param("ids") Set<Long> ids);
 
+    @Query("SELECT e.id AS id, e.ciStatusSince AS ciStatusSince FROM PullRequestEntity e WHERE e.id IN :ids AND e.ciStatusSince IS NOT NULL")
+    List<CiStatusTime> findCiStatusTimes(@Param("ids") Set<Long> ids);
+
     interface DiscussionActivity
     {
         long getId();
@@ -115,6 +118,8 @@ public interface PullRequestJpaRepository
     record CardActivity(long id, PrActivitySummary cardActivity) {}
 
     record AttentionActivity(long id, Instant attentionActivityAt) {}
+
+    record CiStatusTime(long id, Instant ciStatusSince) {}
 
     record HostingIdentity(long id, long repositoryId, int number) {}
 }

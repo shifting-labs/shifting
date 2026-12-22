@@ -707,6 +707,19 @@ final class PullRequestDiscoverySync
         news(session).add(ref);
     }
 
+    /**
+     * Shows checks the provider took a rerun of as running, so a second failure on the same push is told from the first. The provider can
+     * report the old result for a moment more, so a summary already on its way is dropped and the next one waits its minute.
+     */
+    void checksRerun(HostingReadSession session, PullRequest row)
+    {
+        synchronized (summaryStamps) {
+            stamps(session).computeIfPresent(parseRef(row.repo(), row.number()), (_, stamp) -> new SummaryStamp(stamp.credential(), stamp.sourceAt(), clock.instant()));
+            summaryGeneration++;
+        }
+        store.markChecksRunning(row.id());
+    }
+
     private Set<PullRequestRef> news(HostingReadSession session)
     {
         return summaryNews.computeIfAbsent(session.accountId(), ignored -> ConcurrentHashMap.newKeySet());

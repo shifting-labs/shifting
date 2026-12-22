@@ -47,6 +47,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Stream;
@@ -125,6 +126,10 @@ public class PullRequestEntity
     @Enumerated(EnumType.STRING)
     @Column(name = "ci_status")
     private PullRequestDetail.CiStatus ciStatus;
+
+    /** When this app saw the checks come to {@code ciStatus}, or saw a push whose checks came to it again; NULL until either happens. */
+    @Column(name = "ci_status_since")
+    private Instant ciStatusSince;
 
     /** When failed checks were fixed while open, which no provider keeps: each pass after a failure the app saw, whatever ran pending between. */
     @Column(name = "check_repairs_at", columnDefinition = "TEXT")
@@ -291,8 +296,17 @@ public class PullRequestEntity
                 getReviewDecision());
     }
 
-    public void observeChecks(PullRequestDetail.CiStatus status, Instant at)
+    /**
+     * Records what the checks of the head pushed at {@code pushedAt} show. The same result keeps its time, so one failure stays one failure,
+     * but a push whose checks this app never saw run counts as a new result.
+     */
+    public void observeChecks(PullRequestDetail.CiStatus status, Instant pushedAt, Instant at)
     {
+        // A detail read can store the new head before its checks are read, which leaves only the push's own time to tell it by.
+        boolean pushed = !Objects.equals(pushedAt, headPushedAt) || ciStatusSince != null && pushedAt != null && pushedAt.isAfter(ciStatusSince);
+        if (status != ciStatus || pushed) {
+            ciStatusSince = at;
+        }
         if (status == PullRequestDetail.CiStatus.FAILING) {
             checksFailed = true;
         }

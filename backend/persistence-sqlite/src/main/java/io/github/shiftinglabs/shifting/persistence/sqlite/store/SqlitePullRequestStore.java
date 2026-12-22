@@ -32,6 +32,7 @@ import io.github.shiftinglabs.shifting.persistence.sqlite.entity.PullRequestEnti
 import io.github.shiftinglabs.shifting.persistence.sqlite.repository.PullRequestJpaRepository;
 import io.github.shiftinglabs.shifting.persistence.sqlite.repository.PullRequestJpaRepository.AttentionActivity;
 import io.github.shiftinglabs.shifting.persistence.sqlite.repository.PullRequestJpaRepository.CardActivity;
+import io.github.shiftinglabs.shifting.persistence.sqlite.repository.PullRequestJpaRepository.CiStatusTime;
 import io.github.shiftinglabs.shifting.persistence.sqlite.repository.PullRequestJpaRepository.DiscussionActivity;
 import io.github.shiftinglabs.shifting.persistence.sqlite.repository.PullRequestJpaRepository.HostingIdentity;
 import org.springframework.data.domain.Page;
@@ -262,6 +263,23 @@ public class SqlitePullRequestStore
 
     @Override
     @Transactional(readOnly = true)
+    public Map<Long, Instant> findCiStatusTimes(Set<Long> prIds)
+    {
+        if (prIds.isEmpty()) {
+            return ImmutableMap.of();
+        }
+        return jpaRepository.findCiStatusTimes(prIds).stream().collect(toImmutableMap(CiStatusTime::id, CiStatusTime::ciStatusSince));
+    }
+
+    @Override
+    @Transactional
+    public void markChecksRunning(long prId)
+    {
+        jpaRepository.findById(prId).ifPresent(row -> row.observeChecks(PullRequestDetail.CiStatus.PENDING, row.getHeadPushedAt(), Instant.now()));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public Map<Long, Instant> findDiscussionActivities(Set<Long> prIds)
     {
         if (prIds.isEmpty()) {
@@ -485,7 +503,7 @@ public class SqlitePullRequestStore
                     .ifPresent(entity::setReviewRequestedAt);
             entity.setReviewDecision(reviewDecision.orElse(null));
             entity.observeRequestedReviewers(requestedReviewers);
-            ciStatus.ifPresent(status -> entity.observeChecks(status, Instant.now()));
+            ciStatus.ifPresent(status -> entity.observeChecks(status, headPushedAt, Instant.now()));
             entity.setAdditions(additions);
             entity.setDeletions(deletions);
             entity.setCommentCount(commentCount);

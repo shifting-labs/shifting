@@ -30,7 +30,7 @@ import { INITIAL_WINDOW, deadlineNext, decideGroup, decideQueue, holdChoices, is
   liveCard, sourcesOf, todayHead, todayProgress, upFrontQueue, updateKey, type WindowState } from './UpFront';
 import { receiptEvent, timelineRows } from './DecisionTimeline';
 import { taskActivity, taskLog } from './taskActivity';
-import { workKey } from './decisionWork';
+import { agendaEvent, workKey } from './decisionWork';
 import type { AttentionItem } from './attention';
 
 const notice = (id: string, fields: Partial<AppNotice> = {}): AppNotice => ({
@@ -69,6 +69,17 @@ const ask = (number: number, group: WaitingDto['group'], action: AgendaItemDto['
     workspaceId: 'ws', target: { kind: 'PULL', workspaceId: 'ws', repo: 'owner/repo', number, id: null, connectionId: null, cloudId: null }, where: null, area: null,
     size: 'S', upNextOf: null, explore: null, status, byYou: false, doneText: null, doneAt: null, finish: null,
   },
+});
+
+describe('A saved request', () => {
+  it('stays one event for a step of the user\'s own pull request, whatever is said there later', () => {
+    const later = { why: 'riley asks about the cache', newest: '2026-11-24T10:00:00Z' } as EventReadDto;
+    const failed = ask(12, 'work', 'rerun', '2026-11-24T07:00:00Z');
+    expect(agendaEvent(failed, 'Check failed', later)).toEqual(agendaEvent(failed, 'Check failed'));
+    // Someone's own request is a new one once they write again.
+    expect(agendaEvent(ask(34, 'people', 'reply', '2026-11-24T07:00:00Z'), 'Mention', later))
+      .toMatchObject({ id: 'agenda:pr:owner/repo#34:reply:2026-11-24T10:00:00Z', text: later.why });
+  });
 });
 
 describe('Decide and Updates', () => {

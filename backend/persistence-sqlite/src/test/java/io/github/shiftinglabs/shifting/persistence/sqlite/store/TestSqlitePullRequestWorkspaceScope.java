@@ -213,6 +213,52 @@ class TestSqlitePullRequestWorkspaceScope
     }
 
     @Test
+    void aCheckResultKeepsItsTimeUntilItChangesOrAPushBringsItAgain()
+    {
+        FetchedPullRequest fetched = pullRequest(1, "owner/project", 1);
+        PullRequest row = saveObserved(fetched);
+        Instant pushed = fetched.updatedAt();
+        assertThat(store.findCiStatusTimes(ImmutableSet.of(row.id()))).isEmpty();
+        observeChecks(row, Optional.of(PullRequestDetail.CiStatus.FAILING), pushed, "v1");
+        Instant failed = checkTime(row);
+
+        // A comment, a label or another failing check changes the summary, never when the checks failed; nor does a scan that lists the request.
+        observeChecks(row, Optional.of(PullRequestDetail.CiStatus.FAILING), pushed, "v2");
+        saveObserved(fetched);
+        assertThat(checkTime(row)).isEqualTo(failed);
+
+        // Run again and failed again, it is a new result, and so is a later push that fails before this app sees its checks run.
+        store.markChecksRunning(row.id());
+        assertThat(store.findById(row.id()).orElseThrow().ciStatus()).isEqualTo(PullRequestDetail.CiStatus.PENDING);
+        observeChecks(row, Optional.of(PullRequestDetail.CiStatus.FAILING), pushed, "v2");
+        Instant failedAgain = checkTime(row);
+        assertThat(failedAgain).isAfter(failed);
+        observeChecks(row, Optional.of(PullRequestDetail.CiStatus.FAILING), pushed.plusSeconds(60), "v3");
+        Instant failedOnNextPush = checkTime(row);
+        assertThat(failedOnNextPush).isAfter(failedAgain);
+
+        // A detail read stores a new head without its checks, so the result still belongs to the push before it until the summary is read.
+        Instant latest = failedOnNextPush.plusMillis(1);
+        observeChecks(row, Optional.empty(), latest, "v3");
+        assertThat(checkTime(row)).isEqualTo(failedOnNextPush);
+        observeChecks(row, Optional.of(PullRequestDetail.CiStatus.FAILING), latest, "v4");
+        assertThat(checkTime(row)).isAfter(failedOnNextPush);
+    }
+
+    private void observeChecks(PullRequest row, Optional<PullRequestDetail.CiStatus> status, Instant pushedAt, String version)
+    {
+        store.updateEnrichment(row.id(), row.updatedAt(), status, 1, 0, 0, true, "clean", pushedAt, "feature",
+                ImmutableList.of(), PullRequest.Origin.AUTHORED, Optional.empty(), Optional.empty(), ImmutableMap.of(status.isPresent() ? "summary" : "checks", version));
+        entityManager.flush();
+        entityManager.clear();
+    }
+
+    private Instant checkTime(PullRequest row)
+    {
+        return store.findCiStatusTimes(ImmutableSet.of(row.id())).get(row.id());
+    }
+
+    @Test
     void reviewProjectionDifferencesDoNotCreateActivityButChangedReviewSourcesDo()
     {
         PullRequest row = saveObserved(pullRequest(1, "owner/project", 1));

@@ -104,11 +104,12 @@ public record AgendaSnapshot(
      * @param mergeable whether the provider can merge it without a conflict
      * @param mergeBlocked whether the provider blocks merging it for now, such as for a missing approval or a failing required check
      * @param queued whether it waits in the merge queue, which merges it without the user
+     * @param since when it came to the step it waits on: when its checks came to their result or, once approved, the host's last change
      * @param feedback someone else's newest review or comment that neither the user's words nor a push answered
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     record Mine(String ref, String title, boolean draft, Review review, Optional<String> ci, List<String> failingChecks, Optional<Boolean> mergeable,
-            boolean mergeBlocked, boolean queued, Optional<Instant> quietSince, Optional<String> task, int lines, Optional<Feedback> feedback) {}
+            boolean mergeBlocked, boolean queued, Optional<Instant> since, Optional<String> task, int lines, Optional<Feedback> feedback) {}
 
     /** The newest review or comment on the user's own pull request that waits on them: who left it, when, and who else waits for an answer. */
     record Feedback(String from, Instant at, List<String> others) {}

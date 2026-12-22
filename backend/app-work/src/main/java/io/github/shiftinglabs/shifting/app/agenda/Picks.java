@@ -309,15 +309,15 @@ final class Picks
         if (failing) {
             int count = mine.failingChecks().size();
             String why = count > 1 ? count + " checks failed on your last push" : "A check failed on your last push";
-            return Optional.of(saying(item(mine.ref(), Reason.UNFINISHED, Action.RERUN, mine.title(), info, info.at(), Optional.empty(), size, Optional.empty()), why));
+            return Optional.of(saying(item(mine.ref(), Reason.UNFINISHED, Action.RERUN, mine.title(), info, mine.since(), Optional.empty(), size, Optional.empty()), why));
         }
         if (conflicts(mine)) {
-            return Optional.of(saying(item(mine.ref(), Reason.UNFINISHED, Action.OPEN, mine.title(), info, info.at(), Optional.empty(), size, Optional.empty()),
+            return Optional.of(saying(item(mine.ref(), Reason.UNFINISHED, Action.OPEN, mine.title(), info, mine.since(), Optional.empty(), size, Optional.empty()),
                     "Conflicts with its base branch"));
         }
         if (mine.draft()) {
             return mine.ci().filter("passing"::equals)
-                    .map(ignored -> saying(item(mine.ref(), Reason.UNFINISHED, Action.MARK_READY, mine.title(), info, info.at(), Optional.empty(), size, Optional.empty()),
+                    .map(ignored -> saying(item(mine.ref(), Reason.UNFINISHED, Action.MARK_READY, mine.title(), info, mine.since(), Optional.empty(), size, Optional.empty()),
                             "Your draft; checks pass"));
         }
         // One already in the merge queue waits on the queue, not on the user.
@@ -329,7 +329,7 @@ final class Picks
             default -> "Approved; ready to merge";
         };
         return Optional.of(ready).filter(Boolean::booleanValue)
-                .map(ignored -> saying(item(mine.ref(), Reason.UNFINISHED, Action.MERGE, mine.title(), info, info.at(), Optional.empty(), size, Optional.empty()), why));
+                .map(ignored -> saying(item(mine.ref(), Reason.UNFINISHED, Action.MERGE, mine.title(), info, mine.since(), Optional.empty(), size, Optional.empty()), why));
     }
 
     /** What else the user's own pull request needs beside the step {@code yours} gave it, which the same fix takes care of. */

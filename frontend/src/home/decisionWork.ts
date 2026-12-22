@@ -63,7 +63,10 @@ export function noticeEvent(notice: AppNotice, links: ReadonlyMap<string, string
     text: text.slice(0, 65536) };
 }
 
-/** Agenda refs name the work. A new request or a later comment on that same ref is a new event. */
+/**
+ * Agenda refs name the work. A new request or a later comment on that same ref is a new event, but no comment makes a step of the user's own
+ * pull request, such as its failed checks, a new one.
+ */
 export function agendaEvent(entry: WaitingDto, label: string, read?: EventReadDto, links?: ReadonlyMap<string, string>): DecisionEventDto | undefined {
   const { item } = entry;
   const { kind, repo, number, id, workspaceId, accountId } = item.target;
@@ -72,11 +75,12 @@ export function agendaEvent(entry: WaitingDto, label: string, read?: EventReadDt
   const pull = kind === 'PULL' && repo !== null && number !== null ? `${repo}#${number}` : taskId && links?.get(taskKey(scope, taskId));
   const work = pull ? `pr:${scope}:${pull.toLowerCase()}` : taskId && `task:${taskId}`;
   if (work === null) return undefined;
-  const at = read?.newest && (!item.at || Date.parse(read.newest) > Date.parse(item.at)) ? read.newest : item.at;
+  const words = entry.chore ? undefined : read;
+  const at = words?.newest && (!item.at || Date.parse(words.newest) > Date.parse(item.at)) ? words.newest : item.at;
   const time = at && Number.isFinite(Date.parse(at)) ? at : null;
   return { work, workspaceId, taskId, reviewId: null, title: item.title.slice(0, 1000), label,
     id: `agenda:${item.ref}:${item.action}:${time ?? item.why}`.slice(0, 1500),
-    text: (read?.why || item.why).slice(0, 65536), at: time ?? new Date().toISOString() };
+    text: (words?.why || item.why).slice(0, 65536), at: time ?? new Date().toISOString() };
 }
 
 export function pullTarget(event: Pick<DecisionEventDto, 'work' | 'workspaceId'>): AgendaTargetDto | null {

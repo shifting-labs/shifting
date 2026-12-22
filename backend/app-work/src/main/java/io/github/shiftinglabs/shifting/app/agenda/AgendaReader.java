@@ -65,6 +65,7 @@ import io.github.shiftinglabs.shifting.core.domain.PrActivitySummary;
 import io.github.shiftinglabs.shifting.core.domain.PrCommitLine;
 import io.github.shiftinglabs.shifting.core.domain.PrTimelineEvent;
 import io.github.shiftinglabs.shifting.core.domain.PullRequest;
+import io.github.shiftinglabs.shifting.core.domain.PullRequestDetail;
 import io.github.shiftinglabs.shifting.core.domain.RepositoryIssue;
 import io.github.shiftinglabs.shifting.core.domain.StoredPrDetail;
 import io.github.shiftinglabs.shifting.core.domain.WorkItem;
@@ -228,7 +229,7 @@ public class AgendaReader
         changes.addAll(read("Jira changes", () -> ticketChanges(tickets, since, refs), ImmutableList.of()));
         changes.sort(Comparator.comparing(Change::at).reversed());
 
-        List<Mine> mine = mine(involved, viewer, latest, pulls.failing(), pulls.queued(), taskByPull, refs);
+        List<Mine> mine = mine(pulls, viewer, taskByPull, refs);
         List<Ask> asks = new ArrayList<>();
         asks.addAll(pullRequestAsks(involved, viewer, pulls.mentioned(), latest, pulls.afterReview(), circles));
         List<Other> issues = new ArrayList<>();
@@ -288,7 +289,7 @@ public class AgendaReader
             asks.addAll(issueAsks(workspace, open, login, ImmutableList.of(), refs, snoozed));
         }
         asks.addAll(ticketAsks(tickets(snoozed), refs));
-        return new Waiting(asks, mine(pulls.involved(), viewer, pulls.latest(), pulls.failing(), pulls.queued(), ImmutableMap.of(), refs), refs, rows);
+        return new Waiting(asks, mine(pulls, viewer, ImmutableMap.of(), refs), refs, rows);
     }
 
     /** The Jira tickets assigned to the user, as the last read stored them, without the snoozed ones. */
@@ -332,7 +333,8 @@ public class AgendaReader
         Set<Long> own = involved.stream().filter(pr -> pr.mine(viewer)).map(PullRequest::id).collect(toImmutableSet());
         Set<Long> queued = read("merge queue", () -> details.findStates(own).entrySet().stream().filter(entry -> entry.getValue().queued()).map(Map.Entry::getKey)
                 .collect(toImmutableSet()), ImmutableSet.of());
-        return new Pulls(candidates, involved, mentioned, afterReview, failing, latest, queued);
+        Map<Long, Instant> checked = read("check times", () -> pullRequests.findCiStatusTimes(own), ImmutableMap.of());
+        return new Pulls(candidates, involved, mentioned, afterReview, failing, latest, queued, checked);
     }
 
     /** The workspace each pull request opens in, for those that have one. */
@@ -345,7 +347,7 @@ public class AgendaReader
     }
 
     private record Pulls(List<PullRequest> candidates, List<PullRequest> involved, Set<Long> mentioned, Map<Long, List<PrCommitLine>> afterReview,
-            Map<Long, List<String>> failing, Map<Long, PrActivitySummary> latest, Set<Long> queued) {}
+            Map<Long, List<String>> failing, Map<Long, PrActivitySummary> latest, Set<Long> queued, Map<Long, Instant> checked) {}
 
     private List<Change> pullRequestChanges(List<PullRequest> involved, Map<Long, PrActivitySummary> latest, Instant since, Optional<String> viewer)
     {
@@ -442,11 +444,11 @@ public class AgendaReader
         return changes.build();
     }
 
-    private List<Mine> mine(List<PullRequest> involved, Optional<String> viewer, Map<Long, PrActivitySummary> latest, Map<Long, List<String>> failing,
-            Set<Long> queued, Map<String, String> taskByPull, Map<String, RefInfo> refs)
+    private List<Mine> mine(Pulls pulls, Optional<String> viewer, Map<String, String> taskByPull, Map<String, RefInfo> refs)
     {
+        Map<Long, PrActivitySummary> latest = pulls.latest();
         List<AgentTask> recent = read("recent tasks", words::recent, ImmutableList.of());
-        return involved.stream()
+        return pulls.involved().stream()
                 .filter(pr -> pr.mine(viewer) && open(pr))
                 .map(pr -> {
                     String ref = AgendaRefs.pull(pr.repo(), pr.number());
@@ -458,12 +460,24 @@ public class AgendaReader
                     Review review = new Review(decision, by, pr.requestedReviewers(), standing.answered());
                     return new Mine(ref, clip(pr.title(), TITLE), pr.draft(), review,
                             Optional.ofNullable(pr.ciStatus()).map(status -> lower(status.name())),
-                            failing.getOrDefault(pr.id(), ImmutableList.of()).stream().limit(CHECKS).collect(toImmutableList()),
-                            Optional.ofNullable(pr.mergeable()), pr.mergeBlocked(), queued.contains(pr.id()), Optional.ofNullable(pr.activityAt()),
+                            pulls.failing().getOrDefault(pr.id(), ImmutableList.of()).stream().limit(CHECKS).collect(toImmutableList()),
+                            Optional.ofNullable(pr.mergeable()), pr.mergeBlocked(), pulls.queued().contains(pr.id()),
+                            since(pr, decision, Optional.ofNullable(pulls.checked().get(pr.id()))),
                             Optional.ofNullable(taskByPull.get(ref)), pr.additions() + pr.deletions(), standing.feedback());
                 })
                 .sorted(Comparator.comparingInt(AgendaReader::mineOrder))
                 .collect(toImmutableList());
+    }
+
+    /**
+     * When the user's own pull request came to the step it waits on: when its checks came to their result, or its last push until the app has
+     * seen that. An approval is stored without its time, so an approved one also goes by the host's last change, unless its checks fail.
+     */
+    private static Optional<Instant> since(PullRequest pr, Optional<String> decision, Optional<Instant> checked)
+    {
+        Optional<Instant> result = checked.or(() -> Optional.ofNullable(pr.headPushedAt()));
+        boolean approved = decision.filter("approved"::equals).isPresent() && pr.ciStatus() != PullRequestDetail.CiStatus.FAILING;
+        return approved ? Stream.concat(result.stream(), Stream.ofNullable(pr.updatedAt())).max(Comparator.naturalOrder()) : result;
     }
 
     private record Standing(Optional<Feedback> feedback, boolean answered) {}

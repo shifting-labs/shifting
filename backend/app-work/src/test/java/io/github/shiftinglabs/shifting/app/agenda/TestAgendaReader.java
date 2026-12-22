@@ -227,6 +227,33 @@ class TestAgendaReader
     }
 
     @Test
+    void theUsersOwnStepIsDatedByItsChecksUntilAnApprovalMakesItAMerge()
+    {
+        Instant updated = NOW.minusSeconds(3400);
+        Instant checked = NOW.minusSeconds(7200);
+        when(credentials.cachedLogin()).thenReturn(Optional.of("me"));
+
+        // A comment or a label since the checks came to their result leaves the step where it was, on an approved pull request too.
+        when(pullRequests.findCiStatusTimes(ImmutableSet.of(31402L))).thenReturn(ImmutableMap.of(31402L, checked));
+        assertThat(since(null, PullRequestDetail.CiStatus.FAILING)).contains(checked);
+        assertThat(since("APPROVED", PullRequestDetail.CiStatus.FAILING)).contains(checked);
+        assertThat(since(null, PullRequestDetail.CiStatus.PASSING)).contains(checked);
+        // The approval that made it ready to merge came after its checks passed.
+        assertThat(since("APPROVED", PullRequestDetail.CiStatus.PASSING)).contains(updated);
+
+        // Until this app has seen the checks change, the last push dates it.
+        when(pullRequests.findCiStatusTimes(ImmutableSet.of(31402L))).thenReturn(ImmutableMap.of());
+        assertThat(since(null, PullRequestDetail.CiStatus.FAILING)).contains(updated);
+    }
+
+    private Optional<Instant> since(String decision, PullRequestDetail.CiStatus checks)
+    {
+        when(pullRequests.listAttentionCandidates()).thenReturn(ImmutableList.of(
+                pullRequest(31402, "me", PullRequest.Origin.AUTHORED, ImmutableList.of(), decision, 30, 4, "clean", checks)));
+        return reader().waiting().mine().getFirst().since();
+    }
+
+    @Test
     void readsWhetherTheUsersPullRequestWaitsInTheMergeQueue()
     {
         PullRequest queued = pullRequest(31402, "me", PullRequest.Origin.AUTHORED, ImmutableList.of(), "APPROVED", 30, 4);
@@ -400,8 +427,14 @@ class TestAgendaReader
     private static PullRequest pullRequest(int number, String author, PullRequest.Origin origin, List<String> requested, String decision, int additions, int deletions,
             String mergeableState)
     {
+        return pullRequest(number, author, origin, requested, decision, additions, deletions, mergeableState, PullRequestDetail.CiStatus.PASSING);
+    }
+
+    private static PullRequest pullRequest(int number, String author, PullRequest.Origin origin, List<String> requested, String decision, int additions, int deletions,
+            String mergeableState, PullRequestDetail.CiStatus checks)
+    {
         return new PullRequest(number, "owner/repository", number, "PR " + number, author, "https://github.com/owner/repository/pull/" + number, NOW.minusSeconds(864000),
-                NOW.minusSeconds(3400), origin, ImmutableList.of(), ImmutableMap.of(), false, null, null, null, requested, PullRequestDetail.CiStatus.PASSING,
+                NOW.minusSeconds(3400), origin, ImmutableList.of(), ImmutableMap.of(), false, null, null, null, requested, checks,
                 additions, deletions, 3, "open", null, null, true, mergeableState, NOW.minusSeconds(3400), "branch", null, NOW.minusSeconds(3400),
                 requested.isEmpty() ? null : NOW.minusSeconds(259200), decision);
     }

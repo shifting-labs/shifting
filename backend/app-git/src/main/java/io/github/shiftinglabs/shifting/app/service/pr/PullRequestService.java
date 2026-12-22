@@ -337,6 +337,12 @@ public class PullRequestService
         return details.findHeadShas(prIds);
     }
 
+    /** When each pull request's checks came to their stored result, as this app saw it; absent until the app sees them change. */
+    public Map<Long, Instant> findCiStatusTimes(Set<Long> prIds)
+    {
+        return store.findCiStatusTimes(prIds);
+    }
+
     public Map<Long, Instant> findCachedAttentionActivities(List<PullRequest> pullRequests)
     {
         return store.findAttentionActivities(pullRequests.stream().map(PullRequest::id).collect(toImmutableSet()));
@@ -625,6 +631,7 @@ public class PullRequestService
     public void rerunFailedChecks(PullRequestRead route)
     {
         snapshots.rerunFailedChecks(route);
+        rows.find(route).ifPresent(row -> discovery.checksRerun(route.session(), row));
     }
 
     public boolean hasMergeQueue(String repo, String baseRef, PullRequestRoute routing)

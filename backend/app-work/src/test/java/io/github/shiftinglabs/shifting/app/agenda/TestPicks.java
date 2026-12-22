@@ -362,6 +362,31 @@ class TestPicks
     }
 
     @Test
+    void aStepOfTheUsersOwnPullRequestWaitsFromWhenItCameNotFromTheLastUpdate()
+    {
+        Instant since = NOW.minus(Duration.ofHours(5));
+        Mine clean = own(Optional.empty(), Optional.of(true), false);
+        Mine approved = approved(clean.ref());
+        ImmutableMap<Action, Mine> steps = ImmutableMap.of(
+                Action.RERUN, since(clean, false, Optional.of("failing"), Optional.of(true), since),
+                Action.OPEN, since(clean, false, clean.ci(), Optional.of(false), since),
+                Action.MARK_READY, since(clean, true, clean.ci(), Optional.of(true), since),
+                Action.MERGE, since(approved, false, approved.ci(), Optional.of(true), since));
+
+        steps.forEach((step, mine) -> {
+            AgendaItem item = ownItem(mine, PickSettings.DEFAULT).orElseThrow();
+            assertThat(item.action()).isEqualTo(step);
+            assertThat(item.at()).contains(since);
+        });
+    }
+
+    private static Mine since(Mine mine, boolean draft, Optional<String> ci, Optional<Boolean> mergeable, Instant since)
+    {
+        return new Mine(mine.ref(), mine.title(), draft, mine.review(), ci, ImmutableList.of(), mergeable, false, false, Optional.of(since), Optional.empty(), 30,
+                Optional.empty());
+    }
+
+    @Test
     void everyoneWhoWaitsIsNamedTogetherAndAnAnsweredRequestLeavesTheReviewersNext()
     {
         Instant left = NOW.minus(Duration.ofHours(5));

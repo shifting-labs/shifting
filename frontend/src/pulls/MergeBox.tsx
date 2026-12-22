@@ -353,12 +353,14 @@ export function PullChecks({ pr, detail, onRefresh }: { pr: PullRequestDto; deta
   const [all, setAll] = useState(false);
   const [rerun, setRerun] = useState<'sending' | 'requested' | null>(null);
   const [error, setError] = useState<string | null>(null);
-  useEffect(() => { if (detail.ciStatus !== 'FAILING') setRerun(null); }, [detail.ciStatus]);
-  useEffect(() => { setError(null); }, [detail.number, detail.headSha]);
   const checks = detail.checkRuns;
+  // A rerun gives its jobs new ids, so it is offered again once the failed jobs it was asked for are gone.
+  const failedJobs = checks.flatMap(check => check.category === 'failing' ? checkJobId(check) ?? [] : []).join();
+  useEffect(() => { setRerun(null); }, [failedJobs]);
+  useEffect(() => { setError(null); }, [detail.number, detail.headSha]);
   if (checks.length === 0) return <DetailSection title="Checks"><DetailNone>None reported</DetailNone></DetailSection>;
   const { passed, failed, pending, skipped } = checkTotals(checks);
-  const canRerun = detail.state?.toLowerCase() === 'open' && detail.viewerCanWrite && checks.some(check => check.category === 'failing' && checkJobId(check) !== null);
+  const canRerun = detail.state?.toLowerCase() === 'open' && detail.viewerCanWrite && failedJobs !== '';
   const runAgain = async () => {
     setRerun('sending');
     setError(null);

@@ -75,6 +75,12 @@ public interface PullRequestStore
     /** When each pull request last had activity that ends an acknowledgment in Needs attention; absent until a refresh finds some. */
     Map<Long, Instant> findAttentionActivities(Set<Long> prIds);
 
+    /** When each pull request's checks came to their stored result, as this app saw it; absent until the app sees them change. */
+    Map<Long, Instant> findCiStatusTimes(Set<Long> prIds);
+
+    /** Shows the checks as running once the host took a rerun of them, until the next read says what they show. */
+    void markChecksRunning(long prId);
+
     /** The latest discussion activity recorded for each of {@code prIds}; a pull request without one is absent. */
     Map<Long, Instant> findDiscussionActivities(Set<Long> prIds);
 
