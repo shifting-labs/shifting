@@ -34,7 +34,7 @@ import { openInOtherBrowser, otherBrowsers } from './otherBrowsers';
 import { contextMenuEntries, type MenuEntry } from './pageContextMenu';
 import { markdownLink } from './markdownLink';
 import { DEFAULT_SLEEP_MINUTES, SLEEP_MINUTES } from './pageSleep';
-import { writePrivateJson } from './privateFile';
+import { PrivateJsonFile, writePrivateJson } from './privateFile';
 import { RecentWebPages, safeToKeep, type HistoryRange } from './recentWebPages';
 import { signInAddress, withoutSecrets } from './webPageRules';
 import { PAGE_NOTE, fileSize } from './agents/pageBlocks';
@@ -95,6 +95,12 @@ export function pageKey(input: Pick<Electron.Input, 'type' | 'code' | 'meta' | '
 }
 type SavedTab = Pick<InAppBrowserTab, 'id' | 'url' | 'title' | 'name' | 'favicon' | 'pinned' | 'spaceId' | 'type'> & { usedAt?: number };
 type PageSettings = { sleepAfterMinutes: number | null; closeUnusedPages: boolean };
+function savedPageSettings({ sleepAfterMinutes: minutes, closeUnusedPages }: Record<string, unknown>): PageSettings {
+  return {
+    sleepAfterMinutes: minutes === null || typeof minutes === 'number' && SLEEP_MINUTES.includes(minutes) ? minutes : DEFAULT_SLEEP_MINUTES,
+    closeUnusedPages: closeUnusedPages !== false,
+  };
+}
 /** A closed page and its back history, kept so ⇧⌘T can bring it back. */
 type ClosedPage = Pick<InAppBrowserTab, 'title' | 'name' | 'favicon' | 'spaceId'> & Electron.RestoreOptions & { index: number };
 
@@ -463,7 +469,7 @@ export class BrowserTabs {
     return [...this.tabs.values()].flatMap(tab => tab.view && !tab.view.webContents.isDestroyed() && (!live || this.live(tab)) ? [tab.view.webContents.getOSProcessId()] : []);
   }
   private restored = false;
-  private pageSettings?: PageSettings;
+  private readonly pageSettings = new PrivateJsonFile(() => path.join(path.dirname(this.storagePath()), 'browser-pages.json'), 'browser page settings', savedPageSettings);
   /** The still picture an area is picked on, in the page's CSS pixels, until the area is picked or picking stops. */
   private held: { tabId: string; image: NativeImage; scale: number; width: number; height: number; screen: number; title: string; url: string } | null = null;
   /** A picture or text taken from a page, until a task's composer takes it. */
@@ -548,49 +554,23 @@ export class BrowserTabs {
     clearInterval(this.sleepCheck);
   }
 
-  private unusedPageSettings(): PageSettings {
-    if (this.pageSettings) return this.pageSettings;
-    let saved: Record<string, unknown> = {};
-    try {
-      saved = JSON.parse(fs.readFileSync(this.pageSettingsFile(), 'utf8')) ?? {};
-    }
-    catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') console.warn('Unable to read browser page settings', error);
-    }
-    const minutes = saved.sleepAfterMinutes;
-    this.pageSettings = {
-      sleepAfterMinutes: minutes === null || typeof minutes === 'number' && SLEEP_MINUTES.includes(minutes) ? minutes : DEFAULT_SLEEP_MINUTES,
-      closeUnusedPages: saved.closeUnusedPages !== false,
-    };
-    return this.pageSettings;
-  }
-
   /** Minutes a page may stay out of view before it sleeps; null never. */
   sleepAfter(): number | null {
-    return this.unusedPageSettings().sleepAfterMinutes;
+    return this.pageSettings.read().sleepAfterMinutes;
   }
 
   setSleepAfter(minutes: unknown): void {
     if (minutes !== null && (typeof minutes !== 'number' || !SLEEP_MINUTES.includes(minutes))) throw new Error('Pick one of the times.');
-    this.savePageSettings({ ...this.unusedPageSettings(), sleepAfterMinutes: minutes });
+    this.pageSettings.write({ ...this.pageSettings.read(), sleepAfterMinutes: minutes });
   }
 
   closesUnusedPages(): boolean {
-    return this.unusedPageSettings().closeUnusedPages;
+    return this.pageSettings.read().closeUnusedPages;
   }
 
   setCloseUnusedPages(enabled: unknown): void {
     if (typeof enabled !== 'boolean') throw new Error('Invalid close unused pages setting.');
-    this.savePageSettings({ ...this.unusedPageSettings(), closeUnusedPages: enabled });
-  }
-
-  private savePageSettings(settings: PageSettings): void {
-    writePrivateJson(this.pageSettingsFile(), settings);
-    this.pageSettings = settings;
-  }
-
-  private pageSettingsFile(): string {
-    return path.join(path.dirname(this.storagePath()), 'browser-pages.json');
+    this.pageSettings.write({ ...this.pageSettings.read(), closeUnusedPages: enabled });
   }
 
   /** Closing still runs when sleep is off, and includes pages that already freed their process. */

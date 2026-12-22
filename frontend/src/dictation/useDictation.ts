@@ -15,6 +15,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, 
 import { flushSync } from 'react-dom';
 import { settingsRoute } from '../settings/routes';
 import type { DictationEvent, DictationRefusal, VoiceSettings } from './contracts';
+import { createListeners } from '../listeners';
 
 /** How long right ⌥ must be held alone before dictation starts; a shorter press stays an ordinary ⌥. */
 export const HOLD_MS = 250;
@@ -151,7 +152,7 @@ export function readAutoSend(saved: string | null): AutoSend {
 }
 
 let autoSend: AutoSend | null = null;
-const autoSendListeners = new Set<() => void>();
+const { subscribe: subscribeAutoSend, notify: notifyAutoSend } = createListeners();
 
 function currentAutoSend(): AutoSend {
   if (autoSend === null) {
@@ -161,16 +162,11 @@ function currentAutoSend(): AutoSend {
   return autoSend;
 }
 
-function subscribeAutoSend(listener: () => void): () => void {
-  autoSendListeners.add(listener);
-  return () => { autoSendListeners.delete(listener); };
-}
-
 export function saveAutoSend(next: AutoSend): void {
   autoSend = next;
   try { window.localStorage.setItem(AUTO_SEND_KEY, JSON.stringify(next)); }
   catch { /* Storage is optional; this window keeps the choice until it reloads. */ }
-  for (const notify of autoSendListeners) notify();
+  notifyAutoSend();
 }
 
 export function useAutoSend(): AutoSend {
@@ -181,7 +177,7 @@ export function useAutoSend(): AutoSend {
 const OFF: VoiceSettings = { enabled: false, spoken: null, written: null };
 let voice = OFF;
 let watching = false;
-const voiceListeners = new Set<() => void>();
+const { subscribe: addVoiceListener, notify: notifyVoice } = createListeners();
 
 function subscribeVoice(listener: () => void): () => void {
   // Fixtures and windows without the voice bridge simply have no mic.
@@ -189,27 +185,21 @@ function subscribeVoice(listener: () => void): () => void {
     watching = true;
     const apply = (settings: VoiceSettings) => {
       voice = settings;
-      for (const notify of voiceListeners) notify();
+      notifyVoice();
     };
     void window.bridge.getVoiceSettings().then(apply).catch(() => {});
     window.bridge.onVoiceChanged(apply);
   }
-  voiceListeners.add(listener);
-  return () => { voiceListeners.delete(listener); };
+  return addVoiceListener(listener);
 }
 
 // The composer dictating now; Electron main allows one dictation at a time.
 let owner: object | null = null;
-const ownerListeners = new Set<() => void>();
+const { subscribe: subscribeOwner, notify: notifyOwner } = createListeners();
 
 function setOwner(next: object | null): void {
   owner = next;
-  for (const notify of ownerListeners) notify();
-}
-
-function subscribeOwner(listener: () => void): () => void {
-  ownerListeners.add(listener);
-  return () => { ownerListeners.delete(listener); };
+  notifyOwner();
 }
 
 /**

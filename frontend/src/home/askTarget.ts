@@ -15,6 +15,7 @@ import { useLayoutEffect, useSyncExternalStore, type ReactNode } from 'react';
 import type { TalkOfferDto } from '../agents/discussions/contracts';
 import type { MessageFile } from '../assistant/MessageFiles';
 import type { Answerer, CardAgent } from './askInCard';
+import { createListeners } from '../listeners';
 
 /** What Home's composer asks about: the card on screen. */
 export type AskTarget = {
@@ -50,14 +51,7 @@ let target: AskTarget | null = null;
 let deskPlace: HTMLElement | null = null;
 // ponytail: files left on a card that was settled wait in main until the app reloads; let go of them with the card if they pile up.
 const drafts = new Map<string, AskDraft>();
-const listeners = new Set<() => void>();
-
-const changed = () => { for (const listener of [...listeners]) listener(); };
-
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener);
-  return () => { listeners.delete(listener); };
-}
+const { subscribe, notify: changed } = createListeners();
 
 /**
  * Makes this what the composer asks about for as long as it is on screen. Only the composer draws again, so a card may pass what it has

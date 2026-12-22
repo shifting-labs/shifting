@@ -14,13 +14,12 @@
 import { useCallback, useEffect, useSyncExternalStore } from 'react';
 import { handledEntry, issueAttentionItem, loadHandled, pullRequestItem, pullRoute, saveHandled, type AttentionItem } from './attention';
 import { notifyIssueDevelopmentChanged } from '../workspaces/issueDevelopment';
+import { createListeners } from '../listeners';
 
 export type AttentionAction = 'comment' | 'review' | 'prompt' | 'update';
 type Visit = { item: AttentionItem; readers: number; actions: Record<AttentionAction, number>; pending: Promise<void> | null };
 const visits = new Map<string, Visit>();
-const listeners = new Set<() => void>();
-const changed = () => listeners.forEach(listener => listener());
-const subscribe = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; };
+const { subscribe, notify: changed } = createListeners();
 
 function readStoredItem(visit: Visit, afterWrite = false): void {
   if (window.bridge === undefined || visit.item.task || visit.item.jira) return;

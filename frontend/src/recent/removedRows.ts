@@ -12,12 +12,12 @@
  * limitations under the License.
  */
 import { useSyncExternalStore } from 'react';
+import { createListeners } from '../listeners';
 
 /** Times by key, kept in local storage across restarts; each change drops entries older than `keepMs`. */
 export function timedKeys(storageKey: string, keepMs: number) {
-  const listeners = new Set<() => void>();
+  const { subscribe, notify } = createListeners();
   let value: ReadonlyMap<string, number> = read(storageKey);
-  const subscribe = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; };
   return {
     get: () => value,
     useValue: (): ReadonlyMap<string, number> => useSyncExternalStore(subscribe, () => value, () => value),
@@ -30,7 +30,7 @@ export function timedKeys(storageKey: string, keepMs: number) {
       value = next;
       try { window.localStorage.setItem(storageKey, JSON.stringify(Object.fromEntries(next))); }
       catch { /* A full store keeps the change for this session. */ }
-      for (const listener of listeners) listener();
+      notify();
     },
   };
 }

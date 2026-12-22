@@ -14,6 +14,7 @@
 import { useSyncExternalStore } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import { localDay } from './model';
+import { createListeners } from '../listeners';
 
 /*
  * What the user did from a card, kept for the app's session: the card collapses to its receipt until the next read drops its notice, and
@@ -41,17 +42,12 @@ const CLEAR_MS = 10_000;
 
 const receipts = new Map<string, Receipt>();
 const clearing = new Map<string, { title: string; timer: ReturnType<typeof setTimeout> }>();
-const listeners = new Set<() => void>();
+const { subscribe, notify } = createListeners();
 let version = 0;
 
 const changed = () => {
   version += 1;
-  listeners.forEach(listener => listener());
-};
-
-const subscribe = (listener: () => void) => {
-  listeners.add(listener);
-  return () => { listeners.delete(listener); };
+  notify();
 };
 
 /** Re-renders when a receipt or a pending clear changes. */

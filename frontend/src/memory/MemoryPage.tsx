@@ -48,8 +48,10 @@ const TABS = [
   ['specs', 'Spec checks'], ['replays', 'Replays'], ['guidelines', 'Guidelines'],
 ] as const;
 type MemoryTab = typeof TABS[number][0];
+type ContextRun = NonNullable<ContextBuildViewDto['build']>;
+
 /** What the workspace's one restricted run is called where a message names it. */
-const RUN_NAMES: Record<NonNullable<ContextBuildViewDto['build']>['kind'], string> = { CHECK: 'check', HARVEST: 'harvest', GUIDES: 'guides read', FOLD: 'fold' };
+const RUN_NAMES: Record<ContextRun['kind'], string> = { CHECK: 'check', HARVEST: 'harvest', GUIDES: 'guides read', FOLD: 'fold' };
 type Drawer = { kind: 'spec'; directory: string | null } | { kind: 'memory'; id: string } | { kind: 'replay'; id: string };
 
 /**
@@ -300,12 +302,9 @@ export default function MemoryPage({ workspace }: { workspace: WorkspaceDto }) {
             <div className="rcp-status__main">
               <div className="rcp-status__headline">Checking {checks.find(check => check.id === run.checkId)?.directory ?? 'a directory'}</div>
               {activeCheck(checks) !== null && <div className="rcp-status__text">{checkProgress(activeCheck(checks) as ContextSpecCheckDto)}</div>}
-              {run.activity.length > 0 && <div className="rcp-feed">{run.activity.slice(-3).map((line, index) =>
-                <div className={`rcp-feed__line rcp-tone--${line.tone === 'FAILED' ? 'red' : 'green'}`} key={index}>
-                  <span className="rcp-feed__mark">{line.tone === 'FAILED' ? <X size={12} aria-hidden="true" /> : <Check size={12} aria-hidden="true" />}</span><span className="rcp-feed__text">{line.text}</span></div>)}</div>}
-              {run.pendingApprovals > 0 && <div className="rcp-alert">This check is waiting for approval. Checks cannot be steered; stop it to end the pending request.</div>}
-              <div className="rcp-actions"><Button variant="outline" size="sm" type="button" className="text-destructive" disabled={busy || run.activeTurn?.cancellationRequestedAt != null}
-                onClick={() => actions.stop(run.taskId)}>Stop</Button></div>
+              <RunProgress run={run} busy={busy} onStop={actions.stop}>
+                {run.pendingApprovals > 0 && <div className="rcp-alert">This check is waiting for approval. Checks cannot be steered; stop it to end the pending request.</div>}
+              </RunProgress>
             </div>
           </div></div>}
           {run !== null && run.outcome !== 'RUNNING' && task !== null && !build.canStart && <div className="rcp-alert">
@@ -580,11 +579,7 @@ export function LearnCard({ page, data, busy, onLearn, onSearch, onStop, onDelet
     <div className="mem-learn__main">
       {harvesting && run !== null ? <>
         <div className="mem-learn__title"><Spinner size={14} />{last?.label ?? 'Learning'}{last !== null && ` · reading ${plural(last.threads, 'maintainer thread')} in ${plural(last.pulls, 'pull request')}`}</div>
-        {run.activity.length > 0 && <div className="rcp-feed">{run.activity.slice(-3).map((line, index) =>
-          <div className={`rcp-feed__line rcp-tone--${line.tone === 'FAILED' ? 'red' : 'green'}`} key={index}>
-            <span className="rcp-feed__mark">{line.tone === 'FAILED' ? <X size={12} aria-hidden="true" /> : <Check size={12} aria-hidden="true" />}</span><span className="rcp-feed__text">{line.text}</span></div>)}</div>}
-        <div className="rcp-actions"><Button variant="outline" size="sm" type="button" className="text-destructive" disabled={busy || run.activeTurn?.cancellationRequestedAt != null}
-          onClick={() => onStop(run.taskId)}>Stop</Button></div>
+        <RunProgress run={run} busy={busy} onStop={onStop} />
       </> : <>
         <div className="mem-learn__title">Learn from pull requests</div>
         <div className="mem-muted">{cursor === null
@@ -622,11 +617,7 @@ export function FoldCard({ page, data, busy, onFold, onStop, onUndo }: {
     <div className="mem-learn__main">
       {folding && run !== null ? <>
         <div className="mem-learn__title"><Spinner size={14} />Folding learned rules</div>
-        {run.activity.length > 0 && <div className="rcp-feed">{run.activity.slice(-3).map((line, index) =>
-          <div className={`rcp-feed__line rcp-tone--${line.tone === 'FAILED' ? 'red' : 'green'}`} key={index}>
-            <span className="rcp-feed__mark">{line.tone === 'FAILED' ? <X size={12} aria-hidden="true" /> : <Check size={12} aria-hidden="true" />}</span><span className="rcp-feed__text">{line.text}</span></div>)}</div>}
-        <div className="rcp-actions"><Button variant="outline" size="sm" type="button" className="text-destructive" disabled={busy || run.activeTurn?.cancellationRequestedAt != null}
-          onClick={() => onStop(run.taskId)}>Stop</Button></div>
+        <RunProgress run={run} busy={busy} onStop={onStop} />
       </> : <>
         <div className="mem-learn__title">Fold learned rules</div>
         <div className="mem-muted">Once a month, merges rules Learn saved that ask the same thing into one general rule with all their sources, after
@@ -684,6 +675,18 @@ function PullSearch({ disabled, onSearch, onLearn }: {
   </div>;
 }
 
+/** What a running turn did last, then Stop. */
+function RunProgress({ run, busy, onStop, children }: { run: ContextRun; busy: boolean; onStop: (taskId: string) => void; children?: ReactNode }) {
+  return <>
+    {run.activity.length > 0 && <div className="rcp-feed">{run.activity.slice(-3).map((line, index) =>
+      <div className={`rcp-feed__line rcp-tone--${line.tone === 'FAILED' ? 'red' : 'green'}`} key={index}>
+        <span className="rcp-feed__mark">{line.tone === 'FAILED' ? <X size={12} aria-hidden="true" /> : <Check size={12} aria-hidden="true" />}</span><span className="rcp-feed__text">{line.text}</span></div>)}</div>}
+    {children}
+    <div className="rcp-actions"><Button variant="outline" size="sm" type="button" className="text-destructive" disabled={busy || run.activeTurn?.cancellationRequestedAt != null}
+      onClick={() => onStop(run.taskId)}>Stop</Button></div>
+  </>;
+}
+
 function LastRun({ last, saved, busy, onDelete, onOpen }: {
   last: NonNullable<MemoryPageDto['harvest']['last']>; saved: MemoryDto[]; busy: boolean; onDelete: (id: string) => void; onOpen: (id: string) => void;
 }) {
@@ -727,11 +730,7 @@ export function GuidesCard({ page, data, busy, onRead, onStop, onDelete, onOpen 
       <span className="mem-learn__icon"><BookOpen size={16} aria-hidden="true" /></span>
       <div className="mem-learn__main">
         <div className="mem-learn__title"><Spinner size={14} />Reading {plural(last?.files.length ?? 0, 'guide file')}</div>
-        {run.activity.length > 0 && <div className="rcp-feed">{run.activity.slice(-3).map((line, index) =>
-          <div className={`rcp-feed__line rcp-tone--${line.tone === 'FAILED' ? 'red' : 'green'}`} key={index}>
-            <span className="rcp-feed__mark">{line.tone === 'FAILED' ? <X size={12} aria-hidden="true" /> : <Check size={12} aria-hidden="true" />}</span><span className="rcp-feed__text">{line.text}</span></div>)}</div>}
-        <div className="rcp-actions"><Button variant="outline" size="sm" type="button" className="text-destructive" disabled={busy || run.activeTurn?.cancellationRequestedAt != null}
-          onClick={() => onStop(run.taskId)}>Stop</Button></div>
+        <RunProgress run={run} busy={busy} onStop={onStop} />
       </div>
     </div>;
   }

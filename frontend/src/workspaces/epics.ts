@@ -20,6 +20,7 @@ import type { JiraIssue } from '../jira/contracts';
 import { pollVisible } from '../ide/pollVisible';
 import type { Bridge, ItemStartChoice } from '../types';
 import { workspaceRoute } from './model';
+import { createListeners } from '../listeners';
 
 export type EpicBridge = Pick<Bridge, 'joinEpic' | 'assignWorkItemEpic' | 'orderEpicWork' | 'removeFromEpic'>;
 export type EpicRecordBridge = Pick<Bridge, 'getEpic' | 'refreshEpicChildren' | 'syncEpicChildren' | 'dismissEpicChildren' | 'concludeEpic' | 'listConcludedEpics'
@@ -202,17 +203,12 @@ export function useEpicGoals(workspaceId: string, bridge: () => WorkBridge = win
 export type EpicLend = { needsYou: ReadonlySet<string>; epicTitles: ReadonlyMap<string, string>; repository: string | null };
 const NO_LEND: EpicLend = { needsYou: new Set(), epicTitles: new Map(), repository: null };
 const lends = new Map<string, EpicLend>();
-const lendListeners = new Set<() => void>();
+const { subscribe: subscribeLends, notify: notifyLends } = createListeners();
 
 export function lendEpicWorkspace(workspaceId: string, lend: EpicLend | null): void {
   if (lend === null) lends.delete(workspaceId);
   else lends.set(workspaceId, lend);
-  lendListeners.forEach((listener) => listener());
-}
-
-function subscribeLends(listener: () => void): () => void {
-  lendListeners.add(listener);
-  return () => { lendListeners.delete(listener); };
+  notifyLends();
 }
 
 export function useEpicLend(workspaceId: string): EpicLend {

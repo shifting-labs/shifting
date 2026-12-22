@@ -15,6 +15,7 @@ import { removedFromRunning, RUNNING_TASK_LABELS, WORKING_MS, type RunningTask }
 import type { PinnedItem } from '../home/pinned';
 import type { RecentRowDto } from '../types';
 import type { TaskFacts } from './taskFacts';
+import { createListeners } from '../listeners';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -38,18 +39,14 @@ export type FocusRow = {
 // The backend records an open only after a dwell, so an item opened from ⌘K or the list joins it from the click.
 // Every click is kept, so an item opened again keeps the time it first joined; a week is the widest window.
 const opened: { row: RecentRowDto; at: number }[] = [];
-const openedListeners = new Set<() => void>();
+const { subscribe: onOpened, notify: notifyOpened } = createListeners();
+export { onOpened };
 
 export function noteOpened(row: RecentRowDto): void {
   const now = Date.now();
   while (opened.length > 0 && opened[0].at < now - 7 * DAY) opened.shift();
   opened.push({ row, at: now });
-  for (const listener of openedListeners) listener();
-}
-
-export function onOpened(listener: () => void): () => void {
-  openedListeners.add(listener);
-  return () => { openedListeners.delete(listener); };
+  notifyOpened();
 }
 
 export function openedRows(): { row: RecentRowDto; at: number }[] {

@@ -18,6 +18,7 @@ import { errorMessage } from '../errorMessage';
 import type { WorkspaceDto } from '../types';
 import { GOALS_CHANGED } from './changes';
 import type { HostingProviderName, WorkDraftDto, WorkDraftMessage, WorkItemDto } from './contracts';
+import { createListeners } from '../listeners';
 
 /** Where new work goes: kept local, an issue on GitHub or GitLab, or a Jira ticket. */
 export type Destination = 'LOCAL' | HostingProviderName | 'JIRA';
@@ -66,15 +67,11 @@ const BLANK: Omit<NewWorkDraft, 'id' | 'itemId' | 'scope' | 'byHand' | 'destinat
 
 // They outlive the page, so reading another item or leaving for a pull request loses nothing; quitting the app does.
 let drafts: readonly NewWorkDraft[] = [];
-const listeners = new Set<() => void>();
+const { subscribe, notify } = createListeners();
 
 const set = (next: readonly NewWorkDraft[]) => {
   drafts = next;
-  for (const listener of [...listeners]) listener();
-};
-const subscribe = (listener: () => void) => {
-  listeners.add(listener);
-  return () => { listeners.delete(listener); };
+  notify();
 };
 const find = (id: string) => drafts.find(draft => draft.id === id);
 

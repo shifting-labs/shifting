@@ -12,8 +12,7 @@
  * limitations under the License.
  */
 import { randomUUID } from 'node:crypto';
-import fs from 'node:fs';
-import { writePrivateJson } from './privateFile';
+import { PrivateJsonFile } from './privateFile';
 import type { Bookmark, BookmarkList } from './types';
 import { normalizeWebAddress } from './webAddress';
 
@@ -27,21 +26,34 @@ function title(value: unknown): string {
   return value.trim().slice(0, TITLE_LIMIT);
 }
 
+function savedBookmarks(value: Record<string, unknown>): BookmarkList {
+  const items = (Array.isArray(value.items) ? value.items : []).flatMap((entry: unknown): Bookmark[] => {
+    const item = entry && typeof entry === 'object' ? entry as Record<string, unknown> : {};
+    const { id, parentId, kind, title: name, url, favicon, addedAt } = item;
+    if (typeof id !== 'string' || (parentId !== null && typeof parentId !== 'string') || (kind !== 'page' && kind !== 'folder')
+      || typeof name !== 'string' || typeof addedAt !== 'string' || (kind === 'page' && typeof url !== 'string')) return [];
+    return [{ id, parentId, kind, title: name, ...(kind === 'page' ? { url: url as string } : {}), ...(typeof favicon === 'string' ? { favicon } : {}), addedAt }];
+  });
+  return { items, lastFolder: typeof value.lastFolder === 'string' ? value.lastFolder : null };
+}
+
 /**
  * Bookmarks shared by every space: one list in display order, where a folder's contents are the items naming it as their
  * parent. The folder used last is where the next bookmark goes.
  */
 export class BrowserBookmarks {
-  private saved: BookmarkList | null = null;
+  private readonly saved: PrivateJsonFile<BookmarkList>;
 
-  constructor(private readonly file: () => string) {}
+  constructor(file: () => string) {
+    this.saved = new PrivateJsonFile(file, 'bookmarks', savedBookmarks);
+  }
 
   list(): BookmarkList {
-    return this.read();
+    return this.saved.read();
   }
 
   private find(url: string): Bookmark | undefined {
-    return this.read().items.find(item => item.kind === 'page' && item.url === url);
+    return this.saved.read().items.find(item => item.kind === 'page' && item.url === url);
   }
 
   /** Saves a page in the folder used last, or returns its bookmark when it is saved already. */
@@ -49,16 +61,16 @@ export class BrowserBookmarks {
     const address = normalizeWebAddress(url);
     const existing = this.find(address);
     if (existing) return existing;
-    const { items, lastFolder } = this.read();
+    const { items, lastFolder } = this.saved.read();
     const page: Bookmark = { id: randomUUID(), parentId: this.folder(lastFolder) ? lastFolder : null, kind: 'page',
       title: typeof name === 'string' && name.trim() ? title(name) : address, url: address, ...(favicon ? { favicon } : {}), addedAt: new Date().toISOString() };
-    this.write({ items: [...items, page], lastFolder: page.parentId });
+    this.saved.write({ items: [...items, page], lastFolder: page.parentId });
     return page;
   }
 
   addFolder(name: unknown, parentId: unknown): Bookmark {
     const folder: Bookmark = { id: randomUUID(), parentId: this.parent(parentId), kind: 'folder', title: title(name), addedAt: new Date().toISOString() };
-    this.write({ ...this.read(), items: [...this.read().items, folder] });
+    this.saved.write({ ...this.saved.read(), items: [...this.saved.read().items, folder] });
     return folder;
   }
 
@@ -69,7 +81,7 @@ export class BrowserBookmarks {
     const next: Bookmark = { ...item };
     if (name !== undefined) next.title = title(name);
     if (url !== undefined && item.kind === 'page') next.url = normalizeWebAddress(url);
-    let { lastFolder } = this.read();
+    let { lastFolder } = this.saved.read();
     if (parentId !== undefined) {
       next.parentId = this.parent(parentId);
       for (let at = next.parentId; at !== null; at = this.require(at).parentId) {
@@ -77,7 +89,7 @@ export class BrowserBookmarks {
       }
       lastFolder = next.parentId;
     }
-    this.write({ items: this.read().items.map(other => other === item ? next : other), lastFolder });
+    this.saved.write({ items: this.saved.read().items.map(other => other === item ? next : other), lastFolder });
   }
 
   /** Removes an item; a folder takes everything in it. Returns how many pages went. */
@@ -85,10 +97,10 @@ export class BrowserBookmarks {
     const gone = new Set([this.require(id).id]);
     for (let grew = true; grew;) {
       grew = false;
-      for (const item of this.read().items) if (item.parentId !== null && gone.has(item.parentId) && !gone.has(item.id)) { gone.add(item.id); grew = true; }
+      for (const item of this.saved.read().items) if (item.parentId !== null && gone.has(item.parentId) && !gone.has(item.id)) { gone.add(item.id); grew = true; }
     }
-    const { items, lastFolder } = this.read();
-    this.write({ items: items.filter(item => !gone.has(item.id)), lastFolder: lastFolder !== null && gone.has(lastFolder) ? null : lastFolder });
+    const { items, lastFolder } = this.saved.read();
+    this.saved.write({ items: items.filter(item => !gone.has(item.id)), lastFolder: lastFolder !== null && gone.has(lastFolder) ? null : lastFolder });
     return items.filter(item => gone.has(item.id) && item.kind === 'page').length;
   }
 
@@ -97,7 +109,7 @@ export class BrowserBookmarks {
    * so importing again adds only pages that aren't bookmarked anywhere yet.
    */
   import(folderName: string, nodes: ImportedBookmark[]): { added: number } {
-    const items = [...this.read().items];
+    const items = [...this.saved.read().items];
     const known = new Set(items.flatMap(item => item.kind === 'page' && item.url ? [item.url] : []));
     const now = new Date().toISOString();
     let added = 0;
@@ -124,12 +136,12 @@ export class BrowserBookmarks {
     };
     const top = folderIn(null, folderName);
     nodes.forEach(node => add(top, node));
-    this.write({ ...this.read(), items });
+    this.saved.write({ ...this.saved.read(), items });
     return { added };
   }
 
   private folder(id: string | null): Bookmark | undefined {
-    return id === null ? undefined : this.read().items.find(item => item.id === id && item.kind === 'folder');
+    return id === null ? undefined : this.saved.read().items.find(item => item.id === id && item.kind === 'folder');
   }
 
   private parent(id: unknown): string | null {
@@ -139,33 +151,8 @@ export class BrowserBookmarks {
   }
 
   private require(id: unknown): Bookmark {
-    const item = this.read().items.find(other => other.id === id);
+    const item = this.saved.read().items.find(other => other.id === id);
     if (!item) throw new Error('This bookmark no longer exists.');
     return item;
-  }
-
-  private read(): BookmarkList {
-    if (this.saved) return this.saved;
-    try {
-      const value = JSON.parse(fs.readFileSync(this.file(), 'utf8')) as Record<string, unknown>;
-      const items = (Array.isArray(value.items) ? value.items : []).flatMap((entry: unknown): Bookmark[] => {
-        const item = entry && typeof entry === 'object' ? entry as Record<string, unknown> : {};
-        const { id, parentId, kind, title: name, url, favicon, addedAt } = item;
-        if (typeof id !== 'string' || (parentId !== null && typeof parentId !== 'string') || (kind !== 'page' && kind !== 'folder')
-          || typeof name !== 'string' || typeof addedAt !== 'string' || (kind === 'page' && typeof url !== 'string')) return [];
-        return [{ id, parentId, kind, title: name, ...(kind === 'page' ? { url: url as string } : {}), ...(typeof favicon === 'string' ? { favicon } : {}), addedAt }];
-      });
-      this.saved = { items, lastFolder: typeof value.lastFolder === 'string' ? value.lastFolder : null };
-    }
-    catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') console.warn('Unable to read bookmarks', error);
-      this.saved = { items: [], lastFolder: null };
-    }
-    return this.saved;
-  }
-
-  private write(next: BookmarkList): void {
-    writePrivateJson(this.file(), next);
-    this.saved = next;
   }
 }

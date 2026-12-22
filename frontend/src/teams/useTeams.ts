@@ -15,6 +15,7 @@ import { useEffect, useSyncExternalStore } from 'react';
 import { getCached, setCached } from '../dataCache';
 import type { TeamDirectory } from './types';
 import { errorMessage } from '../errorMessage';
+import { createListeners } from '../listeners';
 
 export const TEAMS_CHANGED = 'shifting:teams-changed';
 export const GITHUB_ACCOUNT_CHANGED = 'shifting:github-account-changed';
@@ -22,12 +23,12 @@ const CACHE_KEY = 'teams:directories';
 /** One directory per hosting account; null until the first read answers. */
 type TeamsState = { directories: TeamDirectory[] | null; loading: boolean; error: string | null };
 const EMPTY: TeamsState = { directories: null, loading: false, error: null };
-const listeners = new Set<() => void>();
+const { subscribe: addListener, notify } = createListeners();
 let generation = 0;
 let pending: Promise<void> | null = null;
 let listening = false;
 const snapshot = (): TeamsState => getCached<TeamsState>(CACHE_KEY) ?? EMPTY;
-const publish = (state: TeamsState) => { setCached(CACHE_KEY, state); listeners.forEach(listener => listener()); };
+const publish = (state: TeamsState) => { setCached(CACHE_KEY, state); notify(); };
 
 /** A local directory read is shared by the page and attention cards. */
 export function refreshTeams(): Promise<void> {
@@ -74,9 +75,9 @@ function listen(): void {
 }
 
 function subscribe(listener: () => void): () => void {
-  listeners.add(listener);
+  const stop = addListener(listener);
   listen();
-  return () => { listeners.delete(listener); };
+  return stop;
 }
 
 export function updateTeams(directory: TeamDirectory): void {

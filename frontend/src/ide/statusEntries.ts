@@ -19,15 +19,14 @@ import { Event } from '@codingame/monaco-vscode-api/vscode/vs/base/common/event'
 import { stripIcons } from '@codingame/monaco-vscode-api/vscode/vs/base/common/iconLabels';
 import { SyncDescriptor } from '@codingame/monaco-vscode-api/vscode/vs/platform/instantiation/common/descriptors';
 import type { IStatusbarEntry } from '@codingame/monaco-vscode-api/vscode/vs/workbench/services/statusbar/browser/statusbar';
+import { createListeners } from '../listeners';
 
 // The status bar is hidden, and the modular runtime's default status bar service drops every entry. Keep the busy ones,
 // such as a language server's project import, so a surface waiting on that work can say what it is waiting for.
 const busy = new Map<number, string>();
-const listeners = new Set<() => void>();
+const { subscribe, notify } = createListeners();
 let entries = 0;
 let searches = 0;
-const notify = () => listeners.forEach(listener => listener());
-const subscribe = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; };
 
 function record(key: number, entry: IStatusbarEntry | undefined) {
   const text = entry && stripIcons(entry.text).trim();

@@ -14,6 +14,7 @@
 
 import { useEffect, useState } from 'react';
 import '../css/slack-face.css';
+import { createListeners } from '../listeners';
 
 // Main keeps pictures only for people it met since the app started, so a face without one asks main to look its person up, at most
 // every 20 seconds, as a Slack page may open in between.
@@ -21,7 +22,7 @@ const REASK_MS = 20_000;
 let pictures = new Map<string, Record<string, string>>();
 const askedAt = new Map<string, number>();
 let wanted: { serverId: string; userId: string }[] = [];
-const listeners = new Set<() => void>();
+const { subscribe, notify } = createListeners();
 
 function askFor(serverId: string, userId: string): void {
   if (userId === '' || pictures.get(serverId)?.[userId] !== undefined) return;
@@ -36,7 +37,7 @@ function askFor(serverId: string, userId: string): void {
     // A bridge without Slack, as in a test's window, has no pictures.
     void window.bridge.getSlackPictures?.(people).then(found => {
       pictures = new Map(found.map(workspace => [workspace.serverId, workspace.pictures]));
-      listeners.forEach(listener => listener());
+      notify();
     }, () => {});
   });
 }
@@ -48,10 +49,9 @@ export function SlackFace({ serverId, userId, name, className }: { serverId: str
   const [, setRead] = useState(0);
   const [failed, setFailed] = useState<string | null>(null);
   useEffect(() => {
-    const changed = () => setRead(count => count + 1);
-    listeners.add(changed);
+    const stop = subscribe(() => setRead(count => count + 1));
     askFor(serverId, userId);
-    return () => { listeners.delete(changed); };
+    return stop;
   }, [serverId, userId]);
   const picture = pictures.get(serverId)?.[userId];
   return (

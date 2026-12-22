@@ -13,6 +13,7 @@
  */
 import { useEffect, useSyncExternalStore } from 'react';
 import type { AgentTaskPullRequestDto } from '../types';
+import { createListeners } from '../listeners';
 
 /** What Focus needs to know about the task behind a row: whether it was archived or deleted, and the pull request it has. */
 export type TaskFacts = { gone: boolean; pullRequest: Required<AgentTaskPullRequestDto> | null };
@@ -23,17 +24,12 @@ type Known = TaskFacts & { readAt: number };
 const MAX_AGE_MS = 10 * 60_000;
 const known = new Map<string, Known>();
 const reading = new Set<string>();
-const listeners = new Set<() => void>();
+const { subscribe, notify } = createListeners();
 let version = 0;
 
 function changed(): void {
   version += 1;
-  for (const listener of listeners) listener();
-}
-
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener);
-  return () => { listeners.delete(listener); };
+  notify();
 }
 
 async function readTaskFacts(taskId: string, workspaceId: string): Promise<TaskFacts> {

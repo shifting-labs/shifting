@@ -12,10 +12,9 @@
  * limitations under the License.
  */
 import { randomUUID } from 'node:crypto';
-import fs from 'node:fs';
 import { GROUP_LIMIT } from './browserGroups';
 import type { BrowserSpace } from './types';
-import { writePrivateJson } from './privateFile';
+import { PrivateJsonFile } from './privateFile';
 
 /** Its pages use the session every page used before spaces existed, so no one is signed out. */
 export const FIRST_SPACE = 'default';
@@ -53,71 +52,58 @@ function savedSpaces(value: unknown): Saved {
 
 /** The named sign-in spaces, kept on this Mac only. */
 export class BrowserSpaces {
-  private saved: Saved | null = null;
+  private readonly saved: PrivateJsonFile<Saved>;
 
-  constructor(private readonly file: () => string) {}
+  constructor(file: () => string) {
+    this.saved = new PrivateJsonFile(file, 'browser spaces', savedSpaces);
+  }
 
   list(): BrowserSpace[] {
-    return this.read().spaces;
+    return this.saved.read().spaces;
   }
 
   has(id: unknown): id is string {
-    return this.read().spaces.some(space => space.id === id);
+    return this.saved.read().spaces.some(space => space.id === id);
   }
 
   /** The space links open in, from Shifting or another app; null means the last space used. */
   linksSpace(): string | null {
-    return this.read().linksSpace;
+    return this.saved.read().linksSpace;
   }
 
   /** Whether the space is a group; false for an ordinary space or one that is gone. */
   isGroup(id: unknown): boolean {
-    return this.read().spaces.some(space => space.id === id && space.group);
+    return this.saved.read().spaces.some(space => space.id === id && space.group);
   }
 
   add(name: unknown, group = false): BrowserSpace {
-    if (group && this.read().spaces.filter(space => space.group).length >= GROUP_LIMIT) {
+    if (group && this.saved.read().spaces.filter(space => space.group).length >= GROUP_LIMIT) {
       throw new Error(`You have ${GROUP_LIMIT} groups, the most you can keep. Remove one to make another.`);
     }
     const space: BrowserSpace = { id: randomUUID(), name: spaceName(name), ...(group ? { group: true as const } : {}) };
-    this.write({ ...this.read(), spaces: [...this.read().spaces, space] });
+    this.saved.write({ ...this.saved.read(), spaces: [...this.saved.read().spaces, space] });
     return space;
   }
 
   rename(id: unknown, name: unknown): void {
     const next = spaceName(name);
-    this.write({ ...this.read(), spaces: this.read().spaces.map(space => space.id === this.existing(id) ? { ...space, name: next } : space) });
+    this.saved.write({ ...this.saved.read(), spaces: this.saved.read().spaces.map(space => space.id === this.existing(id) ? { ...space, name: next } : space) });
   }
 
   remove(id: unknown): void {
     const gone = this.existing(id);
-    const { spaces, linksSpace } = this.read();
+    const { spaces, linksSpace } = this.saved.read();
     if (!this.isGroup(gone) && spaces.filter(space => !space.group).length === 1) throw new Error('Keep at least one space.');
-    this.write({ spaces: spaces.filter(space => space.id !== gone), linksSpace: linksSpace === gone ? null : linksSpace });
+    this.saved.write({ spaces: spaces.filter(space => space.id !== gone), linksSpace: linksSpace === gone ? null : linksSpace });
   }
 
   setLinksSpace(id: unknown): void {
     if (id !== null && this.isGroup(id)) throw new Error('Links open in a space, not a group.');
-    this.write({ ...this.read(), linksSpace: id === null ? null : this.existing(id) });
+    this.saved.write({ ...this.saved.read(), linksSpace: id === null ? null : this.existing(id) });
   }
 
   existing(id: unknown): string {
     if (!this.has(id)) throw new Error('This space no longer exists.');
     return id;
-  }
-
-  private read(): Saved {
-    if (this.saved) return this.saved;
-    try { this.saved = savedSpaces(JSON.parse(fs.readFileSync(this.file(), 'utf8'))); }
-    catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') console.warn('Unable to read browser spaces', error);
-      this.saved = savedSpaces(null);
-    }
-    return this.saved;
-  }
-
-  private write(next: Saved): void {
-    writePrivateJson(this.file(), next);
-    this.saved = next;
   }
 }

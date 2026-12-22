@@ -34,6 +34,7 @@ import type { AgentEventEnvelope } from './events';
 import { compactHistoryPages } from './history';
 import type { ApprovalBlock } from './transcript';
 import { errorMessage } from '../errorMessage';
+import { createListeners } from '../listeners';
 
 /** The slice of the bridge an agent screen uses, so a screen can be driven by a test double. */
 export type AgentBridgePort = Pick<Bridge,
@@ -388,8 +389,6 @@ function applyEvents(state: AgentTaskState, incoming: AgentEventEnvelope[]): Age
   };
 }
 
-
-
 /** A provider decision this product is willing to answer with, and what it resolves to. */
 interface AgentApprovalChoice {
   offered: string;
@@ -713,18 +712,15 @@ export function canQueue(state: AgentTaskState, message: string): boolean {
 /** A screen owns the draft across sends and recovery, but only the input controls subscribe to edits. */
 export function createTaskDraft(initial = '') {
   let text = initial;
-  const listeners = new Set<() => void>();
+  const { subscribe, notify } = createListeners();
   return {
     read: () => text,
     write(value: string) {
       if (text === value) return;
       text = value;
-      listeners.forEach(listener => listener());
+      notify();
     },
-    subscribe(listener: () => void) {
-      listeners.add(listener);
-      return () => { listeners.delete(listener); };
-    },
+    subscribe,
   };
 }
 

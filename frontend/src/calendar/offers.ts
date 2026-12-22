@@ -13,6 +13,7 @@
  */
 
 import { useSyncExternalStore } from 'react';
+import { createListeners } from '../listeners';
 
 /** What the Assistant's Calendar cards and the open Calendar pass each other: they are drawn by different parts of the window. */
 
@@ -28,13 +29,7 @@ export type Ghost = { id: string; title: string; start: string; end: string; col
 let editor: EventEditor | null = null;
 let ghosts: readonly Ghost[] = [];
 let screen: string | null = null;
-const listeners = new Set<() => void>();
-const changed = () => { for (const listener of [...listeners]) listener(); };
-
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener);
-  return () => { listeners.delete(listener); };
-}
+const { subscribe, notify: changed } = createListeners();
 
 /** The Calendar's editor while the Calendar is open; a card offers Edit only then. */
 export function useEventEditor(): EventEditor | null {

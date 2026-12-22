@@ -11,8 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import fs from 'node:fs';
-import { writePrivateJson } from './privateFile';
+import { PrivateJsonFile } from './privateFile';
 import { ZOOM_STEPS } from './zoomSteps';
 
 type Saved = { default: number; sites: Record<string, number> };
@@ -32,65 +31,53 @@ function siteOf(url: string): string | null {
   catch { return null; }
 }
 
+function savedZoom(value: Record<string, unknown>): Saved {
+  const sites = value.sites && typeof value.sites === 'object' ? value.sites as Record<string, unknown> : {};
+  return {
+    default: step(value.default) ?? 1,
+    sites: Object.fromEntries(Object.entries(sites).flatMap(([site, level]) => step(level) === null ? [] : [[site, level as number]])),
+  };
+}
+
 /** Each site's zoom, shared by every space, and the default for sites without one. */
 export class BrowserZoom {
-  private saved: Saved | null = null;
+  private readonly saved: PrivateJsonFile<Saved>;
 
-  constructor(private readonly file: () => string) {}
+  constructor(file: () => string) {
+    this.saved = new PrivateJsonFile(file, 'page zoom', savedZoom);
+  }
 
   defaultZoom(): number {
-    return this.read().default;
+    return this.saved.read().default;
   }
 
   setDefault(value: unknown): void {
     const level = step(value);
     if (level === null) throw new Error('Pick one of the zoom levels.');
-    this.write({ ...this.read(), default: level });
+    this.saved.write({ ...this.saved.read(), default: level });
   }
 
   forSite(url: string): number {
     const site = siteOf(url);
-    return (site !== null ? this.read().sites[site] : undefined) ?? this.read().default;
+    return (site !== null ? this.saved.read().sites[site] : undefined) ?? this.saved.read().default;
   }
 
   /** Keeps a site's zoom, or forgets it when it matches the default. */
   setSite(url: string, level: number): void {
     const site = siteOf(url);
     if (site === null || step(level) === null) return;
-    const { [site]: _, ...others } = this.read().sites;
-    try { this.write({ ...this.read(), sites: level === this.read().default ? others : { ...others, [site]: level } }); }
+    const { [site]: _, ...others } = this.saved.read().sites;
+    try { this.saved.write({ ...this.saved.read(), sites: level === this.saved.read().default ? others : { ...others, [site]: level } }); }
     catch (error) { console.warn('Unable to save page zoom', error); }
   }
 
   /** Each site with a zoom of its own, by host. */
   sites(): Record<string, number> {
-    return { ...this.read().sites };
+    return { ...this.saved.read().sites };
   }
 
   forget(host: string): void {
-    const { [host]: _, ...others } = this.read().sites;
-    this.write({ ...this.read(), sites: others });
-  }
-
-  private read(): Saved {
-    if (this.saved) return this.saved;
-    try {
-      const value = JSON.parse(fs.readFileSync(this.file(), 'utf8')) as Record<string, unknown>;
-      const sites = value.sites && typeof value.sites === 'object' ? value.sites as Record<string, unknown> : {};
-      this.saved = {
-        default: step(value.default) ?? 1,
-        sites: Object.fromEntries(Object.entries(sites).flatMap(([site, level]) => step(level) === null ? [] : [[site, level as number]])),
-      };
-    }
-    catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') console.warn('Unable to read page zoom', error);
-      this.saved = { default: 1, sites: {} };
-    }
-    return this.saved;
-  }
-
-  private write(next: Saved): void {
-    writePrivateJson(this.file(), next);
-    this.saved = next;
+    const { [host]: _, ...others } = this.saved.read().sites;
+    this.saved.write({ ...this.saved.read(), sites: others });
   }
 }

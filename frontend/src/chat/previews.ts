@@ -16,6 +16,7 @@ import type { GitHubReference, GitHubReferencePreview } from '../githubReference
 import { pollVisible } from '../ide/pollVisible';
 import { loadPreview } from '../pulls/MarkdownBody';
 import { itemKey } from './links';
+import { createListeners } from '../listeners';
 
 /** What a chat links is read again this often, and only while it's on screen. */
 const REFRESH_MS = 2 * 60_000;
@@ -27,7 +28,7 @@ const MOST_HELD = 60;
 // Shared, so a card and its row in the side panel read once and always say the same. Null is what can't be read.
 const held = new Map<string, GitHubReferencePreview | null>();
 const asked = new Map<string, number>();
-const listeners = new Set<() => void>();
+const { subscribe, notify } = createListeners();
 let changes = 0;
 
 function hold(key: string, preview: GitHubReferencePreview | null): void {
@@ -38,7 +39,7 @@ function hold(key: string, preview: GitHubReferencePreview | null): void {
   const [oldest] = held.keys();
   if (held.size > MOST_HELD) held.delete(oldest);
   changes++;
-  for (const listener of [...listeners]) listener();
+  notify();
 }
 
 /** Reads what Shifting has stored, then what changed on GitHub since; `comments` also brings review comments up to date. */
@@ -53,11 +54,6 @@ async function read(reference: GitHubReference, comments: boolean): Promise<void
   if (stored?.kind !== 'pull') return;
   await window.bridge.refreshPullRequestDetailByRef(`${reference.owner}/${reference.repo}`, reference.number, false, comments);
   hold(key, await loadPreview(reference));
-}
-
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener);
-  return () => { listeners.delete(listener); };
 }
 
 /** A linked pull request or issue, read while `element` is on screen: undefined until then, and null where it can't be. */

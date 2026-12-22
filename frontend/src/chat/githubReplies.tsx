@@ -19,15 +19,16 @@ import { errorMessage } from '../errorMessage';
 import { openWebLink, type GitHubReference } from '../githubReference';
 import type { PullRequestDetailDto, PullTimelinePayloadDto } from '../types';
 import { whenSent } from './chatStore';
+import { createListeners } from '../listeners';
 
 /** Where a chat message's reply on GitHub stands. Kept here, so leaving the chat doesn't lose it. ponytail: closing the window does. */
 type Reply = { posting: true } | { url: string } | { failure: string };
 const replies = new Map<string, Reply>();
-const listeners = new Set<() => void>();
+const { subscribe, notify } = createListeners();
 
 function hold(id: string, reply: Reply): void {
   replies.set(id, reply);
-  for (const listener of [...listeners]) listener();
+  notify();
 }
 
 /** The comment a review thread starts with, which is the one GitHub takes replies to. */
@@ -51,8 +52,6 @@ export async function replyOnGitHub(id: string, text: string, { owner, repo, num
   // ponytail: with chat gone meanwhile only this window says so; the others see it once this is sent again.
   await window.bridge.chat({ kind: 'posted', id, url }).catch(() => undefined);
 }
-
-const subscribe = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; };
 
 /** Under a message in a thread: that it's on GitHub too, or why it isn't. */
 export function GitHubReplyLine({ message, you }: { message: ChatMessage; you: number }) {

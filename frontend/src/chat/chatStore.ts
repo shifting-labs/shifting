@@ -14,6 +14,7 @@
 import { useCallback, useState, useSyncExternalStore } from 'react';
 import { applyChat, NO_CHAT, type ChatAction, type ChatMessage, type ChatState, type ChatUpdate, type ChatWho } from '@shifting/remote/contracts';
 import { errorMessage } from '../errorMessage';
+import { createListeners } from '../listeners';
 
 // The window's copy of the chat main keeps: main's state as it opened, then each event main applies to its own.
 let state = NO_CHAT;
@@ -21,19 +22,19 @@ let state = NO_CHAT;
 let held: number | null = null;
 let early: ChatUpdate[] = [];
 let started = false;
-const listeners = new Set<() => void>();
+const { subscribe: listen, notify } = createListeners();
 
 function take(update: ChatUpdate): void {
   if (held === null) early.push(update);
   else if (update.number > held) {
     held = update.number;
     state = update.events.reduce(applyChat, state);
-    for (const listener of [...listeners]) listener();
+    notify();
   }
 }
 
 function subscribe(listener: () => void): () => void {
-  listeners.add(listener);
+  const stop = listen(listener);
   if (!started) {
     started = true;
     // A window whose bridge has no chat (a test's, say) shows none.
@@ -45,10 +46,10 @@ function subscribe(listener: () => void): () => void {
       state = snapshot.state;
       for (const update of early) take(update);
       early = [];
-      for (const each of [...listeners]) each();
+      notify();
     }).catch(() => undefined);
   }
-  return () => { listeners.delete(listener); };
+  return stop;
 }
 
 /** One part of the chat, drawn again when it changes; `select` returns what the state holds or a plain value, never a new object. */

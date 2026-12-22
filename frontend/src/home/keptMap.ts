@@ -11,11 +11,12 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { createListeners } from '../listeners';
 
 /** A map kept on this Mac under `key`: the `max` entries written last, each one `valid` accepts. */
 export function keptMap<V>(key: string, max: number, valid: (value: unknown) => value is V) {
   let kept: Map<string, V> | null = null;
-  const listeners = new Set<() => void>();
+  const { subscribe, notify } = createListeners();
   const parse = (stored: string | null): Map<string, V> => {
     try {
       const entries: unknown = JSON.parse(stored ?? '[]');
@@ -34,7 +35,7 @@ export function keptMap<V>(key: string, max: number, valid: (value: unknown) => 
   const store = (): void => {
     try { window.localStorage.setItem(key, JSON.stringify([...all()])); }
     catch { /* They still hold while the app is open. */ }
-    for (const listener of [...listeners]) listener();
+    notify();
   };
   return {
     parse,
@@ -48,10 +49,7 @@ export function keptMap<V>(key: string, max: number, valid: (value: unknown) => 
       store();
     },
     delete: (item: string): void => { if (all().delete(item)) store(); },
-    subscribe(listener: () => void): () => void {
-      listeners.add(listener);
-      return () => { listeners.delete(listener); };
-    },
+    subscribe,
     reset: (): void => { kept = null; },
   };
 }

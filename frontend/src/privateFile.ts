@@ -19,3 +19,25 @@ export function writePrivateJson(file: string, value: unknown): void {
   fs.chmodSync(`${file}.tmp`, 0o600);
   fs.renameSync(`${file}.tmp`, file);
 }
+
+/** A private JSON file, read once and kept. `parse` turns what it holds into this version's shape, and `{}` into the start. */
+export class PrivateJsonFile<T> {
+  private saved: T | null = null;
+
+  constructor(private readonly file: () => string, private readonly name: string, private readonly parse: (value: Record<string, unknown>) => T) {}
+
+  read(): T {
+    if (this.saved !== null) return this.saved;
+    try { this.saved = this.parse(JSON.parse(fs.readFileSync(this.file(), 'utf8')) as Record<string, unknown>); }
+    catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') console.warn(`Unable to read ${this.name}`, error);
+      this.saved = this.parse({});
+    }
+    return this.saved;
+  }
+
+  write(next: T): void {
+    writePrivateJson(this.file(), next);
+    this.saved = next;
+  }
+}

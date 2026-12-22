@@ -11,9 +11,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import fs from 'node:fs';
 import type { BrowserWindow, IpcMain, IpcMainInvokeEvent } from 'electron';
-import { writePrivateJson } from './privateFile';
+import { PrivateJsonFile } from './privateFile';
 import { STAR_SLOTS, parseCard, starKey } from './starred/model';
 import type { StarCard, StarredList, StarredPage } from './types';
 
@@ -23,26 +22,45 @@ function page(card: StarCard, starredAt: string, openedAt: string, gone = false)
   return { ...card, key: starKey(card.target), starredAt, openedAt, ...(gone ? { gone: true } : {}) };
 }
 
+function savedStars(value: Record<string, unknown>): StarredList {
+  const slots: Array<StarredPage | null> = Array.from({ length: STAR_SLOTS }, () => null);
+  (Array.isArray(value.slots) ? value.slots : []).slice(0, STAR_SLOTS).forEach((entry: unknown, index) => {
+    if (!entry || typeof entry !== 'object') return;
+    const { starredAt, openedAt, gone } = entry as Record<string, unknown>;
+    try {
+      const started = time(starredAt);
+      const opened = time(openedAt);
+      if (started && opened) slots[index] = page(parseCard(entry), started, opened, gone === true);
+    }
+    catch {
+      // A slot this version can't read stays empty rather than hiding the others.
+    }
+  });
+  return { slots };
+}
+
 /** The pages starred for ⌘L, in eight slots that keep their places so each page keeps its number key. */
 export class StarredPages {
-  private saved: StarredList | null = null;
+  private readonly saved: PrivateJsonFile<StarredList>;
 
-  constructor(private readonly file: () => string) {}
+  constructor(file: () => string) {
+    this.saved = new PrivateJsonFile(file, 'starred pages', savedStars);
+  }
 
   list(): StarredList {
-    return this.read();
+    return this.saved.read();
   }
 
   /** Stars a page in the first empty slot; a page starred already stays where it is. Full changes nothing. */
   add(value: unknown): { full: boolean } {
     const card = parseCard(value);
-    const slots = [...this.read().slots];
+    const slots = [...this.saved.read().slots];
     if (slots.some(other => other?.key === starKey(card.target))) return { full: false };
     const free = slots.indexOf(null);
     if (free < 0) return { full: true };
     const now = new Date().toISOString();
     slots[free] = page(card, now, now);
-    this.write({ slots });
+    this.saved.write({ slots });
     return { full: false };
   }
 
@@ -52,13 +70,13 @@ export class StarredPages {
     const card = parseCard(value);
     const { starredAt, openedAt } = value as Record<string, unknown>;
     const now = new Date().toISOString();
-    const slots = this.read().slots.map(other => other?.key === starKey(card.target) ? null : other);
+    const slots = this.saved.read().slots.map(other => other?.key === starKey(card.target) ? null : other);
     slots[slot] = page(card, time(starredAt) ?? now, time(openedAt) ?? now);
-    this.write({ slots });
+    this.saved.write({ slots });
   }
 
   remove(key: unknown): void {
-    this.write({ slots: this.read().slots.map(other => other !== null && other.key === key ? null : other) });
+    this.saved.write({ slots: this.saved.read().slots.map(other => other !== null && other.key === key ? null : other) });
   }
 
   /** The page was shown: it was opened now, and its card takes what the page shows. Pages that aren't starred are left alone. */
@@ -76,43 +94,13 @@ export class StarredPages {
   }
 
   private update(key: unknown, change: (saved: StarredPage) => StarredPage): boolean {
-    const slots = this.read().slots;
+    const slots = this.saved.read().slots;
     const at = slots.findIndex(other => other !== null && other.key === key);
     if (at < 0) return false;
     const next = change(slots[at] as StarredPage);
     if (JSON.stringify(next) === JSON.stringify(slots[at])) return false;
-    this.write({ slots: slots.map((other, index) => index === at ? next : other) });
+    this.saved.write({ slots: slots.map((other, index) => index === at ? next : other) });
     return true;
-  }
-
-  private read(): StarredList {
-    if (this.saved) return this.saved;
-    const slots: Array<StarredPage | null> = Array.from({ length: STAR_SLOTS }, () => null);
-    try {
-      const value = JSON.parse(fs.readFileSync(this.file(), 'utf8')) as Record<string, unknown>;
-      (Array.isArray(value.slots) ? value.slots : []).slice(0, STAR_SLOTS).forEach((entry: unknown, index) => {
-        if (!entry || typeof entry !== 'object') return;
-        const { starredAt, openedAt, gone } = entry as Record<string, unknown>;
-        try {
-          const started = time(starredAt);
-          const opened = time(openedAt);
-          if (started && opened) slots[index] = page(parseCard(entry), started, opened, gone === true);
-        }
-        catch {
-          // A slot this version can't read stays empty rather than hiding the others.
-        }
-      });
-    }
-    catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') console.warn('Unable to read starred pages', error);
-    }
-    this.saved = { slots };
-    return this.saved;
-  }
-
-  private write(next: StarredList): void {
-    writePrivateJson(this.file(), next);
-    this.saved = next;
   }
 }
 
