@@ -365,7 +365,7 @@ public class PullRequestService
     {
         String version = writes.current("pr_timeline");
         TimelineActivities cached = timelineActivities;
-        if (cached != null && cached.version().equals(version) && cached.ids().equals(ids)) {
+        if (cached != null && cached.version().equals(version) && cached.ids().containsAll(ids)) {
             return cached.activities();
         }
         Map<Long, PrActivitySummary> activities = details.findLatestActivities(ids);

@@ -319,6 +319,20 @@ class TestPullRequestService
     }
 
     @Test
+    void askingAboutFewerPullRequestsKeepsTheTimelineActivityHeldForTheRest()
+    {
+        PullRequest first = attentionPullRequest(1, null, null, null, PullRequestDetail.CiStatus.PASSING);
+        PullRequest second = attentionPullRequest(2, null, null, null, PullRequestDetail.CiStatus.PASSING);
+
+        service.findCachedLatestActivities(ImmutableList.of(first, second));
+        service.findCachedLatestActivities(ImmutableList.of(second));
+        service.findCachedLatestActivities(ImmutableList.of(first, second));
+
+        verify(detailStore).findLatestActivities(ImmutableSet.of(1L, 2L));
+        verifyNoMoreInteractions(detailStore);
+    }
+
+    @Test
     void attentionVersionChangesWithInMemoryInputsTheStoreCannotSee()
     {
         when(credentialService.cachedLogin()).thenReturn(Optional.of("me"));

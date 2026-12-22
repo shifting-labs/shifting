@@ -26,6 +26,7 @@ import io.github.shiftinglabs.shifting.app.notices.AppNotice;
 import io.github.shiftinglabs.shifting.app.notices.AppNoticeService;
 import io.github.shiftinglabs.shifting.app.service.attention.AttentionMarkService;
 import io.github.shiftinglabs.shifting.app.service.credentials.CredentialService;
+import io.github.shiftinglabs.shifting.app.service.pr.PullRequestRoute;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestService;
 import io.github.shiftinglabs.shifting.app.team.TeamService;
 import io.github.shiftinglabs.shifting.app.workitem.WorkItemService;
@@ -189,6 +190,24 @@ class TestAgendaReader
         JsonNode own = mapper.readTree(tool.call(mapper.readTree("{\"kind\":\"mine\"}"))).path("entries").path(0);
         assertThat(own.path("review").path("decision").asText()).isEqualTo("changes_requested");
         assertThat(snapshot.overview().counts().mine()).isEqualTo(1);
+    }
+
+    @Test
+    void readsTheChecksCommitsAndActivityOfOnlyThePullRequestsThatInvolveTheUser()
+    {
+        PullRequest mine = pullRequest(31402, "me", PullRequest.Origin.AUTHORED, ImmutableList.of(), null, 30, 4);
+        PullRequest unrelated = pullRequest(31111, "someone", PullRequest.Origin.OTHER, ImmutableList.of(), null, 5, 5);
+        when(credentials.cachedLogin()).thenReturn(Optional.of("me"));
+        when(pullRequests.listAttentionCandidates()).thenReturn(ImmutableList.of(mine, unrelated));
+        when(pullRequests.attentionRoutes(ImmutableList.of(mine))).thenReturn(ImmutableMap.of(mine.id(), PullRequestRoute.of("workspace", null)));
+
+        AgendaReader.Waiting waiting = reader().waiting();
+
+        assertThat(waiting.refs().get("pr:owner/repository#31402").workspaceId()).contains("workspace");
+        verify(pullRequests).findMentioned(ImmutableList.of(mine, unrelated));
+        verify(pullRequests).findStoredCommitsSinceReview(ImmutableList.of(mine));
+        verify(pullRequests).findCachedFailingChecks(ImmutableList.of(mine));
+        verify(pullRequests).findCachedLatestActivities(ImmutableList.of(mine));
     }
 
     @Test

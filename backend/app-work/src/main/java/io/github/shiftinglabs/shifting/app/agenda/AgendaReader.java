@@ -43,6 +43,7 @@ import io.github.shiftinglabs.shifting.app.notices.AppNoticeService;
 import io.github.shiftinglabs.shifting.app.service.attention.AttentionMarkService;
 import io.github.shiftinglabs.shifting.app.service.credentials.CredentialService;
 import io.github.shiftinglabs.shifting.app.service.epic.EpicSources;
+import io.github.shiftinglabs.shifting.app.service.pr.PullRequestRoute;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestService;
 import io.github.shiftinglabs.shifting.app.service.recent.PrMovement;
 import io.github.shiftinglabs.shifting.app.team.TeamCircle;
@@ -249,11 +250,12 @@ public class AgendaReader
         List<HistoryDay> history = history(days, refs);
         Set<Long> asked = involved.stream().map(PullRequest::id).collect(toImmutableSet());
         // ponytail: the newest hundred keep the reads small; a busy repository's older pull requests are rarely the next pick anyway.
-        List<Other> others = Stream.concat(candidates.stream()
-                        .filter(pr -> open(pr) && !pr.draft() && !pr.mine(viewer) && !asked.contains(pr.id()))
-                        .limit(OTHERS)
-                        .map(pr -> new Other(AgendaRefs.pull(pr.repo(), pr.number()), AgendaTarget.pull(pr.id(), pr.repo(), pr.number(),
-                                read("workspace of " + pr.id(), () -> pullRequests.findWorkspace(pr.id()).map(Workspace::id), Optional.<String>empty())),
+        List<PullRequest> untouched = candidates.stream().filter(pr -> open(pr) && !pr.draft() && !pr.mine(viewer) && !asked.contains(pr.id())).limit(OTHERS)
+                .collect(toImmutableList());
+        Map<Long, String> workspaceIds = workspaceIds(untouched);
+        List<Other> others = Stream.concat(untouched.stream()
+                        .map(pr -> new Other(AgendaRefs.pull(pr.repo(), pr.number()),
+                                AgendaTarget.pull(pr.id(), pr.repo(), pr.number(), Optional.ofNullable(workspaceIds.get(pr.id()))),
                                 clip(pr.title(), TITLE), Optional.ofNullable(pr.author()), Optional.of(pr.additions() + pr.deletions()),
                                 Optional.ofNullable(pr.activityAt()).or(() -> Optional.ofNullable(pr.updatedAt())), ImmutableList.of())),
                         issues.stream().sorted(Comparator.comparing((Other issue) -> issue.at().orElseThrow()).reversed()).limit(OTHERS))
@@ -314,15 +316,16 @@ public class AgendaReader
         List<PullRequest> candidates = read("pull requests", () -> pullRequests.listAttentionCandidates().stream()
                 .filter(pr -> !snoozed.contains("pr:" + pr.id())).collect(toImmutableList()), ImmutableList.of());
         Set<Long> mentioned = read("mentions", () -> pullRequests.findMentioned(candidates), ImmutableSet.of());
-        // A re-review stays the user's while its newer activity waits for its details.
-        Map<Long, List<PrCommitLine>> afterReview = read("commits", () -> pullRequests.findStoredCommitsSinceReview(candidates), ImmutableMap.of());
-        Map<Long, List<String>> failing = read("checks", () -> pullRequests.findCachedFailingChecks(candidates), ImmutableMap.of());
-        Map<Long, PrActivitySummary> latest = read("activity", () -> pullRequests.findCachedLatestActivities(candidates), ImmutableMap.of());
         List<PullRequest> involved = candidates.stream()
                 .filter(pr -> pr.mine(viewer) || requested(pr, viewer) || pr.reviewedAt() != null || pr.monitoredAt() != null || mentioned.contains(pr.id()))
                 .collect(toImmutableList());
+        // A re-review stays the user's while its newer activity waits for its details.
+        Map<Long, List<PrCommitLine>> afterReview = read("commits", () -> pullRequests.findStoredCommitsSinceReview(involved), ImmutableMap.of());
+        Map<Long, List<String>> failing = read("checks", () -> pullRequests.findCachedFailingChecks(involved), ImmutableMap.of());
+        Map<Long, PrActivitySummary> latest = read("activity", () -> pullRequests.findCachedLatestActivities(involved), ImmutableMap.of());
+        Map<Long, String> workspaceIds = workspaceIds(involved);
         for (PullRequest pr : involved) {
-            Optional<String> workspace = pullRequests.findWorkspace(pr.id()).map(Workspace::id);
+            Optional<String> workspace = Optional.ofNullable(workspaceIds.get(pr.id()));
             refs.putIfAbsent(AgendaRefs.pull(pr.repo(), pr.number()), new RefInfo(Optional.ofNullable(pr.activityAt()).or(() -> Optional.ofNullable(pr.updatedAt())),
                     workspace, AgendaTarget.pull(pr.id(), pr.repo(), pr.number(), workspace)));
         }
@@ -330,6 +333,15 @@ public class AgendaReader
         Set<Long> queued = read("merge queue", () -> details.findStates(own).entrySet().stream().filter(entry -> entry.getValue().queued()).map(Map.Entry::getKey)
                 .collect(toImmutableSet()), ImmutableSet.of());
         return new Pulls(candidates, involved, mentioned, afterReview, failing, latest, queued);
+    }
+
+    /** The workspace each pull request opens in, for those that have one. */
+    private Map<Long, String> workspaceIds(List<PullRequest> pulls)
+    {
+        ImmutableMap.Builder<Long, String> ids = ImmutableMap.builder();
+        read("workspaces", () -> pullRequests.attentionRoutes(pulls), ImmutableMap.<Long, PullRequestRoute>of())
+                .forEach((id, route) -> route.workspaceId().ifPresent(workspace -> ids.put(id, workspace)));
+        return ids.buildOrThrow();
     }
 
     private record Pulls(List<PullRequest> candidates, List<PullRequest> involved, Set<Long> mentioned, Map<Long, List<PrCommitLine>> afterReview,
