@@ -32,7 +32,7 @@ function clockOf(text: string): string | null {
 /** A field's own list closes when focus leaves the field. */
 const leaves = (close: () => void) => (event: FocusEvent<HTMLElement>) => { if (!event.currentTarget.contains(event.relatedTarget)) close(); };
 
-/** A day, chosen from a month like the Calendar's own. */
+/** A day, chosen from a month like the Calendar's own; an empty value is no day yet. */
 export function DayField({ id, value, onChange }: { id: string; value: string; onChange: (day: string) => void }) {
   const [month, setMonth] = useState<string | null>(null);
   const today = isoDay(new Date());
@@ -41,8 +41,8 @@ export function DayField({ id, value, onChange }: { id: string; value: string; o
     <div className="cal-drop" onBlur={leaves(() => setMonth(null))}
       onKeyDown={event => { if (event.key === 'Escape' && month !== null) { event.stopPropagation(); setMonth(null); } }}>
       <button id={id} type="button" className="cal-input cal-drop__button" aria-haspopup="dialog" aria-expanded={month !== null}
-        onClick={() => setMonth(month === null ? value : null)}>
-        {weekdayDate(value)}{year}<CalendarDays size={14} aria-hidden="true" />
+        onClick={() => setMonth(month === null ? value || today : null)}>
+        {value === '' ? 'Any day' : <>{weekdayDate(value)}{year}</>}<CalendarDays size={14} aria-hidden="true" />
       </button>
       {month !== null && (
         <div className="cal-drop__pop cal-mini" role="dialog" aria-label="Choose a day" onMouseDown={event => event.preventDefault()}>

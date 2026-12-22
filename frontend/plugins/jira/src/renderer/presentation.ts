@@ -15,7 +15,7 @@
 import type { JiraComment, JiraIssue, JiraIssueDetail, JiraUser } from '../contracts';
 
 export const JIRA_WORKFLOW_GROUPS = ['To do', 'In progress', 'In review', 'Done'] as const;
-export function jiraWorkflowGroup(issue: JiraIssue): string {
+export function jiraWorkflowGroup(issue: Pick<JiraIssue, 'status'>): string {
   if (issue.status.category === 'new') return 'To do';
   if (issue.status.category === 'done') return 'Done';
   // Review is a presentation group; Jira's actual status and transitions remain unchanged.

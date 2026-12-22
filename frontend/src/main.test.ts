@@ -104,7 +104,7 @@ async function startMain(): Promise<void> {
   await expect(desktop.listeners.get('ready')?.()).rejects.toThrow('End test startup');
 }
 
-it.runIf(process.platform === 'darwin')('reserves ⌘M and ⌘T for All my work and a new web page', async () => {
+it.runIf(process.platform === 'darwin')('reserves ⌘M and ⌘T for My work and a new web page', async () => {
   await startMain();
   const menu = vi.mocked(Menu.buildFromTemplate).mock.lastCall?.[0];
   expect(menu?.find(item => item.label === 'Go')?.submenu).toEqual(expect.arrayContaining([

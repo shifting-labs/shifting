@@ -15,6 +15,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import AppSidebar, { WindowBar, type AppPage } from './AppSidebar';
 import { APP_NAVIGATION_SHORTCUTS } from './appNavigation';
+import { publishWorkCount } from './home/workCount';
 import { placeLabel, RailPlaces, RailTools, railPlaces } from './RailPlaces';
 import WorkspaceBar from './workspaces/WorkspaceBar';
 import { loadPinned, openPinned, PINNED_CHANGED, setPinned, type PinnedItem } from './home/pinned';
@@ -94,8 +95,8 @@ describe('workspace bar', () => {
 });
 
 describe('places in the column', () => {
-  it('lists Home, Workspaces, Recent, Pull requests, Work items, Circles, Calendar and Chats in that order, with you below', () => {
-    expect(navLabels(column('home'), 'Places')).toEqual(['Home', 'Workspaces', 'Recent', 'Pull requests', 'Work items', 'Circles', 'Calendar', 'Chats']);
+  it('lists Home, My work, Workspaces, Recent, Pull requests, Work items, Circles, Calendar and Chats in that order, with you below', () => {
+    expect(navLabels(column('home'), 'Places')).toEqual(['Home', 'My work', 'Workspaces', 'Recent', 'Pull requests', 'Work items', 'Circles', 'Calendar', 'Chats']);
     expect(navLabels(column('pulls', { githubConnected: false }), 'Places')).toEqual(['Workspaces', 'Recent', 'Pull requests', 'Work items', 'Circles', 'Calendar']);
     // Usage, Resources and Settings live in your menu; the column keeps only you at its foot.
     expect(navLabels(column('home'), 'Tools')).toEqual(['Account']);
@@ -104,18 +105,19 @@ describe('places in the column', () => {
 
   it('numbers the places ⌘1–⌘9 by where they sit, so a missing place moves the rest up', () => {
     expect(column('home')).toContain('aria-label="Home" aria-current="page" title="Home (⌘1)"');
-    expect(column('home')).toContain('aria-label="Workspaces" title="Workspaces (⌘2)"');
+    expect(column('home')).toContain('aria-label="My work" title="My work (⌘2)"');
+    expect(column('home')).toContain('aria-label="Workspaces" title="Workspaces (⌘3)"');
     expect(column('home', { githubConnected: false })).toContain('aria-label="Workspaces" title="Workspaces (⌘1)"');
-    expect(column('home', { jiraConnected: true, googleConnected: true })).toContain('aria-label="Gmail" title="Gmail (⌘9)"');
-    expect(column('home')).toContain('aria-label="Chats" title="Chats (⌘8)"');
+    expect(column('home', { googleConnected: true })).toContain('aria-label="Gmail" title="Gmail (⌘9)"');
+    expect(column('home')).toContain('aria-label="Chats" title="Chats (⌘9)"');
     expect(railPlaces({ githubConnected: true, jiraConnected: true, googleConnected: true }).map(place => place.page))
-      .toEqual(['home', 'workspaces', 'recent', 'pulls', 'work-items', 'teams', 'calendar', 'jira', 'gmail', 'chats']);
+      .toEqual(['home', 'work', 'workspaces', 'recent', 'pulls', 'work-items', 'teams', 'calendar', 'gmail', 'chats']);
   });
 
   it('names the place under a web page for its way back, and Shifting for a page with no place of its own', () => {
     const flags = { githubConnected: true, jiraConnected: false, googleConnected: false };
     expect([placeLabel('pulls', flags), placeLabel('work', flags), placeLabel('assistant', flags), placeLabel('home', { ...flags, githubConnected: false })])
-      .toEqual(['Pull requests', 'Home', 'Shifting', 'Shifting']);
+      .toEqual(['Pull requests', 'My work', 'Shifting', 'Shifting']);
   });
 
   it('marks the place whose page shows, and none while a web page covers the app', () => {
@@ -125,10 +127,12 @@ describe('places in the column', () => {
     expect(column(null)).not.toContain('aria-current="page"');
   });
 
-  it('adds Jira while it is connected', () => {
-    expect(navLabels(column('jira', { jiraConnected: true }), 'Places')).toContain('Jira');
-    expect(column('jira', { jiraConnected: true })).toContain('aria-label="Jira" aria-current="page"');
-    expect(column('home')).not.toContain('aria-label="Jira"');
+  it('lists My work with GitHub or Jira connected, and says how much of it needs you', () => {
+    expect(navLabels(column('work', { githubConnected: false, jiraConnected: true }), 'Places')).toContain('My work');
+    publishWorkCount(3);
+    expect(column('home')).toContain('aria-label="My work, 3 need you"');
+    publishWorkCount(0);
+    expect(column('home')).not.toContain('need you');
   });
 
   it('lists Gmail only while a Google account is signed in, with no Google row of its own', () => {

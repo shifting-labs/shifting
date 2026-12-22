@@ -91,7 +91,3 @@
 .pr-split__pull:hover { text-decoration: underline; }
 .pr-split__then { color: var(--muted-foreground); font-size: var(--font-size-sm); }
 .pr-split__then::before { content: '·'; margin-right: var(--space-1-5); }
-/* Home's My work: a fix's pull request on the line under the one it unblocks. */
-.home-work__sub-mark { flex: none; color: var(--muted-foreground); }
-.home-work__wait { display: inline-flex; align-items: center; gap: var(--space-1); }
-.home-work__wait > svg { width: 12px; height: 12px; color: var(--warning-text); }

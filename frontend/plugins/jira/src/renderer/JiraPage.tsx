@@ -20,6 +20,7 @@ import JiraIcon from './JiraIcon';
 import { jiraAccountLabel, jiraSiteDomain, notifyJiraChanged, type JiraConnection, type JiraTokenRequest } from '../contracts';
 import { Badge, SettingsCard, SettingsRow, StatusDot } from '@shifting/ui/settings';
 import { useJiraHost } from './host';
+import { useJiraSignIn } from './useJiraSignIn';
 import './jira-settings.css';
 
 const message = (cause: unknown) => cause instanceof Error ? cause.message : String(cause);
@@ -123,45 +124,9 @@ function JiraTokenForm({ connection, busy, onSave, onCancel }: { connection: Jir
 
 function JiraAccountCard({ connection, busy, onChanged, onReconnect, onRemove }: { connection: JiraConnection; busy: boolean; onChanged: (value: JiraConnection) => void; onReconnect: () => void; onRemove: () => void }) {
   const host = useJiraHost();
-  const [pollError, setPollError] = useState<string | null>(null);
-  const [paused, setPaused] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
-  const [checking, setChecking] = useState(false);
-  const checkActive = useRef(false);
-  const mounted = useRef(true);
-  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
-  const changed = useRef(onChanged);
-  changed.current = onChanged;
+  const { error: pollError, setError: setPollError, paused, checking, check } = useJiraSignIn(connection, onChanged);
   const pending = connection.state === 'pending';
-  useEffect(() => {
-    setPollError(null); setPaused(false);
-    if (!pending) return;
-    let active = true;
-    let timer: number | undefined;
-    let delay = 2_000;
-    const deadline = Date.now() + 10 * 60_000;
-    const poll = async () => {
-      if (!active) return;
-      if (Date.now() >= deadline) { setPaused(true); return; }
-      try {
-        const value = await host.bridge.refreshJiraConnection(connection.id);
-        if (!active) return;
-        setPollError(null); changed.current(value);
-        if (value.state !== 'pending') return;
-      }
-      catch (cause) { if (active) setPollError(message(cause)); }
-      if (active) { delay = Math.min(delay * 2, 15_000); timer = window.setTimeout(() => { void poll(); }, Math.min(delay, Math.max(0, deadline - Date.now()))); }
-    };
-    timer = window.setTimeout(() => { void poll(); }, delay);
-    return () => { active = false; window.clearTimeout(timer); };
-  }, [connection.id, connection.authorizationUrl, pending, host.bridge]);
-  const check = async () => {
-    if (checkActive.current) return;
-    checkActive.current = true; setChecking(true); setPollError(null);
-    try { const value = await host.bridge.refreshJiraConnection(connection.id); if (mounted.current) onChanged(value); }
-    catch (cause) { if (mounted.current) setPollError(message(cause)); }
-    finally { checkActive.current = false; if (mounted.current) setChecking(false); }
-  };
   const account = connection.account;
   const label = account?.displayName ?? (pending ? 'Signing in to Atlassian' : 'Jira account');
   const status = pending ? 'Waiting for sign-in' : connection.state === 'connected' ? 'Connected' : 'Needs attention';

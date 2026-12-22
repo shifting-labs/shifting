@@ -309,7 +309,8 @@ button.cal-plan__title:hover { text-decoration: underline; }
 .cal-input:focus-visible { outline: none; border-color: var(--ring); box-shadow: 0 0 0 var(--field-focus-halo) color-mix(in oklab, var(--ring) 50%, transparent); }
 .cal-input.is-note { height: 60px; padding: var(--space-2) var(--space-3); line-height: 20px; resize: none; }
 .cal-input.is-mono { font-family: var(--font-mono); }
-.cal-drop { position: relative; }
+/* A day field also stands outside the Calendar, as in My work's date filter. */
+.cal-drop { --cal-bg: var(--background); --cal-border: var(--border); --cal-text2: var(--muted-foreground); position: relative; }
 .cal-drop > .cal-input { width: 100%; }
 .cal-drop__button { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: var(--space-2); text-align: left; cursor: pointer; }
 .cal-drop__button > svg { flex: none; color: var(--cal-text2); }

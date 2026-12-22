@@ -192,7 +192,7 @@ export type TaskAttention = {
  * visible, and the tasks themselves for linking. Every read is local: the task list and what each
  * task last said and waits on.
  */
-export function useTaskAttention(workspaces: TaskAttentionWorkspace[]): TaskAttention {
+export function useTaskAttention(workspaces: TaskAttentionWorkspace[], every = TASK_ATTENTION_POLL_MS): TaskAttention {
   const [state, setState] = useState<{ key: string; loaded: {
     workspace: TaskAttentionWorkspace; tasks: AgentTaskDto[]; activity: Record<string, AgentTaskActivityDto>; readStartedAt: number;
   }[] } | null>(null);
@@ -232,9 +232,9 @@ export function useTaskAttention(workspaces: TaskAttentionWorkspace[]): TaskAtte
         });
       });
     };
-    const stop = pollVisible(read, TASK_ATTENTION_POLL_MS);
+    const stop = pollVisible(read, every);
     return () => { active = false; stop(); };
-  }, [key, tick]);
+  }, [key, tick, every]);
   return useMemo(() => {
     // Clear the previous workspace's tasks and approval count before the new workspace's first read lands.
     const loaded = state?.key === key ? state.loaded : [];

@@ -46,14 +46,12 @@
 /* Independent board and sprint filters, assignment and search. */
 .jira-toolbar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-6); border-bottom: 1px solid var(--border); }
 .jira-anchor { position: relative; min-width: 0; }
-.jira-scope, .jira-chip-button { display: inline-flex; align-items: center; gap: var(--space-1-5); max-width: min(100%, 220px); height: var(--control-height); padding: 0 var(--space-2); border: 1px solid transparent; border-radius: var(--control-radius); box-sizing: border-box; background: transparent; color: var(--action-foreground); font: var(--control-font); white-space: nowrap; cursor: pointer; }
-.jira-scope { border-color: var(--input); color: var(--foreground); font: var(--action-font); }
-:is(.jira-scope, .jira-chip-button):is(:hover, [aria-expanded=true]) { background: var(--control-hover); color: var(--foreground); }
-:is(.jira-scope, .jira-chip-button, .jira-status-button) > svg { flex: none; color: var(--muted-foreground); }
-.jira-scope > span, .jira-chip-button__value, .jira-status-button > span, .jira-label-chip > span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.jira-chip-button { display: inline-flex; align-items: center; gap: var(--space-1-5); max-width: min(100%, 220px); height: var(--control-height); padding: 0 var(--space-2); border: 1px solid transparent; border-radius: var(--control-radius); box-sizing: border-box; background: transparent; color: var(--action-foreground); font: var(--control-font); white-space: nowrap; cursor: pointer; }
+:is(.jira-chip-button):is(:hover, [aria-expanded=true]) { background: var(--control-hover); color: var(--foreground); }
+:is(.jira-chip-button, .jira-status-button) > svg { flex: none; color: var(--muted-foreground); }
+.jira-chip-button__value, .jira-status-button > span, .jira-label-chip > span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .jira-chip-button__name { flex: none; color: var(--muted-foreground); }
 .jira-chip-button__name + .jira-chip-button__value { color: var(--foreground); font-weight: var(--font-weight-medium); }
-.jira-mine[aria-pressed=true] { background: var(--fill); color: var(--foreground); }
 .jira-search { display: flex; flex: 1 1 218px; max-width: 280px; align-items: center; gap: var(--space-2); min-width: 140px; height: var(--control-height); padding: 0 var(--space-2); border: 1px solid var(--input); border-radius: var(--control-radius); box-sizing: border-box; color: var(--muted-foreground); }
 .jira-search:focus-within { border-color: var(--ring); box-shadow: 0 0 0 var(--field-focus-halo) color-mix(in oklab, var(--ring) 50%, transparent); }
 .jira-search input:focus-visible { outline: none; }
@@ -74,14 +72,7 @@
 .jira-menu__title { padding: var(--space-1-5) var(--space-2) var(--space-1); color: var(--muted-foreground); font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); letter-spacing: normal; text-transform: none; }
 .jira-menu__empty { margin: 0; padding: var(--space-1-5) var(--space-2); color: var(--muted-foreground); font-size: var(--font-size-sm); }
 /* A site can hold more boards than the window is tall. */
-.jira-scope-menu { width: 360px; max-height: calc(100vh - 130px); padding: 0; border-radius: var(--radius-xl); overflow-y: auto; }
 
-.jira-menu__section { padding: var(--space-2-5) var(--space-1-5) var(--space-2); border-bottom: 1px solid var(--border); }
-.jira-menu__section h3 { margin: 0 var(--space-2) var(--space-1); color: var(--muted-foreground); font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); letter-spacing: normal; text-transform: none; }
-.jira-menu__section .jira-menu__label { flex: 0 1 auto; }
-.jira-menu__section .jira-muted { flex: none; margin-left: auto; font-size: var(--font-size-sm); }
-.jira-menu__section .jira-muted + .jira-menu__check { margin-left: 0; }
-.jira-menu__foot { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-3-5); font: var(--menu-font); }
 .jira-status-filter { width: 180px; }
 
 /* The board: one grey column per workflow group; narrow windows scroll sideways rather than squeeze cards. */
@@ -160,9 +151,6 @@
 .jira-empty { display: flex; align-items: center; justify-content: center; gap: var(--space-2); padding: var(--space-10) var(--space-5); color: var(--muted-foreground); font-size: var(--ui-font-size); }
 .jira-notice { margin: var(--space-3) var(--space-6) 0; padding: var(--space-2) var(--space-3); border-radius: var(--radius-sm); background: var(--warning-subtle); color: var(--warning-text); font-size: var(--font-size-sm); line-height: 1.5; }
 .jira-screen > .ws-error { margin: var(--space-3) var(--space-6) 0; }
-.jira-connect { margin: var(--space-5) var(--space-6); padding: var(--space-3) var(--space-5); border: 1px solid var(--border); border-radius: var(--radius-xl); }
-.jira-connect h2 { margin: 0 0 var(--space-1-5); font-size: var(--font-size-title); }
-.jira-connect p { margin: 0 0 var(--space-3-5); color: var(--muted-foreground); font-size: var(--ui-font-size); }
 
 /* The ticket: a centred dialog with a fixed head, the conversation, and a fields rail. */
 .jira-detail { box-sizing: border-box; width: min(1120px, calc(100vw - 80px)); max-width: none; height: calc(100vh - 64px); max-height: none; padding: 0; border: 0; border-radius: var(--radius-xl); background: var(--card); color: var(--foreground); box-shadow: var(--shadow-xl); overflow: hidden; }
@@ -185,11 +173,14 @@ button.jira-detail__crumb:hover { color: var(--foreground); text-decoration: und
 .jira-detail h2 { max-width: 960px; margin: 0; font-size: var(--font-size-xl); font-weight: var(--font-weight-semibold); line-height: 24px; overflow-wrap: anywhere; text-wrap: pretty; }
 .jira-detail__bar { display: flex; align-items: center; gap: var(--space-2-5); min-width: 0; }
 .jira-detail__updated { min-width: 0; overflow: hidden; font-size: var(--font-size-sm); white-space: nowrap; text-overflow: ellipsis; }
-.jira-status-button { display: inline-flex; flex: none; align-items: center; gap: var(--space-1); height: var(--control-height-sm); max-width: min(100%, 240px); padding: 0 var(--space-2); border: 1px solid var(--border); border-radius: var(--control-radius); box-sizing: border-box; background: var(--muted); color: var(--foreground); font: var(--control-font); white-space: nowrap; cursor: pointer; }
-.jira-status-button.is-indeterminate { border-color: var(--border); background: var(--info-subtle); color: var(--foreground); }
-.jira-status-button.is-done { border-color: color-mix(in oklab, var(--success) 40%, transparent); background: var(--success-subtle); color: var(--success-text); }
-.jira-status-button:enabled:is(:hover, [aria-expanded=true]) { border-color: var(--muted-foreground); }
-.jira-status-button:disabled { cursor: default; }
+.jira-status-button { display: inline-flex; align-items: center; gap: var(--space-1-5); height: 28px; max-width: 100%; margin-left: calc(-1 * var(--space-2)); padding: 0 var(--space-2); border: 1px solid transparent; border-radius: var(--radius-sm); box-sizing: border-box; background: none; color: var(--foreground); font: inherit; font-size: 13px; line-height: 20px; white-space: nowrap; cursor: pointer; }
+.jira-status-button:enabled:is(:hover, [aria-expanded=true]) { border-color: var(--border); background: var(--background); }
+.jira-status-button:disabled { color: var(--muted-foreground); cursor: default; }
+.is-boxed > .jira-status-button { height: 32px; margin: 0; padding: 0 var(--space-2-5); border-color: var(--border); background: var(--background); font-size: var(--ui-font-size); }
+.jira-status-mark { flex: none; color: var(--muted-foreground); }
+.jira-status-mark.is-progress { color: var(--info-text); }
+.jira-status-mark.is-review { color: var(--warning); }
+.jira-status-mark.is-done { color: var(--success-text); }
 .jira-status-menu { width: 260px; }
 .jira-status-menu .jira-menu__item :is(.jira-status, .jira-muted) { font: inherit; }
 .jira-status-menu .jira-menu__item .jira-muted { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -286,7 +277,6 @@ textarea.jira-field { width: 100%; height: auto; min-height: calc(4lh + 14px); m
 .jira-field-button > span { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .jira-field-button > svg:last-child { color: var(--muted-foreground); }
 .jira-field-button.is-empty { border-style: dashed; border-color: var(--input); color: var(--muted-foreground); }
-.jira-sprint-menu { right: 0; left: auto; width: 100%; min-width: 220px; }
 .jira-side__note { margin: var(--space-2-5) 0 0; color: var(--muted-foreground); font-size: var(--font-size-sm); line-height: 1.5; }
 
 /* Edit fields replaces Details with a form whose save bar stays in view. */
@@ -327,7 +317,7 @@ textarea.jira-field { width: 100%; height: auto; min-height: calc(4lh + 14px); m
 .jira-label-chip button:hover { background: var(--border); color: var(--foreground); }
 
 /* This page styles its own focus: the app has no global ring. */
-:is(.jira-tabs button, .jira-btn, .jira-link, .jira-add, .jira-scope, .jira-chip-button, .jira-layout button, .jira-menu__item, .jira-parent, .jira-work-item, .jira-status-button, .jira-field-button, .jira-priority-option, .jira-label-chip button, :is(.jira-screen, .jira-detail, .jira-launch) .sh-iconbtn):focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+:is(.jira-tabs button, .jira-btn, .jira-link, .jira-add, .jira-chip-button, .jira-layout button, .jira-menu__item, .jira-parent, .jira-work-item, .jira-status-button, .jira-field-button, .jira-priority-option, .jira-label-chip button, :is(.jira-screen, .jira-detail, .jira-launch) .sh-iconbtn):focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
 .jira-layout button:focus-visible { outline-offset: -2px; }
 
 /* Development and workspace dialogs over a ticket. */
@@ -358,4 +348,34 @@ textarea.jira-field { width: 100%; height: auto; min-height: calc(4lh + 14px); m
 }
 @media (prefers-reduced-motion: reduce) { .jira-detail[open], .jira-pop, .jira-work__form, .jira-reply-form, .jira-edit { animation: none; } }
 
-.jira-load-more { display: flex; justify-content: center; padding: var(--space-4); }
+/* The parts My work draws: where its tickets come from, one beside the list, and Jira before or after a sign-in. */
+.jira-from { display: flex; align-items: center; gap: var(--space-0-5); min-width: 0; }
+.jira-from__menu { display: grid; gap: var(--space-2); width: 280px; padding: var(--space-3); font-size: var(--font-size-sm); }
+.jira-from__menu label { display: grid; gap: var(--space-1); min-width: 0; color: var(--muted-foreground); }
+:is(.jira-from__menu, .jira-beside__fields) select { width: 100%; min-width: 0; height: 32px; padding: 0 var(--space-2); border: 1px solid var(--input); border-radius: var(--radius-md); background: var(--background); color: var(--foreground); font: inherit; font-size: var(--ui-font-size); }
+.jira-from__foot { display: flex; align-items: center; gap: var(--space-0-5); }
+.jira-from__foot > a { margin-left: auto; color: var(--foreground); }
+.jira-from__who { width: 240px; }
+
+.jira-beside { margin-top: var(--space-2); }
+.jira-beside__bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.jira-beside__error { margin: var(--space-2) 0 0; color: var(--destructive-text); overflow-wrap: anywhere; }
+.jira-beside__body { max-height: 240px; margin-top: var(--space-2); overflow: auto; overflow-wrap: anywhere; }
+.jira-beside__body .markdown-body { padding: 0; }
+.jira-beside__part { margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--border); }
+.jira-beside__part .jira-comments { margin: 0; padding: 0; border: 0; }
+.jira-beside__part h3 { margin: 0 0 var(--space-1-5); font-size: var(--font-size-sm); font-weight: 500; line-height: 20px; letter-spacing: normal; }
+.jira-beside__fields { display: grid; grid-template-columns: 96px minmax(0, 1fr); align-items: center; min-height: 28px; row-gap: var(--space-1); font-size: 13px; }
+.jira-beside__fields > * { min-height: 24px; align-content: center; }
+.jira-beside__fields select { justify-self: start; width: auto; max-width: 100%; height: 28px; margin-left: calc(-1 * var(--space-2)); border-color: transparent; background: none; font-size: 13px; }
+.jira-beside__fields select:hover { background: var(--muted); }
+
+.jira-start { display: grid; justify-items: center; gap: var(--space-2); max-width: 440px; margin: auto; padding: var(--space-6); text-align: center; }
+.jira-start__mark { display: grid; place-items: center; width: 40px; height: 40px; border: 1px solid var(--border); border-radius: var(--radius-lg); }
+.jira-start h2 { margin: 0; font-size: var(--font-size-title); font-weight: 600; line-height: 24px; }
+.jira-start > p { margin: 0; color: var(--muted-foreground); text-wrap: pretty; }
+.jira-start > div { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-2); margin-top: var(--space-2); }
+.jira-start__code { display: inline-flex; align-items: center; gap: var(--space-1-5); }
+.jira-out { display: flex; flex: none; align-items: center; gap: var(--space-2); min-height: 44px; padding: 0 var(--space-3) 0 var(--space-5); border-bottom: 1px solid var(--border); background: var(--warning-subtle); }
+.jira-out > svg { flex: none; color: var(--warning-text); }
+.jira-out > span { min-width: 0; margin-right: auto; }

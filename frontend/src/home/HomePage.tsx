@@ -18,10 +18,9 @@ import { useMedalMoment } from '../assistant/Growth';
 import { useGrowth } from '../assistant/useGrowth';
 import { useRecap } from '../assistant/useRecap';
 import { pullReferenceRoute, pullRoute, type AttentionItem } from './attention';
-import UpFront, { showDecide, showGrowth } from './UpFront';
+import UpFront, { showGrowth } from './UpFront';
 import { AskProvider } from './askInCard';
 import type { AppNotice } from '../notices/contracts';
-import { AllMyWork } from './MyWork';
 import { useMyWork } from './useMyWork';
 import { useTodayAgenda } from './useTodayAgenda';
 import { zoomReference } from '../githubReference';
@@ -29,8 +28,6 @@ import { workspaceAgentTaskRoute } from '../workspaces/model';
 
 type Props = {
   onSelectRepo: (owner: string, repo: string, prNumber?: number) => void;
-  /** Shows All my work in place of Home: the same reads, so moving between the two re-reads nothing. */
-  allWork?: boolean;
   /** The Assistant can be messaged from Home. */
   assistantChat?: boolean;
   /** What waits on the user, for the Up front window's Decide; null until the first read. */
@@ -39,17 +36,16 @@ type Props = {
 
 function HomePage({
   onSelectRepo,
-  allWork = false,
   assistantChat = false,
   notices = null,
 }: Props) {
-  const { profile, workspaceError, candidates, work, jiraError, attentionError, issueAttentionError } = useMyWork({ ended: allWork });
+  const { profile, workspaceError, candidates, work, jira, attentionError, issueAttentionError } = useMyWork();
   const viewer = useMemo(() => profile === null ? null : { login: profile.login, avatarUrl: profile.avatarUrl }, [profile]);
   const today = useTodayAgenda();
   const { recap, rate } = useRecap(today.agenda);
   const { growth, see } = useGrowth();
   const moment = useMedalMoment(growth, see, showGrowth);
-  // UpFront, or All my work, draws its tabs into the top row, which stays put while the page scrolls.
+  // UpFront draws its tabs into the top row, which stays put while the page scrolls.
   const [tabsSlot, setTabsSlot] = useState<HTMLDivElement | null>(null);
   // What stays at the top of a card stops right under that row, which wraps to two lines in a narrow window.
   useEffect(() => {
@@ -60,20 +56,6 @@ function HomePage({
     sized.observe(top);
     return () => sized.disconnect();
   }, [tabsSlot]);
-
-  if (allWork) {
-    return (
-      <div className="home-page">
-        <main className="home-main is-window">
-          <div className="home-top"><div className="home-top__tabs" ref={setTabsSlot} /></div>
-          {jiraError && <div className="ws-error" role="alert">{jiraError}</div>}
-          {attentionError && <div className="ws-error" role="alert">Unable to load PR attention: {attentionError}</div>}
-          {issueAttentionError && <div className="ws-error" role="alert">{issueAttentionError}</div>}
-          <AllMyWork items={work} onDecision={() => { window.location.hash = '#/home'; showDecide(); }} tabsHost={tabsSlot} />
-        </main>
-      </div>
-    );
-  }
 
   const openUpdate = (item: AttentionItem) => {
     if (item.task) { window.location.hash = workspaceAgentTaskRoute(item.task.dto.workspaceId, item.task.dto.id); return; }
@@ -95,7 +77,7 @@ function HomePage({
       <div className="home-top">
         <div className="home-top__tabs" ref={setTabsSlot} />
       </div>
-      {jiraError && <div className="ws-error" role="alert">{jiraError}</div>}
+      {jira.error && <div className="ws-error" role="alert">{jira.error}</div>}
       <AskProvider enabled={assistantChat} viewer={viewer}>
       <div className="mw-home">
         {moment.node}

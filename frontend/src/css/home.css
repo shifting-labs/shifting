@@ -37,7 +37,7 @@
 }
 
 /*
- * Home's top row: the card window's tabs (UpFront draws them here) or All my work's filters, on the window
+ * Home's top row: the card window's tabs (UpFront draws them here), on the window
  * row's line across the whole column. It stays put while the column scrolls under it, so nothing passes behind the window's buttons;
  * its line shows only while something is under it.
  */
@@ -62,7 +62,6 @@
 }
 .home-top__tabs { flex: 1; min-width: 0; font-size: var(--ui-font-size); container: home-tabs / inline-size; }
 .home-top__tabs > .upfront__bar { min-height: var(--control-height); }
-.home-top__tabs :is(.mw-tab, .mw-select) { height: var(--control-height); max-width: 100%; font-size: var(--ui-font-size); }
 
 /* Shared card base for Home. */
 .home-card {

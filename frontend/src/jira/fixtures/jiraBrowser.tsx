@@ -12,12 +12,13 @@
  * limitations under the License.
  */
 
+import { useState } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot, type Root } from 'react-dom/client';
 import JiraScreen, { JiraTicketLayer } from '../JiraScreen';
 import { LayerCovered } from '../../Zoom';
 import { jiraConnection as connection, jiraDetail, jiraIssue } from './jira';
-import { jiraRoute, notifyJiraChanged, type JiraBoard, type JiraConnection, type JiraIssue, type JiraIssueDetail, type JiraQuery, type JiraUser } from '../contracts';
+import { jiraRoute, type JiraIssue, type JiraIssueDetail, type JiraUser } from '../contracts';
 import type { Bridge, CreateAgentTaskRequest, WorkspaceDto } from '../../types';
 import type { WorkItemDto } from '../../workitems/contracts';
 import { ticketEpicId } from '../../workspaces/epics';
@@ -43,6 +44,8 @@ const workspaces = [
   { id: 'workspace', name: 'Repository', monitoredOwner: 'owner', monitoredRepo: 'repository', hostingServer: { provider: 'GITHUB', webBaseUrl: 'https://github.com', apiBaseUrl: 'https://api.github.com' } },
   { id: 'other-workspace', name: 'Connectors', monitoredOwner: 'example', monitoredRepo: 'connectors', hostingServer: { provider: 'GITHUB', webBaseUrl: 'https://github.com', apiBaseUrl: 'https://api.github.com' } },
 ] as WorkspaceDto[];
+const assignedTo = { id: 'workspace', name: 'Repository' };
+const TICKET = { connectionId: 'connection', cloudId: 'site', issueId: jiraIssue.id };
 const record = (name: string, ...args: unknown[]) => { calls.push({ name, args }); };
 const button = (label: string, scope: ParentNode = document): HTMLButtonElement => {
   const found = [...scope.querySelectorAll<HTMLButtonElement>('button')].find(value => value.getAttribute('aria-label') === label || value.textContent?.trim() === label);
@@ -60,21 +63,10 @@ function choose(element: HTMLSelectElement, value: string) { Object.getOwnProper
 // Each test reports its own name, so most waits here go without a message of their own.
 const until = (condition: () => boolean, message = 'UI did not settle') => untilSettled(condition, message);
 const cards = () => document.querySelectorAll('.jira-card');
-const scope = (): HTMLButtonElement => button('Choose Jira site');
-const boardFilter = (): HTMLButtonElement => button('Filter board');
-const sprintFilter = (): HTMLButtonElement => button('Filter sprint');
 const menuItem = (text: string): HTMLButtonElement => {
   const found = [...document.querySelectorAll<HTMLButtonElement>('.jira-pop .jira-menu__item')].find(value => value.textContent?.includes(text));
   assert(found !== undefined, `Missing menu item: ${text}`); return found;
 };
-const siteItems = () => [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"][aria-label="Choose Jira site"] .jira-menu__item')];
-/** The site the menu marks as chosen, read by opening and closing it. */
-async function chosenSite(): Promise<string> {
-  scope().click(); await settle();
-  const text = siteItems().find(value => value.getAttribute('aria-pressed') === 'true')?.textContent ?? '';
-  scope().click(); await settle();
-  return text;
-}
 const statusFilter = (): HTMLButtonElement => {
   const found = [...document.querySelectorAll<HTMLButtonElement>('.jira-chip-button')].find(value => value.textContent?.startsWith('Status'));
   assert(found !== undefined, 'Status filter exists'); return found;
@@ -111,20 +103,24 @@ function completedIssues(): JiraIssue[] {
   ].map(([id, title, completedAt]) => ({ ...issue, id: id ?? '', key: `ENG-${id}`, title: title ?? '', status: { id: 'done', name: 'Resolved', category: 'done' }, completedAt }));
 }
 
+/** One ticket over whichever page opened it. */
+function Ticket() {
+  const [open, setOpen] = useState(true);
+  return open && <JiraTicketLayer location={TICKET} onClose={() => setOpen(false)} />;
+}
+
+/** Shows one unassigned ticket, or the tickets of a workspace. */
 export async function mountPreview(offline = false, openIssue = true, body = jiraIssue.body) {
   root?.unmount(); document.body.innerHTML = ''; calls.length = 0; taskRequest = null; commentFails = true; assignmentFails = false;
-  localStorage.removeItem('shifting:jira-filters');
-  issue = { ...jiraIssue, body }; detail = jiraDetail(issue);
-  window.location.hash = openIssue ? jiraRoute({ connectionId: 'connection', cloudId: 'site', issueId: issue.id }) : jiraRoute();
+  issue = { ...jiraIssue, body, workspace: openIssue ? null : assignedTo }; detail = jiraDetail(issue);
+  window.location.hash = jiraRoute(undefined, assignedTo.id);
   const preview = createPreviewBridge('workspace');
   const fake = {
     ...preview,
     // No Epic here holds work, so unmarking needs no confirmation.
     listWorkItems: async () => [],
     listJiraConnections: async () => [connection, { ...connection, id: 'other', account: { accountId: 'sam', displayName: 'Sam Rivera', email: 'sam@example.org' }, sites: [{ id: 'other-site', name: 'Engineering', url: 'https://another.atlassian.net' }] }],
-    listJiraBoards: async (_connection, _cloud, refresh) => { if (offline && refresh) throw new Error('Jira is offline'); return [{ id: 828, name: 'Connectors', type: 'scrum' }]; },
-    listJiraSprints: async (_connection, _cloud, boardId, refresh) => { if (offline && refresh) throw new Error('Jira is offline'); record('sprints', boardId, refresh); return [{ id: 11, name: 'Connector reliability', state: 'active', startDate: null, endDate: null }, { id: 10, name: 'Previous sprint', state: 'closed', startDate: null, endDate: null }]; },
-    listJiraIssues: async (query, refresh) => { if (offline && refresh) throw new Error('Jira is offline'); record('issues', query, refresh); return { issues: query.completed ? completedIssues() : currentIssues(), fetchedAt: issue.updatedAt, error: null, nextPageToken: null }; },
+    listWorkspaceJiraIssues: async (_workspaceId, refresh) => { record('issues', refresh); return { issues: [...currentIssues(), ...completedIssues()], fetchedAt: issue.updatedAt, error: null, nextPageToken: null }; },
     recordJiraRecentTouch: async () => {},
     getJiraIssue: async (location, refresh, automatic) => { if (offline && refresh) throw new Error('Jira is offline'); record('detail', location, refresh, automatic); return { ...detail, issue }; },
     assignJiraWorkspace: async (location, workspaceId) => { record('assign', location, workspaceId); if (assignmentFails) { assignmentFails = false; throw new Error('Workspace assignment failed'); } const workspace = workspaces.find(value => value.id === workspaceId); assert(workspace !== undefined, 'Selected workspace exists'); issue = { ...issue, workspace: { id: workspace.id, name: workspace.name } }; return { ...detail, issue }; },
@@ -152,102 +148,12 @@ export async function mountPreview(offline = false, openIssue = true, body = jir
   } satisfies Partial<Bridge>;
   window.bridge = fake as unknown as Bridge;
   const host = document.createElement('div'); host.style.height = '100vh'; document.body.append(host); root = createRoot(host);
-  const mounted = root; flushSync(() => mounted.render(<JiraScreen />));
-  await until(() => (!openIssue || document.querySelector('.jira-detail h2') !== null) && cards().length === 4 && boardFilter().textContent?.includes('All boards') === true && sprintFilter().textContent?.includes('All sprints') === true);
+  const mounted = root; flushSync(() => mounted.render(openIssue ? <Ticket /> : <JiraScreen workspace={assignedTo} />));
+  await until(() => openIssue ? document.querySelector('.jira-detail h2') !== null : cards().length === 3);
 }
 
 export async function run(richDescription: string): Promise<{ name: string; error?: string }[]> {
   const results = await runScenarios(Object.entries({
-    async 'filters boards and sprints independently including completed tickets'() {
-      await mountPreview(false, false);
-      const requests = () => calls.filter(call => call.name === 'issues' && call.args[1] === true).map(call => call.args[0] as JiraQuery);
-      assert(requests().some(query => query.boardId === null && query.sprintId === null && query.mine), 'Assigned tickets load across all boards and sprints by default');
-      const pick = async (filter: () => HTMLButtonElement, label: string, boardId: number | null, sprintId: number | null) => {
-        calls.length = 0;
-        filter().click(); await settle(); menuItem(label).click();
-        await until(() => requests().some(query => query.boardId === boardId && query.sprintId === sprintId));
-      };
-      await pick(sprintFilter, 'Connector reliability', null, 11);
-      assert(calls.some(call => call.name === 'sprints' && call.args[0] === null), 'Sprint choices are available without a board');
-      await pick(boardFilter, 'Connectors', 828, 11);
-      assert(sprintFilter().textContent?.includes('Connector reliability'), 'Selecting a board preserves the sprint');
-      await pick(boardFilter, 'All boards', null, 11);
-      assert(sprintFilter().textContent?.includes('Connector reliability'), 'Clearing a board preserves the sprint');
-      await pick(boardFilter, 'Connectors', 828, 11);
-      await pick(sprintFilter, 'All sprints', 828, null);
-      assert(boardFilter().textContent?.includes('Connectors'), 'Clearing a sprint preserves the board');
-      await pick(boardFilter, 'All boards', null, null);
-      calls.length = 0; button('Completed').click();
-      await until(() => requests().some(query => query.completed && query.boardId === null && query.sprintId === null));
-      assert(document.querySelectorAll('.jira-row').length === 6, 'Completed tickets load without selecting a board or sprint');
-      await pick(sprintFilter, 'Previous sprint', null, 10);
-      assert(requests().at(-1)?.completed, 'Completed tickets can be narrowed to a closed sprint without a board');
-      await pick(sprintFilter, 'All sprints', null, null);
-      window.bridge.listJiraSprints = async () => { throw new Error('Sprint choices are unavailable.'); };
-      calls.length = 0; button('Refresh tickets').click();
-      await until(() => requests().some(query => query.completed && query.boardId === null && query.sprintId === null));
-      assert(document.querySelectorAll('.jira-row').length === 6 && document.querySelector('.jira-error') === null, 'Refreshing tickets succeeds even when sprint choices are unavailable');
-    },
-    async 'reloads unfiltered tickets when the same site reconnects'() {
-      await mountPreview(false, false);
-      let state: JiraConnection['state'] = 'error';
-      window.bridge.listJiraConnections = async () => [{ ...connection, state }];
-      notifyJiraChanged(); await until(() => document.querySelector('.jira-notice')?.textContent?.includes('needs attention') === true);
-      await settle(); calls.length = 0;
-      issue = { ...issue, title: 'Ticket refreshed after reconnecting' };
-      state = 'connected'; notifyJiraChanged();
-      await until(() => document.querySelector('.jira-card__title')?.textContent === issue.title);
-      assert(calls.some(call => call.name === 'issues' && call.args[1] === true && (call.args[0] as JiraQuery).boardId === null && (call.args[0] as JiraQuery).sprintId === null), 'Reconnecting the same site reloads its default all-board and all-sprint query');
-      assert(document.querySelector('.jira-notice') === null, 'The connection notice clears after reconnecting');
-    },
-    async 'retains a failed ticket query when slower board metadata succeeds'() {
-      await mountPreview(false, false);
-      const boards = Promise.withResolvers<JiraBoard[]>();
-      window.bridge.listJiraBoards = async (_connectionId, _cloudId, refresh) => refresh ? boards.promise : [];
-      window.bridge.listJiraIssues = async (_query, refresh) => {
-        if (refresh) throw new Error('Tickets are unavailable.');
-        return { issues: [], fetchedAt: null, error: null, nextPageToken: null };
-      };
-      window.bridge.listJiraConnections = async () => [{ ...connection, state: 'error' }];
-      notifyJiraChanged(); await until(() => document.querySelector('.jira-error')?.textContent === 'Tickets are unavailable.');
-      boards.resolve([{ id: 828, name: 'Connectors', type: 'scrum' }]); await settle(); await settle();
-      boardFilter().click(); await settle();
-      assert(menuItem('Connectors') !== undefined && document.querySelector('.jira-error')?.textContent === 'Tickets are unavailable.', 'Successful board metadata leaves the ticket failure visible');
-      boardFilter().click(); await settle();
-      assert(document.querySelector('.jira-empty')?.textContent === 'Tickets could not be loaded. Refresh tickets to try again.', 'The failed query still offers a retry');
-    },
-    async 'opens an issue key outside loaded tickets and shows lookup errors'() {
-      await mountPreview(false, false);
-      boardFilter().click(); await settle(); menuItem('Connectors').click(); await settle();
-      sprintFilter().click(); await settle(); menuItem('Connector reliability').click(); await settle();
-      button('Completed').click(); await until(() => document.querySelectorAll('.jira-row').length === 6);
-      const found = { ...issue, id: '9001', key: 'OPS-9001', title: 'Ticket outside the selected board', assignee: null };
-      window.bridge.refreshJiraIssueByKey = async (connectionId, cloudId, key) => { record('lookup', connectionId, cloudId, key); return found; };
-      window.bridge.getJiraIssue = async location => { assert(location.issueId === found.id, 'Detail uses the resolved issue ID'); return jiraDetail(found); };
-      const search = element<HTMLInputElement>('input[aria-label="Search tickets"]');
-      changeInput(search, ' ops-9001 '); await settle();
-      assert(document.querySelector('.jira-row') === null, 'The exact issue is absent from loaded tickets');
-      search.focus(); await keyPress('Enter');
-      await until(() => document.querySelector('.jira-detail h2')?.textContent === found.title);
-      assert(calls.some(call => call.name === 'lookup' && call.args[0] === 'connection' && call.args[1] === 'site' && call.args[2] === 'OPS-9001'), 'Enter resolves a normalized key directly on the selected site');
-      button('Close ticket').click(); await until(() => document.querySelector('.jira-detail') === null);
-      assert(boardFilter().textContent?.includes('Connectors') && sprintFilter().textContent?.includes('Connector reliability'), 'Direct lookup preserves the selected filters');
-      window.bridge.refreshJiraIssueByKey = async () => { throw new Error('Issue was not found or is not accessible.'); };
-      changeInput(search, 'OPS-9999'); await settle(); button('Open issue by key').click();
-      await until(() => document.querySelector('.jira-error')?.textContent?.includes('Issue was not found') === true);
-      assert(document.querySelector('.jira-detail') === null && !button('Open issue by key').disabled && search.value === 'OPS-9999', 'A failed lookup stays editable and retryable');
-    },
-    async 'ignores a late issue-key lookup after the site changes'() {
-      await mountPreview(false, false);
-      const lookup = Promise.withResolvers<JiraIssue>();
-      window.bridge.refreshJiraIssueByKey = () => lookup.promise;
-      const search = element<HTMLInputElement>('input[aria-label="Search tickets"]');
-      changeInput(search, 'OPS-9001'); await settle(); button('Open issue by key').click(); await settle();
-      scope().click(); await settle(); siteItems()[1].click(); await settle();
-      lookup.resolve({ ...issue, id: '9001', key: 'OPS-9001', title: 'Old site ticket' }); await settle(); await settle();
-      assert(window.location.hash === '#/jira' && document.querySelector('.jira-detail') === null, 'An old site lookup cannot open its ticket over the new site');
-      assert((await chosenSite()).includes('another.atlassian.net'), 'The new site remains selected');
-    },
     async 'handles a ticket only after closing and records successful comments and global pins'() {
       await mountPreview();
       const key = `jira:${issue.cloudId}:${issue.id}`;
@@ -357,47 +263,8 @@ export async function run(richDescription: string): Promise<{ name: string; erro
       button('Edit comment in Jira').click(); await until(() => calls.some(call => call.name === 'browser'));
       assert(calls.some(call => call.name === 'browser' && call.args[0] === `${jiraIssue.url}?focusedCommentId=c2`), 'A formatted comment opens in Jira for editing');
     },
-    async 'filters assignments across sprint and completed views'() {
-      await mountPreview(false, false);
-      const assignment = () => { const value = element<HTMLButtonElement>('.jira-mine', document, 'Assignment filter exists'); return value; };
-      for (const [label, mine, coassigned] of [
-        ['Co-assigned to me', false, true], ['Assigned or co-assigned to me', true, true], ['All assignees', false, false], ['Assigned to me', true, false],
-      ] as const) {
-        assignment().click(); await settle(); calls.length = 0;
-        const menu = element('[aria-label="Filter assignment"]', document, 'Assignment menu opens');
-        button(label, menu).click();
-        await until(() => calls.some(call => call.name === 'issues' && call.args[1] === true));
-        const request = calls.find(call => call.name === 'issues')?.args[0] as JiraQuery;
-        assert(request.mine === mine && request.coassigned === coassigned && request.boardId === null && request.sprintId === null, 'Assignment selection queries all boards and sprints');
-        assert(assignment().textContent === label && document.querySelector('[aria-label="Filter assignment"]') === null, 'Selection labels the control and closes the menu');
-      }
-      assignment().click(); await settle(); menuItem('Co-assigned to me').click(); await settle();
-      calls.length = 0; button('Completed').click();
-      await until(() => calls.some(call => call.name === 'issues' && (call.args[0] as JiraQuery).completed));
-      const request = calls.find(call => call.name === 'issues')?.args[0] as JiraQuery;
-      assert(request.coassigned && !request.mine && request.completed, 'Completed history retains the co-assignment filter');
-    },
-    async 'reopens with the filters last picked on the site'() {
-      await mountPreview(false, false);
-      boardFilter().click(); await settle(); menuItem('Connectors').click(); await settle();
-      sprintFilter().click(); await settle(); menuItem('Connector reliability').click(); await settle();
-      element<HTMLButtonElement>('.jira-mine').click(); await settle(); menuItem('Co-assigned to me').click(); await settle();
-      await filterStatus('In progress');
-      root?.unmount(); document.body.innerHTML = ''; calls.length = 0;
-      const host = document.createElement('div'); host.style.height = '100vh'; document.body.append(host); root = createRoot(host);
-      const mounted = root; flushSync(() => mounted.render(<JiraScreen />));
-      await until(() => cards().length === 1 && boardFilter().textContent?.includes('Connectors') === true && sprintFilter().textContent?.includes('Connector reliability') === true && statusFilter().textContent?.includes('In progress') === true);
-      assert(element('.jira-mine').textContent === 'Co-assigned to me', 'The assignment filter is restored');
-      const queries = calls.filter(call => call.name === 'issues').map(call => call.args[0] as JiraQuery);
-      assert(queries.length > 0 && queries.every(query => query.boardId === 828 && query.sprintId === 11 && query.coassigned && !query.mine), 'Reopening queries only the saved filters');
-    },
-    async 'loads a selected sprint and edits supported fields'() {
-      await mountPreview(false, false);
-      boardFilter().click(); await settle(); menuItem('Connectors').click(); await settle();
-      sprintFilter().click(); await settle(); menuItem('Connector reliability').click(); await settle();
-      document.querySelector<HTMLElement>('.jira-card[aria-label^="ENG-1007:"]')?.click(); await until(() => document.querySelector('.jira-detail h2') !== null);
-      assert(calls.some(call => call.name === 'issues' && (call.args[0] as { sprintId: number; mine: boolean }).sprintId === 11 && (call.args[0] as { mine: boolean }).mine), 'Active sprint must use the assigned-to-me filter');
-      assert(document.querySelectorAll('.jira-column').length === 4, 'Board keeps all workflow groups visible behind the ticket');
+    async 'edits supported fields'() {
+      await mountPreview();
       button('Edit fields').click(); await settle();
       const summary = document.querySelector<HTMLTextAreaElement>('textarea[aria-label="Summary"]'); assert(summary !== null && document.activeElement === summary, 'Edit fields starts at the summary');
       assert(document.querySelector('.jira-edit__count')?.textContent === 'No changes' && button('Save').disabled, 'An unchanged form cannot save');
@@ -418,13 +285,6 @@ export async function run(richDescription: string): Promise<{ name: string; erro
       assert(JSON.stringify(fields.labels) === '["connectors","regression","flaky-test"]' && fields.assignee === null && fields.priority === '3', 'Labels are unique and spaceless, with the picked person and priority');
       assert(update?.args[1] === jiraIssue.updatedAt, 'Updates carry snapshot version');
       await until(() => document.querySelector('.jira-edit') === null);
-      const sprint = document.querySelector<HTMLButtonElement>('.jira-side button[title="Move to sprint"]'); assert(sprint?.textContent === 'Connector reliability', 'Details name the sprint the page lists the ticket in');
-      sprint.click(); await settle();
-      const sprintMenu = document.querySelector('.jira-sprint-menu'); const sidebar = document.querySelector('.jira-side');
-      assert(sprintMenu !== null && sidebar !== null, 'Sprint menu opens in the fields sidebar');
-      const menuBounds = sprintMenu.getBoundingClientRect(); const sidebarBounds = sidebar.getBoundingClientRect();
-      assert(menuBounds.left >= sidebarBounds.left && menuBounds.right <= sidebarBounds.right, 'Sprint options and state badges stay inside the sidebar without clipping');
-      menuItem('Backlog').click(); await until(() => calls.some(call => call.name === 'sprint')); assert(calls.find(call => call.name === 'sprint')?.args[0] === null, 'Backlog is explicit');
     },
     async 'locks comment and reply drafts until the pending write finishes'() {
       await mountPreview();
@@ -472,14 +332,13 @@ export async function run(richDescription: string): Promise<{ name: string; erro
       await until(() => assignment()?.textContent?.includes('Workspace assignment failed') ?? false);
       assert(select('Workspace').value === 'workspace' && issue.workspace === null && !assignButton().disabled, 'Failed save retains the selected workspace for retry');
       assignButton().click(); await until(() => assignment() === null && button('Change Shifting workspace: Repository', pane).textContent?.includes('Repository') === true);
-      assert(document.querySelector('.jira-card[aria-label^="ENG-1007:"] .jira-workspace')?.textContent?.includes('Repository') ?? false, 'Assignment also updates the ticket card');
       button('Change Shifting workspace: Repository', pane).click(); await until(() => assignment() !== null && !select('Workspace').disabled);
       assert(select('Workspace').value === 'workspace' && assignButton().disabled, 'Existing assignment is selected and unchanged submission is disabled');
       choose(select('Workspace'), 'other-workspace'); await settle(); assignButton().click();
       await until(() => assignment() === null && button('Change Shifting workspace: Connectors', pane).textContent?.includes('Connectors') === true);
       assert((issue as JiraIssue).workspace?.id === 'other-workspace' && reply.value === 'Keep my unsent reply.', 'Changing workspace preserves the ticket and comment draft');
       assert(calls.filter(call => call.name === 'assign').map(call => call.args[1]).join('|') === 'workspace|workspace|other-workspace', 'Only explicit assignment submissions save the chosen workspace');
-      assert(!issue.isEpic && taskRequest === null && calls.every(call => call.name === 'assign' || (call.name === 'issues' && call.args[1] !== true)), 'Local assignment creates no Epic, task, Jira write or remote board refresh');
+      assert(!issue.isEpic && taskRequest === null && calls.every(call => call.name === 'assign'), 'Local assignment creates no Epic, task or Jira write');
     },
     async 'handles missing workspaces and keeps a linked task workspace read-only'() {
       await mountPreview();
@@ -521,26 +380,25 @@ export async function run(richDescription: string): Promise<{ name: string; erro
       assert(created.taskId !== 'unfinished-task' && created.jiraSource?.issueId === issue.id && created.jiraSource.replaces === undefined, 'Fresh task is linked to the same Jira ticket');
     },
     async 'assigns a workspace before Epic marking and preserves cancellation and failures'() {
-      await mountPreview(false, false);
-      const card = element('.jira-card', document, 'Card exists');
+      await mountPreview();
+      const card = element('.jira-detail', document, 'The ticket shows');
       const assignment = () => document.querySelector<HTMLDialogElement>('dialog[aria-label="Assign workspace for ENG-1007"][open]');
-      button('Mark ENG-1007 as Epic', card).click(); await until(() => assignment() !== null);
-      assert(document.querySelector('.jira-detail') === null, 'Epic action does not also open ticket details');
+      // Escape takes a dialog opened without a real click down with the one under it.
+      const mark = button('Mark as Epic', card).getBoundingClientRect();
+      await clickAt(mark.left + mark.width / 2, mark.top + mark.height / 2); await until(() => assignment() !== null);
       assert(select('Workspace').value === '' && assignButton().disabled, 'Workspace is not inferred and confirmation requires a selection');
       await keyPress('Escape'); await until(() => assignment() === null);
+      assert(card.isConnected, 'Escape closes only the workspace choice');
       assert(issue.workspace === null && !issue.isEpic && !calls.some(call => call.name === 'assign' || call.name === 'epic'), 'Cancel leaves assignment and Epic untouched');
-      button('Mark ENG-1007 as Epic', card).click(); await until(() => assignment() !== null);
+      button('Mark as Epic', card).click(); await until(() => assignment() !== null);
       choose(select('Workspace'), 'workspace'); await settle();
       assert(!calls.some(call => call.name === 'assign' || call.name === 'epic'), 'Selecting a workspace waits for explicit confirmation');
       assignmentFails = true; assignButton().click(); await until(() => assignment()?.textContent?.includes('Workspace assignment failed') ?? false);
       assert(select('Workspace').value === 'workspace' && issue.workspace === null && !issue.isEpic && !calls.some(call => call.name === 'epic'), 'Failed assignment retains the choice without marking Epic');
       assignButton().click(); await until(() => card.querySelector('.jira-epic-active') !== null && assignment() === null);
-      const workspace = card.querySelector('.jira-workspace'); assert(workspace?.textContent?.includes('Repository') ?? false, 'Assigned workspace appears on the card');
-      const workspaceBounds = workspace?.getBoundingClientRect(); assert(workspaceBounds !== undefined, 'Workspace badge is visible');
-      assert(workspace?.contains(document.elementFromPoint(workspaceBounds.left + workspaceBounds.width / 2, workspaceBounds.top + workspaceBounds.height / 2)) ?? false, 'Workspace hover tooltip remains reachable');
-      assert(card.querySelector('[aria-label="Use agent to develop ENG-1007"]') === null && document.querySelector('.jira-detail') === null, 'Epic cannot start, and choosing a workspace never opened the ticket');
-      button('Unmark ENG-1007 as Epic', card).click(); await until(() => card.querySelector('.jira-epic-active') === null);
-      button('Mark ENG-1007 as Epic', card).click(); await until(() => card.querySelector('.jira-epic-active') !== null);
+      assert(card.querySelector('.jira-side__shifting')?.textContent?.includes('Repository') ?? false, 'The ticket names its workspace');
+      button('Epic', card).click(); await until(() => card.querySelector('.jira-epic-active') === null);
+      button('Mark as Epic', card).click(); await until(() => card.querySelector('.jira-epic-active') !== null);
       assert(assignment() === null && calls.filter(call => call.name === 'assign').length === 2, 'Saved workspace is reused for later Epic actions');
     },
     async 'chooses a workspace and starts directly from Jira with the confirmed updates'() {
@@ -651,7 +509,7 @@ export async function run(richDescription: string): Promise<{ name: string; erro
     async 'suspends Jira modals for the embedded browser without losing drafts or assignment'() {
       await mountPreview();
       const mounted = root; assert(mounted !== null, 'Screen is mounted');
-      const browserOpen = async (open: boolean) => { flushSync(() => mounted.render(<LayerCovered.Provider value={open}><JiraScreen /></LayerCovered.Provider>)); await settle(); };
+      const browserOpen = async (open: boolean) => { flushSync(() => mounted.render(<LayerCovered.Provider value={open}><Ticket /></LayerCovered.Provider>)); await settle(); };
       // App always renders the screen under this provider; adding it later would remount the screen.
       await browserOpen(false); await until(() => document.querySelector('.jira-detail h2') !== null);
       const pane = element<HTMLDialogElement>('dialog.jira-detail', document, 'Ticket detail exists');
@@ -682,12 +540,12 @@ export async function run(richDescription: string): Promise<{ name: string; erro
       assert(launch.contains(document.activeElement), 'Restored development dialog stays above the underlying ticket');
       assert(reply.value === 'Keep this reply while I check Jira.' && launch.querySelector('.jira-workspace')?.textContent?.includes('Repository'), 'Ticket reply and workspace survive the full browser round trip');
     },
-    async 'shows Jira card metadata, filters and completed board history'() {
+    async 'shows Jira card metadata, filters and completed tickets'() {
       await mountPreview(false, false);
       assert(document.querySelector('.jira-header h1')?.textContent === 'Jira', 'Native page is named Jira');
       const columns = [...document.querySelectorAll('.jira-column .jira-group-head__name')].map(value => value.textContent);
       assert(JSON.stringify(columns) === '["To do","In progress","In review","Done"]', 'All four groups are visible together');
-      assert([...document.querySelectorAll('.jira-column .jira-status')].map(value => value.textContent).join('|') === 'Awaiting review|Resolved', 'A card names its actual status only where it differs from its column');
+      assert([...document.querySelectorAll('.jira-column .jira-status')].map(value => value.textContent).join('|') === 'Awaiting review', 'A card names its actual status only where it differs from its column');
       const card = element('.jira-card', document, 'Card exists');
       const title = card.querySelector('.jira-card__title'); assert(title?.textContent === jiraIssue.title && getComputedStyle(title).fontWeight === '400', 'Card title leads, in regular weight');
       assert(card.querySelector('[aria-label="Priority: High"]') !== null && card.querySelector('[aria-label="Assignee: Alex Chen"]')?.textContent === 'AC', 'Card exposes priority and assigned person');
@@ -696,19 +554,16 @@ export async function run(richDescription: string): Promise<{ name: string; erro
       await until(() => linked.querySelector('.jira-task-line')?.textContent === 'PR #42· open', 'A card with a task names its pull request');
       assert(linked.querySelector('[aria-label="View task for ENG-1008"]') !== null, 'A card with a task opens it');
       await filterStatus('In progress'); assert(cards().length === 1 && statusFilter().textContent?.includes('In progress') === true, 'Status filters by workflow group');
-      await filterStatus('All'); assert(cards().length === 4, 'All shows every group again');
+      await filterStatus('All'); assert(cards().length === 3, 'All shows every group again');
       const search = element<HTMLInputElement>('input[aria-label="Search tickets"]', document, 'Search exists');
       press(window, '/'); await settle(); assert(document.activeElement === search, 'Slash jumps to search');
-      changeInput(search, 'timestamps'); await settle(); assert(cards().length === 1 && document.querySelector('.jira-count-label')?.textContent === '1 ticket', 'Search narrows the tickets and their count');
+      changeInput(search, 'timestamps'); await settle(); assert(cards().length === 1 && document.querySelector('.jira-count-label')?.textContent === '1 ticket assigned to Repository', 'Search narrows the tickets and their count');
       changeInput(search, ''); await settle();
-      boardFilter().click(); await settle(); menuItem('Connectors').click(); await settle();
-      button('Open in Jira').click(); await settle(); assert(calls.some(call => call.name === 'browser' && call.args[0] === 'https://example.atlassian.net/secure/RapidBoard.jspa?rapidView=828'), 'Open board uses the selected site and board');
       button('Completed').click(); await until(() => document.querySelectorAll('.jira-list__group').length > 0);
-      assert(calls.some(call => call.name === 'issues' && (call.args[0] as JiraQuery).completed && (call.args[0] as JiraQuery).boardId === 828), 'Completed requests board history across sprint boundaries');
       const groups = [...document.querySelectorAll('.jira-list__group .jira-group-head__name')].map(value => value.textContent);
       assert(groups.includes('Today') && groups.includes('Yesterday') && groups.includes('Earlier') && groups.includes('Completion date unavailable'), 'Completion groups expose recent and unknown dates');
-      assert(document.querySelectorAll('.jira-row').length === 6 && document.querySelector('.jira-content [aria-label^="Use agent to develop"]') === null && document.querySelector('.jira-count-label')?.textContent === '6 tickets · across sprints', 'Completed rows do not offer new development');
-      button('All tickets').click(); await until(() => document.querySelectorAll('.jira-column').length === 4);
+      assert(document.querySelectorAll('.jira-row').length === 7 && document.querySelector('.jira-content [aria-label^="Use agent to develop"]') === null && document.querySelector('.jira-count-label')?.textContent === '7 tickets assigned to Repository', 'Completed rows do not offer new development');
+      button('Open').click(); await until(() => document.querySelectorAll('.jira-column').length === 4);
       button('List view').click(); await settle(); assert(document.querySelector('.jira-list') !== null, 'List remains available');
       document.querySelector<HTMLElement>('.jira-row[aria-label^="ENG-1009:"]')?.click(); await until(() => window.location.hash.includes('issueId=1009'));
     },
@@ -732,62 +587,10 @@ export async function run(richDescription: string): Promise<{ name: string; erro
       button('List view').click(); await settle(); assert(image()?.src === source, 'List cards use Jira avatars');
       button('Completed').click(); await until(() => document.querySelector('.jira-list__group .jira-avatar img') !== null);
       assert(document.querySelector<HTMLImageElement>('.jira-list__group .jira-avatar img')?.src === source, 'Completed rows use Jira avatars');
-      button('All tickets').click(); await until(() => avatar() !== null);
+      button('Open').click(); await until(() => avatar() !== null);
       issue = { ...issue, assignee: null };
       button('Refresh tickets').click(); await until(() => avatar()?.getAttribute('aria-label') === 'Assignee: Unassigned');
       assert(avatar()?.querySelector('svg') !== null && !image(), 'Unassigned tickets retain the user icon');
-    },
-    async 'remembers a valid account and site while source links retain their binding'() {
-      await mountPreview();
-      button('Close ticket').click(); await until(() => document.querySelector('.jira-detail') === null);
-      scope().click(); await settle(); const sites = siteItems();
-      assert(sites.length === 2 && sites[0].textContent?.includes('alex@example.com') === true && sites[1].textContent?.includes('sam@example.org') === true && sites[1].textContent.includes('another.atlassian.net'), 'Same-name sites identify account and domain');
-      sites[1].click(); await until(() => window.location.hash === '#/jira' && document.querySelector('[role="dialog"][aria-label="Choose Jira site"]') === null);
-      assert((await chosenSite()).includes('another.atlassian.net'), 'The chosen site is marked');
-      await mountPreview(false, false); assert((await chosenSite()).includes('another.atlassian.net'), 'Ordinary navigation restores the selected site');
-      await mountPreview(); button('Close ticket').click(); await until(() => document.querySelector('.jira-detail') === null);
-      assert((await chosenSite()).includes('example.atlassian.net'), 'Task and source deep links override remembered site');
-      scope().click(); await settle(); button('Manage accounts…').click(); await until(() => window.location.hash === '#/settings/integrations/jira');
-      assert(!document.body.textContent?.includes('Authentication service URL'), 'Jira page links to the shared account settings');
-    },
-    async 'keeps the selected site and board when an old Epic request succeeds or fails'() {
-      for (const [target, fails] of [['site', false], ['board', false], ['site', true]] as const) {
-        await mountPreview();
-        button('Close ticket').click(); await until(() => document.querySelector('.jira-detail') === null);
-        const source = currentIssues()[1];
-        const destination = { ...source, connectionId: target === 'site' ? 'other' : source.connectionId, cloudId: target === 'site' ? 'other-site' : source.cloudId, title: 'Ticket from the selected board' };
-        const mutation = Promise.withResolvers<JiraIssueDetail>();
-        window.bridge.setJiraEpic = () => mutation.promise;
-        window.bridge.listJiraBoards = async connectionId => [
-          ...(connectionId === 'connection' ? [{ id: 828, name: 'Connectors', type: 'scrum' }] : []),
-          { id: 829, name: 'Other board', type: 'scrum' },
-        ];
-        window.bridge.listJiraIssues = async query => {
-          record('issues', query);
-          return { issues: [query.connectionId === 'other' || query.boardId === 829 ? destination : source], fetchedAt: source.updatedAt, error: null, nextPageToken: null };
-        };
-        if (target === 'board') {
-          scope().click(); await settle(); siteItems()[1].click();
-          await until(() => document.querySelector('.jira-card__title')?.textContent === destination.title);
-          scope().click(); await settle(); siteItems()[0].click();
-          await until(() => document.querySelector('.jira-card__title')?.textContent === source.title);
-        }
-        boardFilter().click(); await settle(); menuItem('Connectors').click(); await settle();
-        button('Mark ENG-1008 as Epic').click(); await settle();
-        if (target === 'site') { scope().click(); await settle(); siteItems()[1].click(); }
-        else { boardFilter().click(); await settle(); menuItem('Other board').click(); }
-        await until(() => document.querySelector('.jira-card__title')?.textContent === destination.title);
-        const selectedBoard = target === 'site' ? 'All boards' : 'Other board';
-        assert(boardFilter().textContent?.includes(selectedBoard), 'The selected scope has the requested board filter');
-        calls.length = 0;
-        if (fails) mutation.reject(new Error('The old site could not mark its Epic'));
-        else mutation.resolve(jiraDetail({ ...source, isEpic: true }));
-        await settle(); await settle();
-        assert(document.querySelector('.jira-card__title')?.textContent === destination.title && boardFilter().textContent?.includes(selectedBoard),
-          'The old mutation cannot replace tickets under the selected board');
-        assert(!calls.some(call => call.name === 'issues' && (call.args[0] as JiraQuery).connectionId === source.connectionId && (call.args[0] as JiraQuery).boardId === 828), 'The old scope is not reloaded');
-        assert(document.querySelector('.jira-error') === null, 'An old mutation error cannot appear on the selected site');
-      }
     },
     async 'lists assigned workspace tickets across boards, sites and assignees'() {
       await mountPreview(false, false);
@@ -802,15 +605,12 @@ export async function run(richDescription: string): Promise<{ name: string; erro
         assert(id === workspace.id, 'Tickets are read by workspace identity');
         return { issues: assigned, fetchedAt: null, error: offline && refresh ? 'Some tickets could not be refreshed. Showing saved tickets.' : null, nextPageToken: null };
       };
-      window.bridge.listJiraBoards = async () => { throw new Error('Workspace must not load a board'); };
-      window.bridge.listJiraSprints = async () => { throw new Error('Workspace must not load a sprint'); };
       window.bridge.listJiraIssues = async () => { throw new Error('Workspace must not load filtered board tickets'); };
       window.location.hash = jiraRoute(undefined, workspace.id); await settle();
       const mounted = root; assert(mounted !== null, 'Screen is mounted');
       flushSync(() => mounted.render(<JiraScreen key="workspace" workspace={workspace} />));
       await until(() => cards().length === 2);
       assert(document.querySelector('.jira-count-label')?.textContent === '2 tickets assigned to Repository', 'All open assigned tickets are counted');
-      assert(document.querySelector('button[aria-label="Filter board"]') === null && document.querySelector('button[aria-label="Filter sprint"]') === null && document.querySelector('.jira-mine') === null, 'Board and assignee filters cannot hide workspace assignments');
       assert(document.querySelector('.jira-error') === null && calls.every(call => call.name !== 'issues'), 'No board read is needed');
       assert(calls.filter(call => call.name === 'workspace-issues').every(call => call.args[1] === false), 'Opening the workspace reads saved tickets');
       await filterStatus('In progress'); assert(cards().length === 0, 'Status filters within the workspace tickets');
@@ -835,67 +635,33 @@ export async function run(richDescription: string): Promise<{ name: string; erro
       button('Refresh tickets').click(); await until(() => document.querySelectorAll('.jira-row').length === 1);
       assert(document.querySelector('.jira-row .card-key')?.textContent === 'OPS-7', 'Reassigned tickets leave the old workspace');
     },
-    async 'keeps cached tickets visible offline'() {
+    async 'keeps a cached ticket visible offline'() {
       await mountPreview(true); await until(() => document.body.textContent?.includes('Jira is offline') ?? false);
-      assert(cards().length === 4, 'Cached tickets remain visible after remote refresh fails');
       assert(document.querySelector('.jira-detail h2')?.textContent === jiraIssue.title, 'Cached detail remains available offline');
     },
-    async 'shows a retryable failure without board filters and clears it on retry'() {
+    async 'shows a retryable failure and clears it on retry'() {
       await mountPreview(false, false);
-      const listIssues = window.bridge.listJiraIssues;
-      window.bridge.listJiraIssues = async (_query, refresh) => {
+      const listIssues = window.bridge.listWorkspaceJiraIssues;
+      window.bridge.listWorkspaceJiraIssues = async (_workspaceId, refresh) => {
         if (refresh) throw new Error('Jira could not be reached.');
         return { issues: [], fetchedAt: null, nextPageToken: null, error: null };
       };
-      button('Completed').click();
+      const mounted = root; assert(mounted !== null, 'Screen is mounted');
+      flushSync(() => mounted.render(<JiraScreen key="failing" workspace={assignedTo} />));
+      await until(() => cards().length === 0); button('Refresh tickets').click();
       await until(() => document.querySelector('.jira-error') !== null);
-      assert(document.querySelector('.jira-empty')?.textContent === 'Tickets could not be loaded. Refresh tickets to try again.', 'An unfiltered failure is not mistaken for a missing selection');
+      assert(document.querySelector('.jira-empty')?.textContent === 'Tickets could not be loaded. Refresh tickets to try again.', 'A failure is not mistaken for having no tickets');
       let finish: (() => void) | undefined;
-      window.bridge.listJiraIssues = async (query, refresh) => {
+      window.bridge.listWorkspaceJiraIssues = async (workspaceId, refresh) => {
         if (refresh) await new Promise<void>(resolve => { finish = resolve; });
-        return listIssues(query, refresh);
+        return listIssues(workspaceId, refresh);
       };
       button('Refresh tickets').click(); await until(() => finish !== undefined);
       assert(document.querySelector('.jira-error') === null, 'Retry clears the previous error while loading');
       finish?.(); await until(() => !button('Refresh tickets').disabled);
-      assert(document.querySelectorAll('.jira-row').length === 6, 'Retry restores completed history');
+      assert(cards().length === 3, 'Retry brings the tickets back');
     },
-    async 'loads history on demand, retries the same cursor and ignores a late page after switching views'() {
-      await mountPreview(false, false);
-      const listIssues = window.bridge.listJiraIssues;
-      const requests: JiraQuery[] = [];
-      const requestCount = () => requests.length;
-      const all = completedIssues();
-      let fail = true;
-      let slow = false;
-      let finish: (() => void) | undefined;
-      window.bridge.listJiraIssues = async (query, refresh) => {
-        if (!query.completed) return listIssues(query, refresh);
-        if (refresh) requests.push(query);
-        if (query.nextPageToken !== undefined) {
-          assert(query.nextPageToken === 'next/token + value', 'Load more preserves the opaque cursor');
-          if (fail) { fail = false; throw new Error('Page could not be loaded.'); }
-          if (slow) await new Promise<void>(resolve => { finish = resolve; });
-        }
-        return { issues: query.nextPageToken ? all : all.slice(0, 1), fetchedAt: issue.updatedAt, error: null, nextPageToken: query.nextPageToken ? null : 'next/token + value' };
-      };
-      button('Completed').click(); await until(() => document.querySelectorAll('.jira-row').length === 1 && !button('Refresh tickets').disabled);
-      assert(requestCount() === 1, 'Opening history fetches only its first page');
-      assert(document.querySelector('.jira-notice')?.textContent?.includes('filters apply to loaded tickets') === true, 'Filtering is clearly scoped to loaded tickets');
-      button('Load more').click(); await until(() => document.querySelector('.jira-error') !== null);
-      assert(document.querySelectorAll('.jira-row').length === 1 && !button('Load more').disabled, 'A failed page retains tickets and permits retry');
-      button('Load more').click(); await until(() => document.querySelectorAll('.jira-row').length === 6);
-      assert(document.querySelector('.jira-load-more') === null && requestCount() === 3, 'The last page removes Load more');
-      button('Refresh tickets').click(); await until(() => document.querySelectorAll('.jira-row').length === 1 && !button('Refresh tickets').disabled);
-      assert(requests.at(-1)?.nextPageToken === undefined, 'Refresh restarts with the first page');
-      slow = true;
-      button('Load more').click(); await until(() => finish !== undefined);
-      assert(button('Loading…').disabled && button('Refresh tickets').disabled, 'A pending page cannot be requested twice');
-      button('All tickets').click(); await until(() => cards().length === 4);
-      finish?.(); await settle();
-      assert(cards().length === 4 && document.querySelector('.jira-load-more') === null, 'A late history page cannot replace all tickets');
-    },
-    async 'marks automatic detail refresh and keeps its board update local'() {
+    async 'marks automatic detail refresh'() {
       const interval = window.setInterval;
       const clearInterval = window.clearInterval;
       const hidden = Object.getOwnPropertyDescriptor(document, 'hidden');
@@ -910,21 +676,16 @@ export async function run(richDescription: string): Promise<{ name: string; erro
         await mountPreview(); await settle(); calls.length = 0;
         assert(poll !== undefined, 'Visible ticket schedules automatic refresh');
         issue = { ...issue, title: 'Cached ticket updated during quiet hours' };
-        poll(); await until(() => calls.some(call => call.name === 'issues')); await settle();
+        poll(); await until(() => document.querySelector('.jira-detail h2')?.textContent === issue.title); await settle();
         assert(calls.some(call => call.name === 'detail' && call.args[1] === true && call.args[2] === true), 'Timer labels detail request as automatic for the backend quiet-hours check');
-        assert(!calls.some(call => call.name === 'issues' && call.args[1] === true), 'Cached automatic detail never triggers a remote board refresh');
-        assert(document.querySelector('.jira-detail h2')?.textContent === issue.title && document.querySelector('.jira-card__title')?.textContent === issue.title, 'Cached detail still updates both visible ticket surfaces');
         button('Assign workspace').click();
         await until(() => document.querySelector('dialog.jira-assignment[open]') !== null && poll === undefined);
         assert(poll === undefined, 'Workspace chooser pauses automatic detail refresh');
         button('Close workspace assignment').click();
         await until(() => document.querySelector('.jira-assignment') === null && poll !== undefined);
         calls.length = 0; button('Refresh ticket').click();
-        await until(() => calls.some(call => call.name === 'issues' && call.args[1] === true)); await settle();
+        await until(() => calls.some(call => call.name === 'detail' && call.args[1] === true));
         assert(calls.some(call => call.name === 'detail' && call.args[1] === true && call.args[2] !== true), 'Explicit ticket refresh remains a manual remote request');
-        button('Close ticket').click(); await until(() => document.querySelector('.jira-detail') === null);
-        calls.length = 0; button('Refresh tickets').click();
-        await until(() => calls.some(call => call.name === 'issues' && call.args[1] === true));
       }
       finally {
         root?.unmount(); root = null; window.setInterval = interval; window.clearInterval = clearInterval;

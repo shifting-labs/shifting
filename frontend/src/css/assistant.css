@@ -1773,6 +1773,7 @@
   .zoom-card.is-full:not(:has(.agt-panel)) :is(.agt-screen-head, .pull-detail__header)
 ) { padding-right: var(--ask-bar-room); }
 .ask-dock {
+  --ask-rest: 300px;
   position: fixed;
   top: var(--space-1);
   right: var(--space-3);
@@ -1789,7 +1790,6 @@
 /* A pull request's review sheet holds the window's top right while it's open, and can sit in a zoom card's layer under the dock. */
 .browser-workspace:has(.pr-sheet-overlay) > .ask-dock { visibility: hidden; }
 .ask-bar {
-  --ask-rest: 300px;
   --island-open: min(640px, calc(100vw - 24px));
   --island-top: 8px;
   /* A spring that settles with a little give, as the island moves and widens. */
@@ -2023,20 +2023,23 @@
 /* A narrow window keeps the page's own bar whole: the bar rests as its mark alone. */
 @media (max-width: 1279px) {
   .browser-workspace:not(.is-beside) { --ask-bar-room: calc(56px + var(--ask-pills-width, 0px)); }
-  .ask-bar { --ask-rest: 32px; }
+  .ask-dock { --ask-rest: 32px; }
 }
-/* So it does while task pills beside it take its room, and over the header of a pull request or a task, whose title needs it. */
-.browser-workspace:is(:has(> .ask-dock > .task-pills:not(:empty)),
+/* So it does while task pills beside it take its room, except on My work, whose header is short, and over the header of a pull request or
+   a task, whose title needs it. */
+.browser-workspace:is(:has(> .ask-dock > .task-pills:not(:empty)):not(:has(.app-content > .mw-page)),
   :has(.app-content > .pulls-page > .pull-detail:not(.is-zoomed) .work-head),
   :has(.zoom-card.is-full :is(.work-head, .task-bar))) {
   --ask-bar-room: calc(56px + var(--ask-pills-width, 0px));
-  & .ask-bar { --ask-rest: 32px; }
+  & > .ask-dock { --ask-rest: 32px; }
 }
 /* Beside the mark, the count of tasks reads as part of it: one pill, whose halves open the Assistant and the tasks. */
-.browser-workspace:not(:has(> .ask-dock > .ask-bar.is-focused)) > .ask-dock:has(> .task-pills > .task-pill.is-count:first-child) {
-  gap: 0;
-  & .ask-bar__island { border-right: 0; border-radius: var(--radius-full) 0 0 var(--radius-full); border-color: var(--border); }
-  & .task-pill.is-count { height: 32px; padding: 0 var(--space-3) 0 var(--space-1-5); border-left: 0; border-radius: 0 var(--radius-full) var(--radius-full) 0; }
+@container style(--ask-rest: 32px) {
+  .ask-bar:not(.is-focused):has(~ .task-pills > .task-pill.is-count:first-child) {
+    margin-right: calc(-1 * var(--space-2));
+    & .ask-bar__island { border-right: 0; border-radius: var(--radius-full) 0 0 var(--radius-full); border-color: var(--border); }
+    & ~ .task-pills > .task-pill.is-count { height: 32px; padding: 0 var(--space-3) 0 var(--space-1-5); border-left: 0; border-radius: 0 var(--radius-full) var(--radius-full) 0; }
+  }
 }
 /* Resting as its mark, the bar shows the mark alone. */
 @container style(--ask-rest: 32px) {

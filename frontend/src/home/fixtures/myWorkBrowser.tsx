@@ -13,49 +13,65 @@
  */
 import { flushSync } from 'react-dom';
 import '../../index.css';
-import { assert, button, runScenarios, settle, until } from '../../fixtures/harness';
+import { assert, button, changeInput, controlTimers, element, runScenarios, settle, until } from '../../fixtures/harness';
 import { createFixtureRoot } from '../../fixtures/reactFixture';
-import { pr, prDetail } from '../../pulls/fixtures/pullRequest';
-import type { Bridge, PullRequestDetailDto, PullRequestDto } from '../../types';
+import { PREVIEW_CATALOG, previewTask } from '../../agents/fixtures/previewBridge';
+import { forgetCached } from '../../dataCache';
 import { ZOOM_REFERENCE } from '../../githubReference';
-import { AllMyWork } from '../MyWork';
-import type { WorkItem } from '../work';
+import { jiraConnection, jiraDetail, jiraIssue } from '../../jira/fixtures/jira';
+import { jiraRoute, notifyJiraChanged, type JiraConnection, type JiraIssue, type JiraIssueDetail, type JiraQuery } from '../../jira/contracts';
+import type { AppNotice } from '../../notices/contracts';
+import { pr, prDetail, timelineActivity, timelineComment } from '../../pulls/fixtures/pullRequest';
+import type { AgentTaskDto, Bridge, PullRequestDetailDto, PullRequestDto, UserProfileDto, WorkspaceDto } from '../../types';
+import { HOLD_MS, forgetKept } from '../hold';
+import WorkPage from '../WorkPage';
 
-const row = (overrides: Partial<PullRequestDto> = {}) => pr({
-  id: 42, repo: 'owner/repository', number: 42, title: 'Improve query planning', htmlUrl: 'https://github.com/owner/repository/pull/42',
-  reviewDecision: 'APPROVED', headSha: 'shown-head', workspaceId: 'workspace-1', ...overrides,
+const ME: UserProfileDto = { login: 'morgan', name: 'Morgan', avatarUrl: '', htmlUrl: '', publicRepos: 1, followers: 0, following: 0, bio: null, location: null, company: null, email: null };
+const WORKSPACE = { id: 'workspace-1', name: 'repository', monitoredOwner: 'owner', monitoredRepo: 'repository', displayOrder: 0,
+  hostingServer: { provider: 'GITHUB', webBaseUrl: 'https://github.com', apiBaseUrl: 'https://api.github.com' } } as WorkspaceDto;
+
+const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+const READY = { reviewDecision: 'APPROVED', mergeable: true, mergeableState: 'clean' } satisfies Partial<PullRequestDto>;
+
+const row = (number: number, extra: Partial<PullRequestDto> = {}) => pr({
+  id: number, repo: 'owner/repository', number, title: `Change ${number}`, htmlUrl: `https://github.com/owner/repository/pull/${number}`, author: 'morgan', updatedAt: ago(number),
+  headSha: 'shown-head', workspaceId: 'workspace-1', ...extra,
 });
 
-function work(rows: PullRequestDto[], overrides: Partial<WorkItem> = {}): WorkItem {
-  const first = rows[0];
-  return {
-    key: `${first.repo}#${first.number}`, source: 'pr', label: `repository#${first.number}`, title: first.title, updatedAt: first.updatedAt,
-    target: { kind: 'PULL', repo: first.repo, number: first.number, id: String(first.id), workspaceId: first.workspaceId ?? null, connectionId: null, cloudId: null },
-    task: null, running: null, prs: rows.map(each => ({ repo: each.repo, number: each.number, title: each.title,
-      state: each.state === 'closed' ? 'closed' : 'open', row: each, workspaceId: each.workspaceId ?? null, accountId: each.accountId ?? null })),
-    lane: 'ready', next: 'Merge · no conflicts', decision: null,
-    keys: [], ended: null, repos: [...new Set(rows.map(each => each.repo))], agents: [], ...overrides,
-  };
-}
+const said = (actor: string, excerpt: string, minutes: number, event = 'commented'): NonNullable<PullRequestDto['latestActivity']> => ({ actor, event, timestamp: ago(minutes), excerpt, state: null, label: null, requestedReviewer: null });
 
-function mount(items: WorkItem[]) {
-  const view = createFixtureRoot();
-  view.host.style.cssText = 'padding:20px;';
-  let opens = 0;
-  window.addEventListener(ZOOM_REFERENCE, () => { opens++; });
-  flushSync(() => view.root.render(<AllMyWork items={items} onDecision={() => {}} />));
-  return { ...view, opens: () => opens };
-}
-
-function installBridge(rows: PullRequestDto[], options: {
+type Options = {
   detail?: (number: number) => Partial<PullRequestDetailDto>;
   refresh?: (number: number, opened?: boolean) => Promise<Partial<PullRequestDetailDto>>;
   queued?: boolean;
   merge?: (number: number) => Promise<void>;
-} = {}) {
+  tasks?: AgentTaskDto[];
+  notices?: AppNotice[];
+  bridge?: Partial<Bridge>;
+};
+
+function installBridge(rows: PullRequestDto[], options: Options = {}) {
   const calls: { operation: string; args: unknown[] }[] = [];
-  const detail = (repo: string, number: number) => prDetail({ repo, number, headSha: 'shown-head', ...options.detail?.(number) });
+  const detail = (repo: string, number: number) => {
+    const found = rows.find(each => each.number === number);
+    return prDetail({ repo, number, title: found?.title ?? '', author: 'morgan', headSha: 'shown-head', createdAt: ago(3 * 24 * 60), additions: found?.additions ?? 0, deletions: found?.deletions ?? 0, ...options.detail?.(number) });
+  };
   window.bridge = {
+    getUserProfile: async () => ME,
+    listWorkspaces: async () => [WORKSPACE],
+    getModelSettings: async () => PREVIEW_CATALOG,
+    fetchAttentionPrs: async () => rows,
+    onPullRequestsSynced: () => () => {},
+    fetchWorkspaceIssueAttention: async () => ({ etag: null, snapshot: null }),
+    getWorkspaceHostingViewer: async () => ME.login,
+    fetchAuthoredIssues: async () => [],
+    listWorkItems: async () => [],
+    listAgentTasks: async () => options.tasks ?? [],
+    listAgentTaskActivity: async () => ({}),
+    listJiraConnections: async () => [],
+    listJiraAttention: async () => [],
+    readAppNotices: async () => ({ notices: options.notices ?? [] }),
+    onAppNotices: () => () => {},
     findStoredPullRequest: async (...args) => {
       calls.push({ operation: 'find', args });
       return rows.find(each => each.repo === args[0] && each.number === args[1]) ?? null;
@@ -74,220 +90,722 @@ function installBridge(rows: PullRequestDto[], options: {
       await options.merge?.(args[2]);
       return { merged: !options.queued, sha: options.queued ? null : 'merged-head', queued: !!options.queued, autoMergeEnabled: false, localQueued: false, message: '' };
     },
-  } satisfies Partial<Bridge> as Bridge;
+    refreshAllPullRequestDetailByRef: async (...args) => { calls.push({ operation: 'refresh all', args }); return detail(args[0], args[1]); },
+    findStoredActivity: async (repo, number) => detail(repo, number).recentActivity,
+    commentPr: async (...args) => { calls.push({ operation: 'comment', args }); return detail(args[0], args[1]); },
+    replyToReviewComment: async (...args) => { calls.push({ operation: 'reply', args }); return prDetail({ ...detail(args[0], args[1]), recentActivity: [] }); },
+    ...options.bridge,
+  } as Partial<Bridge> as Bridge;
   return calls;
 }
 
 const mergeCalls = (calls: ReturnType<typeof installBridge>) => calls.filter(call => call.operation === 'merge');
 
-async function clearsEmptyFilters(): Promise<void> {
-  const pull = row();
-  const calls = installBridge([pull]);
-  const view = mount([work([pull], { agents: ['Development'] })]);
-  try {
-    view.host.style.width = '540px';
-    const selects = [...view.host.querySelectorAll('select')];
-    assert(selects.length === 3 && new Set(selects.map(select => select.offsetTop)).size === 1, 'The three selectors wrap as a group');
-    for (const select of selects) {
-      select.selectedIndex = 1;
-      select.dispatchEvent(new Event('change', { bubbles: true }));
-    }
-    button('Issues', view.host).click();
-    await settle();
-    assert(view.host.querySelector('.mw-card') === null, 'The combined filters hide the pull request');
-    button('Clear filters', view.host).click();
-    await settle();
-    const all = button('All', view.host);
-    assert(selects.every(select => select.selectedIndex === 0) && all.getAttribute('aria-selected') === 'true' && document.activeElement === all,
-      'Clearing restores all filters and returns keyboard focus to All');
-    assert(view.host.querySelector('.mw-card') !== null && view.opens() === 0 && mergeCalls(calls).length === 0, 'Showing the card opens and submits nothing');
-  }
-  finally { view.dispose(); }
+/** The page with its five second waits under the test's own clock. */
+async function mount(hash = '#/work', remembered = false) {
+  forgetCached('');
+  forgetKept('my-work-page');
+  if (!remembered) ['shifting:jira-site', 'shifting:jira-filters', 'shifting:my-work-jira-hidden'].forEach(key => localStorage.removeItem(key));
+  window.location.hash = hash;
+  const view = createFixtureRoot();
+  view.host.className = 'browser-workspace';
+  view.host.style.cssText = 'position:fixed;inset:0;';
+  const clock = Date.now;
+  let skipped = 0;
+  Date.now = () => clock() + skipped;
+  const timers = controlTimers(HOLD_MS);
+  // The hold asks for what is left of its wait, so the clock stands still between the click and the timer.
+  const still = clock();
+  Date.now = () => still + skipped;
+  let opens = 0;
+  const onOpen = () => { opens++; };
+  window.addEventListener(ZOOM_REFERENCE, onOpen);
+  flushSync(() => view.root.render(<div className="app-content" style={{ height: '100%', minWidth: 0 }}><WorkPage github /></div>));
+  await until(() => view.host.querySelector('.mw-row, .mw-none:not(:empty), .jira-start') !== null, 'The page draws');
+  await settle();
+  return {
+    host: view.host,
+    opens: () => opens,
+    row: (number: number) => {
+      const found = [...view.host.querySelectorAll<HTMLElement>('.mw-row')].find(each => each.querySelector('.mw-row__ref')?.textContent === `repository #${number}`);
+      assert(found !== undefined, `Pull request ${number} has a row`);
+      return found;
+    },
+    /** Lets every wait that is running now end. */
+    pass: async () => { await settle(); skipped += HOLD_MS; assert(timers.tick() > 0, 'An action waits before it runs'); await settle(); },
+    dispose: () => { window.removeEventListener(ZOOM_REFERENCE, onOpen); timers.restore(); Date.now = clock; view.dispose(); },
+  };
 }
 
-async function mergesOnlyOnceWithoutOpening(): Promise<void> {
-  const pull = row();
-  let release = () => {};
-  const calls = installBridge([pull], { merge: () => new Promise<void>(resolve => { release = resolve; }) });
-  const view = mount([work([pull])]);
+const act = (each: HTMLElement) => element<HTMLButtonElement>('.mw-act', each, 'The row has its button');
+const filter = (host: HTMLElement, name: string) => element<HTMLButtonElement>(`.mw-strip [aria-label^="${name}: "]`, host);
+/** The choices of one of the filters, with its menu left open. */
+async function choices(host: HTMLElement, name: string): Promise<HTMLButtonElement[]> {
+  if (filter(host, name).getAttribute('aria-expanded') !== 'true') filter(host, name).click();
+  await settle();
+  return [...host.querySelectorAll<HTMLButtonElement>('.mw-filter__menu .jira-menu__item')];
+}
+async function choose(host: HTMLElement, name: string, choice: string): Promise<void> {
+  const found = (await choices(host, name)).find(each => each.textContent?.startsWith(choice));
+  assert(found !== undefined, `${name} offers ${choice}`);
+  found.click();
+  await settle();
+}
+/** The statuses on offer, each with how much is in it. */
+async function statuses(host: HTMLElement): Promise<string> {
+  const text = (await choices(host, 'Status')).slice(1).map(each => each.textContent).join();
+  filter(host, 'Status').click();
+  await settle();
+  return text;
+}
+const finding = async (host: HTMLElement, words: string) => {
+  if (host.querySelector('.mw-find') === null) { element<HTMLButtonElement>('.mw-strip__end button', host).click(); await settle(); }
+  changeInput(element<HTMLInputElement>('.mw-find input', host), words);
+  await settle();
+};
+const heads = (host: HTMLElement) => [...host.querySelectorAll<HTMLElement>('.mw-group__head')].map(each => each.textContent);
+
+const MIXED = () => [
+  row(1, { latestActivity: said('riley', 'Can the wait stop at 30 seconds?', 1) }), row(2, READY), row(3, { requestedReviewers: ['sam'] }), row(4, { draft: true }),
+  row(5, { state: 'merged', mergedAt: ago(5) }), row(6, { state: 'closed', repo: 'owner/other' }),
+];
+
+async function groupsAndFiltersByStatus(): Promise<void> {
+  installBridge(MIXED());
+  const { host, row: line, dispose } = await mount();
+  try {
+    const counted = await statuses(host);
+    assert(counted === 'Needs you1,Ready to merge1,In review1,Draft1,Merged1,Closed1', `The menu counts every status and leaves out those with nothing, such as Running: ${counted}`);
+    assert(heads(host).join() === 'Needs you1,Ready to merge1,In review1,Draft1,Merged11 this week,Closed1', `The list follows the same order: ${heads(host).join()}`);
+    assert(host.querySelectorAll('.mw-row').length === 4, 'Merged and closed work stays folded');
+    assert(line(1).querySelector('.mw-row__note')?.textContent === 'riley Can the wait stop at 30 seconds?', 'A row says who asked what');
+    await choose(host, 'Status', 'Merged');
+    assert(heads(host).join() === 'Merged1' && line(5) !== undefined && host.querySelector('.mw-filter__menu') === null, 'The status picked shows alone and open');
+    assert(filter(host, 'Status').textContent === 'Merged' && document.activeElement === filter(host, 'Status'), 'Its button says so, and has the focus back');
+    button('Any status', host).click();
+    await settle();
+    assert(heads(host).length === 6 && filter(host, 'Status').textContent === 'Any status', 'Its ✕ shows every status');
+
+    window.location.hash = '#/work?show=ready';
+    await until(() => heads(host).join() === 'Ready to merge1', 'A count on Home opens just that group');
+    button('Issues', host).click();
+    await settle();
+    assert(host.querySelector('.mw-row') === null && host.querySelector('.mw-none')?.textContent === 'Nothing here right now.', 'A tab with nothing says so');
+    button('Pull requests', host).click();
+    assert(host.querySelector('.mw-find') === null, 'The find box is away until it is wanted');
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: '/', cancelable: true }));
+    await settle();
+    const box = element<HTMLInputElement>('.mw-find input', host);
+    assert(document.activeElement === box, '/ opens it with the caret in it');
+    changeInput(box, '#6');
+    await settle();
+    assert(heads(host).join() === 'Closed1' && host.querySelectorAll('.mw-row').length === 1, `Finding opens folded groups: ${heads(host).join()}`);
+    box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    await settle();
+    assert(host.querySelector('.mw-find') === null && heads(host).length === 6, 'Escape puts it away with its words');
+
+    await choose(host, 'Repository', 'owner/other');
+    assert(host.querySelectorAll('.mw-row').length === 1 && filter(host, 'Repository').textContent === 'other', 'One repository leaves its own work');
+    button('All repositories', host).click();
+    await settle();
+    assert(host.querySelectorAll('.mw-row').length === 4, 'Clearing brings the rest back');
+  }
+  finally { dispose(); }
+}
+
+async function filtersByWhenItLastChanged(): Promise<void> {
+  const DAY = 24 * 60;
+  installBridge([row(1, { updatedAt: ago(1) }), row(2, { updatedAt: ago(5 * DAY) }), row(3, { updatedAt: ago(20 * DAY) }), row(4, { updatedAt: ago(200 * DAY) })]);
+  const { host, dispose } = await mount();
+  const listed = () => [...host.querySelectorAll('.mw-row__ref')].map(each => each.textContent?.split('#')[1]).sort().join();
+  try {
+    assert(listed() === '1,2,3,4', 'Any time shows everything');
+    for (const [label, expected] of [['Past week', '1,2'], ['Past month', '1,2,3'], ['Past 3 months', '1,2,3'], ['Any time', '1,2,3,4']]) {
+      await choose(host, 'Last changed', label);
+      assert(listed() === expected && filter(host, 'Last changed').textContent === label, `${label} leaves ${expected}, not ${listed()}`);
+    }
+    await choose(host, 'Last changed', 'Past week');
+    assert(await statuses(host) === 'In review2', 'The counts follow the days picked');
+
+    await choices(host, 'Last changed');
+    element<HTMLButtonElement>('#mw-to', host).click();
+    await settle();
+    element<HTMLButtonElement>('.cal-mini [aria-label="Previous month"]', host).click();
+    await settle();
+    element<HTMLButtonElement>('.cal-mini__day:not(.is-outside)', host).click();
+    await settle();
+    assert(filter(host, 'Last changed').textContent?.startsWith('Until ') === true && host.querySelector('.mw-filter__menu') !== null, 'A day of its own takes the place of Past week, and the menu stays for the other end');
+    assert(listed().includes('4') && !listed().includes('1'), `Only what changed by then is left: ${listed()}`);
+    button('Any time', host).click();
+    await settle();
+    assert(listed() === '1,2,3,4', 'Its ✕ takes both ends back');
+  }
+  finally { dispose(); }
+}
+
+async function mergesOnceAfterItsWait(): Promise<void> {
+  const calls = installBridge([row(42, READY)], { merge: async () => {} });
+  const view = await mount();
   let refreshed = 0;
   const onRefresh = () => { refreshed++; };
   window.addEventListener('shifting:pr-attention-updated', onRefresh);
   try {
-    const merge = button('Merge owner/repository #42', view.host);
-    assert(merge.textContent?.trim() === 'Merge · no conflicts' && merge.getBoundingClientRect().width > 0, 'The merge action is a visible button');
-    merge.click();
-    merge.click();
-    await until(() => mergeCalls(calls).length > 0, 'A direct click must submit the merge');
-    assert(merge.disabled && merge.textContent?.trim() === 'Merging…', 'The button reports progress and disables repeat clicks');
-    merge.querySelector('svg')?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    assert(view.opens() === 0 && mergeCalls(calls).length === 1, 'Clicking Merge neither opens the card nor submits twice');
-    assert(JSON.stringify(mergeCalls(calls)[0].args) === '[42,"owner/repository",42,"default","shown-head","workspace-1"]',
-      'The merge binds the displayed revision and uses the pull request workspace');
-    release();
-    await until(() => refreshed > 0, 'A successful merge must refresh My work');
-    assert(merge.disabled && merge.textContent?.trim() === 'Merge requested', 'A successful merge cannot be submitted again');
-    assert(calls.filter(call => call.operation === 'refresh').length === 2, 'The remote state is refreshed before and after the merge');
+    const merge = () => act(view.row(42));
+    merge().click();
+    await settle();
+    assert(merge().textContent === 'Undo' && view.row(42).querySelector('.mw-row__state')?.textContent === 'Merging', 'A click waits, with Undo in its place');
+    merge().click();
+    await settle();
+    assert(merge().textContent === 'Merge' && calls.length === 0, 'Undo takes it back before anything is sent');
+    merge().click();
+    await view.pass();
+    await until(() => refreshed > 0, 'A merge refreshes the list');
+    assert(JSON.stringify(mergeCalls(calls).map(call => call.args)) === '[[42,"owner/repository",42,"default","shown-head","workspace-1"]]', `The merge names the commit shown and the workspace: ${JSON.stringify(mergeCalls(calls))}`);
+    assert(merge().disabled && merge().textContent === 'Merge requested', 'It cannot be sent again');
+    assert(calls.filter(call => call.operation === 'refresh').length === 2, 'The pull request is read again before and after');
+    assert(view.opens() === 0 && view.host.querySelector('.mw-panel') === null, 'Merging opens nothing');
   }
   finally { window.removeEventListener('shifting:pr-attention-updated', onRefresh); view.dispose(); }
 }
 
-async function refusesChangedOrBlockedPullsAndRetries(): Promise<void> {
-  const pull = row();
+async function refusesWhatChangedAndRetries(): Promise<void> {
   let current: Partial<PullRequestDetailDto> = { headSha: 'new-head' };
   let reject = true;
-  const calls = installBridge([pull], {
-    detail: () => current,
-    merge: async () => { if (reject) throw new Error("Branch protection changed"); },
-  });
-  const view = mount([work([pull])]);
+  const calls = installBridge([row(43, READY)], { detail: () => current, merge: async () => { if (reject) throw new Error('Branch protection changed'); } });
+  const view = await mount();
+  const told = () => view.row(43).querySelector('[role="alert"]')?.textContent ?? '';
+  const merge = async (says: string) => {
+    act(view.row(43)).click();
+    await view.pass();
+    await until(() => told().includes(says), `The row says why: ${says}, not ${told()}`);
+  };
   try {
-    const merge = button('Merge owner/repository #42', view.host);
-    merge.click();
-    await until(() => view.host.querySelector('[role="alert"]') !== null, 'Changed commits must show a refusal');
-    assert(view.host.querySelector('[role="alert"]')?.textContent?.includes('New commits arrived') && mergeCalls(calls).length === 0,
-      'New commits are never merged from an older card');
-
+    await merge('New commits arrived');
     current = { viewerCanWrite: false };
-    merge.click();
-    await until(() => view.host.querySelector('[role="alert"]')?.textContent?.includes("You can't merge into owner/repository") === true,
-      'Missing permission must show a refusal');
-    assert(mergeCalls(calls).length === 0, 'Read-only users cannot submit a merge');
-
+    await merge("You can't merge into owner/repository");
+    assert(mergeCalls(calls).length === 0, 'Neither was sent');
     current = {};
-    merge.click();
-    await until(() => view.host.querySelector('[role="alert"]')?.textContent === 'Branch protection changed', 'The provider failure must appear on the card');
-    assert(!merge.disabled && view.opens() === 0, 'A failed merge remains in place and can be retried');
-
+    await merge('Branch protection changed');
     reject = false;
-    merge.click();
-    await until(() => merge.textContent === 'Merge requested', 'Retry must finish the merge');
-    assert(view.host.querySelector('[role="alert"]') === null && mergeCalls(calls).length === 2, 'Successful retry clears the earlier failure');
+    act(view.row(43)).click();
+    await view.pass();
+    await until(() => act(view.row(43)).textContent === 'Merge requested', 'The same button tries again');
+    assert(told() === '' && mergeCalls(calls).length === 2, 'The retry clears the refusal');
   }
   finally { view.dispose(); }
 }
 
-async function queuesIndividualPullsThroughTheirAccounts(): Promise<void> {
-  const pulls = [row({ workspaceId: null, accountId: 7 }), row({ id: 43, number: 43, workspaceId: 'workspace-2' }), row({ id: 44, number: 44, state: 'closed' })];
-  const calls = installBridge(pulls, { queued: true });
-  const view = mount([
-    work(pulls),
-    work([row({ id: 45, number: 45 })], { lane: 'review', next: null }),
-    work([row({ id: 46, number: 46 })], { ended: 'Done' }),
-  ]);
-  const opened: Event[] = [];
-  const onOpen = (event: Event) => opened.push(event);
-  window.addEventListener('shifting:zoom-reference', onOpen);
-  try {
-    const buttons = [...view.host.querySelectorAll<HTMLButtonElement>('.mw-merge')];
-    assert(buttons.length === 2, 'Only the two open pull requests on active ready work offer merge buttons');
-    assert(buttons[0].textContent?.includes('#42') && buttons[1].textContent?.includes('#43'), 'Each action names the pull request it merges');
-    buttons[0].click();
-    await until(() => buttons[0].textContent === 'Merge requested', 'Queue-enabled branches must report their queued merge');
-    assert(mergeCalls(calls).length === 1 && !buttons[1].disabled, 'One button merges only its own pull request');
-    assert(JSON.stringify(mergeCalls(calls)[0].args) === '[42,"owner/repository",42,"when-ready","shown-head",{"accountId":7}]',
-      'An account-only request keeps its account when queueing');
-    for (const call of calls) {
-      assert(JSON.stringify(call.args.at(-1)) === '{"accountId":7}', `${call.operation} must keep the same hosting account`);
-    }
-    buttons[1].click();
-    await until(() => buttons[1].textContent === 'Merge requested', 'The second pull request has its own merge action');
-    assert(JSON.stringify(mergeCalls(calls)[1].args) === '[43,"owner/repository",43,"when-ready","shown-head","workspace-2"]',
-      'Each linked pull request keeps its own workspace');
-    assert(opened.length === 0, 'All my work also merges in place');
-    await settle();
-  }
-  finally { window.removeEventListener('shifting:zoom-reference', onOpen); view.dispose(); }
-}
-
-async function loadsAndMergesSeparateCardsIndependently(): Promise<void> {
-  const pulls = [row(), row({ id: 47, number: 47, headSha: null, workspaceId: null, accountId: 7 })];
-  let releaseUpper = () => {};
-  let loadLower = () => {};
-  const calls = installBridge(pulls, {
-    detail: number => ({ headSha: number === 47 ? 'loaded-head' : 'shown-head' }),
-    refresh: async (number, opened) => number === 47 && opened === true
-      ? new Promise<Partial<PullRequestDetailDto>>(resolve => { loadLower = () => resolve({ headSha: 'loaded-head' }); }) : {},
-    merge: async number => { if (number === 42) await new Promise<void>(resolve => { releaseUpper = resolve; }); },
-  });
-  const view = mount(pulls.map(pull => work([pull])));
-  try {
-    const upper = button('Merge owner/repository #42', view.host);
-    const lower = button('Merge owner/repository #47', view.host);
-    assert(lower.disabled && lower.textContent?.trim() === 'Checking merge…', 'A card without a cached revision loads its own merge check');
-    assert(!upper.disabled, 'Loading one card must not disable another ready card');
-    lower.click();
-    assert(mergeCalls(calls).length === 0, 'Loading a missing revision is read-only');
-    assert(JSON.stringify(calls) === '[{"operation":"refresh","args":["owner/repository",47,null,true,{"accountId":7}]}]',
-      'The missing revision loads through its account without marking the pull request viewed');
-
-    upper.click();
-    await until(() => mergeCalls(calls).length === 1, 'The upper card can merge while the lower card loads');
-    loadLower();
-    await until(() => !lower.disabled, 'The lower card enables itself when its revision is loaded');
-    assert(upper.disabled && upper.textContent?.trim() === 'Merging…', 'The upper card remains in flight independently');
-    lower.click();
-    await until(() => lower.textContent === 'Merge requested', 'The lower card merges without waiting for the upper card');
-    assert(JSON.stringify(mergeCalls(calls)[1].args) === '[47,"owner/repository",47,"default","loaded-head",{"accountId":7}]',
-      'The lower card merges only its loaded revision through its own account');
-    assert(upper.textContent?.trim() === 'Merging…' && view.opens() === 0, 'The second action leaves the first request and board in place');
-    releaseUpper();
-    await until(() => upper.textContent === 'Merge requested', 'The upper card finishes independently');
-    assert(lower.disabled, 'Completing the upper card cannot re-enable the lower card after its merge');
-  }
-  finally { releaseUpper(); view.dispose(); }
-}
-
-async function retriesMissingRevisionAndRejectsLaterCommits(): Promise<void> {
-  const pull = row({ headSha: null });
+async function keepsEachPullsAccountAndRevision(): Promise<void> {
   let failed = true;
-  let currentHead = 'loaded-head';
-  const calls = installBridge([pull], {
-    detail: () => ({ headSha: currentHead }),
-    refresh: async (_number, opened) => {
-      if (opened === true && failed) throw new Error("Could not load merge status");
-      return { headSha: currentHead };
-    },
+  const calls = installBridge([row(44, { ...READY, workspaceId: null, accountId: 7 }), row(45, { ...READY, headSha: null })], {
+    queued: true,
+    refresh: async (_number, opened) => { if (opened === true && failed) throw new Error('Could not load the pull request'); return {}; },
   });
-  const view = mount([work([pull])]);
+  const view = await mount();
   try {
-    const merge = button('Merge owner/repository #42', view.host);
-    await until(() => view.host.querySelector('[role="alert"]') !== null, 'A failed merge check must show its error');
-    assert(!merge.disabled && merge.textContent?.trim() === 'Retry merge check', 'A failed load offers a local retry');
-    assert(view.host.querySelector('[role="alert"]')?.textContent === 'Could not load merge status', 'The load error is readable');
+    act(view.row(44)).click();
+    act(view.row(45)).click();
+    await view.pass();
+    await until(() => act(view.row(44)).textContent === 'Merge requested', 'A branch with a queue reports the request');
+    assert(JSON.stringify(mergeCalls(calls).map(call => call.args)) === '[[44,"owner/repository",44,"when-ready","shown-head",{"accountId":7}]]', 'It goes through its own account');
+    await until(() => view.row(45).querySelector('[role="alert"]')?.textContent === 'Could not load the pull request', 'One without a known commit fails on its own row');
     failed = false;
-    merge.click();
-    await until(() => merge.textContent === 'Merge · no conflicts', 'Retry loads the missing revision');
-    assert(mergeCalls(calls).length === 0 && view.host.querySelector('[role="alert"]') === null, 'Retry only reads; merging still needs its own click');
-    currentHead = 'new-head';
-    merge.click();
-    await until(() => view.host.querySelector('[role="alert"]')?.textContent?.includes('New commits arrived') === true,
-      'New commits after loading must require another review');
-    assert(mergeCalls(calls).length === 0 && view.opens() === 0, 'Hydrating a card preserves the stale-revision guard');
+    act(view.row(45)).click();
+    await view.pass();
+    await until(() => mergeCalls(calls).length === 2, 'It loads its commit at the click');
+    assert(JSON.stringify(mergeCalls(calls)[1].args) === '[45,"owner/repository",45,"when-ready","shown-head","workspace-1"]', 'And merges just that commit');
+  }
+  finally { view.dispose(); }
+}
+
+const THREAD = () => timelineActivity({ actor: 'riley', timestamp: ago(40) }, { path: 'src/client/RetryPolicy.java', line: 42, resolved: false,
+  comments: [timelineComment({ remoteId: 99, actor: 'riley', body: 'Can the wait stop at 30 seconds?', timestamp: ago(40) })] });
+
+async function repliesWhereItWasAsked(): Promise<void> {
+  const calls = installBridge([row(46, { latestActivity: said('riley', 'Can the wait stop at 30 seconds?', 40, 'review_thread') })], { detail: () => ({ recentActivity: [THREAD()] }) });
+  const view = await mount();
+  try {
+    act(view.row(46)).click();
+    await until(() => view.host.querySelector('.mw-panel textarea') !== null, 'Reply opens the details with the question');
+    await settle();
+    const box = element<HTMLTextAreaElement>('.mw-panel textarea', view.host);
+    assert(document.activeElement === box, 'The caret waits in the reply box');
+    assert(view.host.querySelector('.mw-ask__text')?.textContent?.includes('Can the wait stop at 30 seconds?') === true, 'The question shows above it');
+    assert(view.host.querySelector('.mw-posts')?.textContent === 'Posts on GitHub as morgan', 'It says where the words go');
+    changeInput(box, 'Yes, it stops at 30 seconds now.');
+    await settle();
+    [...view.host.querySelectorAll<HTMLButtonElement>('.mw-panel .comment-box button, .mw-panel button')].findLast(each => each.textContent === 'Reply' && !each.disabled)?.click();
+    await until(() => calls.some(call => call.operation === 'reply'), 'The reply is posted');
+    assert(JSON.stringify(calls.find(call => call.operation === 'reply')?.args) === '["owner/repository",46,99,"Yes, it stops at 30 seconds now.","workspace-1"]', `It answers that comment: ${JSON.stringify(calls.find(call => call.operation === 'reply'))}`);
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    await settle();
+    assert(view.host.querySelector('.mw-panel') === null, 'Escape closes the details');
+  }
+  finally { view.dispose(); }
+}
+
+const ticket = (number: number, title: string, status: JiraIssue['status'], extra: Partial<JiraIssue> = {}): JiraIssue =>
+  ({ ...jiraIssue, id: String(number), key: `ENG-${number}`, title, status, updatedAt: ago(number), ...extra });
+const TO_DO = { id: 'todo', name: 'To do', category: 'new' } as const;
+const IN_PROGRESS = { id: 'progress', name: 'In progress', category: 'indeterminate' } as const;
+const IN_REVIEW = { id: 'review', name: 'In review', category: 'indeterminate' } as const;
+const DONE = { id: 'done', name: 'Done', category: 'done' } as const;
+const TASKED = (id: string, issue: string, number: number, state: string): AgentTaskDto => ({ ...previewTask('workspace-1', id), title: `Work on ${issue}`,
+  jiraSource: { ...previewTask('workspace-1', id).jiraSource, cloudId: 'site', issueId: issue }, pullRequest: { number, title: `Work on ${issue}`, state, draft: false } }) as AgentTaskDto;
+
+type Jira = { tickets: JiraIssue[]; connections?: JiraConnection[]; bridge?: Partial<Bridge>; tasks?: AgentTaskDto[]; rows?: PullRequestDto[]; comments?: JiraIssueDetail['comments'] };
+
+function installJira({ tickets, connections = [jiraConnection], bridge, tasks, rows = [], comments }: Jira) {
+  const calls: { operation: string; args: unknown[] }[] = [];
+  const record = (operation: string, ...args: unknown[]) => { calls.push({ operation, args }); };
+  const held = { tickets, connections };
+  const detail = (id: string) => {
+    const issue = held.tickets.find(each => each.id === id);
+    assert(issue !== undefined, `Ticket ${id} is listed`);
+    return { ...jiraDetail(issue), ...comments === undefined ? {} : { comments } };
+  };
+  installBridge(rows, { tasks, bridge: {
+    listJiraConnections: async () => held.connections,
+    listJiraBoards: async () => [{ id: 828, name: 'Connectors', type: 'scrum' }],
+    listJiraSprints: async () => [{ id: 11, name: 'Sprint 31', state: 'active', startDate: null, endDate: null }, { id: 12, name: 'Sprint 32', state: 'future', startDate: null, endDate: null }],
+    listJiraIssues: async (query, refresh) => { record('issues', query, refresh); return { issues: held.tickets, fetchedAt: ago(120), error: null, nextPageToken: null }; },
+    getJiraIssue: async location => detail(location.issueId),
+    transitionJiraIssue: async (location, id, fields, version) => {
+      record('move', location.issueId, id, fields, version);
+      const to = detail(location.issueId).transitions.find(each => each.id === id)?.to ?? DONE;
+      held.tickets = held.tickets.map(each => each.id === location.issueId ? { ...each, status: to } : each);
+      return detail(location.issueId);
+    },
+    commentJiraIssue: async (location, body) => { record('comment', location.issueId, body); return detail(location.issueId); },
+    openInAppBrowser: async url => { record('open', url); },
+    ...bridge,
+  } });
+  return { calls, held };
+}
+
+const ticketRow = (host: HTMLElement, key: string) => {
+  const found = [...host.querySelectorAll<HTMLElement>('.mw-row')].find(each => each.querySelector('.mw-row__ref')?.textContent === key);
+  assert(found !== undefined, `${key} has a row`);
+  return found;
+};
+const statusButton = (host: HTMLElement, key: string) => element<HTMLButtonElement>('.jira-status-button', ticketRow(host, key), 'The ticket shows its status');
+const picks = (host: HTMLElement, text: string) => {
+  const found = [...host.querySelectorAll<HTMLButtonElement>('.jira-pop .jira-menu__item')].find(each => each.textContent?.includes(text));
+  assert(found !== undefined, `The menu offers ${text}`);
+  return found;
+};
+
+async function movesTicketsFromTheList(): Promise<void> {
+  let refuse = true;
+  const { calls, held } = installJira({
+    tickets: [ticket(1, 'Read nested types', TO_DO), ticket(2, 'Reduce metadata calls', IN_REVIEW), ticket(3, 'Keep column names', IN_PROGRESS), ticket(4, 'Handle empty partitions', DONE, { completedAt: ago(4) })],
+    tasks: [TASKED('task-2', '2', 52, 'open'), TASKED('task-3', '3', 53, 'merged')],
+    rows: [row(52, { requestedReviewers: ['sam'] }), row(53, { state: 'merged', mergedAt: ago(3) })],
+  });
+  const move = window.bridge.transitionJiraIssue;
+  window.bridge.transitionJiraIssue = async (location, id, fields, version) => {
+    if (id === 'done' && refuse) { calls.push({ operation: 'refused', args: [fields] }); throw new Error('A resolution is not allowed here.'); }
+    return move(location, id, fields, version);
+  };
+  const view = await mount('#/jira');
+  const { host } = view;
+  const alert = () => ticketRow(host, 'ENG-1').querySelector('[role="alert"]')?.textContent ?? '';
+  try {
+    assert(button('Jira', host).getAttribute('aria-selected') === 'true', 'The Jira address opens its tab');
+    const counted = await statuses(host);
+    assert(counted === 'Needs you1,In review1,No pull request yet1,Done1', `Tickets stand in the same groups: ${counted}`);
+    assert(ticketRow(host, 'ENG-3').querySelector('.mw-row__note')?.textContent === 'repository #53 is merged. The ticket still says In progress.', 'A ticket left behind says why it needs you');
+    assert(ticketRow(host, 'ENG-2').querySelector('.mw-row__pull')?.textContent === 'repository #52 · Waiting on sam', 'A ticket in review names its pull request');
+    const query = calls.filter(call => call.operation === 'issues').at(-1)?.args[0] as JiraQuery;
+    assert(query.mine && query.boardId === null && query.sprintId === null && !query.completed, 'It starts with the tickets assigned to the viewer');
+
+    statusButton(host, 'ENG-1').click();
+    await until(() => host.querySelector('.jira-status-menu .jira-menu__item') !== null, 'The menu lists the moves Jira allows');
+    picks(host, 'In progress').click();
+    await until(() => statusButton(host, 'ENG-1').textContent === 'In progress', 'The ticket moves in the list');
+    assert(JSON.stringify(calls.find(call => call.operation === 'move')?.args.slice(0, 3)) === '["1","start",{}]', 'Jira gets that move');
+
+    statusButton(host, 'ENG-1').click();
+    await until(() => host.querySelector('.jira-status-menu .jira-menu__item') !== null, 'It opens again');
+    picks(host, 'Mark done').click();
+    await settle();
+    assert(host.querySelector('.jira-status-menu')?.textContent?.includes('Jira asks before Done') === true && calls.every(call => call.operation !== 'refused'), 'A move that needs more asks in the same menu');
+    const resolution = element<HTMLSelectElement>('.jira-transition-form select', host);
+    resolution.value = '1';
+    resolution.dispatchEvent(new Event('change', { bubbles: true }));
+    await settle();
+    button('Mark done', element('.jira-transition-form', host)).click();
+    await until(() => alert() === 'Jira said no: A resolution is not allowed here.', `The row says why Jira refused, not ${alert()}`);
+    assert(statusButton(host, 'ENG-1').textContent === 'In progress', 'Its status goes back');
+    refuse = false;
+
+    act(ticketRow(host, 'ENG-3')).click();
+    await settle();
+    assert(act(ticketRow(host, 'ENG-3')).textContent === 'Undo', 'Moving to Done waits, with Undo');
+    act(ticketRow(host, 'ENG-3')).click();
+    await settle();
+
+    element<HTMLButtonElement>('.jira-from .jira-chip-button', host).click();
+    await settle();
+    const board = element<HTMLSelectElement>('.jira-from__menu select', host);
+    board.value = '828';
+    board.dispatchEvent(new Event('change', { bubbles: true }));
+    await until(() => calls.some(call => call.operation === 'issues' && (call.args[0] as JiraQuery).boardId === 828), 'A board picks its own tickets');
+    held.tickets = [];
+    button('Refresh tickets', host).click();
+    await until(() => host.querySelector('.mw-none')?.textContent?.startsWith('No tickets for you in Connectors') === true, 'An empty board says which one');
+    button('Show everyone’s', host).click();
+    await until(() => calls.some(call => call.operation === 'issues' && !(call.args[0] as JiraQuery).mine && !(call.args[0] as JiraQuery).coassigned), 'It offers the others on that board');
+  }
+  finally { view.dispose(); }
+}
+
+async function readsAndAnswersATicket(): Promise<void> {
+  const asked = ticket(7, 'Preserve partition filters', IN_PROGRESS, { latestActivity: { kind: 'COMMENTED', at: ago(7), actor: { accountId: 'sam', displayName: 'Sam Rivera', avatarUrl: null }, note: 'Should nulls match?' } as JiraIssue['latestActivity'] });
+  const { calls } = installJira({ tickets: [{ ...asked, latestActivity: undefined }], bridge: {
+    listJiraAttention: async () => [asked],
+    refreshJiraIssueByKey: async (_connection, _cloud, key) => { if (key === 'OPS-404') throw new Error('No such ticket.'); return ticket(9001, 'Elsewhere', TO_DO, { key }); },
+  } });
+  const view = await mount('#/jira');
+  const { host } = view;
+  try {
+    await until(() => ticketRow(host, 'ENG-7').querySelector('.mw-row__note')?.textContent === 'Sam Rivera Should nulls match?', 'A question on a ticket shows in its row');
+    act(ticketRow(host, 'ENG-7')).click();
+    await until(() => host.querySelector('.mw-panel .jira-comments textarea') !== null && document.activeElement === host.querySelector('.mw-panel .jira-comments textarea'), 'Reply opens the ticket with the caret in its comment box');
+    assert(host.querySelector('.jira-beside')?.textContent?.includes('Alex Chen') === true, 'The ticket shows who has it');
+    changeInput(element<HTMLTextAreaElement>('.mw-panel .jira-comments textarea', host), 'Yes, they match.');
+    await settle();
+    button('Comment', element('.mw-panel', host)).click();
+    await until(() => calls.some(call => call.operation === 'comment'), 'The answer is posted on the ticket');
+    assert(JSON.stringify(calls.find(call => call.operation === 'comment')?.args) === '["7","Yes, they match."]', 'With just those words');
+
+    await finding(host, 'OPS-404');
+    const box = element<HTMLInputElement>('.mw-find input', host);
+    button('Find OPS-404 in Jira', host).click();
+    await until(() => host.querySelector('.mw-elsewhere [role="alert"]')?.textContent === 'No such ticket.', 'A key Jira does not know says so');
+    changeInput(box, 'https://example.atlassian.net/browse/OPS-9001');
+    await settle();
+    box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await until(() => view.opens() === 1, 'A link opens its ticket wherever it is');
+    window.location.hash = jiraRoute({ connectionId: 'connection', cloudId: 'site', issueId: '7' });
+    await until(() => view.opens() === 2, 'So does the address of a ticket');
+  }
+  finally { view.dispose(); }
+}
+
+async function connectsAndSignsInAgain(): Promise<void> {
+  const pending: JiraConnection = { ...jiraConnection, id: 'new', state: 'pending', sites: [], authorizationUrl: 'https://auth.example.com/start' };
+  const opened: string[] = [];
+  const { held } = installJira({ tickets: [ticket(1, 'Read nested types', TO_DO)], connections: [], bridge: {
+    getJiraConfig: async () => ({ configured: true }) as Awaited<ReturnType<Bridge['getJiraConfig']>>,
+    connectJira: async () => { held.connections = [pending]; return pending; },
+    refreshJiraConnection: async () => pending,
+    reconnectJira: async () => ({ ...jiraConnection, state: 'pending', authorizationUrl: 'https://auth.example.com/again' }),
+    disconnectJira: async () => { held.connections = []; },
+    openInAppBrowser: async url => { opened.push(url); },
+  } });
+  const view = await mount('#/jira');
+  const { host } = view;
+  try {
+    assert(host.querySelector('.jira-start h2')?.textContent === 'See your Jira tickets here' && host.querySelector('.mw-strip') === null, 'Without Jira the tab says what connecting brings');
+    button('Connect Jira', host).click();
+    await until(() => host.querySelector('.jira-start h2')?.textContent === 'Finish signing in to Jira', 'It waits for the browser');
+    assert(opened.join() === 'https://auth.example.com/start', 'The sign-in page opens once');
+    button('Cancel', host).click();
+    await until(() => host.querySelector('.jira-start h2')?.textContent === 'See your Jira tickets here', 'Cancel goes back');
+
+    held.connections = [{ ...jiraConnection, state: 'error' }];
+    notifyJiraChanged();
+    await until(() => host.querySelector('.jira-out')?.textContent?.startsWith('Jira signed you out. Tickets are from') === true && host.querySelector('.mw-row') !== null, 'Signed out keeps the last tickets');
+    assert(statusButton(host, 'ENG-1').disabled, 'And nothing can be written');
+    button('Sign in again', host).click();
+    await until(() => opened.at(-1) === 'https://auth.example.com/again', 'One click signs in again');
+
+    held.connections = [];
+    notifyJiraChanged();
+    await until(() => host.querySelector('.jira-start') !== null, 'Removing the account brings the first screen back');
+    button('Hide this tab', host).click();
+    await settle();
+    assert([...host.querySelectorAll('[role="tab"]')].every(tab => tab.textContent !== 'Jira') && button('All', host).getAttribute('aria-selected') === 'true', 'Someone without Jira can put the tab away');
+  }
+  finally { view.dispose(); }
+}
+
+const pick = async (host: HTMLElement, name: string, value: string) => {
+  const select = [...host.querySelectorAll('.jira-from__menu label')].find(each => each.textContent?.startsWith(name))?.querySelector('select');
+  assert(select !== null && select !== undefined, `The menu has ${name}`);
+  await until(() => [...select.options].some(option => option.value === value), `${name} lists ${value}`);
+  select.value = value;
+  select.dispatchEvent(new Event('change', { bubbles: true }));
+  await settle();
+};
+const scopeButton = (host: HTMLElement) => element<HTMLButtonElement>('[aria-label="Choose the board and sprint"]', host);
+
+async function picksWhereTicketsComeFrom(): Promise<void> {
+  const moved: unknown[][] = [];
+  const { calls } = installJira({ tickets: [ticket(1, 'Read nested types', TO_DO)], bridge: {
+    moveJiraIssue: async (location, sprintId, boardId) => { moved.push([location.issueId, sprintId, boardId]); return jiraDetail(ticket(1, 'Read nested types', TO_DO)); },
+  } });
+  const reads = () => calls.filter(call => call.operation === 'issues').map(call => call.args[0] as JiraQuery);
+  const scoped = (expected: string) => until(() => { const query = reads().at(-1); return query !== undefined && [query.boardId, query.sprintId, query.mine, query.coassigned].join() === expected; }, `The tickets are read for ${expected}`);
+  let view = await mount('#/jira');
+  try {
+    await scoped(',,true,false');
+    scopeButton(view.host).click();
+    await settle();
+    await pick(view.host, 'Sprint', '11');
+    await scoped(',11,true,false');
+    await pick(view.host, 'Board', '828');
+    await scoped('828,11,true,false');
+    await pick(view.host, 'Board', '');
+    await scoped(',11,true,false');
+    await pick(view.host, 'Board', '828');
+    element<HTMLButtonElement>('[aria-label="Whose tickets: Assigned to me"]', view.host).click();
+    await settle();
+    picks(view.host, 'Assigned or co-assigned to me').click();
+    await scoped('828,11,true,true');
+  }
+  finally { view.dispose(); }
+
+  calls.length = 0;
+  view = await mount('#/jira', true);
+  try {
+    await until(() => scopeButton(view.host).textContent === 'Connectors, Sprint 31', 'The page opens on the board and sprint last picked');
+    assert(reads().length > 0 && reads().every(query => query.boardId === 828 && query.sprintId === 11 && query.coassigned), 'It reads nothing else first');
+    element<HTMLButtonElement>('.mw-row__hit', ticketRow(view.host, 'ENG-1')).click();
+    await until(() => view.host.querySelector('select[aria-label="Sprint"]') !== null, 'The ticket shows its sprint');
+    const sprint = element<HTMLSelectElement>('select[aria-label="Sprint"]', view.host);
+    assert(sprint.value === '11', 'The one it is listed in');
+    sprint.value = 'backlog';
+    sprint.dispatchEvent(new Event('change', { bubbles: true }));
+    await until(() => JSON.stringify(moved) === '[["1",null,828]]', `It moves to the backlog of that board: ${JSON.stringify(moved)}`);
+  }
+  finally { view.dispose(); }
+}
+
+/** What a site answers after another one was picked is not shown. */
+async function ignoresTheSiteLeftBehind(): Promise<void> {
+  const other: JiraConnection = { ...jiraConnection, id: 'other', sites: [{ id: 'other-site', name: 'Engineering', url: 'https://another.atlassian.net' }] };
+  const here = ticket(1, 'Read nested types', TO_DO);
+  const there = ticket(2, 'Ticket on the other site', TO_DO, { connectionId: 'other', cloudId: 'other-site' });
+  for (const answer of ['found', 'moved', 'refused'] as const) {
+    const found = Promise.withResolvers<JiraIssue>();
+    const move = Promise.withResolvers<JiraIssueDetail>();
+    const reads: string[] = [];
+    installJira({ tickets: [here], connections: [jiraConnection, other], bridge: {
+      listJiraIssues: async query => { reads.push(query.connectionId); return { issues: [query.connectionId === 'other' ? there : here], fetchedAt: ago(1), error: null, nextPageToken: null }; },
+      refreshJiraIssueByKey: () => found.promise,
+      transitionJiraIssue: () => move.promise,
+    } });
+    const view = await mount('#/jira');
+    const { host } = view;
+    try {
+      if (answer === 'found') {
+        await finding(host, 'OPS-1');
+        button('Find OPS-1 in Jira', host).click();
+        await settle();
+        await finding(host, '');
+      }
+      else {
+        statusButton(host, 'ENG-1').click();
+        await until(() => host.querySelector('.jira-status-menu .jira-menu__item') !== null, 'The menu lists the moves');
+        picks(host, 'In progress').click();
+      }
+      await settle();
+      scopeButton(host).click();
+      await settle();
+      await pick(host, 'Site', 'other/other-site');
+      await until(() => host.querySelector('.mw-row__ref')?.textContent === 'ENG-2', 'The other site lists its own tickets');
+      await settle();
+      reads.length = 0;
+      if (answer === 'found') found.resolve(ticket(9, 'Late', TO_DO));
+      else if (answer === 'moved') move.resolve(jiraDetail({ ...here, status: IN_PROGRESS }));
+      else move.reject(new Error('Too late.'));
+      await settle();
+      await settle();
+      assert(view.opens() === 0 && [...host.querySelectorAll('.mw-row__ref')].map(each => each.textContent).join() === 'ENG-2' && host.querySelector('.mw-list [role="alert"]') === null, `Nothing of the old site shows once it ${answer}`);
+      assert(!reads.includes('connection'), 'Nor is it read again');
+    }
+    finally { view.dispose(); }
+  }
+}
+
+async function loadsMoreFinishedTickets(): Promise<void> {
+  const finished = [1, 2, 3].map(number => ticket(number, `Finished ${number}`, DONE, { completedAt: ago(number) }));
+  let fail = true;
+  let slow: PromiseWithResolvers<void> | null = null;
+  let broken = true;
+  const { held } = installJira({ tickets: [], bridge: {
+    listJiraIssues: async (query, refresh) => {
+      if (broken) { if (refresh) throw new Error('Jira could not be reached.'); return { issues: [], fetchedAt: null, error: null, nextPageToken: null }; }
+      if (!query.completed) return { issues: [ticket(7, 'Still open', TO_DO), finished[0]], fetchedAt: ago(1), error: null, nextPageToken: null };
+      if (query.nextPageToken === undefined) return { issues: finished.slice(0, 1), fetchedAt: ago(1), error: null, nextPageToken: 'next/token + value' };
+      assert(query.nextPageToken === 'next/token + value', 'The next page is asked for as Jira named it');
+      if (fail) { fail = false; throw new Error('That page could not be loaded.'); }
+      await slow?.promise;
+      return { issues: finished, fetchedAt: ago(1), error: null, nextPageToken: null };
+    },
+  } });
+  const view = await mount('#/jira');
+  const { host } = view;
+  const listed = () => [...host.querySelectorAll('.mw-row__ref')].map(each => each.textContent).join();
+  const done = () => filter(host, 'Status').textContent === 'Done' ? choose(host, 'Status', 'Any status') : choose(host, 'Status', 'Done');
+  const more = () => button('Load more tickets', host);
+  try {
+    await until(() => host.querySelector('.mw-none')?.textContent?.includes('Jira could not be reached.') === true, 'A failed first read says why');
+    broken = false;
+    held.connections = [{ ...jiraConnection, state: 'error' }];
+    notifyJiraChanged();
+    await until(() => host.querySelector('.jira-out') !== null, 'The account signs out');
+    held.connections = [jiraConnection];
+    notifyJiraChanged();
+    await until(() => listed() === 'ENG-7' && host.querySelector('.jira-out') === null, `Signing in again reads the tickets: ${listed()}`);
+
+    await done();
+    await until(() => listed() === 'ENG-1' && !more().disabled, 'Done lists the newest finished tickets');
+    more().click();
+    await until(() => host.querySelector('.mw-list > [role="alert"]')?.textContent === 'That page could not be loaded.', 'A page that fails says so');
+    assert(listed() === 'ENG-1' && !more().disabled, 'What was listed stays, to try again');
+    slow = Promise.withResolvers<void>();
+    more().click();
+    await settle();
+    assert(button('Loading…', host).disabled, 'One page is asked for once');
+    await done();
+    await until(() => listed() === 'ENG-7', 'Finished tickets fold again');
+    slow.resolve();
+    await settle();
+    await settle();
+    assert(listed() === 'ENG-7' && (await statuses(host)).includes('Done1'), 'A late page does not join a list left behind');
+    slow = null;
+    await done();
+    await until(() => host.querySelector('.mw-more') !== null && !more().disabled, 'Done starts from its first page');
+    more().click();
+    await until(() => listed() === 'ENG-1,ENG-2,ENG-3' && host.querySelector('.mw-more') === null, 'The last page ends the list');
+  }
+  finally { view.dispose(); }
+}
+
+/** A failing pull request's own task fixes it, unless the user takes that back in time. */
+async function startsAFixWithUndo(): Promise<void> {
+  const fixed: string[] = [];
+  const day = { day: '2026-01-01', generatedAt: ago(1), items: [], calendar: null, stepUp: null, lesson: null, lessons: {}, stories: {}, reads: {},
+    waiting: [{ group: 'work', checks: 'failing', fixable: true, chore: false, item: { ref: 'pr:owner/repository#1', reason: 'unfinished', action: 'open', title: 'Change 1', why: 'Checks failing', target: { kind: 'PULL', repo: 'owner/repository', number: 1 } } }] };
+  installBridge([row(1, { ciStatus: 'FAILING' }), row(2, { ciStatus: 'FAILING' })], { bridge: {
+    getAgendaToday: async () => day as unknown as Awaited<ReturnType<Bridge['getAgendaToday']>>,
+    fixAgendaItem: async ref => { fixed.push(ref); return day as unknown as Awaited<ReturnType<Bridge['fixAgendaItem']>>; },
+  }, detail: () => ({ checkRuns: ['failing', 'cancelled', 'successful'].map(category => ({ name: category, category })) as PullRequestDetailDto['checkRuns'] }) });
+  const view = await mount();
+  try {
+    await until(() => act(view.row(1)).textContent === 'Fix it', 'A pull request with a task that can fix it offers that');
+    assert(act(view.row(2)).textContent === 'See why', 'Another only shows why');
+    assert(getComputedStyle(act(view.row(1))).fontWeight === '400', 'Its buttons are not bold');
+    element<HTMLButtonElement>('.mw-row__hit', view.row(1)).click();
+    await until(() => view.host.querySelector('.mw-panel')?.textContent?.includes('2 failing, 1 passed') === true, 'The details count a cancelled check as failing, as the list does');
+    act(view.row(1)).click();
+    await settle();
+    assert(act(view.row(1)).textContent === 'Undo' && view.row(1).querySelector('.mw-row__state')?.textContent === 'Starting the fix', 'It waits, with Undo in its place');
+    act(view.row(1)).click();
+    await settle();
+    assert(act(view.row(1)).textContent === 'Fix it' && fixed.length === 0, 'Undo takes it back before anything happens');
+    act(view.row(1)).click();
+    await view.pass();
+    await until(() => act(view.row(1)).textContent === 'Fix started', `Then it says so: ${act(view.row(1)).textContent}`);
+    assert(fixed.join() === 'pr:owner/repository#1', `It ran once: ${fixed.join()}`);
+  }
+  finally { view.dispose(); }
+}
+
+/** With the work list open, or a web page beside the app, a title still reads and nothing runs past the edge. */
+async function fitsANarrowWindow(): Promise<void> {
+  const long = 'Push down aggregations over nested columns when every partition has statistics for the projected fields';
+  installBridge([row(1, { title: long, latestActivity: said('riley', long, 1) }), row(2, { title: long, ...READY }), row(3, { title: long, requestedReviewers: ['sam', 'riley'], updatedAt: ago(300 * 24 * 60) })]);
+  const view = await mount();
+  try {
+    for (const width of [1100, 900, 760, 480]) {
+      view.host.style.right = 'auto';
+      view.host.style.width = `${width}px`;
+      for (const open of [false, true]) {
+        if (open) element<HTMLButtonElement>('.mw-row__hit', view.row(1)).click();
+        await settle();
+        const list = element<HTMLElement>('.mw-list', view.host);
+        const state = `${width}px${open ? ' with details' : ''}`;
+        assert(list.scrollWidth <= list.clientWidth, `The list scrolls sideways at ${state}: ${list.scrollWidth}/${list.clientWidth}`);
+        for (const each of view.host.querySelectorAll<HTMLElement>('.mw-row')) {
+          const title = element('.mw-row__title .mw-cut', each).getBoundingClientRect().width;
+          assert(title >= 120, `A title reads at ${state}, not ${Math.round(title)}px of it`);
+          const edge = each.getBoundingClientRect().right;
+          assert([...each.children].every(part => part.getBoundingClientRect().right <= edge + 1), `A row keeps its parts inside at ${state}`);
+        }
+        if (open) element<HTMLButtonElement>('.mw-row__hit', view.row(1)).click();
+      }
+    }
   }
   finally { view.dispose(); }
 }
 
 export function run() {
   return runScenarios([
-    ['clears empty filters', clearsEmptyFilters],
-    ['merges once without opening', mergesOnlyOnceWithoutOpening],
-    ['refuses stale or blocked work and retries failures', refusesChangedOrBlockedPullsAndRetries],
-    ['queues individual pull requests through their accounts', queuesIndividualPullsThroughTheirAccounts],
-    ['loads and merges separate cards independently', loadsAndMergesSeparateCardsIndependently],
-    ['retries a missing revision and rejects later commits', retriesMissingRevisionAndRejectsLaterCommits],
+    ['starts a fix with Undo', startsAFixWithUndo],
+    ['fits a narrow window', fitsANarrowWindow],
+    ['moves tickets from the list', movesTicketsFromTheList],
+    ['reads and answers a ticket', readsAndAnswersATicket],
+    ['connects Jira and signs in again', connectsAndSignsInAgain],
+    ['picks the board, sprint and person tickets come from', picksWhereTicketsComeFrom],
+    ['ignores answers from the site left behind', ignoresTheSiteLeftBehind],
+    ['loads more finished tickets', loadsMoreFinishedTickets],
+    ['groups and filters by status', groupsAndFiltersByStatus],
+    ['filters by when it last changed', filtersByWhenItLastChanged],
+    ['merges once after its wait, with Undo', mergesOnceAfterItsWait],
+    ['refuses what changed and retries', refusesWhatChangedAndRetries],
+    ['keeps each pull request’s account and commit', keepsEachPullsAccountAndRevision],
+    ['replies where it was asked', repliesWhereItWasAsked],
   ]);
 }
 
+/** One of everything the page shows, with names as long as real ones. */
 export async function showPreview(): Promise<void> {
+  const long = 'Push down aggregations over nested columns when every partition has statistics for the projected fields';
+  const running = (id: string, number: number, title: string): AgentTaskDto => ({ ...previewTask('workspace-1', id), title, mutationClaim: { kind: 'TURN', ownerId: 'turn', acquiredAt: ago(6) },
+    pullRequest: { number, title, state: 'open', draft: false } });
+  installBridge([
+    row(24, { title: 'Stop doubling the retry wait after an hour', latestActivity: said('riley', 'Can the wait stop at 30 seconds? Ten minutes is long for a client that polls.', 24, 'review_thread'), reviewDecision: 'CHANGES_REQUESTED', additions: 214, deletions: 38 }),
+    row(31, { title: long, ciStatus: 'FAILING', failingChecks: ['build', 'lint'] }),
+    row(33, { title: 'Reuse one HTTP client for every catalog', mergeable: false, mergeableState: 'dirty' }),
+    row(35, { title: 'Read partition statistics in batches' }),
+    row(42, { title: 'Improve query planning', ...READY }), row(43, { title: 'Reduce repeated metadata reads', ...READY }),
+    ...Array.from({ length: 9 }, (_, index) => row(60 + index, { title: index === 0 ? long : `Keep column order in the reader, part ${index}`, requestedReviewers: ['sam', 'riley', 'kim', 'lee'].slice(0, index % 5) })),
+    row(80, { title: 'Add query diagnostics', draft: true }), row(81, { title: 'Try the new planner rule', draft: true }),
+    ...Array.from({ length: 12 }, (_, index) => row(1000 + index * 1500, { title: `Handle empty result sets ${index}`, state: 'merged', mergedAt: ago(1000 + index * 1500) })),
+    row(9000, { title: 'Split the scheduler', state: 'closed' }),
+  ], {
+    tasks: [running('task-1', 35, 'Read partition statistics in batches')],
+    detail: number => number === 24 ? { recentActivity: [THREAD(), timelineActivity({ actor: 'sam', eventType: 'commented', remoteId: 7, timestamp: ago(90), body: 'Does this need a config flag, or is the new limit fine for everyone?' })],
+      reviewers: [{ login: 'riley', avatarUrl: null, state: 'CHANGES_REQUESTED' }, { login: 'sam', avatarUrl: null, state: 'PENDING' }] as PullRequestDetailDto['reviewers'],
+      checkRuns: Array.from({ length: 14 }, (_, index) => ({ name: `check ${index}`, category: 'successful' })) as PullRequestDetailDto['checkRuns'] } : {},
+  });
   document.body.style.margin = '0';
   document.body.style.background = 'var(--background)';
-  mount([
-    work([row({ id: 1, number: 1, title: 'Add query diagnostics' })], { lane: 'progress', next: null }),
-    work([row({ id: 2, number: 2, title: 'Improve result caching', reviewDecision: null })], { lane: 'review', next: null }),
-    work([row({ id: 3, number: 3, title: 'Handle empty result sets', ciStatus: 'FAILING', reviewDecision: null })], { lane: 'needs', next: 'Fix the failing checks' }),
-    work([row()]),
-    work([row({ id: 43, number: 43, title: 'Reduce repeated metadata reads' })]),
-  ]);
+  const view = await mount();
+  element<HTMLButtonElement>('.mw-row__hit', view.row(24)).click();
+  await until(() => view.host.querySelector('.mw-panel textarea') !== null, 'The details show');
+  await settle();
+}
+
+/** The Jira tab with a ticket beside it, signed out, or before an account is connected. */
+export async function showJira(which: 'list' | 'out' | 'start'): Promise<void> {
+  document.body.innerHTML = '';
+  const long = 'Push down aggregations over nested columns when every partition has statistics for the projected fields';
+  installJira({
+    connections: which === 'start' ? [] : [{ ...jiraConnection, state: which === 'out' ? 'error' : 'connected' }],
+    tickets: [ticket(11, 'Keep column names after a rename', IN_PROGRESS, { assignee: { accountId: 'me', displayName: 'Alex Chen', avatarUrl: null } }), ticket(12, long, IN_REVIEW), ticket(13, 'Reduce repeated metadata reads', IN_REVIEW),
+      ticket(14, 'Read nested types', TO_DO), ticket(15, long, TO_DO, { type: 'Bug' }), ticket(16, 'Support an upper bound', IN_PROGRESS), ticket(17, 'Handle empty partitions', DONE, { completedAt: ago(17) })],
+    tasks: [TASKED('task-11', '11', 51, 'merged'), TASKED('task-12', '12', 52, 'open'), TASKED('task-13', '13', 53, 'open'), { ...TASKED('task-16', '16', 56, 'open'), mutationClaim: { kind: 'TURN', ownerId: 'turn', acquiredAt: ago(6) } }],
+    rows: [row(51, { state: 'merged', mergedAt: ago(3) }), row(52, { requestedReviewers: ['sam'] }), row(53, { reviewDecision: 'CHANGES_REQUESTED', latestActivity: said('riley', 'Can this read one partition at a time?', 13, 'review_thread') }), row(56)],
+  });
+  const view = await mount('#/jira');
+  if (which === 'list') {
+    element<HTMLButtonElement>('.mw-row__hit', ticketRow(view.host, 'ENG-12')).click();
+    await until(() => view.host.querySelector('.mw-panel .jira-comments textarea') !== null, 'The ticket shows');
+  }
   await settle();
 }

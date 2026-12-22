@@ -18,7 +18,7 @@ import type { AppNavigationTarget } from '../appNavigation';
 import { createPreviewBridge } from '../agents/fixtures/previewBridge';
 import { zoomReference } from '../githubReference';
 import { prDetail } from '../pulls/fixtures/pullRequest';
-import { JIRA_CHANGED, type JiraConnection } from '../jira/contracts';
+import type { JiraConnection } from '../jira/contracts';
 import type { Bridge, InAppBrowserState, PullRequestRoute, WorkspaceDto } from '../types';
 import { assert, settle, until, element, changeInput, workRow } from './harness';
 import '../index.css';
@@ -30,7 +30,7 @@ const connected: JiraConnection = {
   authorizationUrl: null, pairingCode: null, error: null, duplicateOf: null,
 };
 
-const jiraButton = () => document.querySelector<HTMLButtonElement>('#browser-rail [aria-label="Jira"]');
+const workButton = () => document.querySelector<HTMLButtonElement>('#browser-rail [aria-label="My work"]');
 const workspace: WorkspaceDto = {
   id: 'workspace', name: 'Example', hostingServer: { provider: 'GITHUB', webBaseUrl: 'https://github.com', apiBaseUrl: 'https://api.github.com' }, selectedRepositoryId: 1, selectedOwner: 'example', selectedRepo: 'app',
   monitoredRepositoryId: 1, monitoredOwner: 'example', monitoredRepo: 'app', topology: 'DIRECT', defaultBranch: 'main',
@@ -39,7 +39,6 @@ const workspace: WorkspaceDto = {
 };
 
 export async function run(): Promise<{ name: string }[]> {
-  let connections = [connected];
   let navigate: (target: AppNavigationTarget) => void = () => {};
   let notificationOpens: Parameters<Bridge['onPrNotificationOpen']>[0] = () => {};
   let browserChanged: (state: InAppBrowserState) => void = () => {};
@@ -86,7 +85,7 @@ export async function run(): Promise<{ name: string }[]> {
     onCompanionOpenTask: () => () => {},
     onFindResult: () => () => {},
     stopFindInPage: async () => {},
-    listJiraConnections: async () => connections,
+    listJiraConnections: async () => [connected],
     listJiraAttention: async () => [],
     listWorkspaces: async () => [],
     listRetiredWorkspaces: async () => [],
@@ -120,8 +119,8 @@ export async function run(): Promise<{ name: string }[]> {
     await settle();
     assert(window.location.hash === '#/recent', 'Native navigation waits until onboarding and startup are complete');
     finishStartup(true);
-    await until(() => jiraButton() !== null && window.location.hash === '#/recent' && document.querySelector('.app-sidebar__history') !== null,
-      'Jira navigation did not settle');
+    await until(() => workButton() !== null && window.location.hash === '#/recent' && document.querySelector('.app-sidebar__history') !== null,
+      'Navigation did not settle');
     const back = () => element<HTMLButtonElement>('.window-bar [aria-label="Back"]', document, `Back button is present at ${window.location.hash}`);
     const forward = () => element<HTMLButtonElement>('.window-bar [aria-label="Forward"]', document, `Forward button is present at ${window.location.hash}`);
     const at = (hash: string, canGoBack: boolean, canGoForward: boolean) => until(() =>
@@ -154,37 +153,26 @@ export async function run(): Promise<{ name: string }[]> {
     await at('#/recent', true, false);
 
     const places = [...document.querySelectorAll('[aria-label="Places"] button')].map(button => button.getAttribute('aria-label'));
-    assert(JSON.stringify(places) === JSON.stringify(['Home', 'Workspaces', 'Recent', 'Pull requests', 'Work items', 'Circles', 'Calendar', 'Jira', 'Chats']), 'The places keep their order, Chats last');
+    assert(JSON.stringify(places) === JSON.stringify(['Home', 'My work', 'Workspaces', 'Recent', 'Pull requests', 'Work items', 'Circles', 'Calendar', 'Chats']), 'The places keep their order, Chats last');
     element<HTMLButtonElement>('[aria-label="Show names"]').click();
     await settle();
-    const label = jiraButton()?.querySelector('.app-sidebar__label');
+    const label = workButton()?.querySelector('.app-sidebar__label');
     assert(label !== null && label !== undefined && getComputedStyle(label).display !== 'none'
-      && label.getBoundingClientRect().right <= (jiraButton()?.getBoundingClientRect().right ?? 0), 'The Jira label fits the popped-out column');
+      && label.getBoundingClientRect().right <= (workButton()?.getBoundingClientRect().right ?? 0), 'The My work label fits the popped-out column');
     element<HTMLButtonElement>('[aria-label="Hide names"]').click();
     await settle();
 
-    const change = async (next: JiraConnection[], event = JIRA_CHANGED) => {
-      connections = next;
-      window.dispatchEvent(new Event(event));
-      await settle();
-    };
-    await change([]);
-    assert(jiraButton() === null, 'Removing the last connection hides Jira');
-    await change([{ ...connected, state: 'pending' }]);
-    assert(jiraButton() === null, 'Pending connections do not expose Jira');
-    await change([{ ...connected, sites: [] }]);
-    assert(jiraButton() === null, 'A connection without a site does not expose Jira');
-    await change([connected]);
-    assert(jiraButton() !== null, 'Connecting a site exposes Jira immediately');
-    await change([], 'focus');
-    assert(jiraButton() === null, 'Window focus reloads connection visibility');
-    await change([connected]);
+    window.location.hash = '#/jira';
+    await at('#/jira', true, false);
+    await until(() => workButton()?.getAttribute('aria-current') === 'page' && document.querySelector('.mw-page [role="tab"][aria-selected="true"]')?.textContent === 'Jira', 'Jira is a tab of My work');
+    back().click();
+    await at('#/recent', true, true);
 
-    const icon = jiraButton()?.querySelector('svg');
+    const icon = workButton()?.querySelector('svg');
     const column = document.querySelector('#browser-rail');
-    assert(icon !== null && icon !== undefined && column !== null, 'Folded, Jira keeps its icon');
+    assert(icon !== null && icon !== undefined && column !== null, 'Folded, My work keeps its icon');
     const columnBounds = column.getBoundingClientRect();
-    assert(getComputedStyle(icon).fill === 'none', 'The Jira icon stays an outline');
+    assert(getComputedStyle(icon).fill === 'none', 'The My work icon stays an outline');
     assert([...column.querySelectorAll('.app-sidebar__label')].every(part => getComputedStyle(part).display === 'none'), 'The folded column shows no names');
     for (const control of column.querySelectorAll<HTMLElement>('[aria-label="Places"] button')) {
       const box = control.getBoundingClientRect();
@@ -200,7 +188,7 @@ export async function run(): Promise<{ name: string }[]> {
       await settle();
     };
     // ⌘1–⌘9 open the places by where they sit in the column.
-    for (const [place, page, label] of [[1, 'home', 'Home'], [2, 'workspaces', 'Workspaces'], [6, 'teams', 'Circles'], [4, 'pulls', 'Pull requests']] as const) {
+    for (const [place, page, label] of [[1, 'home', 'Home'], [2, 'work', 'My work'], [3, 'workspaces', 'Workspaces'], [7, 'teams', 'Circles'], [5, 'pulls', 'Pull requests']] as const) {
       await go(place, `#/${page}`);
       const item = element<HTMLButtonElement>(`#browser-rail [aria-label="${label}"]`);
       assert(item.getAttribute('aria-current') === 'page', `${label} is selected after ⌘${place}`);
@@ -219,19 +207,19 @@ export async function run(): Promise<{ name: string }[]> {
     }
     const search = element<HTMLInputElement>('[aria-label="Search account and settings"]');
     search.focus();
-    navigate(3);
+    navigate(4);
     await until(() => window.location.hash === '#/recent', 'Native navigation also works while an input is focused');
     await settle();
     await go('settings', '#/settings');
     assert(document.querySelector('.setw-page h1')?.textContent === 'Keyboard shortcuts', 'Settings reopens the last section outside a workspace');
     assert(document.querySelector('#browser-rail') === null && document.querySelector('[aria-label="Search account and settings"]') !== null,
       'Settings takes the whole left side: its own nav, and no column of places');
-    await go(3, '#/recent');
+    await go(4, '#/recent');
     navigate('work-list');
     await until(() => document.querySelector('.app-sidebar') === null, 'The work list hides');
     await go('settings', '#/settings');
     assert(document.querySelector('[aria-label="Search account and settings"]') !== null, 'Settings shows its nav even while the work list is hidden');
-    await go(3, '#/recent');
+    await go(4, '#/recent');
     assert(document.querySelector('.app-sidebar') === null && document.querySelector('#browser-rail') !== null,
       'Leaving Settings brings the column back and keeps the work list hidden');
     navigate('work-list');
@@ -262,7 +250,7 @@ export async function run(): Promise<{ name: string }[]> {
     referenceLayer.setAttribute('data-navigation-layer', '');
     referenceLayer.textContent = 'Pull request details';
     document.body.append(referenceLayer);
-    await go(3, '#/recent');
+    await go(4, '#/recent');
     const reviewForm = document.createElement('section');
     reviewForm.setAttribute('aria-modal', 'true');
     reviewForm.textContent = 'Unfinished review';
@@ -274,15 +262,15 @@ export async function run(): Promise<{ name: string }[]> {
     await go('home');
     referenceLayer.remove();
 
-    await go(3, '#/recent');
+    await go(4, '#/recent');
     navigate('new-page');
     await until(() => document.activeElement?.getAttribute('aria-label') === 'Web address', '⌘T opens a new page and focuses the address bar');
     assert(window.location.hash === '#/recent' && browser.tabs.length === 1, 'The new page keeps the current app route');
     await go('work');
-    assert(document.querySelector('[aria-label="All my work"]') !== null && document.querySelector('.inapp-browser') === null
-      && browser.tabs[0]?.id === 'new', '⌘M shows All my work and keeps the new page open');
+    assert(document.querySelector('.mw-page') !== null && document.querySelector('.inapp-browser') === null
+      && browser.tabs[0]?.id === 'new', '⌘M shows My work and keeps the new page open');
 
-    await go(3, '#/recent');
+    await go(4, '#/recent');
     browser = { ...browser, tabs: [docs], activeTabId: docs.id };
     browserChanged(browser);
     await until(() => document.querySelector('.inapp-browser') !== null, 'The browser appears over the app');
@@ -301,7 +289,7 @@ export async function run(): Promise<{ name: string }[]> {
     browserChanged(browser);
     await until(() => document.querySelector('.inapp-browser') !== null, 'The browser shows again');
     const hiddenBefore = browserHidden;
-    await go(3, '#/recent');
+    await go(4, '#/recent');
     await until(() => document.querySelector('.inapp-browser') === null, 'Navigating to the current app page hides the browser');
     assert(browserHidden > hiddenBefore && browser.tabs.length === 1, 'Leaving the native browser preserves its tab');
 
@@ -319,9 +307,9 @@ export async function run(): Promise<{ name: string }[]> {
     settingsItem()?.click();
     await until(() => window.location.hash === '#/settings/workspace/workspace/repository', 'Your menu and native Settings share the workspace destination');
 
-    await go(3, '#/recent');
+    await go(4, '#/recent');
     await go('new-task', '#/workspaces');
-    await go(3, '#/recent');
+    await go(4, '#/recent');
     navigate('switch-task');
     await until(() => document.querySelector('[aria-label="All tasks"]') !== null, 'Outside a workspace, Switch task opens every workspace\'s tasks');
     assert(window.location.hash === '#/recent', 'The all-workspace switcher stays on the current page');
@@ -370,7 +358,7 @@ export async function run(): Promise<{ name: string }[]> {
     navigate('switch-task');
     await until(() => document.querySelector('[aria-label="All tasks"]') === null, 'Repeating Switch task closes its overview');
     assert(draft.value === 'Keep this unfinished task request', 'Opening and closing the switcher keeps the composer draft');
-    await go(3, '#/recent');
+    await go(4, '#/recent');
     zoomReference({ kind: 'task', workspaceId: workspace.id, taskId: 'task-from-recent' });
     await until(() => document.querySelector('[aria-label="Task"][data-navigation-layer]') !== null,
       'A task detail layer opens over a global page');
@@ -396,7 +384,7 @@ export async function run(): Promise<{ name: string }[]> {
     assert(window.location.hash === '#/workspaces/workspace' && homeDraft.value === 'Keep the Home draft',
       'New task keeps Home mounted with its unsent draft');
 
-    await go(3, '#/recent');
+    await go(4, '#/recent');
     const reference = { repo: 'team/project', number: 7 };
     const pullLayers = () => [...document.querySelectorAll<HTMLElement>('[aria-label="Pull request team/project #7"]')];
     notificationOpens({ ...reference, accountId: 11 });
@@ -424,7 +412,7 @@ export async function run(): Promise<{ name: string }[]> {
     await until(() => document.activeElement?.matches('.agt-overview .agt-card__open') === true,
       'The switcher focuses a task after the browser releases the app');
     assert(!bridge.commands.some(command => command.name === 'createAgentTask'), 'Task shortcuts never sent either draft');
-    return [{ name: 'connected-site navigation loads, updates and fits the collapsed sidebar' },
+    return [{ name: 'navigation loads and fits the collapsed sidebar' },
       { name: 'native navigation reaches app pages, protects modal forms and preserves browser tabs and workspace context' },
       { name: 'task shortcuts focus an unsent draft and open the current workspace switcher' },
       { name: 'notification previews keep matching pull requests from separate hosting accounts distinct' }];

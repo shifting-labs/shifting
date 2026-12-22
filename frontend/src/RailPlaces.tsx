@@ -12,13 +12,13 @@
  * limitations under the License.
  */
 import { useContext, useState, type ReactNode } from 'react';
-import { Calendar, CircleDot, FolderGit2, GitPullRequest, History, House, Mail, MessageSquare, Users } from 'lucide-react';
-import { JiraIcon } from '@shifting/jira/renderer';
+import { Calendar, CircleDot, FolderGit2, GitPullRequest, History, House, ListTodo, Mail, MessageSquare, Users } from 'lucide-react';
 import type { AppPage } from './AppSidebar';
 import { NavRow } from './NavRow';
 import { AccountButton } from './AccountMenu';
 import { useChat } from './chat/chatStore';
 import { waitingCount } from './chat/model';
+import { useWorkCount } from './home/workCount';
 import UpdateButton from './updates/UpdateButton';
 import { ClientHostContext, isClientWindow, isMacHostWindow } from './clientWindow';
 import { CloudMark } from './CloudMark';
@@ -35,6 +35,7 @@ type PlaceProps = {
 type PlaceFlags = {
   /** Home shows the desktop GitHub sign-in's work, so a GitLab-only setup has no Home. */
   githubConnected: boolean;
+  /** My work lists Jira tickets too, so it shows with Jira alone. */
   jiraConnected: boolean;
   /** A Google account is signed in, so Gmail is listed; Google calendars show in the Calendar. */
   googleConnected: boolean;
@@ -46,13 +47,13 @@ type Place = { page: AppPage; label: string; glyph: ReactNode };
 export function railPlaces(flags: PlaceFlags): Place[] {
   const places: (Place | false)[] = [
     flags.githubConnected && { page: 'home', label: 'Home', glyph: icon(House) },
+    (flags.githubConnected || flags.jiraConnected) && { page: 'work', label: 'My work', glyph: icon(ListTodo) },
     { page: 'workspaces', label: 'Workspaces', glyph: icon(FolderGit2) },
     { page: 'recent', label: 'Recent', glyph: icon(History) },
     { page: 'pulls', label: 'Pull requests', glyph: icon(GitPullRequest) },
     { page: 'work-items', label: 'Work items', glyph: icon(CircleDot) },
     { page: 'teams', label: 'Circles', glyph: icon(Users) },
     { page: 'calendar', label: 'Calendar', glyph: icon(Calendar) },
-    flags.jiraConnected && { page: 'jira', label: 'Jira', glyph: <JiraIcon size={18} /> },
     flags.googleConnected && { page: 'gmail', label: 'Gmail', glyph: icon(Mail) },
     // Last, so the places above keep their shortcuts. The Mac app keeps the chat, so its window onto a Cloud host has none.
     flags.githubConnected && !isMacHostWindow() && { page: 'chats', label: 'Chats', glyph: icon(MessageSquare) },
@@ -62,7 +63,7 @@ export function railPlaces(flags: PlaceFlags): Place[] {
 
 /** The place a page belongs to, as its rail entry names it, for the way back from a web page; a page with none is Shifting. */
 export function placeLabel(page: AppPage, flags: PlaceFlags): string {
-  return railPlaces(flags).find(place => place.page === (page === 'work' ? 'home' : page))?.label ?? 'Shifting';
+  return railPlaces(flags).find(place => place.page === page)?.label ?? 'Shifting';
 }
 
 type CloudHost = { deviceID: string; name: string; online: boolean };
@@ -96,11 +97,14 @@ function HostCard() {
 export function RailPlaces(props: PlaceProps & PlaceFlags) {
   const host = useCloudHost();
   const waiting = useChat(waitingCount);
+  const needed = useWorkCount();
+  const badgeOf = (page: AppPage) => page === 'chats' && waiting > 0 ? { count: waiting, label: `${waiting} waiting` }
+    : page === 'work' && needed > 0 ? { count: needed, label: `${needed} need you` } : undefined;
   return (
     <nav className="app-sidebar__nav browser-rail__places" aria-label="Places">
       {isClientWindow() && <HostCard />}
       {railPlaces(props).map(({ page, label, glyph }, index) =>
-        <NavRow key={page} label={label} icon={glyph} active={props.current === page} badge={page === 'chats' && waiting > 0 ? { count: waiting, label: `${waiting} waiting` } : undefined}
+        <NavRow key={page} label={label} icon={glyph} active={props.current === page} badge={badgeOf(page)}
           title={index < 9 ? `${label} (⌘${index + 1})` : label} onClick={() => props.onNavigate(page)} />)}
       {host !== null && <>
         <div className="browser-rail__label">On your server</div>

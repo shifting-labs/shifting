@@ -2574,7 +2574,7 @@ async function keepsWhatTheButtonsSendInView(): Promise<void> {
     assert(talk.scrollHeight <= talk.clientHeight + 1 && foot().bottom <= frame.bottom && visible(answers()[1]),
       `The card grows to hold the whole conversation, and the picked answer stays: ${frame.height} ${talk.scrollHeight}/${talk.clientHeight} ${Math.round(foot().bottom)}/${Math.round(frame.bottom)}`);
     // The other tabs' cards hold a whole conversation as well, and end where it does.
-    for (const tab of ['today', 'work', 'updates', 'week']) {
+    for (const tab of ['today', 'updates', 'week']) {
       element<HTMLButtonElement>(`.upfront__tab.is-${tab}`, view.host, `The window has ${tab}`).click();
       await settle();
       await ask(`What is in ${tab}?\n\n${Array(40).fill('It passed on the commit before this one.').join(' ')}`);
@@ -3771,14 +3771,13 @@ function realLengthViews(): { work: WorkItem[]; recap: RecapDto; lately: LatelyD
   const repo = 'example-organization/distributed-query-engine';
   const title = 'Push down aggregations over nested columns when every partition has statistics for the projected fields';
   const target = { kind: 'PULL' as const, repo, number: 31377, workspaceId: 'ws1', id: null, connectionId: null, cloudId: null };
-  const item = (lane: WorkItem['lane'], at: number): WorkItem => ({ key: `work-${lane}-${at}`, source: 'pr', label: `${repo}#${31377 + at}`, title,
-    updatedAt: '2026-10-16T07:00:00Z', target, task: null, prs: [], lane, decision: null, keys: [`work-${at}`], ended: null, repos: [repo], agents: ['Development'],
-    next: 'Answer the review comments about partitions without statistics, then push the update',
+  const item = (at: number): WorkItem => ({ key: `work-${at}`, source: 'pr', label: `${repo}#${31377 + at}`, title, updatedAt: '2026-10-16T07:00:00Z', target, task: null,
+    prs: [{ repo, number: 31377 + at, title, state: 'open', row: null, workspaceId: 'ws1', accountId: null }], decision: null, ticket: null, startKey: null, keys: [`work-${at}`], ended: null, repos: [repo], agents: ['Development'],
     running: at === 0 ? { laneId: 'lane', agent: 'Development', text: 'Running the planner tests for nested projections', since: '2026-10-16T07:00:00Z' } : null });
   const area = (folder: string, share: number): LatelyDto['areas'][number] => ({ key: `${repo}:${folder}`, folder, name: null, share, trend: 'rising',
     opened: 3, reviewed: 12, merged: 2, level: 'regular', before: 48, added: 12, next: 120 });
   return {
-    work: (['progress', 'review', 'needs', 'ready'] as const).flatMap(lane => [0, 1, 2, 3].map(at => item(lane, at))),
+    work: [0, 1, 2, 3].map(item),
     recap: { day: null, week: null, thisWeek: WEEK_RECAP, stories: {} },
     lately: { summary: 'Reviewed planner rules and statistics for nested columns, and merged two changes to how partitions are read.', cold: false, since: null,
       areas: [area('core/planner/src/main/java/com/example/planner/iterative/rule', 42), area('plugin/object-storage-connector', 31), area('lib/parquet-reader', 12)] },
@@ -3831,7 +3830,9 @@ async function keepsTheCardFrameInPlace(): Promise<void> {
     /** The empty space from the last thing shown to the frame's bottom edge. */
     const spare = () => Math.round(frame().getBoundingClientRect().bottom - Math.max(...[...frame().querySelectorAll('*')]
       .filter(node => node.childElementCount === 0 && node.getClientRects().length > 0).map(node => node.getBoundingClientRect().bottom)));
-    for (const tab of ['today', 'work', 'updates', 'week', 'decide']) {
+    const line = () => [...view.host.querySelectorAll('.mw-home__line > a')].map(each => each.textContent).join();
+    assert(line() === '1running,3in review,My work', `One line counts the user's own work: ${line()}`);
+    for (const tab of ['today', 'updates', 'week', 'decide']) {
       element<HTMLButtonElement>(`.upfront__tab.is-${tab}`, view.host, `The window has the ${tab} tab`).click();
       await settle();
       const current = frame().getBoundingClientRect();
@@ -3845,7 +3846,6 @@ async function keepsTheCardFrameInPlace(): Promise<void> {
         const bottom = frame().getBoundingClientRect().bottom;
         assert(frame().scrollHeight <= frame().clientHeight + 1 && card.bottom <= bottom && (foot === undefined || foot.bottom <= bottom),
           `${tab} fits the frame with its buttons: ${Math.round(card.bottom)} ${Math.round(foot?.bottom ?? 0)} ${Math.round(bottom)}`);
-        assert(tab !== 'work' || frame().textContent?.includes('1 needs you, and 1 is ready to merge.') === true, `My work says what its steps wait on: ${frame().textContent?.slice(0, 120)}`);
         assert(pastFrame() === '', `Nothing on ${tab} runs past the frame: ${pastFrame()}`);
         const body = element<HTMLElement>(`.home-${tab}__body`, view.host, `${tab} has its middle`);
         assert(body.scrollHeight <= body.clientHeight + 1, `${tab} shows all it holds: ${body.scrollHeight}/${body.clientHeight}`);
@@ -3855,7 +3855,7 @@ async function keepsTheCardFrameInPlace(): Promise<void> {
     // Beside the open panel the window is narrow: the tabs wrap, and still nothing runs past the frame.
     const width = view.host.style.maxWidth;
     view.host.style.maxWidth = '440px';
-    for (const tab of ['today', 'work', 'updates', 'week', 'decide']) {
+    for (const tab of ['today', 'updates', 'week', 'decide']) {
       element<HTMLButtonElement>(`.upfront__tab.is-${tab}`, view.host, `The narrow window has the ${tab} tab`).click();
       await settle();
       const window = element<HTMLElement>('.upfront', view.host, 'The narrow window shows');
@@ -4328,58 +4328,6 @@ async function sendsTheUsersOwnWords(): Promise<void> {
   finally { view.dispose(); timers.restore(); Date.now = clock; }
 }
 
-/** My work counts the user's work by stage and runs at most four next steps, each after its hold, with Undo in its place until then. */
-async function runsMyWorkSteps(): Promise<void> {
-  const clock = Date.now;
-  let now = clock();
-  Date.now = () => now;
-  const timers = controlTimers(HOLD_MS);
-  const base = window.bridge;
-  askBridge();
-  const fixed: string[] = [];
-  // Decide shows the same pull requests first, from what the app stored.
-  window.bridge = { ...window.bridge, ...storedQueue().reads, listWorkspaces: async () => [], getWorkspace: async () => ({ hostingServer: { provider: 'GITHUB' } }) } as unknown as Bridge;
-  const view = upFrontFixture({ question: false, waiting: [QUEUE_MERGE, QUEUE_CHANGES], work: realLengthViews().work });
-  window.bridge = { ...window.bridge, fixAgendaItem: async (ref: string) => { fixed.push(ref); return AGENDA; } } as unknown as Bridge;
-  try {
-    await settle();
-    await settle();
-    element<HTMLButtonElement>('.upfront__tab.is-work', view.host, 'The window has My work').click();
-    await settle();
-    const card = () => element<HTMLElement>('.home-work', view.host, 'My work shows');
-    assert(card().querySelector('.home-work__line')?.textContent === '1 needs you, and 1 is ready to merge.'
-      && JSON.stringify([...card().querySelectorAll('.home-work__lane-name .home-work__count')].map(each => each.textContent)) === '["4","4","5","5"]',
-      `Stage headings count all rows, including the separate fix and merge steps: ${card().textContent?.slice(0, 160)}`);
-    const rows = () => [...card().querySelectorAll<HTMLElement>('.home-work__step')].map(row => [row.querySelector('.home-work__title')?.textContent,
-      row.querySelector('.home-work__why')?.textContent, row.querySelector(':scope > button:last-child')?.textContent]);
-    assert(JSON.stringify(rows()) === JSON.stringify([['Route reads by client tags', 'sam requested changes', 'Fix it'], ['Retry the commit on conflict', 'Approved, and checks pass', 'Merge']]),
-      `The user's own pull requests' next steps lead their stages, with what each needs: ${JSON.stringify(rows())}`);
-    const lanes = [...card().querySelectorAll('.home-work__lane')].map(lane => [lane.getAttribute('aria-label'), lane.querySelectorAll('.home-work__item').length]);
-    assert(JSON.stringify(lanes) === '[["In progress",4],["In review",4],["Needs you",4],["Ready to merge",4]]' && [...card().querySelectorAll('.home-work__more')].map(each => each.textContent).join() === '1 more,1 more',
-      `Each stage lists its work, at most four, and says how many more the panel has: ${JSON.stringify(lanes)}`);
-    const fix = () => [...card().querySelectorAll<HTMLButtonElement>('.home-work__step > button:last-child')][0];
-    fix().click();
-    await settle();
-    assert(fix().textContent === 'Undo' && rows()[0][1] === 'Starting the fix' && barNote(view.host) === 'Starting the fix', `It waits, with Undo in its place: ${JSON.stringify(rows())}`);
-    fix().click();
-    await settle();
-    assert(fix().textContent === 'Fix it' && fixed.length === 0 && view.host.querySelector('.upfront__tab.is-work')?.getAttribute('aria-selected') === 'true',
-      'Undo takes it back before anything happens, and My work stays');
-    fix().click();
-    await settle();
-    now += HOLD_MS;
-    assert(timers.tick() > 0, 'The hold runs after its Undo window');
-    await until(() => fixed.length === 1 && fix().textContent === 'Fix started', `Then the fix starts, and says so: ${fix().textContent}`);
-    assert(fixed[0] === QUEUE_CHANGES.item.ref && fix().disabled, `It ran once: ${JSON.stringify(fixed)}`);
-  }
-  finally {
-    view.dispose();
-    window.bridge = base;
-    timers.restore();
-    Date.now = clock;
-  }
-}
-
 /**
  * A step that starts an agent takes the user's words in the card's one-line field: the review reads them, and the fix's task gets them
  * after what it is asked to fix. An FYI asks nothing, so it has no field and its main button is Got it.
@@ -4479,7 +4427,7 @@ async function listsUpdates(): Promise<void> {
     await settle();
     assert(view.host.querySelector('.upfront__tab.is-updates') !== null, 'The window draws its tabs');
     const tabs = [...view.host.querySelectorAll('.upfront__tab')].map(tab => tab.textContent?.replace(/\d.*$/, ''));
-    assert(JSON.stringify(tabs) === '["Decide","Today","My work","Updates","Week"]', `Updates sits between My work and Week: ${JSON.stringify(tabs)}`);
+    assert(JSON.stringify(tabs) === '["Decide","Today","Updates","Week"]', `Updates sits between Today and Week: ${JSON.stringify(tabs)}`);
     element<HTMLButtonElement>('.upfront__tab.is-updates', view.host, 'The window has an Updates tab').click();
     await settle();
     const card = element<HTMLElement>('.home-updates', view.host, 'Updates shows');
@@ -5017,7 +4965,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     ['reports what its tasks raised', reportsWhatItsTasksRaised], ['keeps the Assistant’s reading in the card', keepsTheAssistantsReadingInTheCard],
     ['shows what a task reports while open', showsWhatATaskReportsWhileOpen],
     ['keeps rule receipts separate from completion', keepsRuleReceiptsSeparateFromCompletion], ['sends @rules to the Assistant', sendsRulesToTheAssistant], ['opens the medal moment and acknowledges it', showsGrowthAndLandsNewMedals], ['opens Growth inside Home’s Week', opensGrowthInsideWeek], ['folds Finished into Updates', foldsFinishedIntoUpdates],
-    ['lists updates', listsUpdates], ['runs my work steps', runsMyWorkSteps], ['sends words with a step', sendsWordsWithAStep],
+    ['lists updates', listsUpdates], ['sends words with a step', sendsWordsWithAStep],
     ['sends the picked answer after its Undo', sendsThePickedAnswerAfterItsUndo],
     ['goes ahead with the one answer', goesAheadWithTheOneAnswer], ['sends the user’s own words', sendsTheUsersOwnWords], ['keeps the card frame in place', keepsTheCardFrameInPlace], ['grows for an open fold', growsForAnOpenFold], ['centers the send arrow', centersTheSendArrow],
     ['shares a card’s talk between two agents', sharesACardsTalk], ['fits what is shared', fitsWhatIsShared], ['sends straight to a card’s agent', sendsStraightToACardsAgent], ['keeps each card’s words', keepsEachCardsWords],
@@ -5129,7 +5077,7 @@ export async function showListPreview(style: AssistantListStyle | 'tasks' | 'dra
   await new Promise(resolve => setTimeout(resolve, 150));
 }
 
-export async function showViewPreview(name: 'files-bar' | 'files-sent' | 'files-card' | 'landing' | 'medal' | 'running' | 'upfront' | 'upfront-today' | 'upfront-approval' | 'upfront-moveup' | 'upfront-delivered' | 'upfront-stuck' | 'upfront-checks' | 'upfront-request' | 'upfront-work' | 'upfront-week' | 'upfront-aside' | 'upfront-ask' | 'upfront-queue' | 'upfront-reply' | 'upfront-history' | 'upfront-timeline' | 'upfront-merged' | 'upfront-chore' | 'upfront-finished' | 'ask-approval' | 'ask-reply' | 'ask-line' | 'code-reply' | 'code-changes' | 'comment-list' | 'comment-open' | 'comment-talk' | 'comment-evidence' | 'comment-narrow' | 'thread-open' | 'thread-narrow' | 'share-note' | 'share-off' | 'share-sent' | 'share-narrow' | 'share-fresh' | 'share-thread' | 'updates' | 'upfront-caught' | 'upfront-changes' | 'upfront-moved'): Promise<void> {
+export async function showViewPreview(name: 'files-bar' | 'files-sent' | 'files-card' | 'landing' | 'medal' | 'running' | 'upfront' | 'upfront-today' | 'upfront-approval' | 'upfront-moveup' | 'upfront-delivered' | 'upfront-stuck' | 'upfront-checks' | 'upfront-request' | 'upfront-week' | 'upfront-aside' | 'upfront-ask' | 'upfront-queue' | 'upfront-reply' | 'upfront-history' | 'upfront-timeline' | 'upfront-merged' | 'upfront-chore' | 'upfront-finished' | 'ask-approval' | 'ask-reply' | 'ask-line' | 'code-reply' | 'code-changes' | 'comment-list' | 'comment-open' | 'comment-talk' | 'comment-evidence' | 'comment-narrow' | 'thread-open' | 'thread-narrow' | 'share-note' | 'share-off' | 'share-sent' | 'share-narrow' | 'share-fresh' | 'share-thread' | 'updates' | 'upfront-caught' | 'upfront-changes' | 'upfront-moved'): Promise<void> {
   if (name === 'updates') {
     // Updates with the newest in full, on its own.
     preview?.dispose();
@@ -5418,14 +5366,14 @@ export async function showViewPreview(name: 'files-bar' | 'files-sent' | 'files-
     await new Promise(resolve => setTimeout(resolve, 900));
     return;
   }
-  if (name === 'upfront-work' || name === 'upfront-week') {
-    // My work and Week with names as long as real ones.
+  if (name === 'upfront-week') {
+    // Week with names as long as real ones.
     document.body.style.margin = '0';
     document.body.style.background = 'var(--background)';
     const view = upFrontFixture({ waiting: [QUEUE_MERGE, QUEUE_REVIEW], ...realLengthViews() });
     preview = view;
     await new Promise(resolve => setTimeout(resolve, 300));
-    element<HTMLButtonElement>(`.upfront__tab.is-${name === 'upfront-work' ? 'work' : 'week'}`, view.host, 'The window has the tab').click();
+    element<HTMLButtonElement>('.upfront__tab.is-week', view.host, 'The window has the tab').click();
     await new Promise(resolve => setTimeout(resolve, 400));
     return;
   }

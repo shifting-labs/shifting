@@ -12,7 +12,9 @@
  * limitations under the License.
  */
 
-export { default as JiraScreen, JiraTicketLayer, JiraWorkspaceBadge, useJiraDialog } from './renderer/JiraScreen';
+export { default as JiraScreen, JiraTicketLayer, MenuItem, Popover, JiraWorkspaceBadge, useJiraDialog } from './renderer/JiraScreen';
+export { JiraConnect, JiraScopeBar, JiraSignedOut, JiraTicketPanel, JiraTicketStatus, jiraHasTickets } from './renderer/JiraTickets';
+export { ASSIGNMENTS, useJiraTickets, type JiraTickets } from './renderer/useJiraTickets';
 export { default as JiraPage } from './renderer/JiraPage';
 export { default as JiraIcon } from './renderer/JiraIcon';
 export { JiraHostProvider, type JiraHost } from './renderer/host';

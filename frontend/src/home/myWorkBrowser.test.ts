@@ -14,7 +14,7 @@
 import { expect, it } from 'vitest';
 import { deadline, runBrowserFixture, type ScenarioResult } from '../fixtures/browserFixture';
 
-it('merges a ready My work pull request directly with its revision and account in Chromium', async () => {
+it('groups My work by status, acts with Undo, replies in place and moves Jira tickets in Chromium', async () => {
   const results = await runBrowserFixture<ScenarioResult[]>({
     prefix: 'shifting-my-work-',
     entry: 'src/home/fixtures/myWorkBrowser.tsx',
@@ -29,16 +29,18 @@ it('merges a ready My work pull request directly with its revision and account i
         const { mkdir, writeFile } = require('node:fs/promises');
         const { join } = require('node:path');
         await mkdir(screenshots, { recursive: true });
-        await window.webContents.executeJavaScript('MyWorkTests.showPreview()');
         window.webContents.debugger.attach('1.3');
-        for (const theme of ['light', 'dark']) {
-          await window.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
-          await new Promise(resolve => setTimeout(resolve, 100));
-          await writeFile(join(screenshots, 'my-work-' + theme + '.png'), (await window.webContents.capturePage()).toPNG());
+        for (const [name, show] of [['my-work', 'showPreview()'], ['jira', 'showJira("list")'], ['jira-out', 'showJira("out")'], ['jira-start', 'showJira("start")']]) {
+          await window.webContents.executeJavaScript('MyWorkTests.' + show);
+          for (const theme of ['light', 'dark']) {
+            await window.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
+            await new Promise(resolve => setTimeout(resolve, 400));
+            await writeFile(join(screenshots, name + '-' + theme + '.png'), (await window.webContents.capturePage()).toPNG());
+          }
         }
       }
     `,
   });
-  expect(results).toHaveLength(6);
+  expect(results).toHaveLength(14);
   expect(results.filter(result => result.error !== undefined)).toEqual([]);
 }, deadline(30_000));

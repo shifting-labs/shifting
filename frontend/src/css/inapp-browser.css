@@ -419,7 +419,7 @@
 /* Only the first row shares space with the fixed window controls and Assistant.
    A page inside a workspace or a Work items tab already sits below that row. */
 .browser-workspace :is(
-  .app-content > * > :is(.cal-top, .gw-head, .jira-header, .ws-bar, .ws-head, .assistant-page__head, .wi-head, .rs-head),
+  .app-content > * > :is(.cal-top, .gw-head, .mw-bar, .ws-bar, .ws-head, .assistant-page__head, .wi-head, .rs-head),
   .app-content > .rc-page > .rc-head > .rc-head__row,
   .app-content > .cir-page .cir-work > .sh-page-header,
   .app-content > .ws-bar,
@@ -435,7 +435,7 @@
   font: var(--font-size-lg)/20px var(--font-sans);
   -webkit-font-smoothing: auto;
 
-  & > h1, & > .cir-switcher > h1, & .mw-filters > .atn-head__label {
+  & > h1, & > .cir-switcher > h1 {
     margin: 0;
     color: var(--foreground);
     font: 600 var(--font-size-xl)/32px var(--font-sans);
@@ -444,7 +444,6 @@
 }
 .app-content > .rs-page > .rs-head { --ask-bar-room: initial; }
 .app-content > .pulls-page > .pulls-list > .pulls-toolbar { padding-left: var(--window-row-inset, var(--space-6)); }
-.app-content > * > .jira-header { flex-wrap: wrap; }
 .browser-workspace.is-banded:not(.is-beside) .inapp-browser-overlay:not(.is-zoomed) .inapp-browser__toolbar {
   padding-left: var(--window-row-inset); }
 /* A floating page's backdrop leaves the row light, as a layer's does, or the window buttons sit half on the light column and half on the dark backdrop.

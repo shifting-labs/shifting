@@ -78,9 +78,9 @@ or the code editor. Finish or dismiss an open dialog before navigating.
 
 | Shortcut | Open |
 | --- | --- |
-| **⌘1**–**⌘9** | The places in the column, top to bottom: Home, Workspaces, Recent, Pull requests, Work items, Circles, Calendar, then Slack, Jira and Gmail when you have them |
+| **⌘1**–**⌘9** | The places in the column, top to bottom: Home, My work, Workspaces, Recent, Pull requests, Work items, Circles, Calendar, then Slack and Gmail when you have them |
 | **⌘H** | Home |
-| **⌘M** | All my work |
+| **⌘M** | My work |
 | **⌘T** | A new web page in Shifting |
 | **⌘,** | Settings; repository settings from a workspace |
 | **⌘J** | The Assistant's bar; press it again there to point at something on the page |
@@ -154,8 +154,10 @@ when you point at the top edge, as in any Mac app. **Settings** takes the whole
 left side with its own list of sections; **Back to app** returns.
 
 Home puts what waits on you first, one card at a time. The tabs above the card
-are **Decide**, **Today**, **My work**, **Updates**, and **Week**; the card
-keeps its size and place as you switch. With the Assistant on, its message box
+are **Decide**, **Today**, **Updates**, and **Week**; the card
+keeps its size and place as you switch. The line under the tabs counts your
+own work, such as **3 need you** and **2 running**: click a count to open
+[My work](#my-work) on just that. With the Assistant on, its message box
 is under the card, for asking about it, and the [Assistant's bar](#assistant) is
 at the top right of every app page, with your running tasks as pills beside it. A
 workspace holds a repository’s tasks, PRs, work items, commits, and memory.
@@ -282,27 +284,6 @@ workspace holds a repository’s tasks, PRs, work items, commits, and memory.
 - **Today** suggests what to work on. See
   [Plan the day with Today](#plan-the-day-with-today). **Updates → Finished**
   lists the picks you handled today and decisions from the last 24 hours.
-- **My work** sorts your issues, tickets, tasks, and PRs into **In progress**,
-  **In review**, **Needs you**, and **Ready to merge**. On Home, its card says
-  what waits on you and counts each stage, then lists each stage's work, up to
-  four with how many more: its state, key and title, its next step, and one
-  button. On your own pull requests that button takes the step, such as
-  **Merge**, **Mark ready**, **Fix it**, or **Rerun checks**, and those lead
-  their stage. Each waits five seconds, with **Undo** in its place. **Show all my work**, in the card's head, opens
-  **All my work**. A task waiting for your approval or answer counts under
-  **Decide** and keeps its lane here with a mark that opens it.
-  Incoming comments and
-  review feedback on your open, non-draft PRs move them to **Needs you** until
-  you reply or push an update; opening a PR does not clear that feedback.
-  Approved PRs stay actionable: **Ready to merge** when merge readiness is
-  confirmed, otherwise **Needs you** to check merge requirements.
-  Click **Merge · no conflicts** on a ready card to merge directly. Shifting
-  checks the latest commit and merge requirements first; repositories with a
-  merge queue use that queue. Each PR has its own button when a card links
-  several PRs, and any failure appears on the card.
-  Open issues you opened anywhere on GitHub, updated in the last 30 days,
-  wait in **In review**.
-  **All my work** lists everything, including finished work.
 - **Updates** shows what moved on the items that involve you: review requests,
   re-reviews, mentions, PRs you commented on, and open PRs whose description
   says they fix an issue you opened. What came since your last visit is first, and what asks something
@@ -321,6 +302,41 @@ workspace holds a repository’s tasks, PRs, work items, commits, and memory.
   brings one back for review.
 - Add a workspace as a **Direct clone** or **Personal fork**. **Unwatch** keeps
   local history; **Delete local data** removes it.
+
+<a id="my-work"></a>
+
+### My work
+
+**My work**, under **Home** in the column of places, lists your pull requests,
+issues, Jira tickets and local tasks in one place. Its icon counts what needs
+you. **⌘M** opens it.
+
+- Each row is under the state it is in: **Needs you**, **Running**, **Ready to
+  merge**, **In review**, **Draft**, **No pull request yet**, **Merged** and
+  **Closed**.
+- The row above the list narrows it. **Any status** counts each state and shows
+  only the one you pick. **Any time** goes by when something last changed:
+  today, the past week, month or three months, or from one day to another.
+  **All repositories** picks one. Click **✕** on a filter to clear it.
+- A row that needs you says why, such as who asked what, failing checks or a
+  merge conflict. Its button takes the next step: **Reply**, **Fix it**,
+  **Rerun checks**, **Mark ready** or **Merge**. A step waits five seconds,
+  with **Undo** in its place. Before a merge, Shifting checks the latest commit
+  and the merge requirements, and uses the repository's merge queue if it has
+  one.
+- Comments and reviews on your open pull requests keep them under **Needs you**
+  until you reply or push. Opening one does not clear them.
+- Click a row to see it beside the list: where it stands, what was asked with a
+  box to reply, its reviewers and its checks. **Open** shows it whole. **Esc**
+  closes the details.
+- The tabs show one kind of work: **Pull requests**, **Issues**, **Jira** or
+  **Local**. Click the magnifier or press **/** to find something by its title,
+  number, repository or agent.
+- Issues you opened anywhere on GitHub show when they were updated in the last
+  30 days.
+- **Jira** lists your tickets with their own status and pull request. A ticket
+  also needs you when its pull request is merged but its status says otherwise.
+  See [Connect Jira](#jira). If you don't use Jira, choose **Hide this tab**.
 
 ### Set up a GitLab workspace
 
@@ -381,7 +397,7 @@ one. Task publication creates a merge request through the workspace account.
 GitLab workspaces can be linked as forks and carry backports; each backport opens
 its merge request in the destination workspace's own project.
 
-Home's **My work** and **Updates** list merge requests from your GitLab
+**My work** and Home's **Updates** list merge requests from your GitLab
 accounts, and GitLab to-dos arrive as notices. Servers older than GitLab 16.11
 work too; their Epics don't show child items.
 
@@ -2346,12 +2362,15 @@ GitLab activity comes from your watched GitLab projects.
 
 1. Open **Settings → Integrations → Jira → Add account** with your site, email,
    and API token.
-2. Open **Jira** to see tickets assigned to you across all boards and sprints.
-   **Board** and **Sprint** are separate, optional filters; choose **All boards**
-   or **All sprints** to clear either one. Each site reopens with the board,
-   sprint, assignee, and status filters you last picked. **Completed** shows finished work,
-   including tickets from closed sprints. To open any ticket on the selected
-   site directly, enter its issue key in search and press **Enter** or **Open**.
+   **My work → Jira** can also start this with **Connect Jira**.
+2. Open **My work → Jira** to see tickets assigned to you across all boards and
+   sprints, in the same groups as the rest of your work. **All boards** opens the
+   site, **Board** and **Sprint** filters, and the button beside it picks whose
+   tickets show. Each site reopens with the ones you last picked. Click **Done**
+   for finished tickets, including those from closed sprints. To open any ticket
+   on the site, type its key or paste its link and press **Enter**.
+   Click a ticket's status to move it. If Jira refuses, the status goes back and
+   the row says why.
 3. To assign a ticket before starting work, choose **Assign workspace** in
    the ticket's **Shifting** section. The
    workspace's **Work items → Jira** lists its assigned tickets across boards,

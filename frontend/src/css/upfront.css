@@ -97,9 +97,9 @@
 .upfront__body.is-decide > .is-sheet > :is(.assistant-card__main, .upfront-pick__main) > * { flex: none; }
 /* No pull into the frame's padding as the sticky rule below has: at the card's end the buttons keep the frame's own room under them. */
 .upfront__body.is-decide > .is-sheet > :is(.assistant-actions, .upfront-pick__foot) { margin-bottom: 0; padding: 0; }
-/* Every card's buttons, here and on Today, My work, Updates and Week, stay in sight while the rest of a long card is still below the window. */
+/* Every card's buttons, here and on Today, Updates and Week, stay in sight while the rest of a long card is still below the window. */
 .upfront__body > .is-sheet > :is(.assistant-actions, .upfront-pick__foot),
-.upfront__body > :is(.home-today, .home-updates, .home-work, .home-week) > footer {
+.upfront__body > :is(.home-today, .home-updates, .home-week) > footer {
   position: sticky;
   container-type: scroll-state;
   bottom: var(--home-composer, 0px);
@@ -131,7 +131,7 @@
 }
 @container scroll-state(stuck: bottom) {
   .upfront__body > .is-sheet > :is(.assistant-actions, .upfront-pick__foot)::before,
-  .upfront__body > :is(.home-today, .home-updates, .home-work, .home-week) > footer::before {
+  .upfront__body > :is(.home-today, .home-updates, .home-week) > footer::before {
     content: '';
     position: absolute;
     inset: calc(-1 * var(--space-5)) calc(-1 * var(--space-1)) auto;

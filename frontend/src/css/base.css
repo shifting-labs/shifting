@@ -1077,7 +1077,7 @@ input, textarea, select { accent-color: var(--primary); }
 dialog:not([open]) { display: none; }
 
 /* The app's shared fields, as Slate draws its Input, Textarea and Select. */
-:root :is(.sh-input, .setw-input, .jira-field, .modal__search, .onboarding__input, .mem-select, .mw-select) {
+:root :is(.sh-input, .setw-input, .jira-field, .modal__search, .onboarding__input, .mem-select) {
   border: 1px solid var(--input);
   border-radius: var(--control-radius);
   background-color: var(--control);

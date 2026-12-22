@@ -186,10 +186,10 @@ async function pageHeaders(): Promise<void> {
     const pages = [
       ['work-items', '.wi-head h1', '.wi-tabs [role="tab"]', '.wi-sync', '.wi-new button'],
       ['home', '.home-top .upfront__tab'],
-      ['work', '.home-top .mw-filters .atn-head__label'],
+      ['work', '.mw-bar h1', '.mw-bar [role="tab"]'],
       ['assistant', '.assistant-page__head .assistant-zoom__mark', '.assistant-page__title'],
       ['calendar', '.cal-top h1', '.cal-seg [role="tab"]', '.cal-step'],
-      ['jira', '.jira-header h1', '.jira-tabs button', '[aria-label="Refresh tickets"]'],
+      ['jira', '.mw-bar h1', '.mw-bar [role="tab"][aria-selected="true"]'],
       ['recent', '.rc-head h1'],
       ['workspaces', '.ws-head h1'],
       ['pulls', '.pulls-toolbar [role="tab"]', '[aria-label="Sync pull requests"]', '[aria-label="Toggle pull request details"]', '.work-head__tools [aria-label="More"]'],
@@ -215,6 +215,9 @@ async function pageHeaders(): Promise<void> {
         assert(folded ? Math.abs(gap - 12) <= 1 : gap >= 12, `${state}: gap after Forward is ${gap}px`);
         if (first.matches('h1')) assert(getComputedStyle(first).font === font, `${state}: title font differs from Work items`);
         if (page === 'work-items') await workItemFilters(state, beside && !folded);
+        if (page === 'work' || page === 'jira') {
+          assert(onTop(element('.mw-strip__end button')), `${state}: find stays in reach`);
+        }
         if (page === 'calendar') {
           const date = element('.cal-title');
           assert(onTop(date) && date.scrollWidth <= date.clientWidth + 1, `${state}: date needs ${date.scrollWidth}px, got ${date.clientWidth}px`);
@@ -389,7 +392,7 @@ async function ticketLinksOverThePage(): Promise<void> {
     };
     // The modal can match before its ticket body renders on a busy machine.
     await until(() => ['.sh-iconbtn', 'textarea'].every(selector => look(ticketLayer(), selector) !== null && look(ticketLayer(), selector) === look(ticketDialog, selector)),
-      'A ticket opened from a link looks like the Jira page ticket');
+      'A ticket opened from a link looks like one opened from an address');
     const reply = ticketLayer()?.querySelector<HTMLTextAreaElement>('textarea');
     assert(reply !== null && reply !== undefined, 'The ticket layer takes comments');
     changeInput(reply, 'Tracked from the issue');
@@ -420,9 +423,7 @@ async function ticketLinksOverThePage(): Promise<void> {
 
     ticketLayer()?.querySelector<HTMLButtonElement>('button[aria-label="Close ticket"]')?.click();
     await until(() => ticketLayer() === null, 'The ticket layer closed');
-    assert(document.querySelector('dialog.jira-detail') === ticketDialog && ticketDialog.matches(':modal') && onTop(ticketDialog),
-      'Closing every layer restores the same page ticket on top');
-    await until(() => ticketDialog.textContent?.includes('Tracked from the issue') ?? false, 'The page ticket shows a comment posted in a layer above it');
+    assert(document.querySelector('dialog.jira-detail') === null && onTop(document.querySelector('.mw-bar h1')), 'Closing every layer leaves My work');
   }); }
   finally { window.removeEventListener(AGENDA_CHANGED, returned); }
 }

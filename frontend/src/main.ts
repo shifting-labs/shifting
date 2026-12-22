@@ -603,7 +603,7 @@ function configureApplication(): void {
         { label: 'New private page', accelerator: 'Shift+Command+P', visible: false, acceleratorWorksWhenHidden: true, click: () => browserTabs.newPrivatePage() },
       ] },
       { role: 'windowMenu', submenu: [
-        // ⌘M opens All my work. Keep Minimize available from Window.
+        // ⌘M opens My work. Keep Minimize available from Window.
         { role: 'minimize', accelerator: '' },
         { role: 'zoom' },
         { type: 'separator' },

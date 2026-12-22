@@ -16,12 +16,12 @@ import { previewTask } from '../agents/fixtures/previewBridge';
 import { jiraAttentionItem } from '../jira/attention';
 import { jiraIssue } from '../jira/fixtures/jira';
 import { pr } from '../pulls/fixtures/pullRequest';
-import type { JiraTaskSource } from '../jira/contracts';
+import type { JiraActivity, JiraTaskSource } from '../jira/contracts';
 import type { AppNotice } from '../notices/contracts';
 import type { AuthoredIssueDto, PullRequestDto } from '../types';
 import type { GoalItemDto, WorkItemDto } from '../workitems/contracts';
-import { QUESTION_TOOL, issueAttentionItem, pullRequestItem, type AttentionItem } from './attention';
-import { decisionMarks, isOwnWork, myWorkItems, workPrStatus } from './work';
+import { issueAttentionItem, pullRequestItem, type AttentionItem } from './attention';
+import { isOwnWork, myWorkItems, taskDecisions, workRows } from './work';
 
 const workspace = { id: 'ws1', name: 'Repository', repository: 'owner/repository' };
 
@@ -29,45 +29,61 @@ function mine(number: number, extra: Partial<PullRequestDto> = {}): AttentionIte
   return pullRequestItem(pr({ repo: 'owner/repository', number, title: `Change ${number}`, author: 'me', state: 'open', ...extra }));
 }
 
-function lanes(candidates: AttentionItem[], tasks = [] as ReturnType<typeof previewTask>[]) {
-  return myWorkItems({ candidates, tasks: tasks.map(task => ({ task, workspace })), activity: {}, work: [], viewerLogin: 'me' })
-    .map(item => [item.label, item.lane, item.next]);
-}
+const build = (candidates: AttentionItem[], extra: Partial<Parameters<typeof myWorkItems>[0]> = {}) =>
+  myWorkItems({ candidates, tasks: [], activity: {}, work: [], viewerLogin: 'me', ended: true, ...extra });
+
+const places = (candidates: AttentionItem[], extra?: Partial<Parameters<typeof myWorkItems>[0]>) =>
+  workRows(build(candidates, extra)).map(row => [row.ref, row.group, row.state.text, row.action]);
+
+const notice = (taskId: string, kind: AppNotice['kind']): AppNotice => ({ delivery: 'INTERRUPT', deliveryReason: 'A decision needs your attention.', report: null, id: `${kind}:${taskId}`, kind, taskId, workspaceId: 'ws1', turnId: null, reviewId: null,
+  title: taskId, pullRequest: null, pullRequestTitle: null, changes: null, message: 'Keep the old path?', repository: 'owner/repository', laneId: 'claude', occurredAt: '2026-08-15T00:00:00Z' });
+
+/** A task whose turn runs now. */
+const runningTask = (id: string, number: number) => ({ ...previewTask('ws1', id), mutationClaim: { kind: 'TURN' as const, ownerId: 'turn', acquiredAt: '2026-08-15T00:03:00Z' },
+  pullRequest: { number, title: `Change ${number}`, state: 'open', draft: false } });
 
 describe('My work', () => {
-  it('puts each pull request in the first lane whose rule holds', () => {
-    expect(lanes([
-      mine(1, { reviewDecision: 'APPROVED', mergeable: true, mergeableState: 'clean', updatedAt: '2026-08-15T00:05:00Z' }),
-      mine(2, { reviewDecision: 'CHANGES_REQUESTED', updatedAt: '2026-08-15T00:04:00Z' }),
-      mine(3, { ciStatus: 'FAILING', failingChecks: ['maven-checks'], updatedAt: '2026-08-15T00:03:00Z' }),
-      mine(4, { requestedReviewers: ['ana'], updatedAt: '2026-08-15T00:02:00Z' }),
-      mine(5, { draft: true, updatedAt: '2026-08-15T00:01:00Z' }),
+  it('puts each pull request in one group, with its state and its one next step', () => {
+    expect(places([
+      mine(1, { reviewDecision: 'APPROVED', mergeable: true, mergeableState: 'clean', updatedAt: '2026-08-15T00:09:00Z' }),
+      mine(2, { reviewDecision: 'CHANGES_REQUESTED', updatedAt: '2026-08-15T00:08:00Z' }),
+      mine(3, { ciStatus: 'FAILING', failingChecks: ['maven-checks'], updatedAt: '2026-08-15T00:07:00Z' }),
+      mine(4, { requestedReviewers: ['ana'], updatedAt: '2026-08-15T00:06:00Z' }),
+      mine(5, { draft: true, updatedAt: '2026-08-15T00:05:00Z' }),
+      mine(6, { state: 'merged', mergedAt: '2026-08-15T00:04:00Z', updatedAt: '2026-08-16T00:00:00Z' }),
+      mine(7, { state: 'closed', updatedAt: '2026-08-15T00:03:00Z' }),
+      mine(8, { mergeable: false, mergeableState: 'dirty', updatedAt: '2026-08-15T00:02:00Z' }),
+      mine(9, { reviewDecision: 'APPROVED', mergeable: true, mergeableState: 'clean', updatedAt: '2026-08-15T00:01:00Z',
+        latestActivity: { ...feedback(), event: 'added_to_merge_queue' } }),
     ])).toEqual([
-      ['repository#1', 'ready', 'Merge · no conflicts'],
-      ['repository#2', 'needs', 'Address the requested changes'],
-      ['repository#3', 'needs', 'Fix maven-checks'],
-      ['repository#4', 'review', null],
-      ['repository#5', 'progress', null],
+      ['repository #1', 'ready', 'Approved', 'merge'],
+      ['repository #2', 'needs', 'Changes requested', 'reply'],
+      ['repository #3', 'needs', '1 check failing', 'fix'],
+      ['repository #4', 'review', 'Waiting on ana', null],
+      ['repository #5', 'draft', 'Draft', 'ready'],
+      ['repository #6', 'merged', 'Merged', null],
+      ['repository #7', 'closed', 'Closed, not merged', null],
+      ['repository #8', 'needs', 'Merge conflicts', 'fix'],
+      ['repository #9', 'review', 'In the merge queue', null],
     ]);
   });
 
   it.each([
-    { mergeable: null, mergeableState: null },
-    { mergeable: true, mergeableState: 'unknown' },
-    { mergeable: true, mergeableState: 'blocked' },
-    { mergeable: true, mergeableState: 'behind' },
-    { ciStatus: 'PENDING' as const },
-  ])('keeps an approved PR actionable when merge readiness is not confirmed: %j', extra => {
-    expect(lanes([mine(1, { reviewDecision: 'APPROVED', ...extra })]))
-      .toEqual([['repository#1', 'needs', 'Check merge requirements']]);
+    [{ mergeable: null, mergeableState: null }, 'needs'],
+    [{ mergeable: true, mergeableState: 'unknown' }, 'needs'],
+    [{ mergeable: true, mergeableState: 'blocked' }, 'needs'],
+    [{ mergeable: true, mergeableState: 'behind' }, 'needs'],
+    [{ ciStatus: 'PENDING' as const }, 'review'],
+  ])('never calls an approved pull request ready before a merge is confirmed: %j', (extra, group) => {
+    expect(places([mine(1, { reviewDecision: 'APPROVED', ...extra })]).map(row => row[1])).toEqual([group]);
   });
 
-  it.each(['commented', 'review_thread', 'reviewed'])('surfaces incoming %s feedback even after opening the PR', event => {
-    const items = myWorkItems({ candidates: [mine(1, {
-      latestActivity: feedback(event), viewedAt: '2026-08-15T00:02:00Z', headPushedAt: '2026-08-15T00:00:00Z',
-    })], tasks: [], activity: {}, work: [], viewerLogin: 'me' });
-    expect(items[0]).toMatchObject({ lane: 'needs', next: 'Respond to review feedback' });
-    expect(workPrStatus(items[0].prs[0])).toEqual({ text: 'Feedback received', tone: 'amber' });
+  it.each(['commented', 'review_thread', 'reviewed'])('says what a reviewer wrote in a %s event, even after opening the pull request', event => {
+    const [row] = workRows(build([mine(1, {
+      latestActivity: { ...feedback(event), excerpt: 'Can the wait stop at 30 seconds?' }, viewedAt: '2026-08-15T00:02:00Z', headPushedAt: '2026-08-15T00:00:00Z',
+    })]));
+    expect(row).toMatchObject({ group: 'needs', state: { text: 'Feedback received', tone: 'amber' }, action: 'reply', at: '2026-08-15T00:01:00Z',
+      note: { who: 'ana', text: 'Can the wait stop at 30 seconds?' } });
   });
 
   it.each([
@@ -79,50 +95,64 @@ describe('My work', () => {
     { latestActivity: feedback(), headPushedAt: '2026-08-15T00:02:00Z' },
     { latestActivity: feedback(), reviewedAt: '2026-08-15T00:02:00Z', handledAction: 'COMMENTED' as const },
   ])('leaves quiet or already answered activity in review: %j', extra => {
-    expect(lanes([mine(1, extra)])).toEqual([['repository#1', 'review', null]]);
+    expect(places([mine(1, extra)])).toEqual([['repository #1', 'review', 'Waiting on review', null]]);
   });
 
-  it('puts a reviewer\'s words ahead of red checks and conflicts, as Today does, and keeps ready PRs ready', () => {
-    expect(lanes([
+  it('puts a reviewer\'s words ahead of red checks and conflicts, as Today does, and keeps ready pull requests ready', () => {
+    expect(places([
       mine(1, { latestActivity: feedback(), reviewDecision: 'APPROVED', ciStatus: 'FAILING', failingChecks: ['build'] }),
       mine(2, { latestActivity: feedback(), reviewDecision: 'APPROVED', mergeable: false, mergeableState: 'dirty' }),
       mine(3, { latestActivity: feedback(), reviewDecision: 'CHANGES_REQUESTED' }),
       mine(4, { latestActivity: feedback(), reviewDecision: 'APPROVED' }),
       mine(5, { latestActivity: feedback(), draft: true }),
-    ])).toEqual([
-      ['repository#1', 'needs', 'Respond to review feedback'],
-      ['repository#2', 'needs', 'Respond to review feedback'],
-      ['repository#3', 'needs', 'Address the requested changes'],
-      ['repository#4', 'ready', 'Merge · no conflicts'],
-      ['repository#5', 'progress', null],
+    ]).map(row => row.slice(1, 3))).toEqual([
+      ['needs', 'Feedback received'], ['needs', 'Feedback received'], ['needs', 'Changes requested'], ['ready', 'Approved'], ['draft', 'Draft'],
     ]);
   });
 
-  it('moves linked local work when its PR receives feedback', () => {
-    const task = { ...previewTask('ws1', 'task-1'), pullRequest: { number: 7, title: 'Change 7', state: 'open', draft: false } };
-    expect(lanes([mine(7, { latestActivity: feedback() })], [task])).toEqual([['repository#7', 'needs', 'Respond to review feedback']]);
+  it('lists work an agent is doing under Running until it asks for a decision, whatever its pull request asks', () => {
+    const task = runningTask('task-1', 7);
+    const input = { tasks: [{ task, workspace }] };
+    const [running] = workRows(build([mine(7, { reviewDecision: 'CHANGES_REQUESTED' })], input));
+    expect(running).toMatchObject({ group: 'run', state: { text: 'Changes requested' }, action: null, note: { who: 'Codex', live: true } });
+    const [asking] = workRows(build([mine(7)], { ...input, decisions: taskDecisions([notice('task-1', 'QUESTION'), notice('task-1', 'FAILURE')]) }));
+    expect(asking).toMatchObject({ group: 'needs', state: { text: 'Agent has a question' }, action: 'answer', note: { who: 'Claude', text: 'Keep the old path?' } });
   });
 
-  it('marks a pull request whose task waits on a decision, exactly while Decision holds its notice; a task alone is no row', () => {
-    const waiting = (id: string, number: number | null, scope: string[]) => {
-      const task = { ...previewTask('ws1', id), ...(number === null ? {} : { pullRequest: { number, title: `Change ${number}`, state: 'open', draft: false } }) };
-      const pendingApproval = { approvalId: `a-${id}`, occurredAt: '2026-08-15T00:00:00Z', title: 'Run', detail: 'mvn test', approvalKind: 'COMMAND', scope };
-      return { task, activity: { lastMessage: null, pendingApproval, latestTurn: null } };
-    };
-    const local = waiting('task-1', null, []);
-    const reviewed = waiting('task-2', 7, [QUESTION_TOOL]);
-    const stuck = waiting('task-3', null, []);
-    const notice = (taskId: string, kind: AppNotice['kind']): AppNotice => ({ delivery: 'INTERRUPT', deliveryReason: 'A decision needs your attention.', report: null, id: `${kind}:${taskId}`, kind, taskId, workspaceId: 'ws1', turnId: null, reviewId: null,
-      title: taskId, pullRequest: null, pullRequestTitle: null, changes: null, message: '', repository: 'owner/repository', laneId: 'claude', occurredAt: '2026-08-15T00:00:00Z' });
-    const build = (notices: AppNotice[]) => myWorkItems({ candidates: [mine(7, { requestedReviewers: ['ana'] })],
-      tasks: [local, reviewed, stuck].map(({ task }) => ({ task, workspace })), work: [], viewerLogin: 'me', decisions: decisionMarks(notices),
-      activity: { 'task-1': local.activity, 'task-2': reviewed.activity, 'task-3': stuck.activity } })
-      .map(item => [item.title, item.lane, item.decision, item.next, item.task?.id ?? null]).sort();
-    expect(build([notice('task-1', 'APPROVAL'), notice('task-2', 'QUESTION'), notice('task-3', 'STUCK'), notice('task-3', 'FAILURE')])).toEqual([
-      ['Change 7', 'review', 'Question', null, 'task-2'],
-    ]);
-    // Once Decision no longer holds the notice, answered or cleared, the card loses its mark, whatever the task last said.
-    expect(build([])).toEqual([['Change 7', 'review', null, null, 'task-2']]);
+  it('names a ticket by its one pull request until the ticket itself asks for something', () => {
+    const task = (id: string, state: string) => ({ ...previewTask('ws1', id), jiraSource: { ...jiraSource(), cloudId: jiraIssue.cloudId, issueId: jiraIssue.id },
+      pullRequest: { number: 7, title: 'Change 7', state, draft: false } });
+    const ticket = (activity: JiraActivity | null) => jiraAttentionItem({ ...jiraIssue, latestActivity: activity });
+    const said = (text: string): JiraActivity => ({ kind: 'COMMENTED', at: '2026-08-15T00:04:00Z', actor: { accountId: 'someone', displayName: 'Ana Silva', avatarUrl: null },
+      from: null, to: null, note: text, fields: [] });
+    const merged = mine(7, { state: 'merged', mergedAt: '2026-08-15T00:03:00Z' });
+    const open = { tasks: [{ task: task('task-1', 'open'), workspace }] };
+    const done = { tasks: [{ task: task('task-1', 'merged'), workspace }] };
+    expect(places([ticket(null), mine(7)], open)).toEqual([['repository #7', 'review', 'Waiting on review', null]]);
+    expect(places([ticket(said('Same cause as ENG-2?')), mine(7)], open)).toEqual([[jiraIssue.key, 'needs', 'Question on the ticket', 'reply']]);
+    expect(places([ticket(said('Thanks.')), mine(7)], open).map(row => row[1])).toEqual(['review']);
+    expect(places([ticket(null), merged], done)).toEqual([[jiraIssue.key, 'needs', 'Ticket is behind', 'done']]);
+    const moved: JiraActivity = { kind: 'STATUS_CHANGED', at: '2026-08-15T00:05:00Z', actor: null, from: null, to: null, note: null, fields: [] };
+    expect(places([ticket(moved), merged], done).map(row => row[1])).toEqual(['review']);
+    // Its own tab always lists the ticket, under its own name.
+    expect(workRows(build([ticket(null), mine(7)], open), 'jira').map(row => [row.title, row.ref, row.group, row.pr?.number])).toEqual([[jiraIssue.title, jiraIssue.key, 'review', 7]]);
+  });
+
+  it('lets the most pressing pull request speak for work with several, and lists each of them once under Pull requests', () => {
+    const items = build([ticketItem(), mine(7, { state: 'merged' }), mine(8, { ciStatus: 'FAILING' }), mine(9)], { work: [localWork('note', 'The ticket', [
+      link('JIRA', `connection:${jiraIssue.cloudId}:${jiraIssue.id}`), ...[7, 8, 9].map(number => link('PULL_REQUEST', `owner/repository#${number}`)),
+    ])] });
+    expect(workRows(items).map(row => [row.title, row.group, row.pr?.number])).toEqual([[jiraIssue.title, 'needs', 8]]);
+    expect(workRows(items, 'pr').map(row => [row.title, row.group]).sort()).toEqual([['Change 7', 'merged'], ['Change 8', 'needs'], ['Change 9', 'review']]);
+  });
+
+  it('offers a first task only where one can start', () => {
+    const assigned = { ...issueAttentionItem(issue(11), 'owner/repository', 'ws1'), kind: 'assigned' as const };
+    expect(places([assigned, ticketItem()], { authored: [authoredIssue('other/project', 12)] }).sort()).toEqual([
+      [jiraIssue.key, 'nopr', jiraIssue.status.name, 'start'],
+      ['project #12', 'nopr', 'Opened by you', null],
+      ['repository #11', 'nopr', 'Open issue', 'start'],
+    ].sort());
   });
 
   it('lists a ticket with the task and pull request delivering it once, and leaves others’ pull requests out', () => {
@@ -147,14 +177,11 @@ describe('My work', () => {
       .toEqual([[7, 'ws1', null], [8, null, 11], [9, 'gitlab-workspace', 11]]);
   });
 
-  it('puts issues the viewer opened under In review, and lists one assigned to them only once', () => {
+  it('lists an issue assigned to the viewer only once when they also opened it', () => {
     const assigned = { ...issueAttentionItem(issue(11), 'owner/repository', 'ws1'), kind: 'assigned' as const };
     const items = myWorkItems({ candidates: [assigned], tasks: [], activity: {}, work: [], viewerLogin: 'me',
       authored: [authoredIssue('owner/repository', 11), authoredIssue('other/project', 12)] });
-    expect(items.map(item => [item.label, item.lane, item.authored ?? false, item.target.workspaceId])).toEqual([
-      ['repository#11', 'progress', false, 'ws1'],
-      ['project#12', 'review', true, null],
-    ]);
+    expect(items.map(item => [item.label, item.authored ?? false, item.target.workspaceId])).toEqual([['repository#11', false, 'ws1'], ['project#12', true, null]]);
   });
 
   it('joins local work started from an issue or a ticket to that row, with its task and pull request, instead of listing it twice', () => {
@@ -175,7 +202,7 @@ describe('My work', () => {
     ]);
   });
 
-  it('lists ended work only for All my work, with how it ended and who worked on it', () => {
+  it('lists ended work only for My work, with how it ended and who worked on it', () => {
     const done = { ...previewTask('ws1', 'task-1'), state: 'COMPLETED', updatedAt: '2026-08-15T00:01:00Z' };
     const input: Parameters<typeof myWorkItems>[0] = { candidates: [mine(9, { state: 'merged', updatedAt: '2026-08-15T00:02:00Z' })], tasks: [{ task: done, workspace }],
       activity: {}, work: [], viewerLogin: 'me' };
@@ -189,10 +216,14 @@ describe('My work', () => {
     const merged = { ...previewTask('ws1', 'task-1'), title: 'Backport a fix', pullRequest: { number: 9, title: 'Change 9', state: 'merged', draft: false } };
     const drafted = { ...previewTask('ws1', 'task-2'), title: 'Draft a fix', pullRequest: { number: 10, title: 'Change 10', state: 'open', draft: true } };
     const input: Parameters<typeof myWorkItems>[0] = { candidates: [], tasks: [merged, drafted].map(task => ({ task, workspace })), activity: {}, work: [], viewerLogin: 'me' };
-    expect(myWorkItems(input).map(item => [item.source, item.title, item.lane, item.ended, item.task?.id ?? null])).toEqual([['pr', 'Change 10', 'progress', null, 'task-2']]);
+    expect(myWorkItems(input).map(item => [item.source, item.title, item.prs[0].state, item.ended, item.task?.id ?? null])).toEqual([['pr', 'Change 10', 'draft', null, 'task-2']]);
     expect(myWorkItems({ ...input, ended: true }).map(item => [item.title, item.ended]).sort()).toEqual([['Change 10', null], ['Change 9', 'Merged']]);
   });
 });
+
+function ticketItem(): AttentionItem {
+  return jiraAttentionItem(jiraIssue);
+}
 
 function link(kind: GoalItemDto['kind'], key: string): GoalItemDto {
   return { kind, key, label: key, title: key, state: 'WORKING', status: 'Open', blocked: false, url: null, activity: null, addedAt: '2026-08-15T00:00:00Z' };

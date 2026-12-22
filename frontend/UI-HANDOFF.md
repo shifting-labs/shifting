@@ -5,10 +5,9 @@ order reflects the impact on everyday review and navigation.
 
 1. [Pull request review](#1-pull-request-review)
 2. [Work item creation](#2-work-item-creation)
-3. [My work across Home and All my work](#3-my-work-across-home-and-all-my-work)
-4. [Workspace navigation and task composer](#4-workspace-navigation-and-task-composer)
-5. [Memory library and attention queue](#5-memory-library-and-attention-queue)
-6. [Recent navigation and previews](#6-recent-navigation-and-previews)
+3. [Workspace navigation and task composer](#3-workspace-navigation-and-task-composer)
+4. [Memory library and attention queue](#4-memory-library-and-attention-queue)
+5. [Recent navigation and previews](#5-recent-navigation-and-previews)
 
 ## 1. Pull request review
 
@@ -93,50 +92,7 @@ Extend the relevant tests. Run these checks from frontend.
 Return before and after screenshots, checks run, and any remaining gaps.
 ```
 
-## 3. My work across Home and All my work
-
-```text
-Read AGENTS.md, Shifting.md and CONTRIBUTING.md in full before starting.
-Use a new worktree from current local main. Apply Interface Design and
-Impeccable to this one redesign. Inspect the running flow, then implement
-and verify it. Paths below are relative to frontend/src.
-
-Make Home's My work and All my work feel like the same list at two
-densities. Trace home/MyWorkCard.tsx, home/MyWork.tsx, home/UpFront.tsx,
-home/work.ts and home/hold.ts.
-
-Give each row one title, a short source, an intelligible stage and one
-next action in consistent positions. Let Home retain its grouped summary.
-Keep the full view's newest-first order, filters and history. Reduce
-competing badges and repeated status text. Make the row destination
-distinct from its action.
-
-Resolve the difference between Home's five-second Undo and immediate
-merge in the full list. Use one visible five-second hold before dispatch
-where merge is offered. Undo must cancel a pending operation. Never
-promise to undo a submitted merge. Switching views must carry the pending
-state and prevent duplicate dispatch. Recheck head, account, eligibility
-and existing confirmations before sending. Test with fake time and mocked
-writes, including double activation, cancellation, a changed head, lost
-permission, failure, retry and successful completion.
-
-Reuse Slate controls and existing CSS tokens. Prefer concise labels,
-clear focus and a visible selected state over instructional copy. Check
-icons, tooltips, disabled states and keyboard access in light and dark,
-at normal and enlarged zoom, in a wide window and with the browser docked.
-Use local fixtures and make no live writes.
-
-Extend the relevant tests. Run these checks from frontend.
-  npx tsc --noEmit
-  npx vitest run \
-    src/home/MyWorkCard.test.ts \
-    src/home/myWorkBrowser.test.ts \
-    src/home/upfront.test.tsx
-
-Return before and after screenshots, checks run, and any remaining gaps.
-```
-
-## 4. Workspace navigation and task composer
+## 3. Workspace navigation and task composer
 
 ```text
 Read AGENTS.md, Shifting.md and CONTRIBUTING.md in full before starting.
@@ -179,7 +135,7 @@ Extend the relevant tests. Run these checks from frontend.
 Return before and after screenshots, checks run, and any remaining gaps.
 ```
 
-## 5. Memory library and attention queue
+## 4. Memory library and attention queue
 
 ```text
 Read AGENTS.md, Shifting.md and CONTRIBUTING.md in full before starting.
@@ -222,7 +178,7 @@ Extend the relevant tests. Run these checks from frontend.
 Return before and after screenshots, checks run, and any remaining gaps.
 ```
 
-## 6. Recent navigation and previews
+## 5. Recent navigation and previews
 
 ```text
 Read AGENTS.md, Shifting.md and CONTRIBUTING.md in full before starting.

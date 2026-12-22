@@ -24,6 +24,7 @@ import type {
   AgentTaskDefaultsDto,
   AgentTaskDto,
   AgentTurnDto,
+  Bridge,
   ModelSettingsDto,
 } from '../../types';
 
@@ -130,7 +131,7 @@ function previewTurn(taskId: string, state: string): AgentTurnDto {
 export function createPreviewBridge(
   _workspaceId: string,
   options: PreviewOptions = {},
-): AgentBridgePort & { commands: PreviewCommand[]; events: AgentEventEnvelope[] } {
+): AgentBridgePort & Pick<Bridge, 'fetchWorkspaceIssueAttention' | 'getWorkspaceHostingViewer'> & { commands: PreviewCommand[]; events: AgentEventEnvelope[] } {
   const commands: PreviewCommand[] = [];
   const record = (name: string, ...args: unknown[]): void => {
     commands.push({ name, args });
@@ -227,6 +228,9 @@ export function createPreviewBridge(
       record('listAgentTaskChanges', id, taskIds);
       return {};
     },
+    // Every page of the app counts the viewer's work for its rail.
+    fetchWorkspaceIssueAttention: async () => ({ etag: null, snapshot: null }),
+    getWorkspaceHostingViewer: async () => null,
     listAgentTaskActivity: async (id) => {
       record('listAgentTaskActivity', id);
       return {};

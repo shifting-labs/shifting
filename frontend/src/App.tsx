@@ -26,12 +26,14 @@ import { CHAT_ROUTE } from './chat/model';
 import { placeLabel, RailPlaces, RailTools, railPlaces } from './RailPlaces';
 import FindBar from './FindBar';
 import { FocusBreakProvider } from './focus/FocusBreakProvider';
-import JiraScreen, { JiraTicketLayer } from './jira/JiraScreen';
+import { JiraTicketLayer } from './jira/JiraScreen';
 import { GmailScreen } from './integrations/google';
 import { useGoogle, type GoogleSubject } from '@shifting/google/renderer';
 import { JIRA_CHANGED, anyJiraConnected, type JiraConnection } from './jira/contracts';
 import { AskTicket, askTicket } from './jira/askTicket';
 import HomePage from './home/HomePage';
+import WorkPage from './home/WorkPage';
+import { MyWorkWatch } from './home/useMyWork';
 import { showDecide } from './home/UpFront';
 import { SHOW_GROUP_PAGE } from './browserGroups';
 import TeamsPage from './teams/TeamsPage';
@@ -111,12 +113,13 @@ function layerKey(layer: ZoomedReference): string {
 }
 
 function pageFromRoute(hash: string): AppPage {
-  if (hash === '#/jira' || hash.startsWith('#/jira?')) return 'jira';
+  // Jira is a tab of My work, and a ticket's link opens it there.
+  if (/^#\/(work|jira)(\?|$)/.test(hash)) return 'work';
   if (hash.startsWith('#/teams?')) return 'teams';
   if (settingsLocationFromRoute(hash) !== null) return 'settings';
   if (conversationFromRoute(hash) !== undefined) return 'assistant';
   if (CHAT_ROUTE.test(hash)) return 'chats';
-  const match = /^#\/(home|work|work-items|recent|calendar|pulls|workspaces|teams|gmail)$/.exec(hash);
+  const match = /^#\/(home|work-items|recent|calendar|pulls|workspaces|teams|gmail)$/.exec(hash);
   return match ? match[1] as AppPage : 'home';
 }
 
@@ -752,7 +755,7 @@ function AppContent() {
 
   // Replaced, not pushed: a pushed redirect leaves the Home entry behind, so Back lands on it and bounces again.
   useEffect(() => {
-    if (status === 'ready' && !githubConnected && (page === 'home' || page === 'work')) {
+    if (status === 'ready' && !githubConnected && page === 'home') {
       setPage('workspaces');
       replaceCurrentRoute('#/workspaces');
     }
@@ -963,7 +966,7 @@ function AppContent() {
   }), [backToApp, browserAction, browserTab?.private, browserTab?.spaceId, initialAgentTaskId, layers, navigatePage, navigateTo, openTaskComposer, pageLayer, placeFlags, status, taskSwitcher, toggleList, workspace]);
 
   const inWorkspace = page === 'workspaces' && workspace !== null;
-  const currentPlace: AppPage | null = appCovered ? null : page === 'work' ? 'home' : page;
+  const currentPlace: AppPage | null = appCovered ? null : page;
   const openPlace = (next: AppPage) => {
     if (appCovered) backToApp();
     // The place under a page may be the one picked, which navigates nowhere.
@@ -1122,9 +1125,10 @@ function AppContent() {
         /></div>}
         <LayerCovered.Provider value={layersCovered || visibleLayer !== undefined}>
         <main className="app-content" inert={appCovered || visibleLayer !== undefined}>
-          {githubConnected && (page === 'home' || page === 'work') && (
+          {page === 'work' && <WorkPage github={githubConnected} />}
+          {githubConnected && page !== 'home' && page !== 'work' && <MyWorkWatch />}
+          {githubConnected && page === 'home' && (
             <HomePage
-              allWork={page === 'work'}
               assistantChat={assistantAvailable}
               notices={noticesRead ? notices : null}
               onSelectRepo={openPr}
@@ -1133,7 +1137,6 @@ function AppContent() {
           {page === 'work-items' && <WorkItemsPage workspace={null} />}
           <RecentPage active={page === 'recent'} onOpenRow={row => openRecentRow(row)} />
           {page === 'calendar' && <CalendarPage assistantOn={assistantAvailable} />}
-          {page === 'jira' && <JiraScreen />}
           {page === 'gmail' && <GmailScreen askAbout={askAboutGoogle} askBlocked={googleWorkspaceIds?.length === 0 ? 'Add a workspace first' : undefined} />}
           {page === 'teams' && <TeamsPage />}
           {page === 'chats' && <ChatsPage />}

@@ -344,10 +344,10 @@ async function* scenes(act: (label: string, after: () => boolean, what: string) 
   click('Start');
   await confirmStart(host);
   await until(() => waits(5), 'The pick waits on Today');
-  host.querySelector<HTMLButtonElement>('.upfront__tab.is-work')?.click();
-  await until(() => host.querySelector('.home-work') !== null && waits(5), 'Undo remains available on My work');
+  host.querySelector<HTMLButtonElement>('.upfront__tab.is-updates')?.click();
+  await until(() => host.querySelector('.home-updates') !== null && waits(5), 'Undo remains available on Updates');
   host.querySelector<HTMLButtonElement>('.upfront__undo')?.click();
-  await until(() => host.querySelector('.home-work') !== null && !waits(5), 'Undo cancels the pick without opening Decide');
+  await until(() => host.querySelector('.home-updates') !== null && !waits(5), 'Undo cancels the pick without opening Decide');
   host.querySelector<HTMLButtonElement>('.upfront__tab.is-today')?.click();
   await until(() => shown().includes(START.why) && !waits(5), 'The cancelled pick is ready to start again');
   assert(sent.length === 3, 'The cancelled pick never started');

@@ -14,7 +14,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { linkTasks, useTaskAttention } from '../agents/attention';
 import { getCached, sameJson, setCached } from '../dataCache';
-import { useJiraAttention } from '../jira/attention';
+import { jiraAttentionItems, useJiraAttention } from '../jira/attention';
+import type { JiraIssue } from '../jira/contracts';
 import type { AuthoredIssueDto, PullRequestDto, UserProfileDto, WorkspaceDto } from '../types';
 import type { WorkItemDto } from '../workitems/contracts';
 import { ISSUE_DEVELOPMENT_CHANGED } from '../workspaces/issueDevelopment';
@@ -22,12 +23,14 @@ import { workspaceIsUpdating } from '../workspaces/model';
 import { pollVisible } from '../ide/pollVisible';
 import { useNotices } from '../notices/useNotices';
 import { ATTENTION_SEED, ISSUE_ATTENTION_REFRESH_MS, attentionCandidates, issueAttentionItems, type AttentionItem } from './attention';
-import { decisionMarks, myWorkItems } from './work';
+import { myWorkItems, taskDecisions, workRows } from './work';
+import { publishWorkCount } from './workCount';
 import { errorMessage } from '../errorMessage';
 
 // The backend searches GitHub for the viewer's issues at most this often; asking sooner only rereads its answer.
 const AUTHORED_ISSUES_REFRESH_MS = 5 * 60 * 1000;
 const LOCAL_WORK_SEED = 'home:local-work';
+const NO_TICKETS: JiraIssue[] = [];
 
 // Home and the Assistant unmount often, so returning re-runs the same local reads from an empty screen. These hold the last rows purely
 // to paint the first frame; every mount still fetches and overwrites them, so they carry no expiry.
@@ -62,10 +65,12 @@ function useLocalWork(workspaceIds: string): WorkItemDto[] {
 }
 
 /**
- * Everything Home's My work reads: the viewer, the watched repositories, what asks for the viewer's attention, and the
- * viewer's own work built from it. `ended` also builds All my work, which lists finished work too.
+ * Everything My work reads: the viewer, the watched repositories, what asks for the viewer's attention, and the viewer's own
+ * work built from it. `ended` lists finished work too, as the My work page does. How much of it needs the viewer goes to the
+ * rail's badge; `quiet` reads tasks less often, for a page that shows only that badge. `tickets` are the ones a Jira board or search
+ * found: they come back as `ticketWork`, with their own tasks and pull requests, and never change the count.
  */
-export function useMyWork({ ended = false }: { ended?: boolean } = {}) {
+export function useMyWork({ ended = false, quiet = false, tickets = NO_TICKETS }: { ended?: boolean; quiet?: boolean; tickets?: JiraIssue[] } = {}) {
   const [profile, setProfile] = useState<UserProfileDto | null>(() => getCached<UserProfileDto>(SEED.profile) ?? null);
   const [workspaces, setWorkspaces] = useState<WorkspaceDto[]>(() => getCached<WorkspaceDto[]>(SEED.workspaces) ?? []);
   const [loading, setLoading] = useState(() => getCached(SEED.workspaces) === undefined);
@@ -219,7 +224,7 @@ export function useMyWork({ ended = false }: { ended?: boolean } = {}) {
   const taskWorkspaces = useMemo(() => workspaces.map(workspace => ({
     id: workspace.id, name: workspace.name, repository: `${workspace.monitoredOwner}/${workspace.monitoredRepo}`,
   })), [workspaces]);
-  const tasks = useTaskAttention(taskWorkspaces);
+  const tasks = useTaskAttention(taskWorkspaces, quiet ? ISSUE_ATTENTION_REFRESH_MS : undefined);
 
   const candidates = useMemo(
     () => linkTasks(attentionCandidates(attentionPrs ?? [], issueItems.map<AttentionItem>(item => ({
@@ -229,10 +234,21 @@ export function useMyWork({ ended = false }: { ended?: boolean } = {}) {
 
   const localWork = useLocalWork(workspaceKey);
   const notices = useNotices();
-  const decisions = useMemo(() => decisionMarks(notices), [notices]);
-  const work = useMemo(() => myWorkItems({
-    candidates, tasks: tasks.tasks, activity: tasks.activity, work: localWork, viewerLogin: login ?? null, authored: authoredIssues, ended, decisions,
-  }), [authoredIssues, candidates, decisions, ended, localWork, login, tasks.activity, tasks.tasks]);
+  const decisions = useMemo(() => taskDecisions(notices), [notices]);
+  const parts = useMemo(() => ({ tasks: tasks.tasks, activity: tasks.activity, work: localWork, viewerLogin: login ?? null, ended, decisions }),
+    [decisions, ended, localWork, login, tasks.activity, tasks.tasks]);
+  const work = useMemo(() => myWorkItems({ ...parts, candidates, authored: authoredIssues }), [authoredIssues, candidates, parts]);
+  const ticketWork = useMemo(() => {
+    if (tickets.length === 0) return [];
+    // A search does not say what last happened on a ticket; the tickets that ask for the viewer do.
+    const known = new Map(jira.items.map(item => [item.key, item.jira?.latestActivity]));
+    const found = jiraAttentionItems(tickets).map(item => item.jira == null ? item : { ...item, jira: { ...item.jira, latestActivity: item.jira.latestActivity ?? known.get(item.key) } });
+    return myWorkItems({ ...parts, candidates: [...candidates.filter(item => item.jira === undefined), ...found] }).filter(item => item.source === 'jira');
+  }, [candidates, jira.items, parts, tickets]);
+
+  // Until the first read lands, an empty list says nothing about what waits.
+  const read = attentionPrs !== null || !loading && work.length > 0;
+  useEffect(() => { if (read) publishWorkCount(workRows(work).filter(row => row.group === 'needs').length); }, [read, work]);
 
   const addWorkspace = useCallback((dto: WorkspaceDto) => setWorkspaces(previous => {
     const next = [dto, ...previous.filter(row => row.id !== dto.id)].sort((left, right) => left.displayOrder - right.displayOrder);
@@ -240,5 +256,11 @@ export function useMyWork({ ended = false }: { ended?: boolean } = {}) {
     return next;
   }), []);
 
-  return { profile, workspaces, loading, workspaceError, addWorkspace, candidates, work, jiraError: jira.error, attentionError, issueAttentionError };
+  return { profile, workspaces, loading, workspaceError, addWorkspace, candidates, work, ticketWork, jira, attentionError, issueAttentionError };
+}
+
+/** Keeps the rail's badge right while neither Home nor My work shows. */
+export function MyWorkWatch(): null {
+  useMyWork({ quiet: true });
+  return null;
 }

@@ -14,7 +14,7 @@
 import { expect, it } from 'vitest';
 import { runBrowserFixture, deadline } from './fixtures/browserFixture';
 
-it('updates Jira visibility, history and native shortcut navigation in the running app', async () => {
+it('opens Jira in My work and keeps history and native shortcut navigation in the running app', async () => {
   const results = await runBrowserFixture<{ name: string }[]>({
     prefix: 'shifting-jira-navigation-',
     entry: 'src/fixtures/jiraNavigationBrowser.tsx',

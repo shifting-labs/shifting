@@ -55,7 +55,6 @@ import { ActivitySection, AiSummary, AnswerField, CardHead, DecisionHead, Failed
 import { CodeComment, DraftFacts, SinceReview, TicketFolds, changesAsked } from './KindFacts';
 import { BACK_MS, HOLD_MS, HoldContext, LINGER_MS, holdState, shownHolds, undoSeconds, useHolds, useKept, type Acting, type Held, type HoldScope, type HoldSubject, type HoldWords,
   type Holding, type PartHold } from './hold';
-import MyWorkCard from './MyWorkCard';
 import WeekCard from './WeekCard';
 import DayLine from './DayLine';
 import UpdatesCard from './Updates';
@@ -83,10 +82,11 @@ import { openTarget, pullTask, usePickStep, workState } from './TodayList';
 import { ChoiceMenu } from './AttentionList';
 import { MoreMenu } from './MoreMenu';
 import type { TodayAgenda } from './useTodayAgenda';
+import WorkLine from './WorkLine';
 import '../css/upfront.css';
 import { usePointTarget } from '../assistant/pointTargets';
 
-export type UpFrontTab = 'decide' | 'today' | 'work' | 'updates' | 'week';
+export type UpFrontTab = 'decide' | 'today' | 'updates' | 'week';
 
 const DECIDE_EVENT = 'shifting:upfront-decide';
 const GROWTH_EVENT = 'shifting:upfront-growth';
@@ -519,9 +519,6 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
     const key = updateKey(item);
     return isOwnWork(item, login) || listed.has(item.key.toLowerCase()) || key !== null && decided.has(key);
   }, [work, login, waiting]);
-  // My work's next steps: the user's own pull requests whose move is theirs, as Decide queues them, oldest wait first.
-  const ownWaiting = waiting.filter(entry => entry.group === 'work' && entry.item.status !== 'fyi')
-    .toSorted((left, right) => (left.item.at === null ? Infinity : Date.parse(left.item.at)) - (right.item.at === null ? Infinity : Date.parse(right.item.at)));
   const heldNotices = new Set(today.agenda?.heldNotices);
   // Group before applying holds so a snoozed review also covers the request that prompted it.
   // A Slack card whose question an agent works on leaves Decide once the user moves on; its chip in the bar brings it back.
@@ -736,7 +733,6 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
   const tabs: { id: UpFrontTab; label: string; count: string | null; tip: string }[] = [
     { id: 'decide', label: 'Decide', count: count > 0 ? String(count) : null, tip: 'What waits on you: people first, then agents, then your own pull requests' },
     { id: 'today', label: 'Today', count: picks.length > 0 ? `${handled}/${picks.length}` : null, tip: picks.length > 0 ? progressTip : 'Today’s picks' },
-    { id: 'work', label: 'My work', count: null, tip: 'Everything you are working on, by where its pull requests stand' },
     { id: 'updates', label: 'Updates', count: null, tip: 'What moved on the items that involve you, newest since your last visit first' },
     { id: 'week', label: 'Week', count: null, tip: 'This week, then your areas over 14 days' },
   ];
@@ -744,8 +740,8 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
   const undoNewest = () => {
     if (waitingHold === undefined) return;
     undo(waitingHold.key);
-    // Its card never left for a part of it; what Updates, Week or My work held comes back where it was.
-    if (waitingHold.key.startsWith('pick:') || waitingHold.key.startsWith(UPDATES_HOLD) || waitingHold.key.startsWith(WEEK_HOLD) || tab === 'work' && waitingHold.key.startsWith('wait:')
+    // Its card never left for a part of it; what Updates or Week held comes back where it was.
+    if (waitingHold.key.startsWith('pick:') || waitingHold.key.startsWith(UPDATES_HOLD) || waitingHold.key.startsWith(WEEK_HOLD)
       || natural.some(card => sourcesOf(card).some(source => isPartOf(source, waitingHold.key)))) return;
     asked = waitingHold.key;
     pick('decide');
@@ -822,6 +818,7 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
   return (
     <section className="upfront" aria-label="Up front">
       {tabsHost === null ? bar : createPortal(bar, tabsHost)}
+      <WorkLine work={work} />
       <div className="upfront__stack">
       {next !== undefined && <UpNext card={next} position={counted(next) ? `${Math.min(before + (counted(queue[0]) ? 2 : 1), count)} of ${count}` : null} onClick={stepNext} />}
       <div className={`upfront__body is-${tab}`} ref={head}>
@@ -836,12 +833,6 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
           <Today today={today} picks={picks} tasks={tasks} holds={pickHolds} now={now} hold={hold} undo={undo} toggle={toggle} heldOf={heldOf} ran={ran} recap={recap} rate={rate} work={work}
             date={date} quiet={count === 0} onWeek={() => pick('week')} onDecide={() => pick('decide')} onPlan={() => setSheet(true)} />
         </>}
-        {tab === 'work' && <MyWorkCard work={work} steps={ownWaiting} holds={holds} reload={today.reload}
-          onRun={(entry, step) => {
-            const key = pickKey(entry.item.target, 'global', entry.item.where);
-            hold(`wait:${entry.item.ref}`, step.words, { verdict: entry.item.title, itemKey: pickShort(entry.item, key), by: ['Your pull request', key].join(' · '),
-              refs: pickRefs(entry.item, key), event: agendaEvent(entry, 'Your PR', agenda?.reads[entry.item.ref], links) }, step.run);
-          }} onUndo={undo} onOpen={openTarget} onAll={() => { window.location.hash = '#/work'; }} />}
         {tab === 'updates' && failedUpdate && <FailTile why={failedOf(`${UPDATE_START}${failedUpdate.key}`) ?? 'Task could not start'}
           onRetry={() => setUpdate(failedUpdate)} />}
         {tab === 'updates' && <UpdatesCard attention={attention} skip={skipUpdate} viewerLogin={login} marking={markingNow} finished={<><TimelineList /><FinishedFold today={today} cards={cards} /></>}
