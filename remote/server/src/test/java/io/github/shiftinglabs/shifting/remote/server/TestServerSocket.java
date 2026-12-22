@@ -1066,14 +1066,19 @@ class TestServerSocket
         impostor.asks("mac0@example.com", false, HOST);
         assertThat(impostor.closeCode()).isEqualTo(4403);
 
-        // Its documents reach only the account it asks to join, and only so many.
+        // Its documents reach only the account it asks to join, and only so many, each a short one.
         TestDevice asking = waiting.get(Devices.ASKS_PER_ADDRESS_HOUR);
         asking.send(new Exchange(jane.id, "nonce".getBytes(UTF_8)));
         assertThat(jane.poll(300)).isNull();
-        for (int index = 0; index < 16; index++) {
+        for (int index = 1; index < ServerSocket.MAX_WAITING_EXCHANGES; index++) {
             asking.send(new Exchange(admin.id, "nonce".getBytes(UTF_8)));
+            assertThat(((Exchange) admin.next()).deviceId()).isEqualTo(asking.id);
         }
+        asking.send(new Exchange(admin.id, "nonce".getBytes(UTF_8)));
         assertThat(asking.closeCode()).isEqualTo(4400);
+        TestDevice wordy = waiting.get(Devices.ASKS_PER_ADDRESS_HOUR + 1);
+        wordy.send(new Exchange(admin.id, new byte[ServerSocket.MAX_WAITING_TEXT]));
+        assertThat(wordy.closeCode()).isEqualTo(4400);
 
         // A waiting device may leave, which ends its request, and do nothing else.
         TestDevice leaving = waiting.get(1);

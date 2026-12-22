@@ -24,7 +24,7 @@ import {
   BrowserCard, ContactLink, DeleteAccountDialog, GuideLink, OwnServerRow, SIGN_IN_OVER, SignInReview, SignOutDialog, StartCard, StartOverDialog, WaitingCard, signedOut,
 } from './Hosted';
 import { useRemoteHost } from './host';
-import { Danger, DeviceTile, FieldRow, Foot, Note, Outline, Primary, Section, Tile, TileRow, day, icon, spaced } from './parts';
+import { Danger, DeviceTile, FieldRow, Foot, Note, Outline, Primary, Section, SeveralDigits, Tile, TileRow, day, icon, listed, spaced } from './parts';
 
 /** Each resolves true once the helper took it; a failure shows above the page. */
 export type RemoteActions = {
@@ -300,18 +300,13 @@ export function RemoteServerContents({ status, now, macName, busy, retrying, act
     if (savedEmail !== null) setEmail(savedEmail);
   }, [savedAddress, savedEmail, hosted]);
 
-  // A device asking to join starts comparing digits once it shows here; one that couldn't start tries again at the next read.
+  // A device asking to join compares digits while it shows here, asked at each read until they're in.
   const waiting = joined ? status.account?.waiting ?? [] : [];
   // One more than the account may have can't be let in, so there's nothing to compare until one is removed.
   const most = status?.account?.mostDevices;
   const full = most !== undefined && (status?.account?.devices.length ?? 0) >= most;
-  const compared = useRef(new Set<string>());
   useEffect(() => {
-    for (const device of waiting) {
-      if (full || device.digits !== undefined || compared.current.has(device.deviceID)) continue;
-      compared.current.add(device.deviceID);
-      void act.compare(device.deviceID).then(started => { if (!started) compared.current.delete(device.deviceID); });
-    }
+    for (const device of waiting) if (!full && device.digits === undefined) void act.compare(device.deviceID);
   });
 
   const codeRefused = !hosted && status?.state === 'refused' && status.closeCode === 4403 && status.joining === 'code';
@@ -457,23 +452,25 @@ export function RemoteServerContents({ status, now, macName, busy, retrying, act
   }
   else if (status.state === 'waiting') {
     // The digits come once a device of the account starts comparing with this Mac; this Mac's person says they match first.
-    const { digits, confirmed } = status;
-    const other = status.approver ?? 'your other device';
+    const { comparisons = [] } = status;
+    const one = comparisons.at(0);
+    const confirm = (digits: string) => void act.confirm(digits);
     body = <SettingsCard footer={<Foot><span>Requests last 24 hours. This page moves on by itself once you approve.</span></Foot>}>
-      <TileRow tile={<Tile spin><LoaderCircle {...icon} /></Tile>} title={shown} sub={`Waiting for you to approve it on ${status.approver ?? 'one of your devices'}`} live>
+      <TileRow tile={<Tile spin><LoaderCircle {...icon} /></Tile>} title={shown} sub={`Waiting for you to approve it on ${one === undefined ? 'one of your devices' : listed(comparisons.map(({ name }) => name), 'disjunction')}`} live>
         <Outline disabled={busy} onClick={() => void act.leave()}>Cancel request</Outline>
       </TileRow>
-      <SettingsRow title="Your code" subtitle={digits === undefined ? 'Open Settings → Remote server on one of your devices.'
-        : confirmed === true ? `Now approve it on ${other}.` : `Does ${other} show the same digits? Tap They match, then approve it there.`}>
-        {digits !== undefined && <output aria-label="Request code" className="remote-code">{spaced(digits)}</output>}
-        {digits !== undefined && confirmed !== true && <Primary disabled={busy} onClick={() => void act.confirm(digits)}>They match</Primary>}
-      </SettingsRow>
+      {comparisons.length > 1 ? <SeveralDigits comparisons={comparisons} busy={busy} onConfirm={confirm} />
+        : <SettingsRow title="Your code" subtitle={one === undefined ? 'Open Settings → Remote server on one of your devices.'
+          : one.confirmed ? `Now approve it on ${one.name}.` : `Does ${one.name} show the same digits? Tap They match, then approve it there.`}>
+          {one !== undefined && <output aria-label="Request code" className="remote-code">{spaced(one.digits)}</output>}
+          {one?.confirmed === false && <Primary disabled={busy} onClick={() => confirm(one.digits)}>They match</Primary>}
+        </SettingsRow>}
     </SettingsCard>;
   }
   else if (status.state === 'declined' || status.state === 'expired') {
     body = <SettingsCard>
       <TileRow tile={status.state === 'declined' ? <Tile tone="bad"><CircleX {...icon} /></Tile> : <Tile tone="warning"><Clock {...icon} /></Tile>} title={shown}
-        sub={status.state === 'expired' ? 'No answer within 24 hours.' : status.approver === undefined ? 'This request was declined.' : `${status.approver} declined this request.`}>
+        sub={status.state === 'expired' ? 'No answer within 24 hours.' : status.declinedBy === undefined ? 'This request was declined.' : `${status.declinedBy} declined this request.`}>
         {askAgain}{plainRemove}
       </TileRow>
     </SettingsCard>;

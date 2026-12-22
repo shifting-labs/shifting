@@ -229,8 +229,8 @@ struct CompanionServerTests {
                                                 devices: [.init(deviceID: mac.id, name: "Studio Mac", kind: .mac, joinedAt: now)], entries: account.entries,
                                                 removed: [], mostDevices: mostDevices)))
     }
-    func compares() -> Bool {
-      server.sent.contains { frame in
+    func starts() -> Int {
+      server.sent.count { frame in
         guard case let .exchange(deviceID, document) = frame, case let .start(_, name)? = ApprovalStep.read(document) else { return false }
         return deviceID == travel.id && name == "iPhone"
       }
@@ -238,13 +238,15 @@ struct CompanionServerTests {
     // With all the devices the account can have, it shows but there's nothing to compare until one is removed.
     try asks(mostDevices: 1)
     try await eventually { companion.asking.map(\.full) == [1] }
-    #expect(!compares())
+    #expect(starts() == 0)
     try asks(mostDevices: 2)
     try await eventually { companion.asking.map(\.id) == [travel.id] && companion.asking.first?.full == nil }
     // It names this phone as it paired, for the asking device to show beside the digits.
-    try await eventually { compares() }
+    try await eventually { starts() == 1 }
     // Until its digits are in and its own person says they match, nothing to approve.
     #expect(companion.asking.first?.confirmed == false && companion.asking.first.map(companion.approve) == false)
+    // Travel Mac was away and heard nothing of it, so the phone starts over, for as long as there are no digits.
+    try await eventually { starts() == 2 }
     companion.stop()
   }
 

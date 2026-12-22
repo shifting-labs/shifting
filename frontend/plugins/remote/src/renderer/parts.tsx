@@ -12,10 +12,11 @@
  * limitations under the License.
  */
 
+import { SettingsRow } from '@shifting/ui/settings';
 import { Button } from '@shifting/ui/slate';
 import { CircleAlert, Cloud, Laptop, Monitor, Smartphone } from 'lucide-react';
 import type { ReactNode } from 'react';
-import type { RemoteDeviceKind } from '../contracts';
+import type { RemoteComparison, RemoteDeviceKind } from '../contracts';
 
 /** The settings cards' small parts, for a server of your own and for the one anyone may sign up to. */
 export const icon = { size: 16, strokeWidth: 1.7, 'aria-hidden': true } as const;
@@ -53,8 +54,9 @@ export function FieldRow({ id, label, sub, note, children }: { id: string; label
 
 type Press = { children: ReactNode; disabled?: boolean; onClick: () => void };
 
-export function Outline({ children, disabled, onClick }: Press) {
-  return <Button variant="outline" type="button" className="setw-btn" disabled={disabled} onClick={onClick}>{children}</Button>;
+/** `label` tells it from others that read the same. */
+export function Outline({ children, label, disabled, onClick }: Press & { label?: string }) {
+  return <Button variant="outline" type="button" className="setw-btn" aria-label={label} disabled={disabled} onClick={onClick}>{children}</Button>;
 }
 
 export function Primary({ children, disabled, onClick }: Press) {
@@ -95,4 +97,18 @@ export function spaced(code: string): string {
 /** "Studio Mac and Jane’s iPhone"; past three, the first two and how many more. */
 export function listed(names: string[], type: 'conjunction' | 'disjunction'): string {
   return new Intl.ListFormat('en-GB', { type }).format(names.length > 3 ? [...names.slice(0, 2), `${names.length - 2} others`] : names);
+}
+
+/** While several devices compare with this Mac, each with its own digits: any one of them can let it in. */
+export function SeveralDigits({ comparisons, busy, onConfirm }: { comparisons: RemoteComparison[]; busy: boolean; onConfirm: (digits: string) => void }) {
+  const matching = comparisons.filter(one => one.confirmed).map(one => one.name);
+  return <>
+    {matching.length === 0
+      ? <SettingsRow title="Which of these shows the same digits?" subtitle="Any one is enough. Choose They match beside it, then Approve there." />
+      : <SettingsRow title={`Now choose Approve on ${listed(matching, 'disjunction')}`} subtitle="This page moves on by itself." />}
+    {comparisons.map(({ name, digits, confirmed }) => <SettingsRow key={`${name} ${digits}`} title={name}>
+      <output aria-label={`Code for ${name}`} className="remote-code">{spaced(digits)}</output>
+      {!confirmed && <Outline label={`They match on ${name}`} disabled={busy} onClick={() => onConfirm(digits)}>They match</Outline>}
+    </SettingsRow>)}
+  </>;
 }

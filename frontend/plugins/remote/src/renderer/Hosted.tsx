@@ -18,7 +18,7 @@ import { ArrowUpRight, CircleAlert, CircleX, Clock, Cloud, LoaderCircle, Server 
 import { useState, type ReactNode } from 'react';
 import type { RemoteAccount, RemoteServerStatus } from '../contracts';
 import { useRemoteHost } from './host';
-import { Foot, Outline, Primary, Tile, TileRow, icon, listed, spaced } from './parts';
+import { Foot, Outline, Primary, SeveralDigits, Tile, TileRow, icon, listed, spaced } from './parts';
 
 const GUIDE = 'https://github.com/shifting-labs/shifting/tree/main/remote';
 const CONTACT = 'https://github.com/shifting-labs/shifting/issues';
@@ -30,10 +30,10 @@ type Happened = { tone: 'warning' | 'bad'; text: string };
 export const SIGN_IN_OVER: Happened = { tone: 'warning', text: 'This Mac needs a new sign-in to join.' };
 
 /** Why this Mac is out of its account on `service`; null while it's in it or on its way in, and on any other server. */
-export function signedOut({ host, state, approver, closeCode, joining }: RemoteServerStatus, service: string | null): Happened | null {
+export function signedOut({ host, state, declinedBy, closeCode, joining }: RemoteServerStatus, service: string | null): Happened | null {
   if (host !== service) return null;
   const turnedAway = state === 'refused' && closeCode === 4403;
-  return state === 'declined' ? { tone: 'bad', text: `${approver ?? 'One of your devices'} declined this Mac.` }
+  return state === 'declined' ? { tone: 'bad', text: `${declinedBy ?? 'One of your devices'} declined this Mac.` }
     : state === 'expired' ? { tone: 'warning', text: 'No device approved this Mac within 24 hours.' }
       : state === 'removed' || turnedAway && !joining ? { tone: 'bad', text: 'This Mac isn’t in your account any more.' }
         : turnedAway ? SIGN_IN_OVER : null;
@@ -97,19 +97,21 @@ export function SignInReview({ service, email, busy, onCancel, onConnect }: { se
 export function WaitingCard({ status, busy, onCancel, onConfirm, onStartOver }: {
   status: RemoteServerStatus; busy: boolean; onCancel: () => void; onConfirm: (digits: string) => void; onStartOver: () => void;
 }) {
-  const { host, email, devices, digits, approver = 'your other device', confirmed } = status;
+  const { host, email, devices, comparisons = [] } = status;
+  const one = comparisons.at(0);
   return <SettingsCard footer={devices === undefined ? undefined : <Foot>
     <span>Lost all your devices? Start over with only this Mac.</span><Outline disabled={busy} onClick={onStartOver}>Start over</Outline>
   </Foot>}>
     <TileRow tile={<Tile spin><LoaderCircle {...icon} /></Tile>} title={host} sub={`Signed in as ${email}`}><Outline disabled={busy} onClick={onCancel}>Cancel</Outline></TileRow>
-    {digits === undefined
+    {one === undefined
       ? <SettingsRow title={`Approve this Mac on ${devices === undefined || devices.length === 0 ? 'one of your devices' : listed(devices, 'disjunction')}`}
         subtitle="On a Mac, open Settings → Remote server. On an iPhone, open Shifting. This page moves on by itself." />
-      : <SettingsRow title={confirmed === true ? `Now choose Approve on ${approver}` : `Does ${approver} show the same digits?`}
-        subtitle={confirmed === true ? 'This page moves on by itself.' : 'If it does, choose They match here, then Approve there.'}>
-        <output aria-label="Request code" className="remote-code">{spaced(digits)}</output>
-        {confirmed !== true && <Primary disabled={busy} onClick={() => onConfirm(digits)}>They match</Primary>}
-      </SettingsRow>}
+      : comparisons.length > 1 ? <SeveralDigits comparisons={comparisons} busy={busy} onConfirm={onConfirm} />
+        : <SettingsRow title={one.confirmed ? `Now choose Approve on ${one.name}` : `Does ${one.name} show the same digits?`}
+          subtitle={one.confirmed ? 'This page moves on by itself.' : 'If it does, choose They match here, then Approve there.'}>
+          <output aria-label="Request code" className="remote-code">{spaced(one.digits)}</output>
+          {!one.confirmed && <Primary disabled={busy} onClick={() => onConfirm(one.digits)}>They match</Primary>}
+        </SettingsRow>}
   </SettingsCard>;
 }
 

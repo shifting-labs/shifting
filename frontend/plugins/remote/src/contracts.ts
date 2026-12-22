@@ -43,10 +43,13 @@ export type RemotePeople = {
   invites: { email: string; github?: RemoteGitHubUser; madeAt: number; expiresAt: number; usedAt?: number }[];
 };
 
+/** A device of the account comparing with this Mac: the six digits both show, and whether this Mac's person said they match. */
+export type RemoteComparison = { name: string; digits: string; confirmed: boolean };
+
 /**
  * Where this Mac stands with its Remote server, as the helper reports it. `paused` while iPhone access is off; `connecting`, with
- * the next try's time after a failure; `waiting` for a device of the account to approve this Mac, with the six digits once one
- * compares; `connected`, with the account and, on an admin's Mac, the people; `declined`, `expired` or `removed`; `wrongKey` when
+ * the next try's time after a failure; `waiting` for a device of the account to approve this Mac, with the six digits once some
+ * compare; `connected`, with the account and, on an admin's Mac, the people; `declined`, `expired` or `removed`; `wrongKey` when
  * the server's key isn't the fingerprint's; `refused` with a close code.
  */
 export type RemoteServerStatus = {
@@ -62,11 +65,10 @@ export type RemoteServerStatus = {
   expiresAt?: number;
   /** While waiting, where this Mac may start the account over: the account's devices by name, any of which can let it in. */
   devices?: string[];
-  digits?: string;
-  /** The device comparing the digits with this Mac; once declined, the one that did so. */
-  approver?: string;
-  /** This Mac's person said the digits match. */
-  confirmed?: boolean;
+  /** While waiting; any one of them can let this Mac in. */
+  comparisons?: RemoteComparison[];
+  /** Once declined, the device that did so. */
+  declinedBy?: string;
   nextTryAt?: number;
   closeCode?: number;
   /** This Mac asked its server for chat. */
@@ -107,9 +109,9 @@ export type RemoteBridge = {
   retryRemoteServer: () => Promise<RemoteServerStatus | null>;
   /** Fails when the server won't take the code. */
   checkRemoteCode: (code: RemoteServerCode) => Promise<RemoteInvitation | null>;
-  /** Starts comparing six digits with a device asking to join this Mac's account. */
+  /** Compares six digits with a device asking to join this Mac's account; asked again without an answer, it starts over. */
   compareRemoteDevice: (deviceID: string) => Promise<RemoteServerStatus | null>;
-  /** While this Mac asks to join: its person says these digits match the other device's. */
+  /** While this Mac asks to join: its person says these digits match another device's. */
   confirmRemoteDigits: (digits: string) => Promise<RemoteServerStatus | null>;
   decideRemoteDevice: (deviceID: string, choice: RemoteChoice) => Promise<RemoteServerStatus | null>;
   /** An invite names who the person is on GitHub; `github` says it for someone with an account. */

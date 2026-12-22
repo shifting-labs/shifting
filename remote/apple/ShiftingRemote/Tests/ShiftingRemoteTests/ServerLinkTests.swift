@@ -613,15 +613,15 @@ private func exchanges(_ socket: FakeSocket) -> [Data] {
   try await pass(0, from: studioSocket, studio.id, to: travelSocket)
   try await pass(0, from: travelSocket, travel.id, to: studioSocket)
   try await pass(1, from: studioSocket, studio.id, to: travelSocket)
-  try await eventually { asker.currentDigits != nil }
+  try await eventually { !asker.comparisons.isEmpty }
   // A nonce other than the one the asker committed to shows no digits.
   try studioSocket.deliver(.exchange(deviceID: travel.id, document: ApprovalStep.reveal(ApprovalStep.nonce()).document()))
   try await Task.sleep(for: .milliseconds(100))
   #expect(approver.compared(travel.id) == nil)
   try await pass(1, from: travelSocket, travel.id, to: studioSocket)
   try await eventually { approver.compared(travel.id) != nil }
-  let shown = try #require(asker.currentDigits)
-  #expect(shown.digits == approver.compared(travel.id)?.digits && shown.digits.count == 6 && shown.approver == "Studio Mac" && !shown.confirmed)
+  let shown = try #require(asker.comparisons.first)
+  #expect(shown.digits == approver.compared(travel.id)?.digits && shown.digits.count == 6 && shown.name == "Studio Mac" && !shown.confirmed)
 
   // Before the asker's person says the digits match, the approver can't approve, and the asker takes no account's word.
   #expect(!approver.approve(travel.id))
@@ -630,14 +630,9 @@ private func exchanges(_ socket: FakeSocket) -> [Data] {
   try await Task.sleep(for: .milliseconds(100))
   #expect(asker.currentRoot == nil)
   #expect(!asker.confirm(digits: "000000") || shown.digits == "000000")
-  #expect(asker.confirm(digits: shown.digits) && asker.currentDigits?.confirmed == true)
+  #expect(asker.confirm(digits: shown.digits) && asker.comparisons.first?.confirmed == true)
   try await pass(2, from: travelSocket, travel.id, to: studioSocket)
   try await eventually { approver.compared(travel.id)?.confirmed == true }
-  // Another device of the account starting now, as a phone does at once, leaves the confirmed digits and their approver.
-  let phone = DeviceIdentity()
-  try travelSocket.deliver(.exchange(deviceID: phone.id, document: ApprovalStep.start(publicKey: phone.publicIdentity.publicKey, name: "iPhone").document()))
-  try await Task.sleep(for: .milliseconds(100))
-  #expect(asker.currentDigits?.approver == "Studio Mac" && asker.currentDigits?.confirmed == true && exchanges(travelSocket).count == 3)
 
   #expect(approver.approve(travel.id))
   try await eventually {
@@ -661,6 +656,207 @@ private func exchanges(_ socket: FakeSocket) -> [Data] {
   #expect(approver.manage(.invite, email: "sam@example.com", github: sam))
   try await eventually { studioSocket.sent.last == .manage(action: .invite, email: "sam@example.com", github: sam) }
   #expect(try await !Connected().link.manage(.invite, email: "sam@example.com"))
+}
+
+/// One person's devices, and a server that passes what they send each other but keeps nothing for one that's away.
+private final class Household {
+  struct Member {
+    let id: UUID
+    let link: ServerLink
+    let sockets: Sockets
+  }
+
+  let studio: Member
+  let phone: Member
+  /// It asks to join the account the other two are in.
+  private(set) var travel: Member
+  private let travelIdentity: DeviceIdentity
+  private let travelKey: Data
+  private var passed: [ObjectIdentifier: Int] = [:]
+  private var here: [UUID: FakeSocket] = [:]
+
+  init() throws {
+    let (studio, phone, travel) = (DeviceIdentity(), DeviceIdentity(), DeviceIdentity())
+    let root = try ServerLink.Root(id: studio.id, publicKey: studio.publicIdentity.publicKey)
+    func member(_ name: String, _ identity: DeviceIdentity, isMac: Bool = true, asks: Bool = false) -> Member {
+      let sockets = Sockets()
+      return Member(id: identity.id,
+                    link: ServerLink(host: host, name: name, identity: identity, isMac: isMac, sealing: [SealingKeyPair(key: .init(), createdAt: .now)],
+                                     join: asks ? .ask(email: "jane@example.com", name: name, again: true) : nil, root: asks ? nil : root,
+                                     socket: { sockets.make($0, $1) }),
+                    sockets: sockets)
+    }
+    self.studio = member("Studio Mac", studio)
+    self.phone = member("Jane’s iPhone", phone, isMac: false)
+    self.travel = member("Travel Mac", travel, asks: true)
+    travelIdentity = travel
+    travelKey = try travel.publicIdentity.publicKey
+    // A phone connects while it has a computer to reach.
+    self.phone.link.trust([ServerLink.Peer(id: studio.id, name: "Studio Mac", publicKey: root.publicKey, grants: [UUID()], expiresAt: Int64.max)])
+  }
+
+  /// The server lets it in, or tells it that it waits. A member hears its account, with Travel Mac asking to join it.
+  func connect(_ member: Member) async throws {
+    let before = passed.count
+    if member.sockets.all.isEmpty {
+      member.link.start()
+    }
+    try await eventually { member.sockets.all.last.map { passed[ObjectIdentifier($0)] == nil } == true }
+    let socket = try #require(member.sockets.all.last)
+    passed[ObjectIdentifier(socket)] = 0
+    #expect(passed.count == before + 1)
+    here[member.id] = socket
+    try socket.deliver(.challenge(nonce: nonce))
+    if member.id == travel.id {
+      try socket.deliver(.request(.init(state: .waiting, expiresAt: 2_000_086_400_000)))
+      try await until { member.link.currentState == .waiting(expiresAt: 2_000_086_400_000) }
+    } else {
+      try socket.deliver(.welcome(protocolVersion: 1, features: [], run: UUID(), keys: [], peers: [], admin: false))
+      try tell(member, asking: true)
+      try await until { member.link.currentAccount?.waiting.count == 1 }
+    }
+  }
+
+  func tell(_ member: Member, asking: Bool) throws {
+    try here[member.id]?.deliver(.account(ServerAccount(email: "jane@example.com", admin: false, rootID: studio.id, waiting: asking
+        ? [.init(deviceID: travel.id, name: "Travel Mac", kind: .mac, publicKey: travelKey, askedAt: 1, expiresAt: 2)] : [], devices: [], entries: [], removed: [])))
+  }
+
+  /// The server lost it, which it hasn't noticed yet.
+  func lose(_ member: Member) {
+    here[member.id] = nil
+  }
+
+  func disconnect(_ member: Member) {
+    lose(member)
+    member.sockets.all.last?.end(code: 1006)
+  }
+
+  /// Travel Mac's app quits, and opens again with what it kept.
+  func restartTravel() throws {
+    lose(travel)
+    let (before, sockets) = (travel.link, travel.sockets)
+    before.stop()
+    let kept = try JSONDecoder().decode([ServerLink.Comparing].self, from: JSONEncoder().encode(before.currentAsked))
+    travel = Member(id: travel.id,
+                    link: ServerLink(host: host, name: "Travel Mac", identity: travelIdentity, isMac: true, sealing: [SealingKeyPair(key: .init(), createdAt: .now)],
+                                     join: before.currentJoin, asked: kept, socket: { sockets.make($0, $1) }),
+                    sockets: sockets)
+    travel.link.start()
+  }
+
+  /// Passes on what they sent since, until `met`.
+  func until(_ met: () -> Bool) async throws {
+    try await eventually {
+      for (from, socket) in here {
+        let sent = socket.sent
+        for case let .exchange(to, document) in sent.dropFirst(passed[ObjectIdentifier(socket)] ?? 0) {
+          try? here[to]?.deliver(.exchange(deviceID: from, document: document))
+        }
+        passed[ObjectIdentifier(socket)] = sent.count
+      }
+      return met()
+    }
+  }
+
+  /// Both show the same digits, beside this member's name on Travel Mac.
+  func agrees(_ member: Member, _ name: String) -> Bool {
+    guard let digits = member.link.compared(travel.id)?.digits else { return false }
+    return travel.link.comparisons.first { $0.name == name }?.digits == digits
+  }
+}
+
+/// With several of a person's devices open, each has its own digits to compare with the next Mac, and the one they were said to
+/// match on lets it in.
+@Test func eachOpenDeviceComparesDigitsAndAnyOneLetsTheNextMacIn() async throws {
+  let home = try Household()
+  let (studio, phone, travel) = (home.studio, home.phone, home.travel)
+  for member in [travel, studio, phone] {
+    try await home.connect(member)
+  }
+  #expect(studio.link.compare(travel.id) && phone.link.compare(travel.id))
+  try await home.until { home.agrees(studio, "Studio Mac") && home.agrees(phone, "Jane’s iPhone") }
+  #expect(travel.link.comparisons.count == 2 && travel.link.comparisons.allSatisfy { !$0.confirmed })
+
+  #expect(try travel.link.confirm(digits: #require(phone.link.compared(travel.id)?.digits)))
+  try await home.until { phone.link.compared(travel.id)?.confirmed == true }
+  #expect(travel.link.comparisons.filter(\.confirmed).map(\.name) == ["Jane’s iPhone"])
+  #expect(studio.link.compared(travel.id)?.confirmed == false && !studio.link.approve(travel.id))
+  #expect(phone.link.approve(travel.id))
+  try await home.until { travel.link.currentRoot?.id == studio.id }
+}
+
+/// However a connection breaks, no device is left without digits, or with ones the other doesn't show.
+@Test func aBreakLeavesNoDeviceWithoutDigits() async throws {
+  let home = try Household()
+  let studio = home.studio
+  var travel = home.travel
+  // Travel Mac is away as Studio Mac starts. Once it's back, the next try starts over, but not before it had time to answer.
+  try await home.connect(studio)
+  #expect(studio.link.compare(travel.id))
+  try await home.until { exchanges(studio.sockets.all[0]).count == 1 }
+  try await home.connect(travel)
+  #expect(studio.link.compare(travel.id) && exchanges(studio.sockets.all[0]).count == 1)
+  #expect(studio.link.compare(travel.id, answerWithin: 0))
+  try await home.until { home.agrees(studio, "Studio Mac") }
+
+  // Its app restarts: it still shows them.
+  try home.restartTravel()
+  travel = home.travel
+  try await home.connect(travel)
+  #expect(home.agrees(studio, "Studio Mac"))
+
+  // Its connection breaks just as its person says they match: it keeps its digits, and says so again once it's back.
+  let digits = try #require(studio.link.compared(travel.id)?.digits)
+  home.lose(travel)
+  #expect(travel.link.confirm(digits: digits))
+  home.disconnect(travel)
+  try await home.connect(travel)
+  try await home.until { studio.link.compared(travel.id)?.confirmed == true }
+  #expect(home.agrees(studio, "Studio Mac"))
+
+  // Studio Mac's breaks: it forgets, so it starts over, and what was said of the digits before doesn't count.
+  home.disconnect(studio)
+  try await home.connect(studio)
+  #expect(studio.link.compared(travel.id) == nil && studio.link.compare(travel.id))
+  try await home.until { home.agrees(studio, "Studio Mac") }
+  #expect(travel.link.comparisons.map(\.confirmed) == [false] && studio.link.compared(travel.id)?.confirmed == false)
+
+  // Travel Mac asks anew.
+  try home.tell(studio, asking: false)
+  try await home.until { studio.link.currentAccount?.waiting.isEmpty == true }
+  try home.tell(studio, asking: true)
+  try await home.until { studio.link.currentAccount?.waiting.count == 1 }
+  #expect(studio.link.compared(travel.id) == nil && studio.link.compare(travel.id))
+  try await home.until { home.agrees(studio, "Studio Mac") }
+}
+
+/// Each comparison is a guess in a million for a server in the middle, so a device takes part in only so many.
+@Test func aDeviceTakesPartInOnlySoManyComparisons() async throws {
+  let home = try Household()
+  // Asking to join, with a server that starts over, or makes up devices of the account.
+  try await home.connect(home.travel)
+  let socket = home.travel.sockets.all[0]
+  let key = try DeviceIdentity().publicIdentity.publicKey
+  let start = try ApprovalStep.start(publicKey: key, name: "Studio Mac").document()
+  let other = UUID()
+  for index in 0 ..< 40 {
+    try socket.deliver(.exchange(deviceID: index.isMultiple(of: 2) ? other : UUID(), document: start))
+  }
+  try await eventually { exchanges(socket).count >= 30 }
+  try await Task.sleep(for: .milliseconds(200))
+  #expect(exchanges(socket).count == 30)
+
+  // In the account, with one that breaks each off once it knows the digits, before they show.
+  let (studio, travel) = (home.studio, home.travel)
+  try await home.connect(studio)
+  let commitment = try ApprovalStep.commit(Data(repeating: 7, count: 32)).document()
+  for index in 1 ... 30 {
+    #expect(studio.link.compare(travel.id, answerWithin: 0))
+    try studio.sockets.all[0].deliver(.exchange(deviceID: travel.id, document: commitment))
+    try await eventually { exchanges(studio.sockets.all[0]).count == 2 * index }
+  }
+  #expect(!studio.link.compare(travel.id, answerWithin: 0) && exchanges(studio.sockets.all[0]).count == 60)
 }
 
 /// A task host hands a phone of its account its grant through the server: the phone hears it, a Mac ignores it, and nothing goes

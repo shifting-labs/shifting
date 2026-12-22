@@ -537,10 +537,24 @@ public struct HelperChat: Encodable, Equatable, Sendable {
 }
 
 /// The Remote server a Mac uses and where joining it stands. `state` is `paused` while iPhone access is off; `connecting`, with the
-/// next try's time after a failure; `waiting` until a device of its account approves it, with the six digits once one compares;
+/// next try's time after a failure; `waiting` until a device of its account approves it, with the six digits once some compare;
 /// `connected`, with its account, and the people on an admin's Mac; `declined`, `expired` or `removed`; `wrongKey` when the
 /// server's key isn't the fingerprint's; or `refused` with the server's close code.
 public struct HelperServerStatus: Encodable, Equatable, Sendable {
+  /// A device of the account comparing with this Mac: its name, the six digits both show, and whether this Mac's person said
+  /// they match.
+  public struct Comparison: Encodable, Equatable, Sendable {
+    public let name: String
+    public let digits: String
+    public let confirmed: Bool
+
+    public init(name: String, digits: String, confirmed: Bool) {
+      self.name = name
+      self.digits = digits
+      self.confirmed = confirmed
+    }
+  }
+
   public let host: String
   /// `7F3A-91C2`, for a private address.
   public let fingerprint: String?
@@ -553,11 +567,10 @@ public struct HelperServerStatus: Encodable, Equatable, Sendable {
   public var expiresAt: Int64?
   /// While waiting, where this Mac may start the account over: the account's devices by name, any of which can let it in.
   public var devices: [String]?
-  /// While waiting, once a device of the account compares: the six digits, that device's name, and whether this Mac's person
-  /// said they match. Once declined, `approver` is the device that did so.
-  public var digits: String?
-  public var approver: String?
-  public var confirmed: Bool?
+  /// While waiting; any one of them can let this Mac in.
+  public var comparisons: [Comparison]?
+  /// Once declined, the device that did so.
+  public var declinedBy: String?
   public var nextTryAt: Int64?
   public var closeCode: Int?
   public var account: HelperServerAccount?

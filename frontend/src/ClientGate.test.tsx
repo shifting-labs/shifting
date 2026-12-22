@@ -24,7 +24,7 @@ it('shows a client where it stands in joining, step by step', () => {
   const step = (status: RemoteServerStatus | null) => { const { step: at, heading, sub } = clientStep(status); return `${at} ${heading} · ${sub}`; };
   expect(step(null)).toBe('0 Use your Cloud host from this computer · Join the server your Cloud host is on. Its pull requests, tasks and settings open '
     + 'here; nothing runs on this computer.');
-  expect(step({ ...base, joining: 'ask', state: 'waiting', digits: '482913' })).toMatch(/^1 Approve it on one of your devices · On a Mac or your iPhone/);
+  expect(step({ ...base, joining: 'ask', state: 'waiting', comparisons: [{ name: 'Studio Mac', digits: '482913', confirmed: false }] })).toMatch(/^1 Approve it on one of your devices · On a Mac or your iPhone/);
   // Still asking while the server is away; a code not yet used is still the first step.
   expect(step({ ...base, joining: 'ask', state: 'connecting' })).toMatch(/^1 /);
   expect(step({ ...base, joining: 'code', state: 'connecting' })).toMatch(/^0 /);
