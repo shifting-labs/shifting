@@ -123,7 +123,7 @@ public class Commands
                     removed = devices.remove(device.get());
                 }
                 else if (email.isPresent()) {
-                    removed = devices.removePerson(email.get());
+                    removed = devices.removePerson(email.get()).isPresent();
                 }
                 else {
                     out.println("Usage: shifting-server remove <email, or a device id from shifting-server people>");

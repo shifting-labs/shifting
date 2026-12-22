@@ -250,13 +250,12 @@ class ChatGroups
     }
 
     /** Takes a person out of every group, and back what they wrote there; its place stays, so the threads under it do too. */
-    void forget(String accountId, long now)
+    void forget(String accountId, long now, Out out)
     {
-        // ponytail: the others' devices hear of it at their next catch-up.
-        Out unheard = new Out();
         for (ChatGroupMemberEntity member : groupMembers.findByAccountIdOrderByJoinedAt(accountId)) {
-            leave(groups.findById(member.getGroupId()).orElseThrow(), member, now, unheard);
+            leave(groups.findById(member.getGroupId()).orElseThrow(), member, now, out);
         }
+        // ponytail: a device that's connected shows what it holds of these until its app starts again. Telling everyone in a group each one is too much.
         for (ChatMessageEntity message : messages.findByFromIdAndDeletedFalse(accountId)) {
             ChatConversationEntity conversation = conversations.findById(message.getConversationId()).orElseThrow();
             if (conversation.getGroupId().isPresent() && message.getEvent().isEmpty()) {

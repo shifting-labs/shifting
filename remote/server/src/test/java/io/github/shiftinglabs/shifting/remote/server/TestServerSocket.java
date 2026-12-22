@@ -31,6 +31,7 @@ import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Asleep;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.CaughtUp;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Chat;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Decide;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.DeleteAccount;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Delivered;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Envelope;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Exchange;
@@ -135,6 +136,7 @@ import static java.nio.charset.StandardCharsets.ISO_8859_1;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.concurrent.CompletableFuture.completedFuture;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "shifting.server.host=" + TestServerSocket.HOST,
@@ -1432,7 +1434,7 @@ class TestServerSocket
         String kim = accounts.save(new AccountEntity(UUID.randomUUID(), "kim@example.com", false, UUID.randomUUID(), clock.millis())).getId();
         assertThat(chats.state(kim)).isEmpty();
         assertThat(chats.handle(kim, new ChatFrame.Find("sam")).answers()).isEmpty();
-        assertThat(devices.removePerson(SAM)).isTrue();
+        assertThat(devices.removePerson(SAM)).isPresent();
         assertThat(chatState(jane).outgoing()).isEmpty();
         assertThat(chatState(lee).outgoing()).isEmpty();
     }
@@ -1645,7 +1647,13 @@ class TestServerSocket
         UUID fromLee = told(chats.handle(lee, send(SAM_GITHUB, "One more?")), lee, ChatFrame.Conversation.class).getLast().id();
         assertThat(told(chats.handle(sam, new ChatFrame.Hide(fromLee)), sam, ChatFrame.Conversation.class).getLast().status()).isEqualTo(Status.HIDDEN);
         assertThat(chats.handle(sam, new ChatFrame.CatchUp(ImmutableList.of())).answers()).filteredOn(ChatFrame.Conversation.class::isInstance).hasSize(1);
-        assertThat(devices.removePerson(SAM)).isTrue();
+        // Lee hears that his is over, and so does a device that writes there without having heard.
+        Chats.Handled removed = devices.removePerson(SAM).orElseThrow();
+        assertThat(told(removed, lee, ChatFrame.Conversation.class)).extracting(ChatFrame.Conversation::id, ChatFrame.Conversation::status)
+                .containsExactly(tuple(fromLee, Status.HIDDEN));
+        Chats.Handled late = chats.handle(lee, send(fromLee, "Still there?"));
+        assertThat(only(late, ChatFrame.Conversation.class).status()).isEqualTo(Status.HIDDEN);
+        assertThat(late.tells()).isEmpty();
         assertThat(texts(chats.handle(jane, new ChatFrame.CatchUp(ImmutableList.of())))).containsExactly("Now we're friends");
     }
 
@@ -1826,7 +1834,8 @@ class TestServerSocket
 
         // Sam removed: his words go, their places stay, and the group goes on without him.
         chats.handle(sam, send(topic, "I'm off"));
-        assertThat(devices.removePerson(SAM)).isTrue();
+        assertThat(told(devices.removePerson(SAM).orElseThrow(), lee, ChatFrame.Group.class).getLast().people()).extracting(ChatFrame.Group.Member::github)
+                .containsExactly(JANE_GITHUB, leeGitHub);
         Chats.Handled caught = chats.handle(jane, new ChatFrame.CatchUp(ImmutableList.of()));
         assertThat(only(caught, ChatFrame.Group.class).people()).extracting(ChatFrame.Group.Member::github).containsExactly(JANE_GITHUB, leeGitHub);
         assertThat(texts(caught)).doesNotContain("I'm off").contains("Shipping today");
@@ -1991,6 +2000,24 @@ class TestServerSocket
         assertThat(chatState(jane).friends()).hasSize(20);
         // Each friend asked for alone would be twenty more, and every device hears this when the server is back.
         assertThat(statistics.getPrepareStatementCount()).isLessThan(15);
+    }
+
+    @Test
+    void someoneWhoDeletesTheirAccountLeavesTheOthersChatsAtOnce()
+            throws Exception
+    {
+        admin();
+        TestDevice jane = chatter(JANE, JANE_GITHUB);
+        TestDevice sam = chatter(SAM, SAM_GITHUB);
+        befriend(chatId(JANE_GITHUB), chatId(SAM_GITHUB));
+        jane.send(new Chat(send(SAM_GITHUB, "Hi Sam")));
+        UUID conversation = sam.talk(ChatFrame.Messages.class, any -> true).conversation();
+        jane.send(new Chat(new ChatFrame.Repositories(ImmutableList.of("example/harbor"))));
+        jane.chat(state -> !state.friends().isEmpty());
+
+        sam.send(new DeleteAccount());
+        assertThat(jane.talk(ChatFrame.Conversation.class, stands -> stands.status() == Status.HIDDEN).id()).isEqualTo(conversation);
+        jane.chat(state -> state.friends().isEmpty());
     }
 
     /** Someone else's first Mac, speaking chat, joined with an admin's invite that names their GitHub user. */

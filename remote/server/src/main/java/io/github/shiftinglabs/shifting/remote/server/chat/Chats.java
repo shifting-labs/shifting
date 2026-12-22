@@ -157,6 +157,11 @@ public class Chats
             alerts = ImmutableList.copyOf(alerts);
             changed = ImmutableSet.copyOf(changed);
         }
+
+        public static Handled nothing()
+        {
+            return new Out().handled();
+        }
     }
 
     /** A frame for every chat device of a person. */
@@ -343,25 +348,31 @@ public class Chats
 
     /**
      * Takes a person off chat with their account: their settings, friendships, requests, blocks and direct conversations, either way,
-     * their place in groups, and what they wrote there.
+     * their place in groups, and what they wrote there. What the others hear of it comes back.
      */
     @Transactional
-    public void forget(String accountId)
+    public Handled forget(String accountId)
     {
+        Out out = new Out();
+        long now = clock.millis();
+        groups.forget(accountId, now, out);
         // Its topics gone, only their direct conversations are left.
-        groups.forget(accountId, clock.millis());
         List<String> conversationIds = members.findByAccountId(accountId).stream().map(ChatMemberEntity::getConversationId).collect(toImmutableList());
+        conversationIds.forEach(id -> seat(id, accountId).ifPresent(seat -> out.tells.add(new Tell(seat.theirs().getAccountId(), over(UUID.fromString(id))))));
+        friends.findByAccountIdOrderBySince(accountId).forEach(friend -> out.changed.add(friend.getFriendId()));
+        incoming(accountId, now).forEach(request -> out.changed.add(request.getFromId()));
+        outgoing(accountId, now).forEach(request -> out.changed.add(request.getToId()));
         people.findById(accountId).ifPresent(people::delete);
         friends.deleteNaming(accountId);
         requests.deleteNaming(accountId);
         blocks.deleteNaming(accountId);
         if (!conversationIds.isEmpty()) {
-            // ponytail: the other side's devices drop the conversation at their next catch-up.
             reactions.deleteIn(conversationIds);
             messages.deleteIn(conversationIds);
             members.deleteIn(conversationIds);
             conversations.deleteAllByIdInBatch(conversationIds);
         }
+        return out.handled();
     }
 
     /**
@@ -443,7 +454,12 @@ public class Chats
         Optional<Seat> found = send.conversation()
                 .map(conversation -> seat(conversation.toString(), accountId))
                 .orElseGet(() -> direct(accountId, send.githubId().orElseThrow(), now));
-        if (found.isEmpty() || blocks.existsById(ChatBlockEntity.id(accountId, found.get().theirs().getAccountId()))) {
+        if (found.isEmpty()) {
+            // The other left the server meanwhile, and this device hadn't heard.
+            send.conversation().ifPresent(conversation -> out.answers.add(over(conversation)));
+            return;
+        }
+        if (blocks.existsById(ChatBlockEntity.id(accountId, found.get().theirs().getAccountId()))) {
             return;
         }
         Seat seat = found.get();
@@ -762,5 +778,11 @@ public class Chats
     private static int shared(Set<String> mine, Optional<ChatPersonEntity> other)
     {
         return (int) other.stream().flatMap(person -> person.repositories().stream()).filter(mine::contains).count();
+    }
+
+    /** A direct conversation with someone who left the server, which takes it off the other's devices. */
+    private static ChatFrame.Conversation over(UUID conversation)
+    {
+        return new ChatFrame.Conversation(conversation, Status.HIDDEN, ImmutableList.of(), Optional.empty(), 0, 0, false, false);
     }
 }

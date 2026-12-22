@@ -689,19 +689,19 @@ public class Devices
     /**
      * Takes a person off the server with everything it keeps about them: their account, their devices with their keys, push tokens and
      * waiting messages, their requests and invites, and their chat. Their devices aren't let in any more, and nothing here says why.
-     * The last admin stays. False when there was nothing to take.
+     * The last admin stays. What the others' chats hear of it, or empty when there was nothing to take.
      */
     @Transactional
-    public boolean removePerson(String email)
+    public Optional<Chats.Handled> removePerson(String email)
     {
         String person = normalized(email);
         boolean invited = uninvite(person);
         Optional<AccountEntity> account = accounts.findByEmail(person);
         if (account.isEmpty()) {
-            return invited;
+            return invited ? Optional.of(Chats.Handled.nothing()) : Optional.empty();
         }
         if (account.get().isAdmin() && accounts.countByAdminTrue() <= 1) {
-            return false;
+            return Optional.empty();
         }
         String accountId = account.get().getId();
         Stream.concat(macs.findByAccountIdOrderByJoinedAt(accountId).stream().map(MacEntity::getId), phones(accountId).stream()).distinct()
@@ -710,9 +710,9 @@ public class Devices
         joins.deleteByEmail(person);
         invites.deleteByEmail(person);
         inviteCodes.deleteByUsedBy(person);
-        chats.forget(accountId);
+        Chats.Handled heard = chats.forget(accountId);
         accounts.delete(account.get());
-        return true;
+        return Optional.of(heard);
     }
 
     /** Lets none of a person's devices in, and turns their sign-ins away, until {@link #unsuspend}; false when there's no such person, or they're an admin. */

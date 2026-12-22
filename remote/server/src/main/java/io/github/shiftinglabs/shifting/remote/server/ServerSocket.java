@@ -689,7 +689,7 @@ public class ServerSocket
             case GITHUB -> devices.setGitHub(manage.email(), manage.github().orElseThrow());
             case ADMIN -> devices.setAdmin(manage.email(), true);
             case MEMBER -> devices.setAdmin(manage.email(), false);
-            case REMOVE -> devices.removePerson(manage.email());
+            case REMOVE -> removePerson(manage.email());
         }
         passedAt = 0;
     }
@@ -708,13 +708,29 @@ public class ServerSocket
             counts.message(sender.accountId());
         }
         handled.answers().forEach(answer -> send(connection, new Chat(answer)));
+        tell(handled);
+        handled.alerts().forEach(alert -> chatPush(sender, alert));
+    }
+
+    /** Every connected chat device of the people concerned hears it. */
+    private void tell(Chats.Handled handled)
+    {
         for (Chats.Tell tell : handled.tells()) {
             admitted.values().stream()
                     .filter(to -> to.chat && to.device.accountId().equals(tell.accountId()))
                     .forEach(to -> send(to, new Chat(tell.frame())));
         }
-        handled.alerts().forEach(alert -> chatPush(sender, alert));
         changed.addAll(handled.changed());
+    }
+
+    /** Everything kept about someone goes, and the others' chats hear it. False when there was nobody to take. */
+    private boolean removePerson(String email)
+    {
+        synchronized (chatLock) {
+            Optional<Chats.Handled> heard = devices.removePerson(email);
+            heard.ifPresent(this::tell);
+            return heard.isPresent();
+        }
     }
 
     /** A plain push, which the phone shows as it comes; one the phone's chat is connected for would only repeat what it heard. */
@@ -756,7 +772,7 @@ public class ServerSocket
     private void deleteAccount(Connection connection, Admitted mac)
     {
         synchronized (connection.joining) {
-            if (!devices.email(mac.accountId()).map(devices::removePerson).orElse(false)) {
+            if (!devices.email(mac.accountId()).map(this::removePerson).orElse(false)) {
                 return;
             }
             send(connection, new AccountDeleted());
