@@ -814,7 +814,7 @@ class TestOpenSignUp
         google.picked.set(email);
         HttpResponse<String> back = callBack(start(device, with));
         assertThat(back.statusCode()).isEqualTo(200);
-        assertThat(back.headers().firstValue("Cache-Control")).hasValue("no-store");
+        assertThat(back.headers().firstValue("Cache-Control")).hasValue("no-store, no-transform");
         Matcher link = LINK.matcher(back.body());
         assertThat(link.find()).isTrue();
         return link.group(1);

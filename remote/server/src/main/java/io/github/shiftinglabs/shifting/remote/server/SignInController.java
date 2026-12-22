@@ -150,9 +150,11 @@ public class SignInController
         return (loopback ? "http://" : "https://") + properties.host() + "/sign-in/" + with;
     }
 
+    /** Passed on as it is: a proxy such as Cloudflare's would otherwise hide the email in it, and add a script of its own. */
     private static ResponseEntity<String> page(HttpStatus status, SignInPage page)
     {
-        return ResponseEntity.status(status).contentType(HTML).cacheControl(CacheControl.noStore()).header("Referrer-Policy", "no-referrer").body(page.html());
+        return ResponseEntity.status(status).contentType(HTML).cacheControl(CacheControl.noStore().noTransform())
+                .header("Referrer-Policy", "no-referrer").body(page.html());
     }
 
     /** 32 random bytes in base64url: a state, or a PKCE verifier. */
