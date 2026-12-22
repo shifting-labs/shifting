@@ -32,6 +32,7 @@ We ask what a tool can base these decisions on: what the agent says when it fini
 We study both on 23,216 public pull requests made with five coding agents, in repositories that the analysis was not written on.
 People come when an agent stops: in the five minutes after GitHub Copilot finishes, they act five times as often as while it works.
 Yet half of its finishes draw no one within an hour, even when a person had been at work there minutes before, and the agent's words tell which half hardly better than chance.
+A language model's read of the finish does no better: of 400 finishes, people came as often to those that it would keep quiet as to those that it flagged as needing the developer.
 What people did before tells more.
 For each kind of next step, a model with two numbers, fitted on other repositories, turns the record of earlier steps into the chance that people agree with the next one, and on average it comes within about three points of what they did.
 But the record lets a tool merge only where a person has already vouched for the work.
@@ -84,7 +85,7 @@ We wrote the analysis of the first three on one half of the repositories and rep
 In short:
 \begin{itemize}
   \item People come when the agent stops, but half of Copilot's finishes draw no one within an hour, even when a person had been at work there minutes before.
-  \item The agent's words tell which finishes draw someone hardly better than chance.
+  \item The agent's words tell which finishes draw someone hardly better than chance, and a language model that reads the finish does no better.
     How the repository's earlier finishes went tells a little more.
   \item For the steps that follow, a model with two numbers for each kind of step turns what people did before into an expected error.
     On repositories that it was not fitted on, the error comes close to the one it expects.
@@ -308,10 +309,16 @@ An area of 0.5 tells nothing, and 1 tells everything.
 
 We also ran the app's read (Section~\ref{sec:read}) on public finishes.
 The app reads a task's own history; a public pull request holds none, so here the read sees the pull request's record up to the finish instead: linked issues; what the agent, people and bots wrote; and the timeline's changes of state.
-A random pool of 296 pull requests, about 60 from each agent, has 118 later finishes, stock notices included.
-Claude Opus 5.5, at its extra-high effort and through Claude Code's command line, read all of them with instructions frozen beforehand (Appendix~\ref{app:prompts}).
-Leaving out stock notices, and finishes on pull requests that were closed or whose record is cut, 91 remain, from 33 pull requests; 76 of them are Copilot's.
-Nothing was fitted to them, so we take them from both halves of the data: 68 from the development half and 23 from the held-out one.
+Claude Opus 5.5, at its extra-high effort and through Claude Code's command line, read each finish once, with instructions frozen beforehand (Appendix~\ref{app:prompts}).
+It read two pools, which we report apart:
+\begin{itemize}
+  \item The \emph{first pool} is drawn from all five agents: a random 296 pull requests, about 60 from each, with 118 later finishes, stock notices included.
+    Leaving out stock notices, and finishes on pull requests that were closed or whose record is cut, 91 remain, from 33 pull requests; 76 of them are Copilot's.
+    Nothing was fitted to them, so we take them from both halves of the data: 68 from the development half and 23 from the held-out one.
+  \item The \emph{second pool} is larger and only for this question: 400 of Copilot's later finishes in the held-out half, on 349 other pull requests that were still open and whose record goes on for an hour.
+    The repositories took turns in a random order, each giving one finish at a time and at most two of a pull request, so all 261 repositories with such a finish take part, and none gives more than two.
+    We fixed this draw, and how to judge the read on it, before the model read any of these finishes.
+\end{itemize}
 
 \subsection{What People Decide Next}
 \label{sec:decisions}
@@ -358,7 +365,7 @@ For each rule we report the share of steps on which it acts, which is the asking
 \label{sec:halves}
 
 A hash of each repository's identifier puts it in one of two halves.
-We wrote the analysis on the \emph{development half}, 9,935 pull requests in 1,392 repositories, without the pool that the read was run on.
+We wrote the analysis on the \emph{development half}, 9,935 pull requests in 1,392 repositories, without the first pool that the read was run on.
 There the models of the words are scored on repositories they did not learn from, by cross-validation.
 We report the \emph{held-out half}, 23,216 pull requests in 1,389 repositories, with every model fitted on the development half.
 Appendix~\ref{app:extra} gives the development half's numbers, and Appendix~\ref{app:details} more details of the analysis.
@@ -420,7 +427,7 @@ Where a person opens the pull request, the record cannot show this response, bec
 Someone acts on 85.2\% of the pull requests made with Codex within an hour, but nine times in ten that is a merge, and nearly always by the person who opened it.
 Anyone else comes to 1.6\% \ci{0.5}{4.8} of them.
 
-\subsection{RQ2: The Words Tell Hardly More than Chance}
+\subsection{RQ2: What a Finish Says Tells Hardly More than Chance}
 
 \begin{table*}[t]
   \caption{How well each sign at a finish tells whether a person comes within an hour, as an AUC (0.5 tells nothing), on the development half and the held-out half. All models learned on the development half.}
@@ -455,10 +462,15 @@ There they include the title and the description, which say what the pull reques
 How the repository's earlier finishes went tells about as much as the words or more: 0.57 at both kinds of Copilot's finishes and 0.69 at Devin's.
 The hour and the weekday tell nothing.
 
-The read may tell a little too, but our sample is too small to say.
+The app's read comes from a much stronger model than our two models of words, and does no better than they do.
+It flagged 42\% of the second pool.
+Of the 168 finishes that it flagged, 47.6\% \ci{39.5}{55.8} drew a person within an hour, against 48.3\% \ci{41.6}{55.0} of the 232 that it kept quiet.
+That is an AUC of 0.50 \ci{0.45}{0.55}, so if the read tells anything about who comes, it tells little.
+Within a day, the two are alike as well: 71.3\% and 74.9\%.
+
+The first pool, drawn from all five agents, is too small to say more.
 Of the 35 finishes that it flagged, 54.3\% \ci{34.9}{72.4} drew a person within an hour, against 37.5\% \ci{23.7}{53.7} of the 56 that it kept quiet.
-That is an AUC of 0.58 \ci{0.48}{0.69}, which leaves room for no difference.
-Within a day, the two are alike: 74.3\% and 72.7\%.
+That is an AUC of 0.58 \ci{0.48}{0.69}, which leaves room for no difference, and within a day the two are alike: 74.3\% and 72.7\%.
 
 \subsection{RQ3: The Record Tells More, and Helps Most Where a Person Has Vouched}
 
@@ -575,7 +587,7 @@ Each labels alone; then the two settle each disagreement between themselves, and
 The author takes no part.
 
 \paragraph{Sample}
-We draw 100 finishes from the pool of Section~\ref{sec:signs}: 25 that delivered work, 25 that the read flagged, and 50 that it kept quiet, where a wrong call would hide a need.
+We draw 100 finishes from the first pool of Section~\ref{sec:signs}: 25 that delivered work, 25 that the read flagged, and 50 that it kept quiet, where a wrong call would hide a need.
 They come from 57 pull requests, at most nine from one, and six of them are Devin's stock notices.
 A share of the whole pool weights each finish by the inverse of its group's sampling fraction~\cite{horvitz1952generalization}.
 
@@ -601,7 +613,7 @@ so many of them had probably been told, and still waited.
 A tool that interrupts on every finish asks at once for attention that people, by their own behavior, give later.
 
 \paragraph{Alert on what is certain, not on the words}
-The agent's words told hardly better than chance whether someone would come, and a question mark in them told nothing.
+The agent's words told hardly better than chance whether someone would come, a question mark in them told nothing, and a language model that read them with the rest of the record found no more.
 Words can also be wrong: of 435 reports by coding agents on their work, 37\% held an unfaithful claim~\cite{yang2026unfaithful}.
 Alone, they are weak grounds to raise an alert, or to hold one back.
 A tool that runs the agent knows more than its words: that it published a pull request, that it waits for an approval, that it asked its question in a form made for questions, or that it failed.
@@ -610,8 +622,10 @@ That is an argument from design and not a result, since public pull requests sho
 But agents could give such signs: an agent that needs its developer can say so in a form that a tool can check, and not only in its closing words.
 
 \paragraph{Keep what is quiet easy to find}
-For the other finishes, the rule rests on its read, and there our results give it no support yet.
-The read may find what a count of words does not, but 91 finishes are too few to show it.
+For the other finishes, the rule rests on its read, and there our results give it no support.
+People came as often to the finishes that the read kept quiet as to those that it flagged, so its call does not say which of them can wait.
+It also flagged 42\% of all these finishes, and under the rule each one that it flags raises a standing alert.
+The read is asked whether the developer is needed, not whether someone will come, and it may still be right about that; the labels of Section~\ref{sec:labels} are there to tell.
 The record cannot take its place.
 Only 2.3\% of the finishes came after ten in a row that drew no one at once, and even then a person came at once to one in four.
 Nothing that we tested is good enough to hide a finish by.
@@ -678,8 +692,10 @@ The data end in July 2025, cover five agents as they were then, and come from pu
 What people do in private work, or with later agents, may differ.
 
 \paragraph{The signs we tried}
-Both models of the words only count them, and a stronger model may find more in the same text.
-The one that we ran, the app's read, saw only 91 finishes, and a public record in place of the task's own history that it reads in the app.
+Both models of the words only count them.
+The app's read comes from a much stronger model, but that model was asked whether the developer is needed, not whether someone will come, and it saw a public record in place of the task's own history that it reads in the app.
+A model that learns from what people did may find more in the same text.
+The second pool holds only Copilot's later finishes, and each repository counts about alike in it; for the other agents we have only the 15 in the first pool.
 
 \paragraph{The order of the analysis}
 Every model was fitted on the development half alone, but the held-out half was not untouched.
@@ -701,7 +717,7 @@ The analysis and all of its numbers are in the app's repository~\pending{link to
 \label{sec:conclusion}
 
 When should a coding agent interrupt its developer?
-On public pull requests, people come to Copilot's work when it stops, but they leave half of its finishes for later, and what the agent says tells hardly better than chance which half.
+On public pull requests, people come to Copilot's work when it stops, but they leave half of its finishes for later, and neither what the agent says nor a language model's read of it tells which half much better than chance.
 What people did before tells more.
 A model with two numbers for each kind of step turns it into an expected error that holds on other repositories, so that each step can have its own bar.
 But the record lets a tool merge only where a person has already vouched for the work.
@@ -826,7 +842,7 @@ A step enters the record when its outcome is known, in that order.
 A finish is the set of its words, numbers, question marks and exclamation marks, each with who wrote it.
 We leave out those found at fewer than five of the finishes that a model learns on.
 The logistic regression weighs each by how rare it is, and has an L2 penalty; penalties from 0.001 to 0.03 did alike on the development half.
-The models learn on all of the development half, with the pull requests of the pool and of the practice round.
+The models learn on all of the development half, with the pull requests of the first pool and of the practice round.
 
 \paragraph{Intervals}
 All intervals use Student's t with one degree of freedom fewer than there are repositories.
@@ -954,7 +970,7 @@ A question is not Now by itself, as the agent may only ask about extras, and fin
 \paragraph{The practice round}
 The practice round has 20 items, drawn at random with a fixed seed.
 Ten are finishes of the author's own agent tasks in public repositories.
-Ten are finishes of AIDev's pull requests outside the pool: two first finishes and eight later ones, at most one later finish from each pull request.
+Ten are finishes of AIDev's pull requests outside both pools: two first finishes and eight later ones, at most one later finish from each pull request.
 Both labelers label all 20 alone, and we compute Cohen's kappa on whether the answer is ``now'' over the items that both answered.
 Below 0.6, the two discuss the question and label a fresh practice round.
 

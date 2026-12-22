@@ -17,6 +17,7 @@ QUIET, APPROVED, PERSON, AGENT = "quiet", "merge, approved", "merge, a person op
 KINDS = {QUIET: "Stay quiet", APPROVED: "Merge, approved", PERSON: "Merge, a person opened it", AGENT: "Merge, the agent opened it"}
 MERGES = (APPROVED, PERSON, AGENT)
 FIVE, TEN, IN_A_ROW, APP = "error of at most 20%", "error of at most 10%", "10 in a row", "4 in 5 of at least 5"
+POOLS, FLAG = ("aidev-pool", "aidev-later"), "the read's flag"
 FINISHES = {"Copilot, first": "Copilot delivered", "Copilot, later": "Copilot other", "Devin, first": "Devin delivered", "Devin, later": "Devin other"}
 
 
@@ -95,13 +96,16 @@ def rows(held, dev):
 
 
 def data(held, dev):
-    read = held["read"]
+    first, second = (held["read"][pool] for pool in POOLS)
     yield f"We study both on {held['pull_requests']:,} public pull requests"
     yield f"on {sum(held['came'][key]['asked']['n'] for key in FINISHES.values()):,} finishes of the two agents"
     yield f"{held['cut_records_left_out']} of {held['cut_records_left_out'] + held['pull_requests']:,} in the half we report"
     yield f"in the half we report, they are {held['stock_notices_left_out']} comments"
-    yield f"{sum(read['by_half'].values())} remain, from {read['pull_requests']} pull requests; {read['by_agent']['Copilot']} of them are Copilot's"
-    yield f"{read['by_half']['development']} from the development half and {read['by_half']['held-out']} from the held-out one"
+    yield f"{sum(first['by_half'].values())} remain, from {first['pull_requests']} pull requests; {first['by_agent']['Copilot']} of them are Copilot's"
+    yield f"{first['by_half']['development']} from the development half and {first['by_half']['held-out']} from the held-out one"
+    yield f"{second['by_half']['held-out']} of Copilot's later finishes in the held-out half, on {second['pull_requests']} other pull requests"
+    yield f"so all {second['signs'][FLAG]['repositories']} repositories with such a finish take part"
+    yield f"for the other agents we have only the {sum(first['by_agent'].values()) - first['by_agent']['Copilot']} in the first pool"
     yield f"\\emph{{development half}}, {dev['pull_requests']:,} pull requests in {dev['repositories']:,} repositories"
     yield f"\\emph{{held-out half}}, {held['pull_requests']:,} pull requests in {held['repositories']:,} repositories"
     largest = 1 - held["checks"][PERSON]["without the five largest"]["all"]["n"] / held[PERSON]["all"]["n"]
@@ -153,13 +157,21 @@ def what_the_signs_tell(held):
     yield f"{area(devin[regression])} for Devin"
     for each in (later, copilot):
         yield f"{area(each['the record'])} at both kinds of Copilot's finishes and {area(devin['the record'])} at Devin's"
-    read = held["read"]
-    flagged, quiet = read["flagged"], read["quiet"]
-    yield (f"Of the {flagged['within_1h']['n']} finishes that it flagged, {share(flagged['within_1h'])} drew a person within an hour, "
-           f"against {share(quiet['within_1h'])} of the {quiet['within_1h']['n']} that it kept quiet")
-    flag = read["signs"]["the read's flag"]
-    yield f"an AUC of {area(flag, True)}"
-    yield f"{pct(flagged['within_24h']['share'])}\\% and {pct(quiet['within_24h']['share'])}\\%."
+    for pool in POOLS:
+        read = held["read"][pool]
+        flagged, quiet = read["flagged"], read["quiet"]
+        yield (f"Of the {flagged['within_1h']['n']} finishes that it flagged, {share(flagged['within_1h'])} drew a person within an hour, "
+               f"against {share(quiet['within_1h'])} of the {quiet['within_1h']['n']} that it kept quiet")
+        yield f"an AUC of {area(read['signs'][FLAG], True)}"
+        yield f"{pct(flagged['within_24h']['share'])}\\% and {pct(quiet['within_24h']['share'])}\\%"
+    flagged, quiet = flagged["within_1h"], quiet["within_1h"]  # the second pool's
+    apart, (low, high) = abs(flagged["share"] - quiet["share"]), read["signs"][FLAG]["interval"]
+    yield said("The app's read comes from a much stronger model than our two models of words, and does no better than they do", 1, low < .5 < high, 1)
+    for phrase in (f"of {flagged['n'] + quiet['n']} finishes, people came as often to those that it would keep quiet as to those that it flagged",
+                   "People came as often to the finishes that the read kept quiet as to those that it flagged"):
+        yield said(phrase, 0, apart, .02)
+    for phrase in ("It flagged {}\\% of the second pool", "It also flagged {}\\% of all these finishes"):
+        yield phrase.format(pct(flagged["n"] / (flagged["n"] + quiet["n"]), 0))
 
 
 def what_the_record_tells(held):
