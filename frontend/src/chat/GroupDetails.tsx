@@ -93,7 +93,7 @@ function GroupLink({ group, act }: { group: ChatGroup; act: ReturnType<typeof us
     <h2>Link to join</h2>
     <div className="chat-link-form">
       <span className="chat-muted chat-small">{[`Works until ${shortDate(link.expiresAt)}`, link.uses === undefined ? null : `${plural(link.uses, 'more person', 'more people')}`, `made by ${link.from.login}`].filter(part => part !== null).join(' · ')}</span>
-      {code === null && <span className="chat-muted chat-small">Only the Mac it was made on can copy it. Stop it to make another.</span>}
+      {code === null && <span className="chat-muted chat-small">This link can’t be shown again. Stop it to make another.</span>}
       <div className="chat-request__actions">
         {code !== null && <Button type="button" variant="outline" size="sm" onClick={() => copy(groupLink(code))}><Copy size={14} aria-hidden="true" />{copied ? 'Copied' : 'Copy link'}</Button>}
         <Button type="button" variant="ghost" size="sm" onClick={() => void act({ kind: 'unlink', group: group.id })}>Stop link</Button>
