@@ -70,10 +70,10 @@ exec sleep 120
 
     def test_build_longer_than_readiness_timeout(self):
         launcher = self.root / "dev.sh"
-        source = launcher.read_text()
-        self.assertEqual(source.count("SECONDS + 60"), 1)
+        before, function, readiness = launcher.read_text().partition("wait_for_backend() {")
+        self.assertEqual(readiness.count("SECONDS + 60"), 1)
         # Keep the build longer than readiness allows without waiting a minute.
-        launcher.write_text(source.replace("SECONDS + 60", "SECONDS + 2"))
+        launcher.write_text(before + function + readiness.replace("SECONDS + 60", "SECONDS + 2"))
         process = self.start(SHIFTING_TEST_BUILD_DELAY="3")
         output, _ = process.communicate(timeout=15)
         self.assertEqual(process.returncode, 0, output)
@@ -115,6 +115,39 @@ exec sleep 120
         self.assertNotIn("test backend started", output)
         with self.assertRaises(ProcessLookupError):
             os.kill(build_pid, 0)
+
+    def test_backend_gets_time_to_stop(self):
+        self.command("java", '''
+trap 'for tick in {1..70}; do sleep 0.1; done; touch "$SHIFTING_TEST_ROOT/stopped"; exit' TERM
+echo 19527 > "$SHIFTING_BACKEND_PORT_FILE"
+sleep 120 & wait
+''')
+        process = self.start()
+        output, _ = process.communicate(timeout=30)
+        self.assertEqual(process.returncode, 0, output)
+        self.assertTrue((self.root / "stopped").exists(), output)
+
+    def test_second_interrupt_ends_a_stuck_backend(self):
+        self.command("java", '''
+trap '' TERM
+echo $$ > "$SHIFTING_TEST_ROOT/java.pid"
+echo 19527 > "$SHIFTING_BACKEND_PORT_FILE"
+exec sleep 30
+''')
+        process = self.start()
+        with process.stdout as lines:
+            for line in lines:
+                if "shutting down" in line:
+                    break
+            interrupted = time.monotonic()
+            # As a terminal does, to the script and the command it waits for.
+            os.killpg(process.pid, signal.SIGINT)
+            output = lines.read()
+        self.assertLess(time.monotonic() - interrupted, 10)
+        self.assertIn("did not honour SIGTERM", output)
+        process.wait(timeout=5)
+        with self.assertRaises(ProcessLookupError):
+            os.kill(int((self.root / "java.pid").read_text()), 0)
 
 
 if __name__ == "__main__":

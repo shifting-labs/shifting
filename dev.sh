@@ -35,8 +35,15 @@ cleanup() {
   # Guard against the trap firing twice (INT then EXIT).
   [[ -n "${cleaned:-}" ]] && return
   cleaned=1
+  # Give graceful exit a bounded window — a stuck JVM (Spring Boot
+  # @PreDestroy waiting forever, a non-daemon thread, or just a wedged
+  # state) would otherwise let `wait` below hang the script. It is as long
+  # as the packaged app's, because a backend killed while it settles its
+  # agents leaves that to the next start. Ctrl+C ends it at once.
+  local deadline=$((SECONDS + 60))
+  trap 'deadline=0' INT TERM
   echo ""
-  echo "[dev] shutting down..."
+  echo "[dev] shutting down... (Ctrl+C again to force)"
   for pid in "${pids[@]:-}"; do
     # Negative PID targets the child's whole process group, so
     # electron-forge's Vite + Electron descendants die with it rather
@@ -45,11 +52,6 @@ cleanup() {
     kill -TERM -- "-$pid" 2>/dev/null || kill -TERM "$pid" 2>/dev/null || true
     pkill -P "$pid" 2>/dev/null || true
   done
-  # Give graceful exit a bounded window — a stuck JVM (Spring Boot
-  # @PreDestroy waiting forever, a non-daemon thread, or just a wedged
-  # state) would otherwise let `wait` below hang the script and the
-  # user is left mashing Ctrl+C forever. Poll up to ~5s, then SIGKILL.
-  local deadline=$((SECONDS + 5))
   while (( SECONDS < deadline )); do
     local alive=0
     for pid in "${pids[@]:-}"; do
