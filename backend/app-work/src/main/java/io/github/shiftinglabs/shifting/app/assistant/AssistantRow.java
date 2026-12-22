@@ -14,6 +14,8 @@
 package io.github.shiftinglabs.shifting.app.assistant;
 
 import io.github.shiftinglabs.shifting.core.domain.AgendaTarget;
+import lombok.AccessLevel;
+import lombok.Builder;
 
 import java.time.Instant;
 import java.util.Optional;
@@ -41,6 +43,7 @@ import java.util.Optional;
  * @param latest what happened last, which a card shows in its body
  * @param target where it opens
  */
+@Builder(builderClassName = "Draft", builderMethodName = "", access = AccessLevel.PACKAGE)
 public record AssistantRow(
         String ref,
         Kind kind,
@@ -65,6 +68,28 @@ public record AssistantRow(
     public enum Kind
     {
         PULL, ISSUE, JIRA, TASK, REVIEW, WORK, EPIC
+    }
+
+    /** A row with only its title and where it opens; each kind adds the facts it has. */
+    static Draft row(String ref, Kind kind, String title, AgendaTarget target)
+    {
+        return new Draft()
+                .ref(ref)
+                .kind(kind)
+                .title(title)
+                .target(target)
+                .key(Optional.empty())
+                .state(Optional.empty())
+                .ci(Optional.empty())
+                .review(Optional.empty())
+                .approvals(Optional.empty())
+                .head(Optional.empty())
+                .agent(Optional.empty())
+                .epic(Optional.empty())
+                .done(Optional.empty())
+                .total(Optional.empty())
+                .at(Optional.empty())
+                .latest(Optional.empty());
     }
 
     /**

@@ -105,14 +105,12 @@ public class SlackReplies
     {
         checkArgument(draft.length() <= MAX_TEXT, "Slack takes at most %s characters in one message", MAX_TEXT);
         SlackThread thread = threads.read(place.serverId(), place.channelId(), conversationTs);
-        StringBuilder prompt = new StringBuilder("<slack-thread>\n");
-        thread.posts().forEach(post -> prompt.append(post.authorName()).append(": ").append(fence(post.text())).append('\n'));
-        prompt.append("</slack-thread>");
+        StringBuilder prompt = SlackPrompt.thread(thread.posts());
         if (draft.isBlank()) {
             return textOnly.answer(models.agentModel(AgentModelType.MESSAGES, Optional.empty()), prompt.toString(), DRAFT_INSTRUCTIONS, "The reply could not be drafted",
                     POLISH_LIMIT, "slack-draft:" + place.channelId() + ":" + conversationTs).strip();
         }
-        prompt.append("\n<draft>\n").append(fence(draft)).append("\n</draft>");
+        prompt.append("\n<draft>\n").append(SlackPrompt.fence(draft)).append("\n</draft>");
         return textOnly.answer(models.agentModel(AgentModelType.MESSAGES, Optional.empty()), prompt.toString(), POLISH_INSTRUCTIONS, "The reply could not be polished",
                 POLISH_LIMIT, "slack-polish:" + place.channelId() + ":" + conversationTs).strip();
     }
@@ -126,10 +124,7 @@ public class SlackReplies
         if (known != null) {
             return known;
         }
-        StringBuilder prompt = new StringBuilder("<slack-thread>\n");
-        card.posts().forEach(post -> prompt.append(post.authorName()).append(": ").append(fence(post.text())).append('\n'));
-        prompt.append("</slack-thread>");
-        String summary = textOnly.answer(models.agentModel(AgentModelType.MESSAGES, Optional.empty()), prompt.toString(), SUMMARY_INSTRUCTIONS,
+        String summary = textOnly.answer(models.agentModel(AgentModelType.MESSAGES, Optional.empty()), SlackPrompt.card(card.posts()).toString(), SUMMARY_INSTRUCTIONS,
                 "The catch-up could not be summarized", POLISH_LIMIT, "slack-summary:" + key).strip();
         summaries.keySet().removeIf(old -> old.startsWith(card.key() + ":"));
         summaries.put(key, summary);
@@ -143,17 +138,9 @@ public class SlackReplies
         String answer = handoffs.view(handoff).flatMap(SlackHandoffView::answer)
                 .orElseThrow(() -> new AgentUnavailableException("The agent has not answered yet"));
         SlackThread thread = threads.ofCard(card);
-        StringBuilder prompt = new StringBuilder("<slack-thread>\n");
-        thread.posts().forEach(post -> prompt.append(post.authorName()).append(": ").append(fence(post.text())).append('\n'));
-        prompt.append("</slack-thread>\n<answer>\n").append(fence(answer)).append("\n</answer>");
+        StringBuilder prompt = SlackPrompt.answered(thread.posts(), answer);
         handoff.ticket().ifPresent(ticket -> prompt.append("\n<ticket>").append(ticket.key()).append("</ticket>"));
         return textOnly.answer(models.agentModel(AgentModelType.MESSAGES, Optional.empty()), prompt.toString(), ANSWER_INSTRUCTIONS, "The reply could not be drafted",
                 POLISH_LIMIT, "slack-answer:" + card).strip();
-    }
-
-    // The fence tags must not close early, whatever the words hold.
-    private static String fence(String words)
-    {
-        return words.replace("</slack-thread>", "</ slack-thread>").replace("</draft>", "</ draft>").replace("</answer>", "</ answer>");
     }
 }

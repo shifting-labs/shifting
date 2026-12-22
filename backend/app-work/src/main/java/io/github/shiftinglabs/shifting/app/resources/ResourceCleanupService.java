@@ -13,7 +13,6 @@
  */
 package io.github.shiftinglabs.shifting.app.resources;
 
-import com.google.common.collect.ImmutableList;
 import io.github.shiftinglabs.shifting.agent.core.AgentCompletionService;
 import io.github.shiftinglabs.shifting.agent.core.AgentConflictException;
 import io.github.shiftinglabs.shifting.agent.core.AgentTask;
@@ -26,12 +25,9 @@ import io.github.shiftinglabs.shifting.app.review.IdeRuntimeService;
 import io.github.shiftinglabs.shifting.app.workspace.WorkspacePaths;
 import org.springframework.stereotype.Service;
 
-import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.UUID;
-import java.util.stream.Stream;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static java.nio.file.LinkOption.NOFOLLOW_LINKS;
@@ -97,7 +93,7 @@ public class ResourceCleanupService
     /** Clears the rebuildable editor data of every task whose editor is closed; returns the tasks it cleared. */
     public List<String> clearEditorData()
     {
-        List<String> cleared = taskFolders(editors.profiles()).stream()
+        List<String> cleared = ResourceDiskService.taskFolders(editors.profiles()).stream()
                 .filter(taskId -> editors.clearRebuildableProfileParts(TaskId.valueOf(taskId)))
                 .collect(toImmutableList());
         disk.invalidate();
@@ -119,28 +115,5 @@ public class ResourceCleanupService
             throw new AgentConflictException("The task has no worktree of its own");
         }
         return task.taskWorktree().orElseThrow();
-    }
-
-    private static List<String> taskFolders(Path directory)
-    {
-        if (!Files.isDirectory(directory, NOFOLLOW_LINKS)) {
-            return ImmutableList.of();
-        }
-        try (Stream<Path> children = Files.list(directory)) {
-            return children.map(child -> child.getFileName().toString()).filter(ResourceCleanupService::isTaskId).collect(toImmutableList());
-        }
-        catch (IOException unreadable) {
-            return ImmutableList.of();
-        }
-    }
-
-    private static boolean isTaskId(String name)
-    {
-        try {
-            return UUID.fromString(name).toString().equals(name);
-        }
-        catch (IllegalArgumentException notATask) {
-            return false;
-        }
     }
 }

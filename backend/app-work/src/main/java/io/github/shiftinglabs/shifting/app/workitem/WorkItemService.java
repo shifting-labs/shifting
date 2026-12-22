@@ -212,7 +212,7 @@ public class WorkItemService
                 return view(item);
             }
             requireRevision(item, expectedRevision);
-            checkArgument(open(item), "Reopen before changing what concluded work links");
+            checkArgument(item.state().open(), "Reopen before changing what concluded work links");
             Instant now = clock.instant();
             WorkItem next = item.withLinks(item.links().stream().filter(link -> link != removed.orElseThrow()).collect(toImmutableList()))
                     .revised(now, new WorkItemEvent(UUID.randomUUID().toString(), "", "UNLINKED", "Unlinked " + linkName(removed.orElseThrow()), now));
@@ -344,7 +344,7 @@ public class WorkItemService
         String identity = WorkItemLink.taskIdentity(taskId);
         return unitOfWork.execute(() -> items.findByIdentity(identity).flatMap(item -> {
             WorkItemLink task = item.links().stream().filter(link -> link.identity().equals(identity)).findFirst().orElseThrow();
-            if (task.updates().isEmpty() || !open(item)) {
+            if (task.updates().isEmpty() || !item.state().open()) {
                 return Optional.of(task);
             }
             String key = GoalItem.numberedKey(pull.pullRequest().repoFullName(), pull.pullRequest().number());
@@ -417,7 +417,7 @@ public class WorkItemService
             WorkItem item = requireItem(workspaceId, id);
             boolean merged = item.history().reversed().stream().takeWhile(event -> !event.action().equals("REOPEN"))
                     .anyMatch(event -> event.action().equals("RECEIPT") && event.operationId().startsWith("merged:"));
-            if (!open(item) || item.completionRule() != WorkItem.CompletionRule.MERGED_DELIVERY || !merged) {
+            if (!item.state().open() || item.completionRule() != WorkItem.CompletionRule.MERGED_DELIVERY || !merged) {
                 return null;
             }
             List<GoalItemView> pulls = pulls(workspaceId, item);
@@ -506,7 +506,7 @@ public class WorkItemService
                     checkText(detail, "reason");
                     // Dropped work is not done: the work waiting on it changes only through the user's decision.
                     released = dependents(workspaceId, id);
-                    List<String> waiting = released.stream().filter(WorkItemService::open).map(WorkItem::title).collect(toImmutableList());
+                    List<String> waiting = released.stream().filter(work -> work.state().open()).map(WorkItem::title).collect(toImmutableList());
                     if (!waiting.isEmpty() && !command.releaseDependents()) {
                         throw conflict("Waiting on this work: " + String.join(", ", waiting) + ". Drop it and remove those dependencies, or keep it.");
                     }
@@ -522,7 +522,7 @@ public class WorkItemService
                     detail = "Priority set to " + words(priority);
                 }
                 case BLOCK -> {
-                    checkArgument(open(item), "Reopen before changing what concluded work waits on");
+                    checkArgument(item.state().open(), "Reopen before changing what concluded work waits on");
                     String blocker = command.blocker().orElseThrow(() -> new IllegalArgumentException("blocker is required"));
                     WorkItem other = requireItem(workspaceId, blocker);
                     checkArgument(!blocker.equals(id), "Work cannot wait on itself");
@@ -962,11 +962,6 @@ public class WorkItemService
             }
         }
         return false;
-    }
-
-    private static boolean open(WorkItem item)
-    {
-        return item.state() == WorkItem.State.PLANNED || item.state() == WorkItem.State.WORKING;
     }
 
     private static String words(WorkItem.Priority priority)

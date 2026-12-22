@@ -225,7 +225,8 @@ class AssistantHandoff
                 + "you ran and what you saw.";
     }
 
-    private static Optional<String> text(JsonNode body, String field)
+    /** A field of what the assistant sent, or none when it is missing or blank. */
+    static Optional<String> text(JsonNode body, String field)
     {
         return Optional.of(body.path(field).asText("").strip()).filter(value -> !value.isEmpty());
     }

@@ -55,6 +55,6 @@ public final class ReadyWork
 
     static boolean open(WorkItemView item)
     {
-        return item.state() == WorkItem.State.PLANNED || item.state() == WorkItem.State.WORKING;
+        return item.state().open();
     }
 }

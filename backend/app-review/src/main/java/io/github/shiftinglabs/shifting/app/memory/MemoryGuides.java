@@ -13,7 +13,6 @@
  */
 package io.github.shiftinglabs.shifting.app.memory;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
@@ -25,6 +24,7 @@ import io.github.shiftinglabs.shifting.app.context.ContextBuildRequest;
 import io.github.shiftinglabs.shifting.app.context.ContextBuildService;
 import io.github.shiftinglabs.shifting.app.context.ContextBuildView;
 import io.github.shiftinglabs.shifting.app.git.command.GitCommandRunner;
+import io.github.shiftinglabs.shifting.app.service.settings.JsonSettings;
 import io.github.shiftinglabs.shifting.app.workspace.WorkspaceRepositoryContext;
 import io.github.shiftinglabs.shifting.app.workspace.WorkspaceRepositoryService;
 import io.github.shiftinglabs.shifting.core.domain.Workspace;
@@ -114,15 +114,7 @@ public class MemoryGuides
 
     public GuidesState state(String workspaceId)
     {
-        return settings.get(STATE + workspaceId).map(json -> {
-            try {
-                return mapper.readValue(json, GuidesState.class);
-            }
-            catch (JsonProcessingException failure) {
-                log.warn("The guides state of workspace {} cannot be read; the next read reads every guide", workspaceId, failure);
-                return GuidesState.EMPTY;
-            }
-        }).orElse(GuidesState.EMPTY);
+        return JsonSettings.read(settings, mapper, STATE + workspaceId, GuidesState.class, GuidesState.EMPTY);
     }
 
     /**
@@ -328,12 +320,7 @@ public class MemoryGuides
 
     private void save(String workspaceId, GuidesState state)
     {
-        try {
-            settings.put(STATE + workspaceId, mapper.writeValueAsString(state));
-        }
-        catch (JsonProcessingException failure) {
-            throw new IllegalStateException("The guides state cannot be saved", failure);
-        }
+        JsonSettings.write(settings, mapper, STATE + workspaceId, state);
     }
 
     /** Whether a run started, how many guide files it reads, and how many memories of guide files gone from the head were deleted. */

@@ -13,9 +13,9 @@
  */
 package io.github.shiftinglabs.shifting.app.memory;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
+import io.github.shiftinglabs.shifting.app.service.settings.JsonSettings;
 import io.github.shiftinglabs.shifting.app.utils.ContextText;
 import io.github.shiftinglabs.shifting.core.context.ContextLimits;
 import io.github.shiftinglabs.shifting.core.memory.Memory;
@@ -354,26 +354,13 @@ public class MemoryService
 
     public MemorySwitches switches(String workspaceId)
     {
-        return settings.get(SWITCHES + workspaceId).map(json -> {
-            try {
-                return mapper.readValue(json, MemorySwitches.class);
-            }
-            catch (JsonProcessingException failure) {
-                log.warn("Memory switches of workspace {} could not be read; memory stays on", workspaceId, failure);
-                return MemorySwitches.ON;
-            }
-        }).orElse(MemorySwitches.ON);
+        return JsonSettings.read(settings, mapper, SWITCHES + workspaceId, MemorySwitches.class, MemorySwitches.ON);
     }
 
     public MemorySwitches saveSwitches(String workspaceId, MemorySwitches switches)
     {
-        try {
-            settings.put(SWITCHES + workspaceId, mapper.writeValueAsString(switches));
-            return switches;
-        }
-        catch (JsonProcessingException failure) {
-            throw new IllegalStateException("Memory switches could not be saved", failure);
-        }
+        JsonSettings.write(settings, mapper, SWITCHES + workspaceId, switches);
+        return switches;
     }
 
     /**

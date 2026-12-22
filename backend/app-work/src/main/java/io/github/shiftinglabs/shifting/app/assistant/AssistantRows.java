@@ -228,11 +228,19 @@ class AssistantRows
         Optional<Integer> approvals = detail.map(stored -> approving.size());
         boolean youApproved = viewer.filter(login -> approving.stream().anyMatch(review -> login.equalsIgnoreCase(review.login()))).isPresent();
         Optional<Latest> latest = Optional.ofNullable(details.findLatestActivities(ImmutableSet.of(pr.id())).get(pr.id())).map(activity -> latest(activity, viewer));
-        return new AssistantRow(AgendaRefs.pull(pr.repo(), pr.number()), Kind.PULL, pr.title(), Optional.of("#" + pr.number()), Optional.of(state(pr)),
-                Optional.ofNullable(pr.ciStatus()).filter(ci -> ci != PullRequestDetail.CiStatus.NONE).map(ci -> lower(ci.name())),
-                Optional.ofNullable(pr.reviewDecision()).map(AssistantRows::lower), approvals, pr.mine(viewer), pr.mergeBlocked(), youApproved,
-                detail.map(stored -> stored.raw().headSha()), Optional.empty(), Optional.empty(),
-                Optional.empty(), Optional.empty(), at(pr), latest, AgendaTarget.pull(pr.id(), pr.repo(), pr.number(), workspace(pr)));
+        return AssistantRow.row(AgendaRefs.pull(pr.repo(), pr.number()), Kind.PULL, pr.title(), AgendaTarget.pull(pr.id(), pr.repo(), pr.number(), workspace(pr)))
+                .key(Optional.of("#" + pr.number()))
+                .state(Optional.of(state(pr)))
+                .ci(Optional.ofNullable(pr.ciStatus()).filter(ci -> ci != PullRequestDetail.CiStatus.NONE).map(ci -> lower(ci.name())))
+                .review(Optional.ofNullable(pr.reviewDecision()).map(AssistantRows::lower))
+                .approvals(approvals)
+                .mine(pr.mine(viewer))
+                .mergeBlocked(pr.mergeBlocked())
+                .youApproved(youApproved)
+                .head(detail.map(stored -> stored.raw().headSha()))
+                .at(at(pr))
+                .latest(latest)
+                .build();
     }
 
     private static Latest latest(PrActivitySummary activity, Optional<String> viewer)
@@ -270,19 +278,24 @@ class AssistantRows
     {
         String repo = workspace.monitoredRepository().fullName();
         // The store keeps a repository's open issues only.
-        return new AssistantRow(AgendaRefs.issue(workspace, issue.number()), Kind.ISSUE, issue.title(), Optional.of("#" + issue.number()),
-                Optional.of("open"), Optional.empty(),
-                Optional.empty(), Optional.empty(), false, false, false, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
-                Optional.of(issue.updatedAt()), Optional.empty(), AgendaTarget.issue(repo, issue.number(), workspace.id()));
+        return AssistantRow.row(AgendaRefs.issue(workspace, issue.number()), Kind.ISSUE, issue.title(), AgendaTarget.issue(repo, issue.number(), workspace.id()))
+                .key(Optional.of("#" + issue.number()))
+                .state(Optional.of("open"))
+                .at(Optional.of(issue.updatedAt()))
+                .build();
     }
 
     private AssistantRow ticket(JiraIssue ticket)
     {
         Optional<Latest> latest = jiraActivity.latest(ticket)
                 .map(activity -> new Latest(activity.actor().map(person -> person.displayName()), quote(said(activity)), activity.at()));
-        return new AssistantRow(AgendaRefs.jira(ticket.cloudId(), ticket.id()), Kind.JIRA, ticket.title(), Optional.of(ticket.key()), Optional.of(ticket.status().name()),
-                Optional.empty(), Optional.empty(), Optional.empty(), false, false, false, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
-                Optional.of(ticket.updatedAt()), latest, AgendaTarget.jira(ticket.connectionId(), ticket.cloudId(), ticket.id(), ticket.workspace().map(link -> link.id())));
+        return AssistantRow.row(AgendaRefs.jira(ticket.cloudId(), ticket.id()), Kind.JIRA, ticket.title(),
+                        AgendaTarget.jira(ticket.connectionId(), ticket.cloudId(), ticket.id(), ticket.workspace().map(link -> link.id())))
+                .key(Optional.of(ticket.key()))
+                .state(Optional.of(ticket.status().name()))
+                .at(Optional.of(ticket.updatedAt()))
+                .latest(latest)
+                .build();
     }
 
     /** What a ticket's latest change did. */
@@ -299,19 +312,25 @@ class AssistantRows
     {
         return task.workspaceId().map(workspace -> {
             Phase phase = phase(task, shared);
-            return new AssistantRow(AgendaRefs.task(task.id().toString()), Kind.TASK, task.title(), Optional.empty(), Optional.of(phase.name()), Optional.empty(),
-                    Optional.empty(), Optional.empty(), false, false, false, Optional.empty(), Optional.of(phase.agent()), Optional.empty(), Optional.empty(), Optional.empty(),
-                    Optional.of(phase.since()), phase.latest(), AgendaTarget.of(AgendaTarget.Kind.TASK, workspace, task.id().toString()));
+            return AssistantRow.row(AgendaRefs.task(task.id().toString()), Kind.TASK, task.title(), AgendaTarget.of(AgendaTarget.Kind.TASK, workspace, task.id().toString()))
+                    .state(Optional.of(phase.name()))
+                    .agent(Optional.of(phase.agent()))
+                    .at(Optional.of(phase.since()))
+                    .latest(phase.latest())
+                    .build();
         });
     }
 
     private AssistantRow review(AgentReview review, AgentTask task, Shared shared)
     {
         Phase phase = phase(task, shared);
-        return new AssistantRow(AgendaRefs.review(review.id()), Kind.REVIEW, task.title(), review.number().stream().mapToObj(number -> "#" + number).findFirst(),
-                Optional.of(phase.name()), Optional.empty(), Optional.empty(), Optional.empty(), false, false, false, Optional.empty(), Optional.of(phase.agent()),
-                Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(phase.since()), phase.latest(),
-                AgendaTarget.of(AgendaTarget.Kind.REVIEW, review.workspaceId(), review.id()));
+        return AssistantRow.row(AgendaRefs.review(review.id()), Kind.REVIEW, task.title(), AgendaTarget.of(AgendaTarget.Kind.REVIEW, review.workspaceId(), review.id()))
+                .key(review.number().stream().mapToObj(number -> "#" + number).findFirst())
+                .state(Optional.of(phase.name()))
+                .agent(Optional.of(phase.agent()))
+                .at(Optional.of(phase.since()))
+                .latest(phase.latest())
+                .build();
     }
 
     /**
@@ -335,9 +354,11 @@ class AssistantRows
     {
         Optional<String> epic = item.epicId().flatMap(epicId -> workspaces.findById(item.workspaceId()).flatMap(workspace -> agenda.epicSource(workspace, epicId)))
                 .map(AgendaReader.EpicSource::title);
-        return new AssistantRow(AgendaRefs.work(item.id()), Kind.WORK, item.title(), Optional.empty(), Optional.of(lower(item.state().name())), Optional.empty(),
-                Optional.empty(), Optional.empty(), false, false, false, Optional.empty(), Optional.empty(), epic, Optional.empty(), Optional.empty(),
-                Optional.of(item.updatedAt()), Optional.empty(), AgendaTarget.of(AgendaTarget.Kind.WORK, item.workspaceId(), item.id()));
+        return AssistantRow.row(AgendaRefs.work(item.id()), Kind.WORK, item.title(), AgendaTarget.of(AgendaTarget.Kind.WORK, item.workspaceId(), item.id()))
+                .state(Optional.of(lower(item.state().name())))
+                .epic(epic)
+                .at(Optional.of(item.updatedAt()))
+                .build();
     }
 
     /**
@@ -374,9 +395,12 @@ class AssistantRows
             int done = (int) work.stream().filter(item -> item.state() == WorkItem.State.DONE).count();
             int total = (int) work.stream().filter(item -> item.state() != WorkItem.State.DROPPED).count();
             Optional<String> state = epics.find(epicId).flatMap(Epic::concludedAt).map(ignored -> "concluded");
-            return new AssistantRow(AgendaRefs.epic(epicId), Kind.EPIC, source.title(), Optional.empty(), state, Optional.empty(), Optional.empty(), Optional.empty(),
-                    false, false, false, Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(done), Optional.of(total),
-                    work.stream().map(WorkItem::updatedAt).max(Comparator.naturalOrder()), Optional.empty(), source.target());
+            return AssistantRow.row(AgendaRefs.epic(epicId), Kind.EPIC, source.title(), source.target())
+                    .state(state)
+                    .done(Optional.of(done))
+                    .total(Optional.of(total))
+                    .at(work.stream().map(WorkItem::updatedAt).max(Comparator.naturalOrder()))
+                    .build();
         }));
     }
 

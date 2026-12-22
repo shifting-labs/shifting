@@ -23,12 +23,14 @@ import com.fasterxml.jackson.datatype.jdk8.Jdk8Module;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 
 import static io.github.shiftinglabs.shifting.agent.core.AgentEventEnvelope.MAX_SERIALIZED_BYTES;
+import static java.nio.charset.StandardCharsets.UTF_8;
 
 /** The stored JSON form of one agent event, shared by every log that keeps agent events. */
 public final class AgentEventJson
@@ -76,6 +78,17 @@ public final class AgentEventJson
         root.put("type", envelope.type().name().toLowerCase(Locale.ROOT));
         root.set("payload", MAPPER.valueToTree(envelope.payload()));
         return MAPPER.writeValueAsBytes(root);
+    }
+
+    /** Reads one event a store kept as text. */
+    public static AgentEventEnvelope read(String json)
+    {
+        try {
+            return read(json.getBytes(UTF_8));
+        }
+        catch (IOException failure) {
+            throw new UncheckedIOException(failure);
+        }
     }
 
     /**

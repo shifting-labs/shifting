@@ -141,7 +141,16 @@ public record WorkItem(
 
     public enum Kind { LEARN, INVESTIGATE, DEVELOP }
 
-    public enum State { PLANNED, WORKING, DONE, DROPPED }
+    public enum State
+    {
+        PLANNED, WORKING, DONE, DROPPED;
+
+        /** Whether there is still work to do. */
+        public boolean open()
+        {
+            return this == PLANNED || this == WORKING;
+        }
+    }
 
     public enum CompletionRule { MERGED_DELIVERY, ACCEPTED_RESULT }
 

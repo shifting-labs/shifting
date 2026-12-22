@@ -104,7 +104,38 @@ public record ContextBuild(
             @JsonSubTypes.Type(value = Harvest.class, name = "HARVEST"),
             @JsonSubTypes.Type(value = Guides.class, name = "GUIDES"),
             @JsonSubTypes.Type(value = Fold.class, name = "FOLD")})
-    public sealed interface Work permits Check, Harvest, Guides, Fold {}
+    public sealed interface Work permits Check, Harvest, Guides, Fold
+    {
+        default Kind kind()
+        {
+            return switch (this) {
+                case Check _ -> Kind.CHECK;
+                case Harvest _ -> Kind.HARVEST;
+                case Guides _ -> Kind.GUIDES;
+                case Fold _ -> Kind.FOLD;
+            };
+        }
+    }
+
+    /** What each kind of run says in its task: its title before the repository's name, and how it ended. */
+    public enum Kind
+    {
+        CHECK("Check ", "The spec check finished; its report keeps the results.", "The check turn ended without saving its result."),
+        HARVEST("Learn from ", "The harvest finished; Memory keeps what it saved.", "The harvest turn did not finish."),
+        GUIDES("Read the guides of ", "The guides read finished; Memory keeps what it saved.", "The guides read did not finish."),
+        FOLD("Fold the memory of ", "The fold finished; Memory lists each fold with Undo.", "The fold did not finish.");
+
+        final String title;
+        final String finished;
+        final String unfinished;
+
+        Kind(String title, String finished, String unfinished)
+        {
+            this.title = title;
+            this.finished = finished;
+            this.unfinished = unfinished;
+        }
+    }
 
     /**
      * The spec check a turn works for: its planning turn when nothing is being reproduced, otherwise the turn that reproduces one

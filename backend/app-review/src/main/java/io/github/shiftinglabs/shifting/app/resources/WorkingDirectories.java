@@ -13,9 +13,10 @@
  */
 package io.github.shiftinglabs.shifting.app.resources;
 
+import io.github.shiftinglabs.shifting.app.utils.NativeFunctions;
+
 import java.lang.foreign.Arena;
 import java.lang.foreign.FunctionDescriptor;
-import java.lang.foreign.Linker;
 import java.lang.foreign.MemorySegment;
 import java.lang.foreign.ValueLayout;
 import java.lang.invoke.MethodHandle;
@@ -29,7 +30,8 @@ final class WorkingDirectories
     // struct proc_vnodepathinfo holds the working and root directories, each a 152-byte vnode_info and a 1024-byte path.
     private static final int INFO_SIZE = 2 * (152 + 1024);
     private static final int PATH_OFFSET = 152;
-    private static final Optional<MethodHandle> PID_INFO = reader();
+    private static final Optional<MethodHandle> PID_INFO = NativeFunctions.find("proc_pidinfo", FunctionDescriptor.of(ValueLayout.JAVA_INT,
+            ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG, ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
 
     private WorkingDirectories() {}
 
@@ -48,18 +50,6 @@ final class WorkingDirectories
             return path.isEmpty() ? Optional.empty() : Optional.of(Path.of(path));
         }
         catch (Throwable failure) {
-            return Optional.empty();
-        }
-    }
-
-    private static Optional<MethodHandle> reader()
-    {
-        try {
-            Linker linker = Linker.nativeLinker();
-            return linker.defaultLookup().find("proc_pidinfo").map(symbol -> linker.downcallHandle(symbol, FunctionDescriptor.of(ValueLayout.JAVA_INT,
-                    ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.JAVA_LONG, ValueLayout.ADDRESS, ValueLayout.JAVA_INT)));
-        }
-        catch (RuntimeException | LinkageError failure) {
             return Optional.empty();
         }
     }

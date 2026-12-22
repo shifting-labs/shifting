@@ -32,6 +32,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
+import static io.github.shiftinglabs.shifting.app.utils.Directories.children;
 import static java.nio.file.LinkOption.NOFOLLOW_LINKS;
 import static java.util.Objects.requireNonNull;
 
@@ -125,19 +126,6 @@ public class OldWorkspaceFolderService
     {
         Matcher matcher = REPOSITORY.matcher(url);
         return matcher.matches() ? Optional.of(matcher.group(1)) : Optional.empty();
-    }
-
-    private static List<Path> children(Path directory)
-    {
-        if (!Files.isDirectory(directory, NOFOLLOW_LINKS)) {
-            return ImmutableList.of();
-        }
-        try (Stream<Path> children = Files.list(directory)) {
-            return children.collect(toImmutableList());
-        }
-        catch (IOException unreadable) {
-            return ImmutableList.of();
-        }
     }
 
     private static Instant modifiedAt(Path path)

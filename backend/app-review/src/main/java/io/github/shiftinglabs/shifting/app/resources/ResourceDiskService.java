@@ -50,6 +50,7 @@ import java.util.concurrent.Executors;
 import java.util.stream.Stream;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
+import static io.github.shiftinglabs.shifting.app.utils.Directories.children;
 import static java.nio.file.LinkOption.NOFOLLOW_LINKS;
 import static java.util.Objects.requireNonNull;
 
@@ -252,7 +253,7 @@ public class ResourceDiskService
         }
     }
 
-    private static List<String> taskFolders(Path directory)
+    static List<String> taskFolders(Path directory)
     {
         return children(directory).stream().map(child -> child.getFileName().toString()).filter(ResourceDiskService::isTaskId).collect(toImmutableList());
     }
@@ -264,19 +265,6 @@ public class ResourceDiskService
         }
         catch (IllegalArgumentException notATask) {
             return false;
-        }
-    }
-
-    private static List<Path> children(Path directory)
-    {
-        if (!Files.isDirectory(directory, NOFOLLOW_LINKS)) {
-            return ImmutableList.of();
-        }
-        try (Stream<Path> children = Files.list(directory)) {
-            return children.collect(toImmutableList());
-        }
-        catch (IOException unreadable) {
-            return ImmutableList.of();
         }
     }
 

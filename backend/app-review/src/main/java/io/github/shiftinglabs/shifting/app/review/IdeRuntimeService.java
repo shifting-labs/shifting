@@ -71,6 +71,7 @@ import java.util.stream.Stream;
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.base.Preconditions.checkState;
 import static com.google.common.collect.ImmutableList.toImmutableList;
+import static io.github.shiftinglabs.shifting.app.utils.Directories.children;
 import static io.github.shiftinglabs.shifting.core.domain.Checks.isSha;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.Objects.requireNonNull;
@@ -191,19 +192,6 @@ public class IdeRuntimeService
             }
         }
         return true;
-    }
-
-    private static List<Path> children(Path directory)
-    {
-        if (!Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) {
-            return ImmutableList.of();
-        }
-        try (Stream<Path> children = Files.list(directory)) {
-            return children.collect(toImmutableList());
-        }
-        catch (IOException unreadable) {
-            return ImmutableList.of();
-        }
     }
 
     /** Finds a ready server without starting or restarting any processes. */

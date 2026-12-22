@@ -14,10 +14,10 @@
 package io.github.shiftinglabs.shifting.app.resources;
 
 import com.google.common.collect.ImmutableMap;
+import io.github.shiftinglabs.shifting.app.utils.NativeFunctions;
 
 import java.lang.foreign.Arena;
 import java.lang.foreign.FunctionDescriptor;
-import java.lang.foreign.Linker;
 import java.lang.foreign.MemorySegment;
 import java.lang.foreign.ValueLayout;
 import java.lang.invoke.MethodHandle;
@@ -37,8 +37,9 @@ final class MemoryFootprints
     private static final int FOOTPRINT_OFFSET = 72;
     // Room for processes started between counting them and listing them.
     private static final int SPARE_PIDS = 256;
-    private static final Optional<MethodHandle> LIST_PIDS = function("proc_listallpids", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
-    private static final Optional<MethodHandle> USAGE = function("proc_pid_rusage",
+    private static final Optional<MethodHandle> LIST_PIDS =
+            NativeFunctions.find("proc_listallpids", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.JAVA_INT));
+    private static final Optional<MethodHandle> USAGE = NativeFunctions.find("proc_pid_rusage",
             FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
 
     private MemoryFootprints() {}
@@ -69,17 +70,6 @@ final class MemoryFootprints
         }
         catch (Throwable failure) {
             return ImmutableMap.of();
-        }
-    }
-
-    private static Optional<MethodHandle> function(String name, FunctionDescriptor descriptor)
-    {
-        try {
-            Linker linker = Linker.nativeLinker();
-            return linker.defaultLookup().find(name).map(symbol -> linker.downcallHandle(symbol, descriptor));
-        }
-        catch (RuntimeException | LinkageError failure) {
-            return Optional.empty();
         }
     }
 }

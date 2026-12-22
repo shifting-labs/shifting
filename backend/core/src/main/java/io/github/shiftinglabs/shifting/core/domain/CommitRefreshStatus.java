@@ -32,6 +32,12 @@ public record CommitRefreshStatus(String workspaceId, State state, Optional<Inst
         checkOptionalText(error, "error");
     }
 
+    /** Whether neither a success nor an attempt is newer than {@code staleBefore}. */
+    public boolean due(Instant staleBefore)
+    {
+        return lastSucceededAt.map(value -> value.isBefore(staleBefore)).orElse(true) && lastAttemptAt.map(value -> value.isBefore(staleBefore)).orElse(true);
+    }
+
     public enum State
     {
         IDLE,

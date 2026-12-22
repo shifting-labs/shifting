@@ -202,12 +202,7 @@ public class ContextBuildService
             GitCommandRunner.Result resolved = git.run(workspace.repository(), "rev-parse", "--verify", baselineSha + "^{commit}");
             checkArgument(resolved.successful() && !resolved.truncated() && isSha(resolved.output().strip()), "The check's baseline is unavailable");
             TaskId id = continued.map(build -> TaskId.valueOf(build.taskId())).orElseGet(TaskId::random);
-            String title = (switch (work) {
-                case ContextBuild.Check ignored -> "Check ";
-                case ContextBuild.Harvest ignored -> "Learn from ";
-                case ContextBuild.Guides ignored -> "Read the guides of ";
-                case ContextBuild.Fold ignored -> "Fold the memory of ";
-            }) + workspace.monitoredRepository().fullName();
+            String title = work.kind().title + workspace.monitoredRepository().fullName();
             String branch = continued.map(ContextBuild::branch).orElseGet(() -> TaskBranches.generate(id, hosting.viewerLogin(workspaceId)
                     .orElseThrow(() -> new AgentUnavailableException("Select a hosting account for this workspace")), title));
             ContextBuild build = new ContextBuild(
@@ -340,22 +335,12 @@ public class ContextBuildService
                 if (task.orElseThrow().state() == TaskState.OPEN) {
                     boolean completed = turn.filter(value -> value.state() == TurnState.COMPLETED && value.cancellationRequestedAt().isEmpty()).isPresent();
                     if (kept.isEmpty() && completed && (!(build.work() instanceof ContextBuild.Check) || build.capture().attempts().containsKey(CHECKED))) {
-                        String reason = switch (build.work()) {
-                            case ContextBuild.Harvest ignored -> "The harvest finished; Memory keeps what it saved.";
-                            case ContextBuild.Guides ignored -> "The guides read finished; Memory keeps what it saved.";
-                            case ContextBuild.Fold ignored -> "The fold finished; Memory lists each fold with Undo.";
-                            case ContextBuild.Check ignored -> "The spec check finished; its report keeps the results.";
-                        };
-                        completions.complete(new CompleteAgentTaskCommand(task.orElseThrow().id(), Optional.of(reason)));
+                        completions.complete(new CompleteAgentTaskCommand(task.orElseThrow().id(), Optional.of(build.work().kind().finished)));
                         finish(build, true);
                     }
                     else {
-                        String reason = kept.orElseGet(() -> (switch (build.work()) {
-                            case ContextBuild.Harvest ignored -> "The harvest turn did not finish.";
-                            case ContextBuild.Guides ignored -> "The guides read did not finish.";
-                            case ContextBuild.Fold ignored -> "The fold did not finish.";
-                            case ContextBuild.Check ignored -> "The check turn ended without saving its result.";
-                        }) + turn.map(value -> " Turn outcome: " + value.state()).orElse(" No turn was accepted."));
+                        String reason = kept.orElseGet(() -> build.work().kind().unfinished
+                                + turn.map(value -> " Turn outcome: " + value.state()).orElse(" No turn was accepted."));
                         recordGap(workspaceId, taskId, reason);
                         completions.abandon(task.orElseThrow().id(), reason);
                         finish(build, false);
@@ -460,13 +445,7 @@ public class ContextBuildService
             Outcome outcome = outcome(value, task, task.flatMap(owner -> turns.findTurnByIdempotencyKey(owner.id(), value.turnKey())));
             Optional<String> detail = task.flatMap(AgentTask::terminalReason).or(() -> value.capture().gaps().stream().findFirst())
                     .filter(ignored -> outcome == Outcome.FAILED).map(text -> ContextText.excerpt(text, 1000));
-            String kind = switch (value.work()) {
-                case ContextBuild.Check ignored -> "CHECK";
-                case ContextBuild.Harvest ignored -> "HARVEST";
-                case ContextBuild.Guides ignored -> "GUIDES";
-                case ContextBuild.Fold ignored -> "FOLD";
-            };
-            return new BuildView(kind, value.requestKey(), value.taskId(), value.workId(), task.map(TaskView::of), active.map(TurnView::of),
+            return new BuildView(value.work().kind().name(), value.requestKey(), value.taskId(), value.workId(), task.map(TaskView::of), active.map(TurnView::of),
                     active.map(turn -> approvals.listPending(turn.id()).size()).orElse(0), outcome, detail, value.capture().activity());
         });
         return new ContextBuildView(found.map(ContextBuild::sequence).orElse(0L), found.map(this::canStartAfter).orElse(true), build);

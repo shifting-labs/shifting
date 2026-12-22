@@ -13,7 +13,6 @@
  */
 package io.github.shiftinglabs.shifting.app.memory;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
 import io.github.shiftinglabs.shifting.agent.core.AgentMetrics;
@@ -24,6 +23,7 @@ import io.github.shiftinglabs.shifting.app.context.ContextBuildRequest;
 import io.github.shiftinglabs.shifting.app.context.ContextBuildService;
 import io.github.shiftinglabs.shifting.app.context.ContextBuildView;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestService;
+import io.github.shiftinglabs.shifting.app.service.settings.JsonSettings;
 import io.github.shiftinglabs.shifting.app.utils.ContextText;
 import io.github.shiftinglabs.shifting.app.workspace.WorkspaceHostingService;
 import io.github.shiftinglabs.shifting.core.context.ContextLimits;
@@ -114,15 +114,7 @@ public class MemoryLearning
 
     public LearningState state(String workspaceId)
     {
-        return settings.get(STATE + workspaceId).map(json -> {
-            try {
-                return mapper.readValue(json, LearningState.class);
-            }
-            catch (JsonProcessingException failure) {
-                log.warn("The daily learning state of workspace {} cannot be read; it starts again from yesterday", workspaceId, failure);
-                return LearningState.EMPTY;
-            }
-        }).orElse(LearningState.EMPTY);
+        return JsonSettings.read(settings, mapper, STATE + workspaceId, LearningState.class, LearningState.EMPTY);
     }
 
     /** The daily cap in input tokens for every workspace's daily runs together, and what today's runs used. */
@@ -406,12 +398,7 @@ public class MemoryLearning
     private void update(String workspaceId, UnaryOperator<LearningState> change)
     {
         synchronized (lock) {
-            try {
-                settings.put(STATE + workspaceId, mapper.writeValueAsString(change.apply(state(workspaceId))));
-            }
-            catch (JsonProcessingException failure) {
-                throw new IllegalStateException("The daily learning state cannot be saved", failure);
-            }
+            JsonSettings.write(settings, mapper, STATE + workspaceId, change.apply(state(workspaceId)));
         }
     }
 

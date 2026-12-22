@@ -23,12 +23,12 @@ import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.Snaps
 import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.Task;
 import org.springframework.stereotype.Service;
 
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
+import static io.github.shiftinglabs.shifting.app.companion.CompanionReadBounds.identity;
 import static java.util.Comparator.comparing;
 import static java.util.Comparator.comparingInt;
 import static java.util.Comparator.reverseOrder;
@@ -110,11 +110,5 @@ public class CompanionSnapshotService
             case RUNNING -> 1;
             case COMPLETED, FAILED, STOPPED -> 2;
         };
-    }
-
-    static boolean identity(String value)
-    {
-        return value != null && !value.isBlank() && StandardCharsets.UTF_8.newEncoder().canEncode(value)
-                && value.getBytes(StandardCharsets.UTF_8).length <= 256 && value.codePoints().noneMatch(Character::isISOControl);
     }
 }

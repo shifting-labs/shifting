@@ -16,6 +16,7 @@ package io.github.shiftinglabs.shifting.app.power;
 import com.google.common.collect.ImmutableList;
 import io.github.shiftinglabs.shifting.app.agent.runtime.AgentProperties;
 import io.github.shiftinglabs.shifting.app.process.impl.ShortCommand;
+import io.github.shiftinglabs.shifting.app.utils.NativeFunctions;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -24,7 +25,6 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.lang.foreign.Arena;
 import java.lang.foreign.FunctionDescriptor;
-import java.lang.foreign.Linker;
 import java.lang.foreign.MemorySegment;
 import java.lang.foreign.ValueLayout;
 import java.lang.invoke.MethodHandle;
@@ -47,8 +47,9 @@ public final class MacLidHost
     private static final Duration COMMAND_TIMEOUT = Duration.ofSeconds(5);
     private static final String THERMAL_PRESSURE = "com.apple.system.thermalpressurelevel";
     private static final Optional<MethodHandle> REGISTER_CHECK =
-            downcall("notify_register_check", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.ADDRESS));
-    private static final Optional<MethodHandle> GET_STATE = downcall("notify_get_state", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
+            NativeFunctions.find("notify_register_check", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.ADDRESS, ValueLayout.ADDRESS));
+    private static final Optional<MethodHandle> GET_STATE =
+            NativeFunctions.find("notify_get_state", FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_INT, ValueLayout.ADDRESS));
     // Polls this backend's pid, so a crash or kill -9 still turns sleep back on within five seconds.
     private static final String WATCHER = "while /bin/kill -0 \"$1\" 2>/dev/null; do /bin/sleep 5; done; /usr/bin/sudo -n /usr/bin/pmset -a disablesleep 0";
 
@@ -154,17 +155,6 @@ public final class MacLidHost
         }
         catch (Throwable failure) {
             return OptionalInt.empty();
-        }
-    }
-
-    private static Optional<MethodHandle> downcall(String name, FunctionDescriptor descriptor)
-    {
-        try {
-            Linker linker = Linker.nativeLinker();
-            return linker.defaultLookup().find(name).map(symbol -> linker.downcallHandle(symbol, descriptor));
-        }
-        catch (RuntimeException | LinkageError failure) {
-            return Optional.empty();
         }
     }
 }

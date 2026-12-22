@@ -64,8 +64,6 @@ import io.github.shiftinglabs.shifting.core.store.WorkItemStore;
 import io.github.shiftinglabs.shifting.core.store.WorkspaceStore;
 import org.springframework.stereotype.Service;
 
-import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -86,7 +84,6 @@ import java.util.stream.Stream;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static com.google.common.collect.ImmutableMap.toImmutableMap;
 import static io.github.shiftinglabs.shifting.app.utils.ContextText.clip;
-import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.Objects.requireNonNull;
 
 /**
@@ -405,7 +402,7 @@ public class StoryFactsReader
             Map<String, String> answers = new HashMap<>();
             List<AgentEventEnvelope> asked = new ArrayList<>();
             for (String json : artifacts.events(workspaceId, conversation.id(), 0, ARTIFACT_EVENTS)) {
-                AgentEventEnvelope event = event(json);
+                AgentEventEnvelope event = AgentEventJson.read(json);
                 if (event.source().parentProviderThreadId().isPresent() || event.turnId().isEmpty()) {
                     continue;
                 }
@@ -462,16 +459,6 @@ public class StoryFactsReader
         }
         catch (IllegalArgumentException notOne) {
             return Optional.empty();
-        }
-    }
-
-    private static AgentEventEnvelope event(String json)
-    {
-        try {
-            return AgentEventJson.read(json.getBytes(UTF_8));
-        }
-        catch (IOException failure) {
-            throw new UncheckedIOException(failure);
         }
     }
 

@@ -47,6 +47,7 @@ import java.util.function.Consumer;
 
 import static com.google.common.base.Preconditions.checkArgument;
 import static io.github.shiftinglabs.shifting.agent.spi.ToolSchemas.object;
+import static io.github.shiftinglabs.shifting.app.assistant.AssistantHandoff.text;
 import static io.github.shiftinglabs.shifting.app.assistant.AssistantToolCalls.read;
 import static io.github.shiftinglabs.shifting.app.assistant.AssistantToolCalls.reply;
 import static io.github.shiftinglabs.shifting.app.utils.ContextText.clip;
@@ -360,10 +361,4 @@ class AssistantShow
                 : AssistantItem.receipt(message.conversationId(), clock.instant(), line, spoken));
         return reply(receipt.outcome().name().toLowerCase(Locale.ROOT), line, ImmutableList.of());
     }
-
-    private static Optional<String> text(JsonNode body, String field)
-    {
-        return Optional.of(body.path(field).asText("").strip()).filter(value -> !value.isEmpty());
-    }
-
-    /** What the tool tells the assistant: what came of the call, and the refs it dropped, if any. */}
+}

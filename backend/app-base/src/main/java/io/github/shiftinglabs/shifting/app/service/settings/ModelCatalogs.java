@@ -13,7 +13,6 @@
  */
 package io.github.shiftinglabs.shifting.app.service.settings;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
 import io.github.shiftinglabs.codej.Model;
@@ -283,18 +282,7 @@ public class ModelCatalogs
 
     private Optional<StoredCatalog> storedCatalog(String laneId)
     {
-        return settings.get(CATALOG_PREFIX + laneId).flatMap(value -> readJson(value, StoredCatalog.class));
-    }
-
-    /** A corrupt row reads as absent so one bad setting cannot fail every surface that asks. */
-    private <T> Optional<T> readJson(String value, Class<T> type)
-    {
-        try {
-            return Optional.of(mapper.readValue(value, type));
-        }
-        catch (JsonProcessingException corrupt) {
-            return Optional.empty();
-        }
+        return Optional.ofNullable(JsonSettings.read(settings, mapper, CATALOG_PREFIX + laneId, StoredCatalog.class, null));
     }
 
     private record StoredCatalog(String version, String defaultModelId, List<ModelOption> models) {}

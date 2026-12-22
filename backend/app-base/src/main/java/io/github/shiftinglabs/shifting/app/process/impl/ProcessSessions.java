@@ -14,6 +14,7 @@
 package io.github.shiftinglabs.shifting.app.process.impl;
 
 import com.google.common.collect.ImmutableList;
+import io.github.shiftinglabs.shifting.app.utils.NativeFunctions;
 
 import java.lang.foreign.Arena;
 import java.lang.foreign.FunctionDescriptor;
@@ -30,7 +31,8 @@ import java.util.function.LongFunction;
 /** Reads session membership even after a child changes process group and is reparented. */
 final class ProcessSessions
 {
-    private static final Optional<MethodHandle> GET_SESSION = sessionReader();
+    private static final Optional<MethodHandle> GET_SESSION = NativeFunctions.find("getsid",
+            FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_INT), Linker.Option.captureCallState("errno"));
     private static final long ERRNO_OFFSET = Linker.Option.captureStateLayout().byteOffset(MemoryLayout.PathElement.groupElement("errno"));
     private static final int NO_SUCH_PROCESS = 3;
 
@@ -83,18 +85,6 @@ final class ProcessSessions
             return Optional.of(members.build());
         }
         catch (RuntimeException failure) {
-            return Optional.empty();
-        }
-    }
-
-    private static Optional<MethodHandle> sessionReader()
-    {
-        try {
-            Linker linker = Linker.nativeLinker();
-            return linker.defaultLookup().find("getsid")
-                    .map(symbol -> linker.downcallHandle(symbol, FunctionDescriptor.of(ValueLayout.JAVA_INT, ValueLayout.JAVA_INT), Linker.Option.captureCallState("errno")));
-        }
-        catch (RuntimeException | LinkageError failure) {
             return Optional.empty();
         }
     }

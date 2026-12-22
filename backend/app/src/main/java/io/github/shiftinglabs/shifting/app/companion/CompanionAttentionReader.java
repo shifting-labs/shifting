@@ -102,7 +102,7 @@ public class CompanionAttentionReader
         Map<String, ProviderApprovalRequest> cards = decisions.isEmpty() ? ImmutableMap.of() : approvals.listPending().stream()
                 .collect(toImmutableMap(approval -> approval.request().id().toString(), approval -> approval.request().providerRequest()));
         List<Entry> ordered = Stream.concat(decisions.stream(), results.stream().filter(row -> reaching.containsKey(row.taskId().toString())))
-                .filter(row -> scope.contains(row.workspaceId()) && CompanionSnapshotService.identity(row.workspaceId()))
+                .filter(row -> scope.contains(row.workspaceId()) && CompanionReadBounds.identity(row.workspaceId()))
                 .map(row -> entry(row, now, Optional.ofNullable(cards.get(row.id())), verdict(row, now, reaching), cleared(row, reaching, cleared)))
                 .filter(row -> row.expiresAt() > now.toEpochMilli())
                 .sorted(comparingInt((Entry row) -> row.status().equals("pending") ? 0 : 1)

@@ -65,7 +65,6 @@ import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 
-import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.time.Clock;
 import java.time.Duration;
@@ -313,7 +312,7 @@ public class ArtifactService
         long start = after.isPresent() ? after.orElseThrow() : Math.max(0, end - EVENT_PAGE);
         int limit = (int) Math.min(EVENT_PAGE, Math.max(0, end - start));
         List<AgentEventEnvelope> page = limit == 0 ? ImmutableList.of()
-                : store.events(workspaceId, artifactId, start, limit).stream().map(ArtifactService::event).collect(toImmutableList());
+                : store.events(workspaceId, artifactId, start, limit).stream().map(AgentEventJson::read).collect(toImmutableList());
         long first = page.isEmpty() ? start + 1 : page.getFirst().sequence();
         long last = page.isEmpty() ? start : page.getLast().sequence();
         return new AgentHistoryPage(page, first > 1 ? OptionalLong.of(first) : OptionalLong.empty(),
@@ -397,7 +396,7 @@ public class ArtifactService
     {
         for (Artifact artifact : store.working()) {
             List<AgentEventEnvelope> events = store.events(artifact.workspaceId(), artifact.id(), 0, Integer.MAX_VALUE).stream()
-                    .map(ArtifactService::event)
+                    .map(AgentEventJson::read)
                     .collect(toImmutableList());
             // The turn cut short is the one the log's last event belongs to.
             Optional<TurnId> turn = events.isEmpty() ? Optional.empty() : events.getLast().turnId();
@@ -691,16 +690,6 @@ public class ArtifactService
         }
     }
 
-    private static AgentEventEnvelope event(String json)
-    {
-        try {
-            return AgentEventJson.read(json.getBytes(UTF_8));
-        }
-        catch (IOException failure) {
-            throw new UncheckedIOException(failure);
-        }
-    }
-
     private static AgentEventPayload.Lifecycle lifecycle(AgentEventPayload.LifecyclePhase phase, String message)
     {
         return new AgentEventPayload.Lifecycle(phase, message);
@@ -747,7 +736,7 @@ public class ArtifactService
         List<String> lines = new ArrayList<>();
         // ponytail: reads the whole log; a conversation stays short enough for that.
         for (String json : store.events(artifact.workspaceId(), artifact.id(), 0, Integer.MAX_VALUE)) {
-            AgentEventEnvelope event = event(json);
+            AgentEventEnvelope event = AgentEventJson.read(json);
             if (event.source().parentProviderThreadId().isPresent()) {
                 continue;
             }

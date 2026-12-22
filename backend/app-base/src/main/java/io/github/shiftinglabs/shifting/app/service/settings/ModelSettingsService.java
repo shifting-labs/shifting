@@ -13,7 +13,6 @@
  */
 package io.github.shiftinglabs.shifting.app.service.settings;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
@@ -449,7 +448,7 @@ public class ModelSettingsService
 
     private Optional<StoredOverride> readAgentModel(String key)
     {
-        return settings.get(key).flatMap(value -> readJson(value, StoredOverride.class));
+        return Optional.ofNullable(JsonSettings.read(settings, mapper, key, StoredOverride.class, null));
     }
 
     /**
@@ -546,17 +545,6 @@ public class ModelSettingsService
                             .collect(toImmutableList());
                     return new Catalog(key.provider() + " · " + key.alias(), models, models.isEmpty() ? "" : models.getFirst().id());
                 });
-    }
-
-    /** A corrupt row reads as absent so one bad setting cannot fail every surface that asks. */
-    private <T> Optional<T> readJson(String value, Class<T> type)
-    {
-        try {
-            return Optional.of(mapper.readValue(value, type));
-        }
-        catch (JsonProcessingException corrupt) {
-            return Optional.empty();
-        }
     }
 
     public record ModelSettings(

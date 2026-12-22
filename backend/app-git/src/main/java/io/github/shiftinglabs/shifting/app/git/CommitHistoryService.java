@@ -159,7 +159,7 @@ public class CommitHistoryService
             repositories.getWorkspace(workspaceId);
             if (staleBefore.isPresent()) {
                 CommitRefreshStatus current = status(workspaceId);
-                if (!due(current, staleBefore.orElseThrow())) {
+                if (!current.due(staleBefore.orElseThrow())) {
                     return current;
                 }
             }
@@ -234,13 +234,6 @@ public class CommitHistoryService
         catch (RuntimeException failure) {
             return fail(workspaceId, attempt, failure);
         }
-    }
-
-    private static boolean due(CommitRefreshStatus status, Instant staleBefore)
-    {
-        boolean successStale = status.lastSucceededAt().map(value -> value.isBefore(staleBefore)).orElse(true);
-        boolean attemptStale = status.lastAttemptAt().map(value -> value.isBefore(staleBefore)).orElse(true);
-        return successStale && attemptStale;
     }
 
     private void synchronize(String workspaceId, Collection<CommitHistoryRef> requestedRefs, Set<String> avatarUrls)

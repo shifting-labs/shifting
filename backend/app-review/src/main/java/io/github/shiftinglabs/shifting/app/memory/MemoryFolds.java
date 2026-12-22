@@ -13,7 +13,6 @@
  */
 package io.github.shiftinglabs.shifting.app.memory;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
 import io.github.shiftinglabs.shifting.app.context.ContextBaseline;
@@ -21,6 +20,7 @@ import io.github.shiftinglabs.shifting.app.context.ContextBuild;
 import io.github.shiftinglabs.shifting.app.context.ContextBuildRequest;
 import io.github.shiftinglabs.shifting.app.context.ContextBuildService;
 import io.github.shiftinglabs.shifting.app.context.ContextBuildView;
+import io.github.shiftinglabs.shifting.app.service.settings.JsonSettings;
 import io.github.shiftinglabs.shifting.core.domain.Workspace;
 import io.github.shiftinglabs.shifting.core.memory.Memory;
 import io.github.shiftinglabs.shifting.core.store.AppSettingsStore;
@@ -83,15 +83,7 @@ public class MemoryFolds
 
     public FoldState state(String workspaceId)
     {
-        return settings.get(STATE + workspaceId).map(json -> {
-            try {
-                return mapper.readValue(json, FoldState.class);
-            }
-            catch (JsonProcessingException failure) {
-                log.warn("The fold state of workspace {} cannot be read; its folds can no longer be undone", workspaceId, failure);
-                return FoldState.EMPTY;
-            }
-        }).orElse(FoldState.EMPTY);
+        return JsonSettings.read(settings, mapper, STATE + workspaceId, FoldState.class, FoldState.EMPTY);
     }
 
     /** What the Memory page shows: the latest fold, and the folds and retirements that can be undone. */
@@ -205,12 +197,7 @@ public class MemoryFolds
     private void update(String workspaceId, UnaryOperator<FoldState> change)
     {
         synchronized (lock) {
-            try {
-                settings.put(STATE + workspaceId, mapper.writeValueAsString(change.apply(state(workspaceId))));
-            }
-            catch (JsonProcessingException failure) {
-                throw new IllegalStateException("The fold state cannot be saved", failure);
-            }
+            JsonSettings.write(settings, mapper, STATE + workspaceId, change.apply(state(workspaceId)));
         }
     }
 

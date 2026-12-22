@@ -122,10 +122,7 @@ public class SlackTickets
         SlackHandoff handoff = handoff(card);
         String answer = handoffs.view(handoff).flatMap(SlackHandoffView::answer).orElseThrow(() -> new AgentUnavailableException("The agent has not answered yet"));
         SlackThread thread = threads.ofCard(card);
-        StringBuilder prompt = new StringBuilder("<slack-thread>\n");
-        thread.posts().forEach(post -> prompt.append(post.authorName()).append(": ").append(fence(post.text())).append('\n'));
-        prompt.append("</slack-thread>\n<answer>\n").append(fence(answer)).append("\n</answer>");
-        String drafted = textOnly.answer(models.agentModel(AgentModelType.MESSAGES, Optional.empty()), prompt.toString(), DRAFT_INSTRUCTIONS,
+        String drafted = textOnly.answer(models.agentModel(AgentModelType.MESSAGES, Optional.empty()), SlackPrompt.answered(thread.posts(), answer).toString(), DRAFT_INSTRUCTIONS,
                 "The ticket could not be drafted", DRAFT_LIMIT, "slack-ticket:" + card);
         JsonNode body = parse(drafted);
         List<String> labels = StreamSupport.stream(body.path("labels").spliterator(), false)
@@ -204,10 +201,5 @@ public class SlackTickets
             // Not a ticket: refused below.
         }
         throw new AgentUnavailableException("The ticket could not be drafted. Try again.");
-    }
-
-    private static String fence(String words)
-    {
-        return words.replace("</slack-thread>", "</ slack-thread>").replace("</answer>", "</ answer>");
     }
 }

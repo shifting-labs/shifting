@@ -71,7 +71,7 @@ public class CommitHistorySyncJob
         for (WorkspaceSummary workspace : repositories.listWorkspaces()) {
             try {
                 CommitRefreshStatus status = commits.getRefreshStatus(workspace.id());
-                if (!due(status, staleBefore)) {
+                if (!status.due(staleBefore)) {
                     continue;
                 }
                 commits.refreshIfDue(workspace.id(), refs(workspace), staleBefore);
@@ -80,13 +80,6 @@ public class CommitHistorySyncJob
                 log.warn("Could not refresh commits for workspace {}: {}", workspace.id(), failure.getMessage());
             }
         }
-    }
-
-    private static boolean due(CommitRefreshStatus status, Instant staleBefore)
-    {
-        boolean successStale = status.lastSucceededAt().map(value -> value.isBefore(staleBefore)).orElse(true);
-        boolean attemptStale = status.lastAttemptAt().map(value -> value.isBefore(staleBefore)).orElse(true);
-        return successStale && attemptStale;
     }
 
     private static List<CommitHistoryRef> refs(WorkspaceSummary workspace)

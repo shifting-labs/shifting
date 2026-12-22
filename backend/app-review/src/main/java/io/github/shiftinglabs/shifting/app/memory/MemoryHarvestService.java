@@ -15,7 +15,6 @@ package io.github.shiftinglabs.shifting.app.memory;
 
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
-import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableListMultimap;
@@ -34,6 +33,7 @@ import io.github.shiftinglabs.shifting.app.repository.github.GitHubHarvestClient
 import io.github.shiftinglabs.shifting.app.repository.github.GitHubHarvestClient.Note;
 import io.github.shiftinglabs.shifting.app.repository.github.GitHubHarvestClient.PullDiscussion;
 import io.github.shiftinglabs.shifting.app.service.credentials.CredentialService;
+import io.github.shiftinglabs.shifting.app.service.settings.JsonSettings;
 import io.github.shiftinglabs.shifting.app.utils.ContextText;
 import io.github.shiftinglabs.shifting.app.workspace.WorkspaceRepositoryContext;
 import io.github.shiftinglabs.shifting.app.workspace.WorkspaceRepositoryService;
@@ -45,8 +45,6 @@ import io.github.shiftinglabs.shifting.core.review.AgentReviewStore;
 import io.github.shiftinglabs.shifting.core.review.ReviewAnchor;
 import io.github.shiftinglabs.shifting.core.review.ReviewFinding;
 import io.github.shiftinglabs.shifting.core.store.AppSettingsStore;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import java.time.Clock;
@@ -87,7 +85,6 @@ public class MemoryHarvestService
     static final int MAX_FOUND_BYTES = 800;
     // The stored build holds at most 1 MiB, and the notes alone can take about half of it.
     static final int MAX_READING_BYTES = 256 * 1024;
-    private static final Logger log = LoggerFactory.getLogger(MemoryHarvestService.class);
 
     private final GitHubHarvestClient github;
     private final LaterChanges laterChanges;
@@ -115,15 +112,7 @@ public class MemoryHarvestService
 
     public HarvestState state(String workspaceId)
     {
-        return settings.get(STATE + workspaceId).map(json -> {
-            try {
-                return mapper.readValue(json, HarvestState.class);
-            }
-            catch (JsonProcessingException failure) {
-                log.warn("The harvest state of workspace {} cannot be read; harvests start over", workspaceId, failure);
-                return HarvestState.EMPTY;
-            }
-        }).orElse(HarvestState.EMPTY);
+        return JsonSettings.read(settings, mapper, STATE + workspaceId, HarvestState.class, HarvestState.EMPTY);
     }
 
     /** The monitored repository's closed pull requests with the typed number or title words, to pick one to learn from; blank reads nothing. */
@@ -355,12 +344,7 @@ public class MemoryHarvestService
 
     private void save(String workspaceId, HarvestState state)
     {
-        try {
-            settings.put(STATE + workspaceId, mapper.writeValueAsString(state));
-        }
-        catch (JsonProcessingException failure) {
-            throw new IllegalStateException("The harvest state cannot be saved", failure);
-        }
+        JsonSettings.write(settings, mapper, STATE + workspaceId, state);
     }
 
     record Harvested(List<HarvestPull> pulls, List<HarvestThread> threads)
