@@ -55,7 +55,6 @@ public class DefaultGoogleMailbox
     private static final long RAW_LIMIT = 4L * 1024 * 1024;
     private static final Duration KEEP_FILES = Duration.ofHours(1);
     private static final Pattern ID = Pattern.compile("[A-Za-z0-9_-]{1,4096}");
-    private static final Pattern EMAIL = Pattern.compile("[^\\s@<>(),;:\"]+@[^\\s@<>(),;:\"]+\\.[^\\s@<>(),;:\"]+");
     private final DefaultGoogleWorkspace accounts;
     private final Path files;
 
@@ -143,19 +142,15 @@ public class DefaultGoogleMailbox
     @Override
     public void send(String profile, GoogleOutgoingMail mail)
     {
-        List<String> to = recipients(mail.to());
-        List<String> cc = recipients(mail.cc());
-        checkArgument(!to.isEmpty(), "Add at least one recipient.");
-        checkArgument(mail.subject().length() <= 1000 && !mail.subject().contains("\r") && !mail.subject().contains("\n"), "Enter a subject on one line.");
-        checkArgument(!mail.body().isBlank() && mail.body().length() <= 100_000, "Write a message of up to 100,000 characters.");
+        mail.check();
         mail.inReplyTo().ifPresent(DefaultGoogleMailbox::checkId);
         mail.forwarding().ifPresent(DefaultGoogleMailbox::checkId);
         accounts.withAccount(profile, session -> {
             try {
                 ImmutableMap.Builder<String, Object> args = ImmutableMap.<String, Object>builder()
-                        .put("to", to).put("subject", mail.subject()).put("body", mail.body()).put("isHtml", false);
-                if (!cc.isEmpty()) {
-                    args.put("cc", cc);
+                        .put("to", mail.to()).put("subject", mail.subject()).put("body", mail.body()).put("isHtml", false);
+                if (!mail.cc().isEmpty()) {
+                    args.put("cc", mail.cc());
                 }
                 if (mail.inReplyTo().isPresent()) {
                     // A draft with the thread id is how the connector adds the reply headers that keep the answer in its thread.
@@ -299,15 +294,6 @@ public class DefaultGoogleMailbox
         ImmutableSet.Builder<String> ids = ImmutableSet.builder();
         results.path("messages").forEach(message -> ids.add(message.path("id").asText()));
         return ids.build();
-    }
-
-    private static List<String> recipients(List<String> addresses)
-    {
-        for (String address : addresses) {
-            checkArgument(address != null && address.length() <= 320 && EMAIL.matcher(address).matches(), "%s is not an email address.", address);
-        }
-        checkArgument(addresses.size() <= 100, "Send to at most 100 people at once.");
-        return addresses;
     }
 
     private static void checkId(String messageId)

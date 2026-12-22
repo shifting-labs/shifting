@@ -2451,6 +2451,11 @@ or be replaced by a different approach.
 4. **Ask about this** on an email starts a task about it, with that account's
    **Google Workspace** MCP server picked. On an event, it names the event in
    the Calendar's Assistant composer.
+5. In any development task, ask the agent to send an email, such as “Draft that
+   question for the mailing list and send it.” **Send email** shows the sender,
+   recipients, subject and full text; choose **Allow once** to send it. With
+   several accounts, say which one sends. It sends plain text without
+   attachments and can't reply in an existing thread.
 
 Mail and events stay in memory until you quit. Google's connector gives no
 profile photos or calendar colours, and doesn't email guests when you change or
