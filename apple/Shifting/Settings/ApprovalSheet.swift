@@ -14,7 +14,7 @@
 import SwiftUI
 
 /// A device asking to join this phone's account, as a sheet over whatever is open: its six digits, and Approve once the device's own
-/// person said they match. A phone is everyone's backup: it approves a new Mac when no other is at hand.
+/// person said they match; or why it can't be let in. A phone is everyone's backup: it approves a new Mac when no other is at hand.
 struct ApprovalSheet: View {
   let device: CompanionServer.Asking
   let approve: () -> Void
@@ -34,30 +34,39 @@ struct ApprovalSheet: View {
           Text(asked).slateCaption()
         }
       }
-      Group {
-        if let digits = device.digits {
-          Text("\(digits.prefix(3)) \(digits.dropFirst(3))")
-            .slateText(SlateText(size: 28, line: 36, weight: .semibold, tracking: 120, mono: true, relativeTo: .title))
-            .foregroundStyle(Slate.foreground).accessibilityLabel(digits.map(String.init).joined(separator: " "))
-        } else {
-          ProgressView().frame(height: 36)
+      if device.full == nil {
+        Group {
+          if let digits = device.digits {
+            Text("\(digits.prefix(3)) \(digits.dropFirst(3))")
+              .slateText(SlateText(size: 28, line: 36, weight: .semibold, tracking: 120, mono: true, relativeTo: .title))
+              .foregroundStyle(Slate.foreground).accessibilityLabel(digits.map(String.init).joined(separator: " "))
+          } else {
+            ProgressView().frame(height: 36)
+          }
         }
+        .frame(maxWidth: .infinity).padding(16)
+        .background(Slate.muted, in: RoundedRectangle(cornerRadius: 10))
+        .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(Slate.border, lineWidth: 1) }
       }
-      .frame(maxWidth: .infinity).padding(16)
-      .background(Slate.muted, in: RoundedRectangle(cornerRadius: 10))
-      .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(Slate.border, lineWidth: 1) }
-      Text((device.kind == .client ? "A client: it can do everything on your Cloud host that your Macs can. " : "")
-        + "\(device.confirmed ? "\(device.name) says" : "Approve once \(device.name) says") these digits match. "
-        + "Once in, it reaches every computer in your account.")
-        .slateText(.muted).foregroundStyle(Slate.foreground).fixedSize(horizontal: false, vertical: true)
-      Button("Approve", action: approve).buttonStyle(SlateButtonStyle(wide: true)).disabled(device.digits == nil || !device.confirmed)
+      Text(explanation).slateText(.muted).foregroundStyle(Slate.foreground).fixedSize(horizontal: false, vertical: true)
+      Button("Approve", action: approve).buttonStyle(SlateButtonStyle(wide: true)).disabled(device.full != nil || device.digits == nil || !device.confirmed)
       Button("Decline", action: decline).buttonStyle(SlateButtonStyle(kind: .outline, wide: true))
+      Spacer(minLength: 0)
     }
     .padding(.horizontal, 16).padding(.top, 24).padding(.bottom, 8)
     .presentationDetents([.medium])
     // Opaque like the app's own sheets: the system's see-through one shows the card behind it.
     .presentationBackground(Slate.popover)
     .presentationDragIndicator(.visible)
+  }
+
+  private var explanation: String {
+    if let full = device.full {
+      return "Your account has \(full) devices, the most it can have. Remove one on a Mac, in Settings → Remote server, to let this one in."
+    }
+    return (device.kind == .client ? "A client: it can do everything on your Cloud host that your Macs can. " : "")
+      + "\(device.confirmed ? "\(device.name) says" : "Approve once \(device.name) says") these digits match. "
+      + "Once in, it reaches every computer in your account."
   }
 
   private var asked: String {

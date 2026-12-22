@@ -221,18 +221,27 @@ struct CompanionServerTests {
       && granted.first?.1.root == root)
 
     let travel = DeviceIdentity()
-    try server.deliver(.account(ServerAccount(email: account.email, admin: false, rootID: mac.id,
-                                              waiting: [.init(deviceID: travel.id, name: "Travel Mac", kind: .mac, publicKey: travel.publicIdentity.publicKey,
-                                                              askedAt: now, expiresAt: now + 86_400_000)],
-                                              devices: [], entries: account.entries, removed: [])))
-    try await eventually { companion.asking.map(\.id) == [travel.id] }
-    // It names this phone as it paired, for the asking device to show beside the digits.
-    try await eventually {
+    func asks(mostDevices: Int) throws {
+      try server.deliver(.account(ServerAccount(email: account.email, admin: false, rootID: mac.id,
+                                                waiting: [.init(deviceID: travel.id, name: "Travel Mac", kind: .mac, publicKey: travel.publicIdentity.publicKey,
+                                                                askedAt: now, expiresAt: now + 86_400_000)],
+                                                devices: [.init(deviceID: mac.id, name: "Studio Mac", kind: .mac, joinedAt: now)], entries: account.entries,
+                                                removed: [], mostDevices: mostDevices)))
+    }
+    func compares() -> Bool {
       server.sent.contains { frame in
         guard case let .exchange(deviceID, document) = frame, case let .start(_, name)? = ApprovalStep.read(document) else { return false }
         return deviceID == travel.id && name == "iPhone"
       }
     }
+    // With all the devices the account can have, it shows but there's nothing to compare until one is removed.
+    try asks(mostDevices: 1)
+    try await eventually { companion.asking.map(\.full) == [1] }
+    #expect(!compares())
+    try asks(mostDevices: 2)
+    try await eventually { companion.asking.map(\.id) == [travel.id] && companion.asking.first?.full == nil }
+    // It names this phone as it paired, for the asking device to show beside the digits.
+    try await eventually { compares() }
     // Until its digits are in and its own person says they match, nothing to approve.
     #expect(companion.asking.first?.confirmed == false && companion.asking.first.map(companion.approve) == false)
     companion.stop()

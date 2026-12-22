@@ -49,6 +49,8 @@ final class CompanionServer {
     let askedAt: Date
     let digits: String?
     let confirmed: Bool
+    /// How many devices the account has, once that's the most it can have: none is let in until a Mac removes one.
+    let full: Int?
   }
 
   /// The server chat runs on: the first one a paired Mac names, whether chat is on or not. It stays while the app is closed.
@@ -348,17 +350,19 @@ final class CompanionServer {
   }
 
   /// The devices asking to join, from each server's word on the account, with the digits this phone compared; it starts comparing
-  /// with each once, as the account's Macs do when their settings show it.
+  /// with each once, as the account's Macs do when their settings show it, unless the account has all the devices it can.
   private func lookForAsking() {
     var now: [Asking] = []
     for (key, link) in links {
-      for waiting in link.currentAccount?.waiting ?? [] {
-        if !(compared[key]?.contains(waiting.deviceID) ?? false), link.compare(waiting.deviceID) {
+      guard let account = link.currentAccount else { continue }
+      let full = account.mostDevices.flatMap { account.devices.count < $0 ? nil : $0 }
+      for waiting in account.waiting {
+        if full == nil, !(compared[key]?.contains(waiting.deviceID) ?? false), link.compare(waiting.deviceID) {
           compared[key, default: []].insert(waiting.deviceID)
         }
         let digits = link.compared(waiting.deviceID)
         now.append(Asking(id: waiting.deviceID, server: key, name: waiting.name, kind: waiting.kind, address: waiting.address,
-                          askedAt: Date(milliseconds: waiting.askedAt), digits: digits?.digits, confirmed: digits?.confirmed ?? false))
+                          askedAt: Date(milliseconds: waiting.askedAt), digits: digits?.digits, confirmed: digits?.confirmed ?? false, full: full))
       }
     }
     now.sort { $0.askedAt < $1.askedAt }
