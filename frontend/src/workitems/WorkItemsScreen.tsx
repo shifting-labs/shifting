@@ -419,7 +419,9 @@ function PublishWorkItem({ workspace, item, onChanged, onClose }: { workspace: W
     try {
       if (reconcile) await window.bridge.reconcileWorkItem(workspace.id, item.id, destination, key.trim());
       else await window.bridge.publishWorkItem(workspace.id, item.id, destination);
-      await onChanged(); onClose();
+      await onChanged();
+      window.dispatchEvent(new CustomEvent(GOALS_CHANGED, { detail: workspace.id }));
+      onClose();
     }
     catch (cause) { setError(errorMessage(cause)); await onChanged().catch(() => {}); }
   });
