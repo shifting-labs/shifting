@@ -631,7 +631,8 @@ public class PullRequestService
     public void rerunFailedChecks(PullRequestRead route)
     {
         snapshots.rerunFailedChecks(route);
-        rows.find(route).ifPresent(row -> discovery.checksRerun(route.session(), row));
+        // Shown as running at once, so a second failure on the same push is told from the first.
+        rows.find(route).ifPresent(row -> store.markChecksRunning(row.id()));
     }
 
     public boolean hasMergeQueue(String repo, String baseRef, PullRequestRoute routing)

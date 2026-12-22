@@ -41,6 +41,7 @@ import lombok.Setter;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -66,6 +67,8 @@ import static com.google.common.collect.ImmutableMap.toImmutableMap;
 @Setter
 public class PullRequestEntity
 {
+    private static final Duration RERUN_SETTLE = Duration.ofMinutes(1);
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -302,9 +305,7 @@ public class PullRequestEntity
      */
     public void observeChecks(PullRequestDetail.CiStatus status, Instant pushedAt, Instant at)
     {
-        // A detail read can store the new head before its checks are read, which leaves only the push's own time to tell it by.
-        boolean pushed = !Objects.equals(pushedAt, headPushedAt) || ciStatusSince != null && pushedAt != null && pushedAt.isAfter(ciStatusSince);
-        if (status != ciStatus || pushed) {
+        if (status != ciStatus || pushed(pushedAt)) {
             ciStatusSince = at;
         }
         if (status == PullRequestDetail.CiStatus.FAILING) {
@@ -315,6 +316,22 @@ public class PullRequestEntity
             checkRepairs = ImmutableList.<Instant>builder().addAll(Optional.ofNullable(checkRepairs).orElse(ImmutableList.of())).add(at).build();
         }
         ciStatus = status;
+    }
+
+    /**
+     * Whether a failure read at {@code at} may be the one these checks were run again for: the host can report it for a while after it took
+     * the rerun. The next read tells it from a new one.
+     */
+    public boolean mayBeOldFailure(PullRequestDetail.CiStatus status, Instant pushedAt, Instant at)
+    {
+        return checksFailed && status == PullRequestDetail.CiStatus.FAILING && ciStatus == PullRequestDetail.CiStatus.PENDING && !pushed(pushedAt)
+                && ciStatusSince != null && at.isBefore(ciStatusSince.plus(RERUN_SETTLE));
+    }
+
+    /** A detail read can store the new head before its checks are read, which leaves only the push's own time to tell it by. */
+    private boolean pushed(Instant pushedAt)
+    {
+        return !Objects.equals(pushedAt, headPushedAt) || ciStatusSince != null && pushedAt != null && pushedAt.isAfter(ciStatusSince);
     }
 
     /**

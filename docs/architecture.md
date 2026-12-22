@@ -1083,7 +1083,9 @@ said meanwhile. A pull request the user reviewed asks again from the first
 commit after that review, or a re-request, so one more push brings nothing back,
 and one they approved asks only once a re-request or a dismissal takes the
 approval away. Failing checks are not read: no check log is stored in the
-background, so a read could only repeat the check names.
+background, so a read could only repeat the check names. A rerun shows them as
+running at once, and a failure reported within a minute of it is taken for the
+one before.
 
 Today's picks follow fixed rules over the agenda snapshot and the profile:
 reasons, points, slots by free calendar hours, caps per area and repository, at

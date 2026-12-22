@@ -2252,44 +2252,15 @@ class TestPullRequestService
                 "2222222222222222222222222222222222222222",
                 "https://github.com/owner/repo/pull/7", ImmutableList.of(failedRun)));
         when(actions.rerunFailedJobs(pat(), eq(7), any())).thenReturn(new CiRerunResult(CiRerunResult.Outcome.ACCEPTED, "accepted"));
-
-        service.rerunFailedChecks(service.prepareRead("owner/repo", 7));
-
-        ArgumentCaptor<RerunFailedJobsCommand> command = ArgumentCaptor.forClass(RerunFailedJobsCommand.class);
-        verify(actions).rerunFailedJobs(pat(), eq(7), command.capture());
-        assertThat(command.getValue()).isEqualTo(new RerunFailedJobsCommand(101, headSha, 3, true));
-    }
-
-    @Test
-    void aRerunShowsTheChecksRunningAndLeavesGitHubAMinuteToShowIt()
-    {
-        FetchedPullRequest fetched = pullRequest().withOrigin(PullRequest.Origin.AUTHORED);
-        PullRequest row = checksRunning(storedPullRequest(fetched));
-        PullRequestRef ref = PullRequestRef.of("owner", "repo", 7);
-        AtomicReference<Instant> now = new AtomicReference<>(REVIEWED_AT);
-        service = serviceAt(now);
-        when(gitHub.searchPullRequests(eq("pat"), anyString(), eq(Optional.empty()), eq(100))).thenReturn(new DiscoveryPage(ImmutableList.of(), Optional.empty()));
-        when(store.findAttentionCandidates()).thenReturn(ImmutableList.of(row));
+        PullRequest row = storedPullRequest(pullRequest());
         when(store.findByHostingRepository(20, 7)).thenReturn(Optional.of(row));
-        when(summaries.fetchSummaries("pat", ImmutableList.of(ref), "me")).thenReturn(ImmutableList.of(summary(fetched, PullRequestDetail.CiStatus.FAILING, "v1")));
-        String headSha = "1111111111111111111111111111111111111111";
-        CiJob failedJob = new CiJob(301, 101, "test", 1, "completed", Optional.of("failure"), "https://github.com/owner/repo/actions/runs/101/job/301", ImmutableList.of());
-        when(actions.inspect(pat(), eq(7))).thenReturn(new CiHeadSnapshot(ref, true, "me", RepoRef.of("owner", "repo"), "feature", headSha, "main",
-                "2222222222222222222222222222222222222222", "https://github.com/owner/repo/pull/7", ImmutableList.of(new CiRun(101, 201, "CI", 1, "completed",
-                        Optional.of("failure"), headSha, "https://github.com/owner/repo/actions/runs/101", ImmutableList.of(failedJob)))));
-        when(actions.rerunFailedJobs(pat(), eq(7), any())).thenReturn(new CiRerunResult(CiRerunResult.Outcome.ACCEPTED, "accepted"));
-        service.syncAttentionSummaries();
 
-        now.set(REVIEWED_AT.plusSeconds(600));
         service.rerunFailedChecks(service.prepareRead("owner/repo", 7));
 
         verify(store).markChecksRunning(row.id());
-        now.set(REVIEWED_AT.plusSeconds(630));
-        service.syncAttentionSummaries();
-        verify(summaries).fetchSummaries("pat", ImmutableList.of(ref), "me");
-        now.set(REVIEWED_AT.plusSeconds(660));
-        service.syncAttentionSummaries();
-        verify(summaries, times(2)).fetchSummaries("pat", ImmutableList.of(ref), "me");
+        ArgumentCaptor<RerunFailedJobsCommand> command = ArgumentCaptor.forClass(RerunFailedJobsCommand.class);
+        verify(actions).rerunFailedJobs(pat(), eq(7), command.capture());
+        assertThat(command.getValue()).isEqualTo(new RerunFailedJobsCommand(101, headSha, 3, true));
     }
 
     @ParameterizedTest

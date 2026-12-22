@@ -227,15 +227,15 @@ class TestSqlitePullRequestWorkspaceScope
         saveObserved(fetched);
         assertThat(checkTime(row)).isEqualTo(failed);
 
-        // Run again and failed again, it is a new result, and so is a later push that fails before this app sees its checks run.
+        // Run again, they show as running whatever the host still says of the run before; a later push that fails before this app sees its
+        // checks run is a new result at once.
         store.markChecksRunning(row.id());
-        assertThat(store.findById(row.id()).orElseThrow().ciStatus()).isEqualTo(PullRequestDetail.CiStatus.PENDING);
         observeChecks(row, Optional.of(PullRequestDetail.CiStatus.FAILING), pushed, "v2");
-        Instant failedAgain = checkTime(row);
-        assertThat(failedAgain).isAfter(failed);
+        assertThat(store.findById(row.id()).orElseThrow().ciStatus()).isEqualTo(PullRequestDetail.CiStatus.PENDING);
+        Instant running = checkTime(row);
         observeChecks(row, Optional.of(PullRequestDetail.CiStatus.FAILING), pushed.plusSeconds(60), "v3");
         Instant failedOnNextPush = checkTime(row);
-        assertThat(failedOnNextPush).isAfter(failedAgain);
+        assertThat(failedOnNextPush).isAfter(running);
 
         // A detail read stores a new head without its checks, so the result still belongs to the push before it until the summary is read.
         Instant latest = failedOnNextPush.plusMillis(1);

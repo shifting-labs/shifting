@@ -479,7 +479,9 @@ public class SqlitePullRequestStore
                 return;
             }
             Map<String, String> previousFingerprints = Optional.ofNullable(entity.getActivityFingerprints()).orElse(ImmutableMap.of());
-            boolean ciChanged = ciStatus.filter(status -> status != entity.getCiStatus()).isPresent();
+            Instant now = Instant.now();
+            Optional<PullRequestDetail.CiStatus> checks = ciStatus.filter(status -> !entity.mayBeOldFailure(status, headPushedAt, now));
+            boolean ciChanged = checks.filter(status -> status != entity.getCiStatus()).isPresent();
             // Replaying an unchanged source must not overwrite newer enrichment, unless it corrects a CI status it alone sets.
             if (!ciChanged && !activityFingerprints.isEmpty() && activityFingerprints.entrySet().stream()
                     .allMatch(entry -> Objects.equals(previousFingerprints.get(entry.getKey()), entry.getValue()))) {
@@ -503,7 +505,7 @@ public class SqlitePullRequestStore
                     .ifPresent(entity::setReviewRequestedAt);
             entity.setReviewDecision(reviewDecision.orElse(null));
             entity.observeRequestedReviewers(requestedReviewers);
-            ciStatus.ifPresent(status -> entity.observeChecks(status, headPushedAt, Instant.now()));
+            checks.ifPresent(status -> entity.observeChecks(status, headPushedAt, now));
             entity.setAdditions(additions);
             entity.setDeletions(deletions);
             entity.setCommentCount(commentCount);
