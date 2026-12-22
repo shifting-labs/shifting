@@ -132,6 +132,14 @@ public class ReviewController
         return reviews.list(workspaceId).stream().map(ReviewHttpModels::listed).collect(toImmutableList());
     }
 
+    /** A pull request's reviews, open and ended. Its page polls them, so no other pull request's are read. */
+    @GetMapping("/pull-request")
+    public List<ReviewHttpModels.ReviewResponse> list(@RequestParam String workspaceId, @RequestParam String repo, @RequestParam int number)
+    {
+        checkText(workspaceId, "workspaceId");
+        return reviews.list(workspaceId, repo, number).stream().map(ReviewHttpModels::listed).collect(toImmutableList());
+    }
+
     @GetMapping(params = {"repo", "number"})
     public ResponseEntity<ReviewHttpModels.ReviewResponse> find(@RequestParam String workspaceId, @RequestParam String repo, @RequestParam int number)
     {

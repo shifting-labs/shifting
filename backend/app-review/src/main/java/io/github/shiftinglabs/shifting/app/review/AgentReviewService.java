@@ -283,8 +283,17 @@ public class AgentReviewService
         return listed(workspaceId).map(review -> projection(review, false)).collect(toImmutableList());
     }
 
+    /** What {@link #list(String)} lists of one pull request, reading no other review's runs. */
+    public List<AgentReviewProjection> list(String workspaceId, String repo, int number)
+    {
+        return listed(workspaceId)
+                .filter(review -> review.repo().equalsIgnoreCase(repo) && review.number().equals(OptionalInt.of(number)))
+                .map(review -> projection(review, false))
+                .collect(toImmutableList());
+    }
+
     /**
-     * What {@link #list} shows of each review's pull request, with {@link #LIST_TABLES} versioning the rest: syncs write pull request
+     * What {@link #list(String)} shows of each review's pull request, with {@link #LIST_TABLES} versioning the rest: syncs write pull request
      * rows every few seconds, and the list shows only their title, state, draft flag and link.
      */
     public int listedPullRequests(String workspaceId)

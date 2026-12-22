@@ -104,7 +104,7 @@ export type AgentBridgePort = Pick<Bridge,
   | 'writeReviewTerminal'
   | 'resizeReviewTerminal'
   | 'onReviewTerminalEvent'
-  | 'openInAppBrowser'> & Partial<Pick<Bridge, 'listAgentReviews' | 'listAgentReviewsIfChanged' | 'listCherryPickExecutions' | 'listCiAutofixRuns'>>;
+  | 'openInAppBrowser'> & Partial<Pick<Bridge, 'listAgentReviewsIfChanged' | 'listCherryPickExecutions' | 'listCiAutofixRuns'>>;
 
 export interface AgentTaskState {
   task: AgentTaskDto | null;

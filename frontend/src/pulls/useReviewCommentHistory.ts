@@ -164,9 +164,7 @@ export function useReviewCommentHistory(source: PrivateThreadSource | undefined,
   workspaceId: string | undefined, active: boolean, startDeveloper?: BothAgents['ask']): PrivateThreadSource | undefined {
   const query = source === undefined || pr === null || workspaceId === undefined ? null : { workspaceId, repo: pr.repo.toLowerCase(), number: pr.number };
   const { items, error, setError, refresh } = useThreadSnapshot<NonNullable<typeof query>, HistorySnapshot>(query, active, async target => {
-    const reviews = (await window.bridge.listAgentReviews(target.workspaceId))
-      .filter(review => review.workspaceId === target.workspaceId && review.repo.toLowerCase() === target.repo
-        && review.number === target.number && review.replay === undefined);
+    const reviews = await window.bridge.listAgentReviews(target.workspaceId, target.repo, target.number);
     const histories = await Promise.all(reviews.map(async review => ({ review, discussions: (await window.bridge.listReviewDiscussions(review.id))
       .filter(thread => thread.comment === null || (thread.comment.repo.toLowerCase() === target.repo && thread.comment.number === target.number)) })));
     return [{ id: 'review-comment-history', version: 0, createdAt: '', histories }];

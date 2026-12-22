@@ -21,10 +21,10 @@ import type { AgentBridgePort } from '../model';
 import { createPreviewBridge } from './previewBridge';
 
 export async function run() {
-  const pending: Array<{ resolve: (reviews: AgentReviewDto[]) => void; reject: (error: Error) => void }> = [];
+  const pending: Array<{ resolve: (read: { etag: string | null; reviews: AgentReviewDto[] | null }) => void; reject: (error: Error) => void }> = [];
   let calls = 0;
   const bridge: AgentBridgePort = { ...createPreviewBridge('work-poll'),
-    listAgentReviews: () => {
+    listAgentReviewsIfChanged: () => {
       calls++;
       return new Promise((resolve, reject) => pending.push({ resolve, reject }));
     },
@@ -55,7 +55,7 @@ export async function run() {
     assert(calls === 1, 'Starts the first read');
     for (let i = 0; i < 2; i++) tick();
     assert(calls === 1, 'A slow read never overlaps another polling request');
-    pending.shift()?.resolve([reviewFixture({ id: 'saved-review' })]);
+    pending.shift()?.resolve({ etag: null, reviews: [reviewFixture({ id: 'saved-review' })] });
     await settle();
     assert(content() === '{"ids":["saved-review"],"failed":[]}', 'Shows the review when the slow read finishes');
 
@@ -64,7 +64,7 @@ export async function run() {
     await settle();
     assert(content() === '{"ids":["saved-review"],"failed":["reviews"]}', 'Keeps the last review and reports the failure');
     tick();
-    pending.shift()?.resolve([reviewFixture({ id: 'updated-review' })]);
+    pending.shift()?.resolve({ etag: null, reviews: [reviewFixture({ id: 'updated-review' })] });
     await settle();
     assert(content() === '{"ids":["updated-review"],"failed":[]}', 'Retries after failure and clears the error');
 

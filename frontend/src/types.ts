@@ -3699,9 +3699,9 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
    * provider, model and effort instead of the development defaults, as far as `level` goes by itself; an existing task is returned as it is. */
   assignPullRequestAgent: (workspaceId: string, repo: string, number: number, confirmedOtherAuthor: boolean,
     launch?: { laneId: string; model: string; effort: string | null; level?: AutomationLevel }) => Promise<PullRequestTaskLink>;
-  /** Private reviews belonging to this workspace, including ended reviews. */
-  listAgentReviews: (workspaceId: string) => Promise<AgentReviewDto[]>;
-  /** The same list, or null reviews when nothing changed since the read whose etag the caller passed. */
+  /** The private reviews of a pull request, including ended reviews. */
+  listAgentReviews: (workspaceId: string, repo: string, number: number) => Promise<AgentReviewDto[]>;
+  /** All private reviews in this workspace, including ended reviews, or null reviews when nothing changed since the read whose etag the caller passed. */
   listAgentReviewsIfChanged: (workspaceId: string, etag: string | null) => Promise<{ etag: string | null; reviews: AgentReviewDto[] | null }>;
   /** The open Agent review of a pull request, or null when it has none. */
   findAgentReview: (workspaceId: string, repo: string, number: number) => Promise<AgentReviewDto | null>;

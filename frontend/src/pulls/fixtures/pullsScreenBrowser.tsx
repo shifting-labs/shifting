@@ -2284,7 +2284,7 @@ export async function runPrivateThreads(answeredBy: 'task' | 'review' | 'history
     fetchPrDiffCommits: async () => commits,
     findAgentReview: async () => answeredBy === 'review' ? review : null,
     findTaskAgentReview: async () => retained ? taskReview : null,
-    listAgentReviews: async () => retained ? [taskReview, review] : answeredBy === 'review' ? [review] : [],
+    listAgentReviews: async () => retained || answeredBy === 'review' ? [review] : [],
     findPullRequestTask: async () => answeredBy !== 'review'
       ? { workspaceId: task.workspaceId, taskId: task.id, taskState: 'OPEN', version: 1, linked: true } : null,
     getAgentTask: async () => task,
@@ -2564,7 +2564,7 @@ export async function runPreparePrivateThreads(mode: 'ready' | 'failure' | 'mode
       return workspace;
     },
     findAgentReview: async (_workspace: string, _repo: string, requested: number) => requested === number ? prepared : null,
-    listAgentReviews: async () => prepared === null ? [] : [prepared],
+    listAgentReviews: async (_workspace: string, _repo: string, requested: number) => prepared !== null && requested === number ? [prepared] : [],
     findPullRequestTask: async () => null,
     listLocalReviewComments: async () => [],
     listReviewDiscussions: async () => [...saved],

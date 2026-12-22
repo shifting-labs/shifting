@@ -294,6 +294,7 @@ class TestReviewRuntimeRecovery
     {
         AgentReviewProjection projection = projection();
         when(reviews.list("workspace-1")).thenReturn(ImmutableList.of(projection));
+        when(reviews.list("workspace-1", "owner/repo", 7)).thenReturn(ImmutableList.of(projection));
         when(reviews.find("workspace-1", "owner/repo", 7)).thenReturn(Optional.of(projection));
         MockMvc mvc = standaloneSetup(controller).build();
 
@@ -319,8 +320,13 @@ class TestReviewRuntimeRecovery
         mvc.perform(get("/api/agent-review").param("workspaceId", "workspace-1").param("repo", "owner/repo").param("number", "7"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(REVIEW_ID));
+        mvc.perform(get("/api/agent-review/pull-request").param("workspaceId", "workspace-1").param("repo", "owner/repo").param("number", "7"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value(REVIEW_ID));
 
         verify(reviews, times(2)).list("workspace-1");
+        verify(reviews).list("workspace-1", "owner/repo", 7);
         verify(reviews, times(3)).listedPullRequests("workspace-1");
         verify(reviews).find("workspace-1", "owner/repo", 7);
         verifyNoMoreInteractions(reviews);

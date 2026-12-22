@@ -892,6 +892,17 @@ class TestAgentReviewService
     }
 
     @Test
+    void listingAPullRequestReadsItsEndedReviewsTooButNoOtherPullRequestsRuns()
+    {
+        String open = fixture.service.start(WORKSPACE, REPO, NUMBER, ImmutableList.of(), Optional.empty()).review().id();
+        fixture.store.insertReview(pullRequestReview("ended-review", WORKSPACE, REPO, NUMBER, TASK_ID.toString(), NOW).closed(NOW.minusSeconds(60)));
+        fixture.store.insertReview(pullRequestReview("other-review", WORKSPACE, REPO, NUMBER + 1, TASK_ID.toString(), NOW));
+
+        assertThat(fixture.service.list(WORKSPACE, "Owner/Repo", NUMBER)).extracting(listed -> listed.review().id()).containsExactly(open, "ended-review");
+        verify(fixture.store, never()).listRuns("other-review");
+    }
+
+    @Test
     void startIsIdempotentForTheSamePullRequest()
     {
         AgentReviewProjection first = fixture.service.start(WORKSPACE, REPO, NUMBER, ImmutableList.of(), Optional.empty());

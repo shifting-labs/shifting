@@ -148,11 +148,8 @@ function NoReview({ detail, workspaceId, bridge, onReviewChange, onOpenEnded }: 
   useEffect(() => {
     if (workspaceId === undefined) return;
     let live = true;
-    void bridge.listAgentReviews(workspaceId)
-      .then(reviews => {
-        if (live) setEnded(reviews.filter(item => item.state === 'CLOSED' && item.number === detail.number
-          && item.repo.toLowerCase() === detail.repo.toLowerCase()));
-      })
+    void bridge.listAgentReviews(workspaceId, detail.repo, detail.number)
+      .then(reviews => { if (live) setEnded(reviews.filter(item => item.state === 'CLOSED')); })
       .catch(() => {});
     return () => { live = false; };
   }, [bridge, detail.number, detail.repo, workspaceId]);

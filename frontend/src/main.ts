@@ -1453,8 +1453,8 @@ function registerIpc(): void {
     backendJson(reviewUrl(path, query), { headers: init?.body === undefined ? undefined : { 'Content-Type': 'application/json' }, ...init })
       .then(parseReviewDraft);
 
-  ipcMain.handle('review:list', (_event, workspaceId: string) =>
-    backendJson(reviewUrl('', { workspaceId })).then(parseAgentReviews));
+  ipcMain.handle('review:list', sharedRead((workspaceId: string, repo: string, number: number) =>
+    backendJson(reviewUrl('/pull-request', { workspaceId, repo, number: String(number) })).then(parseAgentReviews)));
   ipcMain.handle('review:list:if-changed', async (_event, workspaceId: string, etag?: unknown) => {
     const held = typeof etag === 'string' ? etag : null;
     const read = await backendJsonIfChanged<unknown>(reviewUrl('', { workspaceId }), held);

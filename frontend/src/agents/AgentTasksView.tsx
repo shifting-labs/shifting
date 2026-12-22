@@ -738,9 +738,8 @@ export function useWorkspaceWork(workspaceId: string, bridge: () => AgentBridgeP
       const port = bridge();
       // ponytail: every list on every tick; per-source change events if these reads ever show up.
       // Reviews carry their runs' evidence, so an unchanged list comes back as null instead of megabytes.
-      const reviews: Promise<AgentReviewDto[] | null> = port.listAgentReviewsIfChanged
-        ? port.listAgentReviewsIfChanged(workspaceId, reviewsEtag).then((read) => { reviewsEtag = read.etag; return read.reviews; })
-        : port.listAgentReviews?.(workspaceId) ?? Promise.resolve([]);
+      const reviews: Promise<AgentReviewDto[] | null> = port.listAgentReviewsIfChanged?.(workspaceId, reviewsEtag)
+        .then((read) => { reviewsEtag = read.etag; return read.reviews; }) ?? Promise.resolve([]);
       return Promise.allSettled([
         reviews,
         port.listCherryPickExecutions?.(200) ?? Promise.resolve([]),
