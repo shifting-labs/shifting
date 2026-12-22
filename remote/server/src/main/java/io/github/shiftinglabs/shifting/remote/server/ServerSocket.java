@@ -234,7 +234,7 @@ public class ServerSocket
         private final byte[] nonce;
         private final long openedAt;
         private final Optional<String> address;
-        /** Held while the connection says who it is or waits to join, so the tick and its own frames don't cross; never while sending to others. */
+        /** Held while the connection says who it is, waits to join or deletes its account, so the tick and its own frames don't cross; never while sending to others. */
         private final Object joining = new Object();
         private volatile long seenAt;
         private volatile long pingedAt;
@@ -752,14 +752,16 @@ public class ServerSocket
         changed.add(mac.accountId());
     }
 
-    /** Everything kept about the person goes. This Mac hears so, and their other devices are cut off. */
+    /** Everything kept about the person goes. This Mac hears so, before the tick finds it gone, and their other devices are cut off. */
     private void deleteAccount(Connection connection, Admitted mac)
     {
-        if (!devices.email(mac.accountId()).map(devices::removePerson).orElse(false)) {
-            return;
+        synchronized (connection.joining) {
+            if (!devices.email(mac.accountId()).map(devices::removePerson).orElse(false)) {
+                return;
+            }
+            send(connection, new AccountDeleted());
+            close(connection, CloseReason.CloseCodes.NORMAL_CLOSURE);
         }
-        send(connection, new AccountDeleted());
-        close(connection, CloseReason.CloseCodes.NORMAL_CLOSURE);
         changed.add(mac.accountId());
     }
 
@@ -952,10 +954,13 @@ public class ServerSocket
     /** Cuts off a device the server no longer lets in; any other hears its account, an admin's device the people too, and its person's chat. */
     private void refresh(Connection connection, Function<String, Optional<Account>> accounts, Supplier<People> people)
     {
-        Optional<Admitted> device = devices.admitted(connection.device.id());
-        if (device.isEmpty()) {
-            cutOff(connection);
-            return;
+        Optional<Admitted> device;
+        synchronized (connection.joining) {
+            device = devices.admitted(connection.device.id());
+            if (device.isEmpty()) {
+                cutOff(connection);
+                return;
+            }
         }
         connection.device = device.get();
         accounts.apply(device.get().accountId()).ifPresent(account -> {

@@ -577,6 +577,8 @@ class TestOpenSignUp
         await(() -> rows().keySet().containsAll(ImmutableSet.of(
                 "push_token", "activity_token", "sealing_key", "join_request", "waiting_envelope", "account_entry", "invite", "chat_person")));
 
+        // The pass after a change finds the account gone, and still this Mac hears that it's deleted.
+        jane.send(jane.sealingKey(now + 1));
         jane.send(new DeleteAccount());
         assertThat(jane.closeCode()).isEqualTo(1000);
         assertThat(jane.log.getLast()).isEqualTo(new AccountDeleted());
