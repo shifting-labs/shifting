@@ -289,6 +289,7 @@ function AppContent() {
   const workspaceRef = useRef(workspace);
   const [navigation, setNavigation] = useState({ canGoBack: false, canGoForward: false });
   const [windowState, setWindowState] = useState<WindowState>({ fullScreen: false, focused: true });
+  const shell = useRef<HTMLDivElement>(null);
 
   const updateWorkspace = useCallback((next: WorkspaceDto | null) => {
     workspaceRef.current = next;
@@ -378,6 +379,20 @@ function AppContent() {
       stopWindowState();
     };
   }, []);
+
+  // What turns or shines for as long as work runs holds still behind another app, where it would only keep the window drawing.
+  useEffect(() => {
+    const root = shell.current;
+    if (status !== 'ready' || windowState.focused || root === null) return;
+    const endless = () => root.getAnimations({ subtree: true }).filter(each => each.effect?.getComputedTiming().iterations === Infinity);
+    const hold = () => endless().forEach(each => each.pause());
+    hold();
+    root.addEventListener('animationstart', hold);
+    return () => {
+      root.removeEventListener('animationstart', hold);
+      endless().forEach(each => each.play());
+    };
+  }, [status, windowState.focused]);
 
   useEffect(() => {
     // A backend that cannot answer yet leaves the lists unmarked; the next mark or read fills them in.
@@ -1056,7 +1071,7 @@ function AppContent() {
 
   return (
     <FocusBreakProvider>
-    <div className={`browser-workspace${browserOpen ? ' is-browsing' : ''}${besideShown ? ' is-beside' : ''}${listHidden ? ' is-banded' : ''}${windowState.fullScreen ? ' is-full-screen' : ''}${windowState.focused ? '' : ' is-inactive'}`} style={{
+    <div ref={shell} className={`browser-workspace${browserOpen ? ' is-browsing' : ''}${besideShown ? ' is-beside' : ''}${listHidden ? ' is-banded' : ''}${windowState.fullScreen ? ' is-full-screen' : ''}${windowState.focused ? '' : ' is-inactive'}`} style={{
       '--browser-rail-width': inSettings ? '0px' : `${RAIL_WIDTH}px`,
       '--page-beside-width': `${besideShown ? pageBesideWidth : 0}px`,
       '--work-list-width': listHidden ? '0px' : `${workListPane.width}px`,
