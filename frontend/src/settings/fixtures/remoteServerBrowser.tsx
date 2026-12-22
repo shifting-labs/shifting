@@ -55,7 +55,7 @@ const GITHUB: RemoteGitHubUser[] = [{ id: 1001, login: 'admin-example' }, { id: 
 const server = { host: 'shifting.example.com', email: 'jane@example.com', name: 'Studio Mac' } as const;
 
 /** The settings window's page column at the narrowest window: 1000 wide less the 320 px sidebar. */
-async function mount(initial: RemoteServerStatus | null, helper: Partial<Helper> = {}, macName = 'Studio Mac', signInServer: string | null = null) {
+async function mount(initial: RemoteServerStatus | null, helper: Partial<Helper> = {}, macName: string | null = 'Studio Mac', signInServer: string | null = null) {
   root?.unmount();
   document.body.innerHTML = '<div id="root" style="width:680px;height:100vh;overflow:auto;padding:34px 44px;box-sizing:border-box"></div>';
   status = initial === null ? null : structuredClone(initial);
@@ -66,6 +66,7 @@ async function mount(initial: RemoteServerStatus | null, helper: Partial<Helper>
     takeRemoteInvite: async () => invites.pop() ?? null,
     onRemoteInvite: callback => { inviteHeard = callback; return () => { inviteHeard = null; }; },
     readCompanion: async () => ({ macName }) as Awaited<ReturnType<Bridge['readCompanion']>>,
+    computerName: async () => 'Travel Mac',
     openInAppBrowser: async url => { calls.push(`open ${url}`); },
     getRemoteServer: answer,
     setRemoteServer: async join => { calls.push(join === null ? 'leave' : `join ${JSON.stringify(join)}`); status = join === null ? null : helper.join?.(join) ?? null; return answer(); },
@@ -175,8 +176,9 @@ export async function run() {
       const check = (code: string) => code === KNOWN ? { email: 'jane@example.com', admin: false, expiresAt: Date.now() + 300_000, nextDevice: true }
         : code === SIGNED_IN ? { email: 'sam@example.com', admin: false, expiresAt: Date.now() + 300_000 } : null;
       const signedIn = (code: string) => `shifting://join?server=shifting.example.com&invite=${code}`;
+      // It never had iPhone access on, so it joins by the name macOS has for it.
       await mount(null, { check, join: join => join.email === undefined ? { ...server, ...join, email: '', joining: 'code', state: 'connecting' }
-        : { ...server, ...join, email: join.email, joining: 'ask', state: 'waiting', devices: ['Studio Mac', 'Jane’s iPhone'] } }, 'Travel Mac', server.host);
+        : { ...server, ...join, email: join.email, joining: 'ask', state: 'waiting', devices: ['Studio Mac', 'Jane’s iPhone'] } }, null, server.host);
       assert(text().includes('Your iPhone and this Mac reach each other in under a second') && text().includes('Your own server Work in progress'),
         'It starts with the server to sign in to, a server of your own under it');
       button('Sign in').click();
