@@ -355,7 +355,7 @@ export function tableCells(line: string) {
 
 export function tableAlignments(line: string) {
   const cells = tableCells(line);
-  if (!cells?.length || cells.some(cell => !/^:?-{3,}:?$/.test(cell))) return null;
+  if (!cells?.length || cells.some(cell => !/^:?-+:?$/.test(cell))) return null;
   return cells.map((cell): 'left' | 'center' | 'right' => {
     if (cell.startsWith(':') && cell.endsWith(':')) return 'center';
     return cell.endsWith(':') ? 'right' : 'left';
