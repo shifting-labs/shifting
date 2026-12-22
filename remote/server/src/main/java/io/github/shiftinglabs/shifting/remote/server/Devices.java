@@ -775,11 +775,11 @@ public class Devices
         sealingKeys.save(new SealingKeyEntity(note.deviceId(), signed.payload(), signed.signature(), note.expiresAt()));
     }
 
-    /** A phone's newest push token, kept {@link #PUSH_TOKEN_KEPT} from now. */
+    /** A phone's newest push token, kept {@link #PUSH_TOKEN_KEPT} from now, and whether chat is on on the phone. */
     @Transactional
-    public void savePushToken(UUID phoneId, PushToken token)
+    public void savePushToken(UUID phoneId, PushToken token, boolean chat)
     {
-        pushTokens.save(new PushTokenEntity(phoneId, token, clock.millis() + PUSH_TOKEN_KEPT));
+        pushTokens.save(new PushTokenEntity(phoneId, token, clock.millis() + PUSH_TOKEN_KEPT, chat));
     }
 
     /** Apple said this token is gone or wrong: it's dropped, unless the phone has sent another since. */
@@ -795,8 +795,20 @@ public class Devices
     @Transactional(readOnly = true)
     public Optional<PushToken> pushToken(UUID phoneId)
     {
+        return keptPushToken(phoneId).map(PushTokenEntity::pushToken);
+    }
+
+    /** The same, for a chat message: only where the phone had chat on when it last connected. */
+    @Transactional(readOnly = true)
+    public Optional<PushToken> chatPushToken(UUID phoneId)
+    {
+        return keptPushToken(phoneId).filter(PushTokenEntity::isChat).map(PushTokenEntity::pushToken);
+    }
+
+    private Optional<PushTokenEntity> keptPushToken(UUID phoneId)
+    {
         long now = clock.millis();
-        return pushTokens.findById(phoneId.toString()).filter(token -> token.getExpiresAt() > now).map(PushTokenEntity::pushToken);
+        return pushTokens.findById(phoneId.toString()).filter(token -> token.getExpiresAt() > now);
     }
 
     /**

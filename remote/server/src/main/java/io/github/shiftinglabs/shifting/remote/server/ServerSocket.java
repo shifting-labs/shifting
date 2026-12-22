@@ -613,7 +613,7 @@ public class ServerSocket
             case DeleteAccount ignored when sender.role() == Role.MAC -> deleteAccount(connection, sender);
             case Asleep ignored when sender.role() == Role.MAC -> asleep(connection, sender);
             case Key key -> key(sender, key);
-            case PushToken token when sender.role() == Role.PHONE -> devices.savePushToken(sender.id(), token);
+            case PushToken token when sender.role() == Role.PHONE -> devices.savePushToken(sender.id(), token, connection.chat);
             case ActivityToken token when sender.role() == Role.PHONE -> devices.saveActivityToken(sender.id(), token);
             case ActivityEnded ended when sender.role() == Role.PHONE -> devices.endActivity(sender.id(), ended.activityId());
             case ActivityUpdate update when sender.role() == Role.MAC -> activity(sender, update);
@@ -683,7 +683,7 @@ public class ServerSocket
 
     /**
      * The device hears its answers, every chat device of each person concerned hears what changed for them, and each new message
-     * goes to its recipient's phones that aren't connected, as a push.
+     * goes to its recipient's phones that have chat on and aren't connected, as a push.
      */
     private void chat(Connection connection, Admitted sender, ChatFrame frame)
     {
@@ -710,7 +710,7 @@ public class ServerSocket
         devices.account(alert.accountId()).stream()
                 .flatMap(account -> account.devices().stream())
                 .filter(device -> device.kind() == Account.Device.Kind.PHONE && Optional.ofNullable(admitted.get(device.deviceId())).filter(to -> to.chat).isEmpty())
-                .forEach(phone -> devices.pushToken(phone.deviceId()).filter(token -> limits.mayPush(sender)).ifPresent(token -> {
+                .forEach(phone -> devices.chatPushToken(phone.deviceId()).filter(token -> limits.mayPush(sender)).ifPresent(token -> {
                     counts.push(sender.accountId());
                     pushes.chat(phone.deviceId(), token, alert).exceptionally(failed -> false);
                 }));

@@ -21,6 +21,7 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import lombok.Getter;
+import org.hibernate.annotations.ColumnDefault;
 
 import java.util.UUID;
 
@@ -44,16 +45,21 @@ public class PushTokenEntity
     private PushToken.Environment environment;
     @Column(name = "expires_at", nullable = false)
     private long expiresAt;
+    /** Chat is on on the phone, so a chat message may push it. */
+    @ColumnDefault("false")
+    @Column(nullable = false)
+    private boolean chat;
 
     protected PushTokenEntity() {}
 
-    public PushTokenEntity(UUID phoneId, PushToken token, long expiresAt)
+    public PushTokenEntity(UUID phoneId, PushToken token, long expiresAt, boolean chat)
     {
         this.phoneId = phoneId.toString();
         this.token = requireNonNull(token, "token is null").token().clone();
         this.topic = token.topic();
         this.environment = token.environment();
         this.expiresAt = expiresAt;
+        this.chat = chat;
     }
 
     public PushToken pushToken()

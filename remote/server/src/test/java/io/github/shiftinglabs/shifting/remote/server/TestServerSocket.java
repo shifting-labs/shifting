@@ -599,7 +599,7 @@ class TestServerSocket
 
         // Said again six days on, it lasts a week from then; then, unrenewed, it's gone and tidied away.
         clock.advance(Duration.ofDays(6));
-        devices.savePushToken(phone.id, TOKEN);
+        devices.savePushToken(phone.id, TOKEN, false);
         clock.advance(Duration.ofDays(6));
         assertThat(devices.pushToken(phone.id)).isPresent();
         clock.advance(Duration.ofDays(2));
@@ -609,14 +609,14 @@ class TestServerSocket
 
         // A token Apple says is wrong goes, but not one the phone has sent since.
         PushToken newer = new PushToken(new byte[] {4, 5, 6}, TOKEN.topic(), TOKEN.environment());
-        devices.savePushToken(phone.id, newer);
+        devices.savePushToken(phone.id, newer, false);
         devices.dropPushToken(phone.id, TOKEN);
         assertThat(devices.pushToken(phone.id)).isPresent();
         devices.dropPushToken(phone.id, newer);
         assertThat(devices.pushToken(phone.id)).isEmpty();
 
         // A removed phone's token goes with it.
-        devices.savePushToken(phone.id, TOKEN);
+        devices.savePushToken(phone.id, TOKEN, false);
         assertThat(devices.remove(phone.id)).isTrue();
         assertThat(pushTokens.count()).isZero();
     }
@@ -1505,6 +1505,42 @@ class TestServerSocket
         sam.chat(state -> !state.notifications().direct());
         jane.send(new Chat(new ChatFrame.Send(UUID.randomUUID(), Optional.of(conversation), Optional.empty(), "Off", Optional.empty(), Optional.empty())));
         sam.talk(ChatFrame.Messages.class, heard -> heard.messages().getFirst().text().equals("Off"));
+        Thread.sleep(200);
+        assertThat(pushes.chats).hasSize(2);
+    }
+
+    @Test
+    void aMessageDoesntPushAPhoneWithoutChat()
+            throws Exception
+    {
+        admin();
+        TestDevice jane = chatter(JANE, JANE_GITHUB);
+        TestDevice sam = chatter(SAM, SAM_GITHUB);
+        befriend(chatId(JANE_GITHUB), chatId(SAM_GITHUB));
+        TestDevice plain = new TestDevice();
+        TestDevice chatting = new TestDevice().speaksChat();
+        for (TestDevice phone : List.of(plain, chatting)) {
+            sam.send(sam.member(phone, System.currentTimeMillis()));
+            await(() -> devices.admitted(phone.id).isPresent());
+            phone.connect(port).greet(HOST);
+            phone.send(TOKEN);
+            await(() -> devices.pushToken(phone.id).isPresent());
+        }
+        assertThat(devices.chatPushToken(plain.id)).isEmpty();
+        assertThat(devices.chatPushToken(chatting.id)).isPresent();
+
+        // Neither the connected phone without chat nor, once it's closed, that one is pushed; the one with chat is.
+        chatting.close();
+        Presence gone;
+        do {
+            gone = sam.presence();
+        }
+        while (!gone.deviceId().equals(chatting.id) || gone.state() != Presence.State.AWAY);
+        jane.send(new Chat(send(SAM_GITHUB, "Hi Sam")));
+        await(() -> !pushes.chats.isEmpty());
+        plain.close();
+        jane.send(new Chat(send(SAM_GITHUB, "Are you there?")));
+        await(() -> pushes.chats.size() == 2);
         Thread.sleep(200);
         assertThat(pushes.chats).hasSize(2);
     }
