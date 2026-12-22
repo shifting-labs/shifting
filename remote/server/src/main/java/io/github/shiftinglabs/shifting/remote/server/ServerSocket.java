@@ -736,13 +736,13 @@ public class ServerSocket
     /** A plain push, which the phone shows as it comes; one the phone's chat is connected for would only repeat what it heard. */
     private void chatPush(Admitted sender, Chats.Alert alert)
     {
-        devices.account(alert.accountId()).stream()
-                .flatMap(account -> account.devices().stream())
-                .filter(device -> device.kind() == Account.Device.Kind.PHONE && Optional.ofNullable(admitted.get(device.deviceId())).filter(to -> to.chat).isEmpty())
-                .forEach(phone -> devices.chatPushToken(phone.deviceId()).filter(token -> limits.mayPush(sender)).ifPresent(token -> {
-                    counts.push(sender.accountId());
-                    pushes.chat(phone.deviceId(), token, alert).exceptionally(failed -> false);
-                }));
+        devices.chatPushTokens(alert.accountId()).forEach((phoneId, token) -> {
+            Connection phone = admitted.get(phoneId);
+            if ((phone == null || !phone.chat) && limits.mayPush(sender)) {
+                counts.push(sender.accountId());
+                pushes.chat(phoneId, token, alert).exceptionally(failed -> false);
+            }
+        });
     }
 
     /** A document for a device waiting to join the sender's account, or for another device of that account. */

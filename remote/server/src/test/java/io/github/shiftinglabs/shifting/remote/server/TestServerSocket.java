@@ -66,6 +66,7 @@ import io.github.shiftinglabs.shifting.remote.server.chat.repository.ChatReachRe
 import io.github.shiftinglabs.shifting.remote.server.chat.repository.ChatReactionRepository;
 import io.github.shiftinglabs.shifting.remote.server.chat.repository.ChatRequestRepository;
 import io.github.shiftinglabs.shifting.remote.server.entity.AccountEntity;
+import io.github.shiftinglabs.shifting.remote.server.entity.MacEntity;
 import io.github.shiftinglabs.shifting.remote.server.repository.AccountEntryRepository;
 import io.github.shiftinglabs.shifting.remote.server.repository.AccountRepository;
 import io.github.shiftinglabs.shifting.remote.server.repository.ActivityTokenRepository;
@@ -1583,8 +1584,7 @@ class TestServerSocket
             phone.send(TOKEN);
             await(() -> devices.pushToken(phone.id).isPresent());
         }
-        assertThat(devices.chatPushToken(plain.id)).isEmpty();
-        assertThat(devices.chatPushToken(chatting.id)).isPresent();
+        assertThat(devices.chatPushTokens(chatId(SAM_GITHUB))).containsOnlyKeys(chatting.id);
 
         // Neither the connected phone without chat nor, once it's closed, that one is pushed; the one with chat is.
         chatting.close();
@@ -1600,6 +1600,12 @@ class TestServerSocket
         await(() -> pushes.chats.size() == 2);
         Thread.sleep(200);
         assertThat(pushes.chats).hasSize(2);
+
+        // So is a phone that signed in itself, which no Mac's note names.
+        TestDevice own = new TestDevice();
+        macs.save(new MacEntity(own.id, own.keys.getPublic().getEncoded(), "Sam's phone", Account.Device.Kind.PHONE, chatId(SAM_GITHUB), System.currentTimeMillis()));
+        devices.savePushToken(own.id, TOKEN, true);
+        assertThat(devices.chatPushTokens(chatId(SAM_GITHUB))).containsOnlyKeys(chatting.id, own.id);
     }
 
     @Test

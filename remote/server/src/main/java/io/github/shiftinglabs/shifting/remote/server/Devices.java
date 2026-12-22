@@ -85,6 +85,7 @@ import java.util.stream.Stream;
 
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.collect.ImmutableList.toImmutableList;
+import static com.google.common.collect.ImmutableMap.toImmutableMap;
 import static com.google.common.collect.ImmutableSet.toImmutableSet;
 import static io.github.shiftinglabs.shifting.remote.server.entity.AccountEntity.normalized;
 import static io.github.shiftinglabs.shifting.support.DeviceSignatures.pairingKey;
@@ -859,20 +860,15 @@ public class Devices
     @Transactional(readOnly = true)
     public Optional<PushToken> pushToken(UUID phoneId)
     {
-        return keptPushToken(phoneId).map(PushTokenEntity::pushToken);
-    }
-
-    /** The same, for a chat message: only where the phone had chat on when it last connected. */
-    @Transactional(readOnly = true)
-    public Optional<PushToken> chatPushToken(UUID phoneId)
-    {
-        return keptPushToken(phoneId).filter(PushTokenEntity::isChat).map(PushTokenEntity::pushToken);
-    }
-
-    private Optional<PushTokenEntity> keptPushToken(UUID phoneId)
-    {
         long now = clock.millis();
-        return pushTokens.findById(phoneId.toString()).filter(token -> token.getExpiresAt() > now);
+        return pushTokens.findById(phoneId.toString()).filter(token -> token.getExpiresAt() > now).map(PushTokenEntity::pushToken);
+    }
+
+    /** The same, for a chat message to someone: each phone of theirs that had chat on when it last connected. */
+    @Transactional(readOnly = true)
+    public Map<UUID, PushToken> chatPushTokens(String accountId)
+    {
+        return pushTokens.forChat(accountId, clock.millis()).stream().collect(toImmutableMap(token -> UUID.fromString(token.getPhoneId()), PushTokenEntity::pushToken));
     }
 
     /**
