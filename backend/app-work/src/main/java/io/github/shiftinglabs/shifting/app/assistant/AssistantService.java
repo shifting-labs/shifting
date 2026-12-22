@@ -138,6 +138,8 @@ public class AssistantService
             Answer from assistant_context. Read kind overview when you need the day's picture, then only the kinds you need.
             Act only with assistant_act, and only when the user's latest message asks for that action. Put the user's exact words that
             ask for it in "words". Never write a task's message; the app sends the user's words.
+            When what they want is clear, do it in the same turn and never ask whether you should; ask only when their words could mean two
+            different things. Saying an item needs nothing from them, or that they are done with it, asks you to acknowledge it.
             When you start a task, put what you found in its notes: where to look first, what else to check, and how the user will know it is
             done. The task reads them before the user's words, as context only.
             Commands outside the sandbox, file edits and reads, "allow for this task", unmarking an Epic, and bringing back an acknowledged or

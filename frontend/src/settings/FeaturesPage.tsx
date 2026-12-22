@@ -183,10 +183,6 @@ function AssistantPermissionRows({ onError }: { onError: (failure: unknown) => v
     <SettingsRow title="Assistant can change Epics and work items" subtitle="Nothing is pushed.">
       <Toggle label="Assistant can change Epics and work items" on={value.changeWork} disabled={busy} onChange={changeWork => save({ ...value, changeWork })} />
     </SettingsRow>
-    <SettingsRow title="Assistant can acknowledge and snooze items">
-      <Toggle label="Assistant can acknowledge and snooze items" on={value.markAttention} disabled={busy}
-        onChange={markAttention => save({ ...value, markAttention })} />
-    </SettingsRow>
     <SettingsRow title="Assistant can change pull requests" subtitle="Can close, comment, label, approve and more on request. Assistant can’t merge.">
       <Toggle label="Assistant can change pull requests" on={value.changePullRequests} disabled={busy}
         onChange={changePullRequests => save({ ...value, changePullRequests })} />

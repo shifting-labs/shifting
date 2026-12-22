@@ -46,8 +46,10 @@ import java.util.OptionalInt;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.withSettings;
@@ -211,6 +213,34 @@ class TestPullDecisions
         verify(notices, never()).clear(any(), any());
         decisions.dismissRest("failed:turn", "notice:failed:turn");
         verify(agenda).gotIt(REF);
+    }
+
+    @Test
+    void clearingAnItemClearsTheCardItShowsButNeverWhatAnAgentWaitsOn()
+    {
+        AppNotice finished = notice("finished:turn", AppNotice.Kind.TURN_FINISHED, DEV, NOW.minusSeconds(60));
+        AppNotice approval = notice("approval:1", AppNotice.Kind.APPROVAL, DEV, NOW);
+        AgendaView view = view(own("reply", NOW.minusSeconds(32000)));
+        when(agenda.today(Optional.empty())).thenReturn(view);
+        when(notices.listed()).thenReturn(ImmutableList.of());
+        decisions.clear("pr:owner/repo#7");
+        verify(agenda, never()).gotIt(any());
+        decisions.clear(REF);
+        verify(agenda).gotIt(REF);
+
+        // The pull request's card is now its task's result, which goes by either name.
+        AgendaView none = view();
+        when(agenda.today(Optional.empty())).thenReturn(none);
+        when(notices.listed()).thenReturn(ImmutableList.of(finished));
+        decisions.clear("pr:Owner/Repo#41");
+        verify(notices).clear("finished:turn", Optional.empty());
+        decisions.clear("task:" + DEV);
+        verify(notices, times(2)).clear("finished:turn", Optional.empty());
+
+        when(notices.listed()).thenReturn(ImmutableList.of(approval));
+        decisions.clear(REF);
+        decisions.clear("task:" + DEV);
+        verify(notices, never()).clear(eq("approval:1"), any());
     }
 
     @Test

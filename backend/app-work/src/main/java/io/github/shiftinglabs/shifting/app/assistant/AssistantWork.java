@@ -17,6 +17,7 @@ import com.google.common.base.Splitter;
 import com.google.common.collect.ImmutableList;
 import io.github.shiftinglabs.shifting.app.agenda.AgendaRefs;
 import io.github.shiftinglabs.shifting.app.agent.IssueDevelopmentService;
+import io.github.shiftinglabs.shifting.app.home.PullDecisions;
 import io.github.shiftinglabs.shifting.app.jira.JiraService;
 import io.github.shiftinglabs.shifting.app.service.attention.AttentionMarkService;
 import io.github.shiftinglabs.shifting.app.service.epic.EpicService;
@@ -45,7 +46,7 @@ import static java.util.Objects.requireNonNull;
 
 /**
  * What the assistant's work operations do once its checks pass: mark an Epic, add work to one, create a work item, and acknowledge or
- * snooze a Needs attention item. Each goes through the service the app's own buttons use, and all of it stays local: nothing here asks
+ * snooze what waits on the user. Each goes through the service the app's own buttons use, and all of it stays local: nothing here asks
  * the provider or Jira.
  */
 @Component
@@ -61,9 +62,10 @@ public class AssistantWork
     private final WorkspaceStore workspaces;
     private final AssistantRows rows;
     private final AttentionMarkService marks;
+    private final PullDecisions decisions;
 
     AssistantWork(IssueDevelopmentService issues, JiraService jira, EpicService epics, WorkItemService work, WorkItemStore items, WorkspaceStore workspaces, AssistantRows rows,
-            AttentionMarkService marks)
+            AttentionMarkService marks, PullDecisions decisions)
     {
         this.issues = requireNonNull(issues, "issues is null");
         this.jira = requireNonNull(jira, "jira is null");
@@ -73,6 +75,7 @@ public class AssistantWork
         this.workspaces = requireNonNull(workspaces, "workspaces is null");
         this.rows = requireNonNull(rows, "rows is null");
         this.marks = requireNonNull(marks, "marks is null");
+        this.decisions = requireNonNull(decisions, "decisions is null");
     }
 
     /**
@@ -169,11 +172,12 @@ public class AssistantWork
                 Optional.of(AgendaTarget.of(AgendaTarget.Kind.WORK, workspace.id(), created.id())), created.id());
     }
 
-    /** Acknowledges a Needs attention item until something new happens to it, as its row's Acknowledge does. */
+    /** Puts an item away until something new happens to it, as its row's Acknowledge in Needs attention and its card's Got it in Decide do. */
     Done acknowledge(String item)
     {
         String key = rows.attentionKey(item).orElseThrow(() -> new IllegalArgumentException("That isn't in Needs attention"));
         marks.acknowledge(key);
+        decisions.clear(item);
         Optional<AssistantRow> row = row(item);
         return new Done("Acknowledged “" + row.map(found -> clip(found.title(), TITLE)).orElse(item) + "”", Optional.of("Back when something new happens"),
                 row.map(AssistantRow::target), key);

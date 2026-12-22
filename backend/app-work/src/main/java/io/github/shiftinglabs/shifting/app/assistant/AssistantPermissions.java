@@ -20,7 +20,6 @@ package io.github.shiftinglabs.shifting.app.assistant;
  * @param startTasks whether it may start a task the user asks for
  * @param answerTasks whether it may answer a sandboxed command or a question, and send the user's reply to a task
  * @param changeWork whether it may mark an Epic, add work to one and create a work item, all of which stay local
- * @param markAttention whether it may acknowledge or snooze a Needs attention item, which stays local too
  * @param changePullRequests whether it may close, mark ready, rerun, review-request, label, comment on, approve, retitle or merge a pull request
  *         the user names, and post a private review's findings to it
  * @param decideForMe whether it reads each card a task raises against what the user asked for in that task, and keeps what it would decide
@@ -30,8 +29,8 @@ package io.github.shiftinglabs.shifting.app.assistant;
  * @param quietFinishes whether a finished turn that delivered nothing stays quiet unless its read finds the user must act; off, every
  *         finished turn tells the user once, and one its read finds needs them still asks them
  */
-public record AssistantPermissions(boolean startTasks, boolean answerTasks, boolean changeWork, boolean markAttention, boolean changePullRequests,
+public record AssistantPermissions(boolean startTasks, boolean answerTasks, boolean changeWork, boolean changePullRequests,
         boolean decideForMe, boolean todayPicks, boolean readAsks, boolean quietFinishes)
 {
-    public static final AssistantPermissions DEFAULT = new AssistantPermissions(false, false, false, false, true, true, true, true, true);
+    public static final AssistantPermissions DEFAULT = new AssistantPermissions(false, false, false, true, true, true, true, true);
 }

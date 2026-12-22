@@ -72,6 +72,7 @@ import io.github.shiftinglabs.shifting.app.agent.runtime.LaneAgents;
 import io.github.shiftinglabs.shifting.app.discussion.MemoryTalkShareStore;
 import io.github.shiftinglabs.shifting.app.discussion.TalkOffer;
 import io.github.shiftinglabs.shifting.app.discussion.TalkShares;
+import io.github.shiftinglabs.shifting.app.home.PullDecisions;
 import io.github.shiftinglabs.shifting.app.jira.JiraService;
 import io.github.shiftinglabs.shifting.app.notices.AppNoticeService;
 import io.github.shiftinglabs.shifting.app.review.AgentReviewProjection;
@@ -204,6 +205,7 @@ class TestAssistantActions
     private final WorkItemService workItemService = mock(WorkItemService.class);
     private final AssistantRows rows = mock(AssistantRows.class);
     private final AttentionMarkService attentionMarks = mock(AttentionMarkService.class);
+    private final PullDecisions decisions = mock(PullDecisions.class);
     private final AssistantPullRequests pulls = mock(AssistantPullRequests.class);
     private final AssistantActionGuard guard = mock(AssistantActionGuard.class);
     private final AssistantFindings findings = mock(AssistantFindings.class);
@@ -216,7 +218,7 @@ class TestAssistantActions
     private final MemoryTalkShareStore copies = new MemoryTalkShareStore();
     private final HomeTaskStartStore homeStarts = mock(HomeTaskStartStore.class);
     private final ObjectMapper mapper = AgendaFixtures.mapper();
-    private final AtomicReference<AssistantPermissions> allowed = new AtomicReference<>(new AssistantPermissions(true, true, true, true, true, true, true, true, true));
+    private final AtomicReference<AssistantPermissions> allowed = new AtomicReference<>(new AssistantPermissions(true, true, true, true, true, true, true, true));
     private final List<AssistantItem> receipts = new ArrayList<>();
     private final AgentTask task = task("Retry Warehouse commit on conflict");
     private final Workspace repository = new Workspace("ws1", "Repository", 1, RepoRef.of("owner", "repository"), Optional.empty(), Optional.empty(), 1,
@@ -261,7 +263,7 @@ class TestAssistantActions
         when(turns.findTurnByIdempotencyKey(any(), any())).thenAnswer(call -> Optional.of(turn(call.getArgument(0))));
         when(turns.start(any())).thenAnswer(call -> turn(call.<StartAgentTurnCommand>getArgument(0).taskId()));
         Clock clock = Clock.fixed(NOW, ZoneOffset.UTC);
-        work = new AssistantWork(issueDevelopment, jira, epics, workItemService, workItems, workspaces, rows, attentionMarks);
+        work = new AssistantWork(issueDevelopment, jira, epics, workItemService, workItems, workspaces, rows, attentionMarks, decisions);
         actions = new AssistantActions(store, permissions, approvals, approvalService, tasks, turns, new ItemTaskStarter(starter, models, settings, workspaces, workItems,
                 issues, jira, workItemService), pullRequestTasks, pullRequests, workspaces, notices, reviews, work, pulls, findings, mapper, clock, guard, reviewer, reviewMessages,
                 hosting, new CardTalks(store, reviews, tasks, turnStore, queue, log, new TalkShares(copies, mock(LaneAgents.class), models, clock)), homeStarts, files);
@@ -296,12 +298,12 @@ class TestAssistantActions
     @Test
     void refusesWhileItsSwitchIsOff()
     {
-        allowed.set(new AssistantPermissions(false, true, true, true, true, true, true, true, true));
+        allowed.set(new AssistantPermissions(false, true, true, true, true, true, true, true));
         AssistantItem message = message("start one in repository: add a metadata table", ImmutableList.of());
         act(message, ImmutableMap.of("ws:ws1", SERVED), "{\"op\":\"start_task\",\"workspace\":\"ws:ws1\",\"words\":\"add a metadata table\"}");
         assertRefused("Starting tasks is off", Optional.of(SETTINGS));
 
-        allowed.set(new AssistantPermissions(true, false, true, true, true, true, true, true, true));
+        allowed.set(new AssistantPermissions(true, false, true, true, true, true, true, true));
         card(ProviderApprovalRequest.Kind.COMMAND, ImmutableList.of("Bash"), "{}", true);
         act(message("deny it", ImmutableList.of(CARD)), "{\"op\":\"answer_approval\",\"approval\":\"" + CARD + "\",\"decision\":\"deny\",\"words\":\"deny it\"}");
         assertRefused("Answering tasks is off", Optional.of(SETTINGS));
@@ -545,7 +547,7 @@ class TestAssistantActions
                 + "\",\"body\":\"ok to test\",\"words\":\"comment on #31402\"}");
         assertRefused("Your message says not to do that", Optional.empty());
 
-        allowed.set(new AssistantPermissions(true, true, true, true, false, true, true, true, true));
+        allowed.set(new AssistantPermissions(true, true, true, false, true, true, true, true));
         act(message("close #31402", ImmutableList.of(), Optional.of(pr)), "{\"op\":\"close_pull_request\",\"pr\":\"" + pr + "\",\"words\":\"close #31402\"}");
         assertRefused("Changing pull requests is off", Optional.of(SETTINGS));
         verify(pulls, never()).close(any(), any());
@@ -614,7 +616,7 @@ class TestAssistantActions
         assertThat(receipts.getLast().receipt().orElseThrow()).isEqualTo(new AssistantReceipt(AssistantReceipt.Operation.MERGE, DONE, Optional.of("example/harbor#12 · squash"),
                 Optional.of(opens), Optional.empty(), Optional.empty(), Optional.empty(), Optional.of("squash and merge #12")));
 
-        allowed.set(new AssistantPermissions(true, true, true, true, false, true, true, true, true));
+        allowed.set(new AssistantPermissions(true, true, true, false, true, true, true, true));
         act(message("merge #12", ImmutableList.of(), Optional.of(pr)), "{\"op\":\"merge\",\"pr\":\"" + pr + "\",\"words\":\"merge #12\"}");
         assertRefused("Changing pull requests is off", Optional.of(SETTINGS));
         assertThat(act(message("merge it", ImmutableList.of()), "{\"op\":\"merge\",\"words\":\"merge it\"}")).contains("merge needs a pr: ref");
@@ -662,7 +664,7 @@ class TestAssistantActions
         assertRefused("Your message says not to touch F-3", Optional.empty());
         act(message("post F-1", ImmutableList.of()), "{\"op\":\"post_findings\",\"review\":\"review:r1\",\"findings\":[\"F-1\"],\"words\":\"post F-1\"}");
         assertRefused("That isn't on screen", Optional.empty());
-        allowed.set(new AssistantPermissions(true, true, true, true, false, true, true, true, true));
+        allowed.set(new AssistantPermissions(true, true, true, false, true, true, true, true));
         act(message("drop the nit", ImmutableList.of(), Optional.of(review)), "{\"op\":\"dismiss_findings\",\"review\":\"review:r1\",\"findings\":[\"F-3\"],"
                 + "\"words\":\"drop the nit\"}");
         assertRefused("Changing pull requests is off", Optional.of(SETTINGS));
@@ -1425,7 +1427,7 @@ class TestAssistantActions
     @Test
     void refusesWorkChangesWhileTheirSwitchIsOff()
     {
-        allowed.set(new AssistantPermissions(true, true, false, true, true, true, true, true, true));
+        allowed.set(new AssistantPermissions(true, true, false, true, true, true, true, true));
         act(message("make #77 an epic", ImmutableList.of()), ImmutableMap.of("issue:owner/repository#77", SERVED),
                 "{\"op\":\"mark_epic\",\"item\":\"issue:owner/repository#77\",\"words\":\"make #77 an epic\"}");
         assertRefused("Changing Epics and work items is off", Optional.of(SETTINGS));
@@ -1552,8 +1554,9 @@ class TestAssistantActions
         when(rows.attentionKey("pr:owner/repository#31402")).thenReturn(Optional.of("pr:7"));
         act(message("clear the metadata cache PR", ImmutableList.of()), served,
                 "{\"op\":\"acknowledge\",\"item\":\"pr:owner/repository#31402\",\"words\":\"clear the metadata cache PR\"}");
-        // The list's own key, so the row that goes is the one the user meant.
+        // The list's own key, so the row that goes is the one the user meant, and so does its card in Decide.
         verify(attentionMarks).acknowledge("pr:7");
+        verify(decisions).clear("pr:owner/repository#31402");
         AssistantReceipt acknowledged = receipts.getLast().receipt().orElseThrow();
         assertThat(receipts.getLast().text()).isEqualTo("Acknowledged “Add Warehouse metadata cache”");
         assertThat(acknowledged.operation()).isEqualTo(AssistantReceipt.Operation.ACKNOWLEDGE);
@@ -1584,13 +1587,21 @@ class TestAssistantActions
     }
 
     @Test
-    void refusesToAcknowledgeWhileItsSwitchIsOff()
+    void acknowledgesFromTheUsersWordsWithEverySwitchOff()
     {
-        allowed.set(new AssistantPermissions(true, true, true, false, true, true, true, true, true));
-        act(message("clear the metadata cache PR", ImmutableList.of()), ImmutableMap.of("pr:owner/repository#31402", SERVED),
-                "{\"op\":\"acknowledge\",\"item\":\"pr:owner/repository#31402\",\"words\":\"clear the metadata cache PR\"}");
-        assertRefused("Acknowledging and snoozing is off", Optional.of(SETTINGS));
-        verifyNoInteractions(attentionMarks);
+        allowed.set(new AssistantPermissions(false, false, false, false, false, false, false, false));
+        named("pr:owner/repository#31402", "Add Warehouse metadata cache", AgendaTarget.pull(1, "owner/repository", 31402, Optional.of("ws1")));
+        when(rows.attentionKey("pr:owner/repository#31402")).thenReturn(Optional.of("pr:7"));
+        Map<String, ServedRef> served = ImmutableMap.of("pr:owner/repository#31402", SERVED);
+        act(message("this is three weeks old, nothing for me here", ImmutableList.of()), served,
+                "{\"op\":\"acknowledge\",\"item\":\"pr:owner/repository#31402\",\"words\":\"clear it\"}");
+        assertRefused("Those words aren't in your message", Optional.empty());
+        verifyNoInteractions(attentionMarks, decisions);
+
+        act(message("this is three weeks old, nothing for me here", ImmutableList.of()), served,
+                "{\"op\":\"acknowledge\",\"item\":\"pr:owner/repository#31402\",\"words\":\"nothing for me here\"}");
+        verify(decisions).clear("pr:owner/repository#31402");
+        assertThat(receipts.getLast().receipt().orElseThrow().outcome()).isEqualTo(DONE);
     }
 
     @Test

@@ -2604,7 +2604,7 @@ export type AssistantReceiptDto = {
 
 /** What the Assistant may do from the user's words; each starts off. Changing Epics and work items, and marking Needs attention, stay local. */
 export type AssistantPermissionsDto = {
-  startTasks: boolean; answerTasks: boolean; changeWork: boolean; markAttention: boolean; changePullRequests: boolean; decideForMe: boolean;
+  startTasks: boolean; answerTasks: boolean; changeWork: boolean; changePullRequests: boolean; decideForMe: boolean;
   /** The built-in rules that are the Assistant's own behavior, each on until the user turns it off. */
   todayPicks: boolean; readAsks: boolean; quietFinishes: boolean;
 };

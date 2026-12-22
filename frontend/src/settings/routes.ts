@@ -71,7 +71,7 @@ const ALL_SETTINGS_ENTRIES: SettingsEntry[] = [
   { section: 'workflow', group: 'Agents', label: 'Workflow', slug: 'workflow', rows: ['Automation', 'Auto-Draft PR', 'Auto-CI fix', 'Auto-Review fix', 'Auto-merge', 'Auto-merge delay', 'CI repair agent'] },
   { section: 'features', group: 'Agents', label: 'Features', slug: 'features', rows: ['Today', 'Working days',
     "Use my calendar's busy times", 'Assistant', 'Enable Assistant', 'Assistant can start tasks', 'Assistant can answer tasks',
-    'Assistant can change Epics and work items', 'Assistant can acknowledge and snooze items', 'Assistant can change pull requests', 'Focus window',
+    'Assistant can change Epics and work items', 'Assistant can change pull requests', 'Focus window',
     'Voice', 'Enable dictation', 'Send when I stop talking', 'Countdown', 'Spoken language', 'Written language'] },
   {
     section: 'general',

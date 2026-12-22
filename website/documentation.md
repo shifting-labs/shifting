@@ -841,8 +841,13 @@ shortcut, then restart Shifting.
 ### Let it act when you ask
 
 In **Settings → Agents → Features**, you can let the Assistant start tasks,
-answer tasks, change Epics and work items, or acknowledge and snooze items. Each
-of these switches is off by default.
+answer tasks, or change Epics and work items. Each of these switches is off by
+default.
+
+Say that something needs nothing from you, such as "nothing for me in #58", and
+the Assistant clears it from **Decide** and Needs attention until something new
+happens on it. Ask it to snooze an item to bring it back in an hour, tomorrow or
+on Monday. An approval or a question stays until you answer it.
 
 **Assistant can change pull requests** is on by default. Name the pull request,
 such as "close #58" or "label #58 as bug". The Assistant can close or reopen

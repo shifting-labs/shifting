@@ -20,6 +20,7 @@ import io.github.shiftinglabs.shifting.agent.core.DevelopmentTurnOrigin;
 import io.github.shiftinglabs.shifting.agent.core.TaskId;
 import io.github.shiftinglabs.shifting.agent.core.store.AgentTaskStore;
 import io.github.shiftinglabs.shifting.agent.core.store.AgentTurnStore;
+import io.github.shiftinglabs.shifting.app.agenda.AgendaRefs;
 import io.github.shiftinglabs.shifting.app.agenda.AgendaService;
 import io.github.shiftinglabs.shifting.app.agenda.AgendaView;
 import io.github.shiftinglabs.shifting.app.agenda.QueueFixes;
@@ -260,6 +261,28 @@ public class PullDecisions
                 notices.clear(key, Optional.of(card));
             }
         });
+    }
+
+    /**
+     * Clears the card Decide shows about an item the user said needs nothing from them, with what it stands for, as its own Got it or Dismiss
+     * does. An approval or a question stays, since only an answer lets its agent go on.
+     */
+    public void clear(String ref)
+    {
+        AgendaView view = agenda.today(Optional.empty());
+        List<AppNotice> listed = notices.listed();
+        // A pull request shows one card, its decision's lead, which may be an agent's.
+        Set<String> leads = decide(view, listed, running.current()).stream().filter(decision -> ("pr:" + decision.pull()).equalsIgnoreCase(ref))
+                .flatMap(decision -> decision.lead().stream()).collect(toImmutableSet());
+        if (view.waiting().stream().anyMatch(waiting -> waiting.item().ref().equals(ref))) {
+            dismissRest(WAIT + ref, WAIT + ref);
+            agenda.gotIt(ref);
+        }
+        listed.stream().filter(notice -> notice.kind() != AppNotice.Kind.APPROVAL && notice.kind() != AppNotice.Kind.QUESTION)
+                .filter(notice -> leads.contains(notice.id()) || AgendaRefs.task(notice.taskId()).equals(ref)).forEach(notice -> {
+                    dismissRest(notice.id(), notice.id());
+                    notices.clear(notice.id(), Optional.empty());
+                });
     }
 
     /** The words a fix of the user's own pull request carries about its task's open question, with the user's answer when they gave one. */

@@ -31,7 +31,7 @@ function installBridge(initial: AgentSkillDto[]) {
   store.skills = initial;
   store.writes = [];
   const bridge: Partial<Bridge> = {
-    getAssistantPermissions: async () => ({ startTasks: false, answerTasks: false, changeWork: false, markAttention: false, changePullRequests: false,
+    getAssistantPermissions: async () => ({ startTasks: false, answerTasks: false, changeWork: false, changePullRequests: false,
       decideForMe: false, todayPicks: true, readAsks: true, quietFinishes: true }),
     getAgentSkills: async () => store.skills,
     addAgentSkill: async input => {

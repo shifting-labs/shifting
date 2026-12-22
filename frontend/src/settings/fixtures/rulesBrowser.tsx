@@ -77,7 +77,7 @@ const BUILT_INS = [
 ];
 
 const PERMISSIONS: AssistantPermissionsDto = {
-  startTasks: false, answerTasks: false, changeWork: false, markAttention: false, changePullRequests: true, decideForMe: true,
+  startTasks: false, answerTasks: false, changeWork: false, changePullRequests: true, decideForMe: true,
   todayPicks: true, readAsks: true, quietFinishes: true,
 };
 const DECISIONS: AssistantDecisionRecordDto[] = [{ kind: 'PUSH', level: 'ACT', cap: 'ACT', compared: 4, agreed: 4, acted: 2, wrong: 0, ready: false }];

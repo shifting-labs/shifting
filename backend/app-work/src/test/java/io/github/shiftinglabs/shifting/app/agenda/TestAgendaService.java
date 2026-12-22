@@ -224,7 +224,7 @@ class TestAgendaService
     @Test
     void withTodaysPicksOffTodayKeepsOnlyWhatWaitsOnTheUser()
     {
-        new AssistantSettings(settings, AgendaFixtures.mapper()).save(new AssistantPermissions(false, false, false, false, true, true, false, true, true));
+        new AssistantSettings(settings, AgendaFixtures.mapper()).save(new AssistantPermissions(false, false, false, true, true, false, true, true));
 
         AgendaView view = agenda.today(Optional.empty());
         assertThat(view.items()).isEmpty();

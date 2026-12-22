@@ -22,7 +22,7 @@ import '../../index.css';
 // The website's sample repository; no real repository or person appears in the movie.
 const WORKSPACES = [{ id: 'ws1', repo: 'example/harbor' }];
 const PERMISSIONS: AssistantPermissionsDto = {
-  startTasks: false, answerTasks: false, changeWork: false, markAttention: false, changePullRequests: true, decideForMe: true,
+  startTasks: false, answerTasks: false, changeWork: false, changePullRequests: true, decideForMe: true,
   todayPicks: true, readAsks: true, quietFinishes: true,
 };
 const DECISIONS: AssistantDecisionRecordDto[] = [];

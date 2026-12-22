@@ -1714,7 +1714,10 @@ to main", are refused, and each receipt shows the exact words acted on. By words
 it answers only Claude shell commands that stay in the sandbox, with Allow once
 or Deny, and question cards; everything else stays a button. It may also mark an
 Epic, add work to one, create a work item titled with the user's words, and
-acknowledge or snooze a Needs attention item, all of it local. On a pull request
+acknowledge or snooze what waits on the user, all of it local. The user's words
+are enough to put an item away, with no switch, and saying it needs nothing from
+them counts; its card in Decide goes too, with what it stands for, except an
+approval or a question, which only an answer settles. On a pull request
 the user could see, it may close or reopen it, mark it ready for review or turn
 it back into a draft, rerun its failed checks, request or take back reviews, add
 or remove labels, approve it, update its branch with its base, and comment or

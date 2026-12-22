@@ -27,7 +27,7 @@ export async function run() {
       Object.defineProperty(window, 'bridge', { configurable: true, value: {
         getAppVersion: async () => ({ version: 'test' }), getAppPreferences: async () => preferences, getAgentRules: async () => [],
         getAgentSkills: async () => writes.slice(1).map(input => ({ ...input, id: 'saved' })),
-        getAssistantPermissions: async () => ({ startTasks: false, answerTasks: false, changeWork: false, markAttention: false, changePullRequests: false,
+        getAssistantPermissions: async () => ({ startTasks: false, answerTasks: false, changeWork: false, changePullRequests: false,
           decideForMe: false, todayPicks: true, readAsks: true, quietFinishes: true }),
         addAgentSkill: async (input: AgentSkillInput) => {
           writes.push(input);

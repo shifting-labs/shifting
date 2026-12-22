@@ -38,7 +38,7 @@ function harness(step: SetupStep = 'APPEARANCE', available = true, connected = f
   let preferences: AppPreferencesDto = { theme: 'SYSTEM', taskRetentionDays: 7, recentRetentionDays: 14, prWarmCount: 30, autoMergeDelayMinutes: 60, focusWindowDays: 2 };
   let models: ModelSettingsDto = { ...CATALOG, providers: CATALOG.providers.map(provider => ({ ...provider, readiness: available ? 'READY' : 'CLI_MISSING' })) };
   let automation: DevelopmentAutomationDto = { level: 'DRAFT_PR', ciLaneId: null };
-  let permissions = { startTasks: false, answerTasks: false, changeWork: false, markAttention: false, changePullRequests: true, decideForMe: true,
+  let permissions = { startTasks: false, answerTasks: false, changeWork: false, changePullRequests: true, decideForMe: true,
     todayPicks: true, readAsks: true, quietFinishes: true };
   let finished = false;
   let failSave = false;

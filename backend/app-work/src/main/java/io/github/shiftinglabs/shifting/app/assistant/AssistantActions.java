@@ -157,7 +157,7 @@ class AssistantActions
     private static final Set<Kind> START_FROM = ImmutableSet.of(Kind.WORK, Kind.ISSUE, Kind.JIRA, Kind.PR);
     private static final Set<Kind> MARKABLE = ImmutableSet.of(Kind.ISSUE, Kind.JIRA, Kind.WORK);
     private static final Set<Kind> JOINABLE = ImmutableSet.of(Kind.WORK, Kind.ISSUE, Kind.JIRA, Kind.PR, Kind.TASK);
-    /** The operations the "acknowledge and snooze" switch allows, on what Needs attention lists. */
+    /** The operations that put away what waits on the user, on what Needs attention lists. */
     private static final Set<Operation> MARKS = Sets.immutableEnumSet(Operation.ACKNOWLEDGE, Operation.SNOOZE);
     private static final Set<Kind> ATTENTION = ImmutableSet.of(Kind.PR, Kind.ISSUE, Kind.JIRA, Kind.TASK);
     /** The operations the "change pull requests" switch allows, each on a pr: ref the user could see. */
@@ -311,7 +311,7 @@ class AssistantActions
                 .buildOrThrow(), "op", "words");
         return ReviewTool.of(NAME, "Do one thing the user's latest message asks for: start a task, give the user's own pull request's task their words, "
                 + "answer a card, send the user's words to a task, mark an Epic, add work to an Epic, create a work item titled with the user's words, "
-                + "acknowledge or snooze a Needs attention item, or act on a pull request: close or reopen it, mark it ready for review or turn it back "
+                + "acknowledge an item that needs nothing from the user or snooze one, or act on a pull request: close or reopen it, mark it ready for review or turn it back "
                 + "into a draft, rerun its failed checks, request or take back reviews, add or remove labels, comment (shown as a card for the user to post "
                 + "when the text isn't theirs), set its title or description in the user's own words, approve it, update its branch with its base (a "
                 + "rebase when the user's words say rebase), or move it to a "
@@ -881,7 +881,8 @@ class AssistantActions
             Optional<String> off = switch (operation) {
                 case START_TASK -> allowed.startTasks() ? Optional.empty() : Optional.of("Starting tasks is off");
                 case MARK_EPIC, ADD_TO_EPIC, CREATE_WORK_ITEM -> allowed.changeWork() ? Optional.empty() : Optional.of("Changing Epics and work items is off");
-                case ACKNOWLEDGE, SNOOZE -> allowed.markAttention() ? Optional.empty() : Optional.of("Acknowledging and snoozing is off");
+                // The user's words are enough: nothing leaves this Mac, and it comes back with the next thing that happens.
+                case ACKNOWLEDGE, SNOOZE -> Optional.empty();
                 case CLOSE_PULL_REQUEST, REOPEN_PULL_REQUEST, MARK_READY, MARK_DRAFT, RERUN_CHECKS, REQUEST_REVIEW, SET_LABELS, COMMENT, APPROVE,
                      EDIT_PULL_REQUEST, UPDATE_BRANCH, RENAME_BRANCH, MERGE, POST_FINDINGS, FIX_FINDINGS, DISMISS_FINDINGS ->
                         allowed.changePullRequests() ? Optional.empty() : Optional.of("Changing pull requests is off");

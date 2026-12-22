@@ -748,7 +748,7 @@ class TestAppNoticeService
     @Test
     void withQuietFinishesOffEveryFinishedTurnTellsTheUserAndOneThatNeedsThemAsks()
     {
-        assistant.save(new AssistantPermissions(false, false, false, false, true, true, true, true, false));
+        assistant.save(new AssistantPermissions(false, false, false, true, true, true, true, false));
         AgentTurn stopped = turn().withDevelopmentResult(new DevelopmentResultReport(false, Optional.of("The PR description still shows the first numbers.")))
                 .finish(TurnState.COMPLETED, AgentMetrics.empty(), Optional.empty(), NOW.plusSeconds(10));
         show(task, stopped);

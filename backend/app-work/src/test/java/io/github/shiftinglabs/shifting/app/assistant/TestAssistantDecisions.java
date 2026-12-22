@@ -478,7 +478,7 @@ class TestAssistantDecisions
         when(task.interactive()).thenReturn(false);
         decisions.decide(card(TaskPublicationBridge.PUSH_TOOL_NAME, "Push task branch", "Push bbbbbbbbbbbb"));
 
-        settings.save(new AssistantPermissions(false, false, false, false, true, false, true, true, true));
+        settings.save(new AssistantPermissions(false, false, false, true, false, true, true, true));
         when(task.interactive()).thenReturn(true);
         decisions.waiting(card(TaskPublicationBridge.PUSH_TOOL_NAME, "Push task branch", "Push bbbbbbbbbbbb"));
 
@@ -548,7 +548,7 @@ class TestAssistantDecisions
         assertThat(decisions.suggestion("done")).isEmpty();
         assertThat(decisions.suggestion("asked")).map(DelegatedPick::answers).contains(ImmutableMap.of("Which test should change?", "Keep both"));
 
-        settings.save(new AssistantPermissions(false, false, false, false, true, false, true, true, true));
+        settings.save(new AssistantPermissions(false, false, false, true, false, true, true, true));
         assertThat(decisions.suggestion("asked")).isEmpty();
     }
 
@@ -566,7 +566,7 @@ class TestAssistantDecisions
             assertThat(record.agreed()).isEqualTo(5);
         });
 
-        settings.save(new AssistantPermissions(false, false, false, false, true, false, true, true, true));
+        settings.save(new AssistantPermissions(false, false, false, true, false, true, true, true));
         assertThat(decisions.offers()).isEmpty();
         settings.save(AssistantPermissions.DEFAULT);
 
