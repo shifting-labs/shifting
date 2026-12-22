@@ -240,7 +240,9 @@ workspace holds a repository’s tasks, PRs, work items, commits, and memory.
   **Later** brings an item back tomorrow or after your current calendar event,
   and a pull request also after the next push or once checks pass. When
   someone asked you for something, **Dismiss** clears it until something new
-  happens on it. **Not interested**, behind **…**, keeps an item out for a year.
+  happens on it. A pull request you reviewed asks for another look once, not on
+  every push, and one you approved only when someone asks you again. **Not
+  interested**, behind **…**, keeps an item out for a year.
   A pull request, issue or ticket nobody has touched for 60 days doesn't come up
   at all. The activity list in **Updates** skips items already in Decide.
 - Each pull request shares one **Decide** card with its linked tasks. A task

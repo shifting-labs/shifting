@@ -36,6 +36,7 @@ import io.github.shiftinglabs.shifting.app.workspace.WorkspaceHostingService;
 import io.github.shiftinglabs.shifting.core.domain.AgendaCalendar;
 import io.github.shiftinglabs.shifting.core.domain.AgendaTarget;
 import io.github.shiftinglabs.shifting.core.domain.Epic;
+import io.github.shiftinglabs.shifting.core.domain.HandledAction;
 import io.github.shiftinglabs.shifting.core.domain.IssueEpic;
 import io.github.shiftinglabs.shifting.core.domain.PrActivitySummary;
 import io.github.shiftinglabs.shifting.core.domain.PrCommitLine;
@@ -389,10 +390,13 @@ class TestAgendaReader
         PullRequest pushed = asking(31379, ImmutableList.of(), reviewed, NOW.minus(Duration.ofDays(20)));
         PullRequest reRequested = asking(31380, ImmutableList.of(), reviewed, NOW.minus(Duration.ofDays(2)));
         PullRequest mentioned = asking(31381, ImmutableList.of(), null, null);
+        PullRequest approved = asking(31382, ImmutableList.of(), reviewed, NOW.minus(Duration.ofDays(20)), HandledAction.APPROVED);
         PrCommitLine commit = new PrCommitLine("a".repeat(40), "Retry reads", Optional.of("marlo-t"), NOW.minus(Duration.ofDays(6)));
+        PrCommitLine first = new PrCommitLine("b".repeat(40), "Split the retry policy", Optional.of("marlo-t"), NOW.minus(Duration.ofDays(8)));
         when(credentials.cachedLogin()).thenReturn(Optional.of("me"));
-        when(pullRequests.listAttentionCandidates()).thenReturn(ImmutableList.of(requested, unknown, pushed, reRequested, mentioned));
-        when(pullRequests.findStoredCommitsSinceReview(any())).thenReturn(ImmutableMap.of(pushed.id(), ImmutableList.of(commit), reRequested.id(), ImmutableList.of(commit)));
+        when(pullRequests.listAttentionCandidates()).thenReturn(ImmutableList.of(requested, unknown, pushed, reRequested, mentioned, approved));
+        when(pullRequests.findStoredCommitsSinceReview(any())).thenReturn(ImmutableMap.of(pushed.id(), ImmutableList.of(commit, first), reRequested.id(), ImmutableList.of(commit),
+                approved.id(), ImmutableList.of(commit)));
         when(pullRequests.findMentioned(any())).thenReturn(ImmutableSet.of(mentioned.id()));
         when(pullRequests.findCachedLatestActivities(any())).thenReturn(ImmutableMap.of(mentioned.id(), new PrActivitySummary("commented", Optional.of("reviewer-1"),
                 NOW.minus(Duration.ofHours(5)), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), OptionalInt.empty())));
@@ -402,19 +406,25 @@ class TestAgendaReader
         // A request waits from the request, and with no known request time not at all, rather than from the change's last update.
         assertThat(since).containsEntry("pr:owner/repository#31377", Optional.of(NOW.minus(Duration.ofDays(3))))
                 .containsEntry("pr:owner/repository#31378", Optional.empty())
-                // A re-review waits from the push after the user's review, or from a re-request after it, whichever is newer.
-                .containsEntry("pr:owner/repository#31379", Optional.of(NOW.minus(Duration.ofDays(6))))
+                // A re-review waits from the first commit after the user's review, however often the author pushes, or from a re-request after that.
+                .containsEntry("pr:owner/repository#31379", Optional.of(NOW.minus(Duration.ofDays(8))))
                 .containsEntry("pr:owner/repository#31380", Optional.of(NOW.minus(Duration.ofDays(2))))
                 // A mention waits from the newest activity by someone else, not from when Shifting last noticed the change.
                 .containsEntry("pr:owner/repository#31381", Optional.of(NOW.minus(Duration.ofHours(5))))
+                // A push after the user's approval asks nothing of them.
                 .hasSize(5);
     }
 
     /** A pull request asking the user, last changed an hour ago, seen by Shifting a minute ago, pushed 6 days ago and opened 10 days ago. */
     private static PullRequest asking(int number, List<String> requested, Instant reviewedAt, Instant reviewRequestedAt)
     {
+        return asking(number, requested, reviewedAt, reviewRequestedAt, null);
+    }
+
+    private static PullRequest asking(int number, List<String> requested, Instant reviewedAt, Instant reviewRequestedAt, HandledAction action)
+    {
         return new PullRequest(number, "owner/repository", number, "PR " + number, "marlo-t", "https://github.com/owner/repository/pull/" + number, NOW.minus(Duration.ofDays(10)),
-                NOW.minus(Duration.ofHours(1)), PullRequest.Origin.REVIEW_REQUESTED, ImmutableList.of(), ImmutableMap.of(), false, null, reviewedAt, null, requested,
+                NOW.minus(Duration.ofHours(1)), PullRequest.Origin.REVIEW_REQUESTED, ImmutableList.of(), ImmutableMap.of(), false, null, reviewedAt, action, requested,
                 PullRequestDetail.CiStatus.PASSING, 10, 2, 3, "open", null, null, true, "clean", NOW.minus(Duration.ofDays(6)), "branch", null, NOW.minusSeconds(60),
                 reviewRequestedAt, null);
     }

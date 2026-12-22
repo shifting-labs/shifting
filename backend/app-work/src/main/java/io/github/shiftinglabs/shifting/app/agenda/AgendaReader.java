@@ -60,6 +60,7 @@ import io.github.shiftinglabs.shifting.core.domain.AgendaTarget;
 import io.github.shiftinglabs.shifting.core.domain.Epic;
 import io.github.shiftinglabs.shifting.core.domain.EpicChild;
 import io.github.shiftinglabs.shifting.core.domain.GoalItemKind;
+import io.github.shiftinglabs.shifting.core.domain.HandledAction;
 import io.github.shiftinglabs.shifting.core.domain.IssueEpic;
 import io.github.shiftinglabs.shifting.core.domain.PrActivitySummary;
 import io.github.shiftinglabs.shifting.core.domain.PrCommitLine;
@@ -617,12 +618,14 @@ public class AgendaReader
                 why = Optional.of("review_requested");
                 since = Optional.ofNullable(pr.reviewRequestedAt());
             }
-            else if (pr.reviewedAt() != null && afterReview.containsKey(pr.id())) {
+            // An approval is the user's last word until someone asks again or dismisses it, however often the author pushes.
+            else if (pr.reviewedAt() != null && pr.handledAction() != HandledAction.APPROVED && afterReview.containsKey(pr.id())) {
                 why = Optional.of("re_review");
-                // It became the user's again with the push after their review, or with a re-request after that, whichever is newer.
-                Instant reviewed = pr.reviewedAt();
-                since = Stream.of(pr.headPushedAt(), pr.reviewRequestedAt()).filter(at -> at != null && at.isAfter(reviewed)).max(Comparator.naturalOrder());
-                commits = Optional.of(afterReview.get(pr.id()).size());
+                List<PrCommitLine> pushed = afterReview.get(pr.id());
+                // It became the user's again with the first commit after their review, or with a re-request after that: one more push asks nothing new.
+                // ponytail: the store keeps the newest 20 of them, so past that each push still dates the ask anew.
+                since = Stream.of(pushed.getLast().committedAt(), pr.reviewRequestedAt()).filter(Objects::nonNull).max(Comparator.naturalOrder());
+                commits = Optional.of(pushed.size());
             }
             // A mention the user answered is no ask until someone writes after them.
             else if (mentioned.contains(pr.id()) && Optional.ofNullable(latest.get(pr.id())).flatMap(PrActivitySummary::actor).filter(actor -> self(actor, viewer)).isEmpty()) {
