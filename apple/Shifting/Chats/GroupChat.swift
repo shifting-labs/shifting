@@ -28,12 +28,12 @@ struct GroupChat: View {
     let topics = chats.state.topics(of: group)
     let topic = topics.first { $0.id == picked ?? first } ?? topics.first
     let name = topic?.topic?.name ?? ""
-    let short = topic?.id == group.general ? group.name : ChatLink.topic(name)?.short ?? name
+    let short = ChatLink.topic(name)?.short ?? name
     ChatTalk(conversation: topic, people: group.people.map(\.github), admin: group.isAdmin(topic?.me), empty: topic?.id == group.general ? String(localized: "No messages yet.")
       : String(localized: "No messages about this yet."), prompt: String(localized: "Message \(short)"), deleting: String(localized: "It goes for everyone in the group."))
     {
       VStack(spacing: 0) {
-        SlateHeader(title: group.name, subtitle: ChatText.people(group.people.count) + (group.muted ? String(localized: " · Muted") : "")) { SlateBackButton() } trailing: {
+        ChatHeader(title: group.name, subtitle: ChatText.people(group.people.count) + (group.muted ? String(localized: " · Muted") : "")) {
           SlateIconButton(icon: "users", label: String(localized: "Group details")) { shell.push(ChatsRoute.group(group.id)) }
         }
         strip(topics, on: topic?.id)
@@ -80,19 +80,12 @@ private struct TopicTab: View {
     let about = ChatLink.topic(name)
     let facts = about.flatMap { chats.github.item($0.item, store: store) }
     HStack(spacing: 6) {
-      if about == nil {
-        DesignIcon("hash", size: 14).foregroundStyle(Slate.mutedForeground)
-      } else if facts?.isIssue == true {
-        DesignIcon("circle-dot", size: 14).foregroundStyle(facts?.state == .open ? Slate.successText : Slate.mergedText)
-      } else {
-        DesignIcon(facts?.state == .merged ? "git-merge" : facts?.state == .closed ? "git-pull-request-closed" : facts?.draft == true ? "git-pull-request-draft" : "git-pull-request", size: 14)
-          .foregroundStyle(facts?.state == .merged ? Slate.mergedText : facts?.state == .closed ? Slate.destructive : facts?.draft != false ? Slate.mutedForeground : Slate.successText)
-      }
+      DesignIcon(about == nil ? "hash" : facts?.mark.icon ?? "git-pull-request", size: 14).foregroundStyle(facts?.mark.color ?? Slate.mutedForeground)
       // Its number only, so more topics fit; VoiceOver says the rest.
       Text(about.map { "#\($0.item.number)" } ?? name).lineLimit(1)
       UnreadCount(topic.calls)
     }
-    .slateText(.ui).foregroundStyle(on ? Slate.foreground : Slate.mutedForeground)
+    .slateText(.ui).foregroundStyle(Slate.foreground)
     .frame(maxWidth: 220)
     .fixedSize(horizontal: true, vertical: false)
     .padding(.horizontal, 10).frame(minHeight: 32)
@@ -133,7 +126,7 @@ struct ThreadPage: View {
       } instead: {}
         .onChange(of: under, initial: true) { _, now in kept = now }
     } else {
-      SettingsPage(title: String(localized: "Thread")) {
+      ChatsPage(title: String(localized: "Thread")) {
         SlateEmpty(icon: "messages-square", title: String(localized: "This thread isn’t here any more.")) {}
       }
     }
@@ -168,9 +161,9 @@ struct GroupPage: View {
     if let group = chats.state.groups[id] {
       let me = chats.me
       let admin = group.isAdmin(me)
-      SettingsPage(title: String(localized: "Group details")) {
+      ChatsPage(title: String(localized: "Group details")) {
         HStack(spacing: 12) {
-          DesignIcon("users", size: 20).slateTile(48)
+          ChatGroupFace(size: 48)
           VStack(alignment: .leading, spacing: 0) {
             Text(group.name).slateText(.h4).foregroundStyle(Slate.foreground)
             Text(ChatText.people(group.people.count)).slateText(.muted).foregroundStyle(Slate.mutedForeground)
@@ -209,7 +202,7 @@ struct GroupPage: View {
         Button("Leave group") { leave(group, me: me) }.buttonStyle(SlateButtonStyle(kind: .outline, wide: true))
       }
     } else {
-      SettingsPage(title: String(localized: "Group details")) {
+      ChatsPage(title: String(localized: "Group details")) {
         SlateEmpty(icon: "users", title: String(localized: "You aren’t in this group any more.")) {}
       }
     }
@@ -371,7 +364,7 @@ struct JoinPage: View {
     let ready = state.link == .connected && !state.catching
     let looked = state.looked?.code == code ? state.looked : nil
     let general = looked?.invite.flatMap { state.groups[$0.group]?.general }
-    SettingsPage(title: String(localized: "Join a group")) {
+    ChatsPage(title: String(localized: "Join a group")) {
       if !chats.isOn {
         SlateEmpty(icon: "messages-square", title: String(localized: "Turn on chat to look at this group")) {
           Button("Open Chats") { shell.chatsPath = NavigationPath() }.buttonStyle(SlateButtonStyle())
@@ -408,7 +401,7 @@ struct JoinPage: View {
       SlateCard {
         VStack(alignment: .leading, spacing: 12) {
           HStack(spacing: 12) {
-            DesignIcon("users", size: 20).slateTile(48)
+            ChatGroupFace(size: 48)
             VStack(alignment: .leading, spacing: 0) {
               Text(invite.name).slateText(.h4).foregroundStyle(Slate.foreground)
               Text(ChatText.people(invite.people)).slateText(.muted).foregroundStyle(Slate.mutedForeground)

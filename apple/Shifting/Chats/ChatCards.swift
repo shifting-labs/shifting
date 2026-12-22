@@ -96,32 +96,53 @@ final class ChatGitHub {
 struct ChatCards: View {
   @Environment(Shell.self) private var shell
   let text: String
+  /// Who sent it, so a comment someone else wrote says so.
+  let from: String
 
-  /// A message that links more keeps the rest as links, so a pasted list never fills the chat.
-  private static let most = 3
-
-  var body: some View {
-    let links = ChatLink.links(in: text).filter {
+  /// What gets a card. A message that links more keeps the rest as links, so a pasted list never fills the chat.
+  static func links(in text: String) -> [ChatLink] {
+    Array(ChatLink.links(in: text).filter {
       if case .page = $0.kind {
         false
       } else {
         true
       }
-    }.prefix(Self.most)
-    ForEach(links) { ChatCard(link: $0) }
+    }.prefix(3))
+  }
+
+  var body: some View {
+    ForEach(Self.links(in: text)) { ChatCard(link: $0, from: from) }
     if let code = ChatText.joinCode(text) {
       Button { shell.push(ChatsRoute.join(code: code)) } label: {
-        SlateCard {
-          ListRow(icon: "users", tile: true, chevron: true) {
-            VStack(alignment: .leading, spacing: 0) {
-              Text("Invite to a group")
-              Text("See who is in it before you join").slateCaption()
-            }
-          }
+        ChatEmbed(icon: "users", color: Slate.mutedForeground) {
+          Text("Invite to a group").slateText(.ui).foregroundStyle(Slate.foreground)
+          Text("See who is in it before you join")
         }
       }
       .buttonStyle(.plain)
     }
+  }
+}
+
+/// The quiet box a card is: an icon, then a title and small muted facts.
+private struct ChatEmbed<Words: View>: View {
+  let icon: String
+  let color: Color
+  @ViewBuilder var words: Words
+
+  var body: some View {
+    HStack(alignment: .top, spacing: 10) {
+      DesignIcon(icon, size: 16).foregroundStyle(color).padding(.top, 2)
+      VStack(alignment: .leading, spacing: 2) { words }.multilineTextAlignment(.leading)
+    }
+    .slateCaption().chatEmbed()
+  }
+}
+
+private extension View {
+  func chatEmbed() -> some View {
+    padding(.horizontal, 14).padding(.vertical, 12).frame(maxWidth: .infinity, alignment: .leading)
+      .background(Slate.fill, in: RoundedRectangle(cornerRadius: Slate.insetRadius)).contentShape(Rectangle())
   }
 }
 
@@ -131,6 +152,7 @@ private struct ChatCard: View {
   @Environment(CompanionSyncService.self) private var sync
   @Environment(\.openURL) private var openURL
   let link: ChatLink
+  let from: String
 
   var body: some View {
     VStack(spacing: 0) {
@@ -160,25 +182,28 @@ private struct ChatCard: View {
   @ViewBuilder private func card(_ item: ChatItem) -> some View {
     if let facts = chats.github.item(item, store: store) {
       Button { (facts.isIssue ? item.url : item.pullURL).map { openURL($0) } } label: {
-        SlateCard {
-          ItemRow(owner: item.repository, reference: "\(item.repository) #\(item.number)", time: Feed.age(facts.updatedAt), title: facts.title) {
-            StateBadge(item: facts, small: true)
-          } facts: {
-            HStack(spacing: 4) {
-              Avatar(repository: item.repository, login: facts.author, size: 16)
-              Text(facts.author)
-            }
+        ChatEmbed(icon: facts.mark.icon, color: facts.mark.color) {
+          Text(MarkdownView.slate(MarkdownView.title(facts.title), .ui)).slateText(.ui).foregroundStyle(Slate.foreground).lineLimit(3)
+          FlowRow(spacing: 8, lineSpacing: 2) {
+            Text(verbatim: "\(item.repository) #\(item.number)")
+            Text(facts.mark.state)
             if let additions = facts.additions, let deletions = facts.deletions {
-              Counts(added: additions, removed: deletions)
+              HStack(spacing: 6) {
+                Text(verbatim: "+\(additions)").foregroundStyle(Slate.successText)
+                Text(verbatim: "−\(deletions)").foregroundStyle(Slate.destructive)
+              }
+              .slateText(.caption)
+              .accessibilityElement(children: .ignore)
+              .accessibilityLabel(String(localized: "\(additions) lines added, \(deletions) removed"))
             }
             if let checks = facts.checks, checks.total > 0 {
-              RowFact(icon: checks.failed > 0 ? "circle-x" : checks.pending > 0 ? "circle-dot" : "circle-check", text: "\(checks.passed)/\(checks.total)",
-                      tint: checks.failed > 0 ? Slate.destructive : checks.pending > 0 ? Slate.warningText : Slate.successText)
-            }
-            if facts.reviewDecision == "APPROVED" {
-              RowFact(icon: "circle-check", text: String(localized: "Approved"), tint: Slate.successText)
-            } else if facts.reviewDecision == "CHANGES_REQUESTED" {
-              RowFact(icon: "circle-x", text: String(localized: "Changes requested"), tint: Slate.destructive)
+              if checks.failed > 0 {
+                RowFact(icon: "circle-x", text: String(localized: "\(checks.failed) failing"), tint: Slate.destructive)
+              } else if checks.pending > 0 {
+                RowFact(icon: "circle-dot", text: String(localized: "Checks running"), tint: Slate.warningText)
+              } else {
+                RowFact(icon: "circle-check", text: String(localized: "Checks passed"), tint: Slate.successText)
+              }
             }
           }
         }
@@ -188,43 +213,52 @@ private struct ChatCard: View {
     }
   }
 
-  /// A review comment with the lines it's about, as the pull request's page draws its thread.
+  /// A review comment: what it's on, where, and its words.
   private func comment(_ thread: HostingThread, _ comment: HostingComment, on item: ChatItem) -> some View {
-    SlateCard {
+    VStack(alignment: .leading, spacing: 8) {
       Button { openURL(link.url) } label: {
-        HStack(spacing: 8) {
-          DesignIcon("message-square", size: 16).foregroundStyle(Slate.mutedForeground)
-          VStack(alignment: .leading, spacing: 0) {
-            Text(verbatim: thread.path.split(separator: "/").last.map(String.init).map { name in (thread.line ?? thread.originalLine).map { "\(name):\($0)" } ?? name } ?? thread.path)
-              .slateText(.ui).foregroundStyle(Slate.foreground).lineLimit(1).truncationMode(.head)
-            Text(thread.resolved ? String(localized: "Review comment on #\(String(item.number)) · Resolved") : thread.outdated ? String(localized: "Review comment on #\(String(item.number)) · Outdated")
-              : String(localized: "Review comment on #\(String(item.number))")).slateCaption()
+        VStack(alignment: .leading, spacing: 8) {
+          FlowRow(spacing: 6, lineSpacing: 4) {
+            HStack(spacing: 6) {
+              DesignIcon("message-square", size: 14)
+              Text(comment.actor == from ? String(localized: "Review comment on") : String(localized: "Review comment by \(comment.actor) on"))
+            }
+            HStack(spacing: 4) {
+              let mark = chats.github.item(item, store: store)?.mark
+              DesignIcon(mark?.icon ?? "git-pull-request", size: 14).foregroundStyle(mark?.color ?? Slate.mutedForeground)
+              Text(verbatim: "#\(item.number)").foregroundStyle(Slate.foreground)
+            }
+            Text(thread.resolved ? "· Resolved" : thread.outdated ? "· Outdated" : "· Unresolved")
           }
-          .frame(maxWidth: .infinity, alignment: .leading)
-          DesignIcon("chevron-right", size: 16).foregroundStyle(Slate.mutedForeground)
+          HStack(spacing: 4) {
+            DesignIcon("file-code", size: 14)
+            Text(verbatim: thread.path).foregroundStyle(Slate.foreground).lineLimit(1).truncationMode(.head)
+            if let line = thread.line ?? thread.originalLine {
+              Text(verbatim: ":\(line)").fixedSize()
+            }
+          }
+          .slateText(.diff)
         }
-        .padding(.horizontal, 12).padding(.vertical, 8).slateCardHeader()
-        .contentShape(Rectangle())
+        .slateText(.muted).foregroundStyle(Slate.mutedForeground).multilineTextAlignment(.leading)
+        .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
       }
       .buttonStyle(.plain)
-      if let hunk = thread.hunk {
-        HunkRows(lines: PatchView.tail(hunk))
-        SlateDivider()
-      }
-      ThreadComment(comment: ReadPRComment(id: nil, actor: comment.actor, at: nil, body: comment.body, truncated: false, bot: comment.bot), repository: item.repository,
-                    time: comment.at.map { Feed.age($0) } ?? "", style: .conversation)
-        .padding(12)
+      MarkdownView(text: comment.body, size: 14, repository: item.repository, style: .conversation, tags: [:]).foregroundStyle(Slate.foreground)
     }
+    .chatEmbed()
+    .onTapGesture { openURL(link.url) }
   }
 }
 
-extension StateBadge {
-  /// A pull request or issue a chat links, as GitHub has it.
-  init(item: HostingItem, small: Bool = false) {
-    if item.isIssue {
-      self.init(issue: "circle-dot", closed: item.state != .open, small: small)
-    } else {
-      self.init(state: item.state, draft: item.draft, small: small)
+extension HostingItem {
+  /// Its state as GitHub shows it: the icon, its color and the word.
+  var mark: (icon: String, color: Color, state: String) {
+    switch (isIssue, state) {
+    case (true, .open): ("circle-dot", Slate.successText, String(localized: "Open"))
+    case (true, _): ("circle-check", Slate.mergedText, String(localized: "Closed"))
+    case (false, .merged): ("git-merge", Slate.mergedText, String(localized: "Merged"))
+    case (false, .closed): ("git-pull-request-closed", Slate.destructive, String(localized: "Closed"))
+    case (false, .open): draft ? ("git-pull-request-draft", Slate.mutedForeground, String(localized: "Draft")) : ("git-pull-request", Slate.successText, String(localized: "Open"))
     }
   }
 }

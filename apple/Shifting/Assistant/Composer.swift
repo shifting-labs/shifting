@@ -26,7 +26,8 @@ struct Composer: View {
   @Binding var draft: String
   /// "+" and what it does, when there is more to offer.
   var more: (label: LocalizedStringKey, action: () -> Void)?
-  /// Buttons in the place of "+", such as a chat's # and @, after which the field has the caret.
+  /// A chat's # and @, on a line of their own under the words with Send, after which the field has the caret. The box then stands on
+  /// the page's end instead of floating over it.
   var tools: [(icon: String, label: String, action: () -> Void)] = []
   /// Each change puts the caret in the field, as a tap on Reply does.
   var focus = 0
@@ -64,11 +65,15 @@ struct Composer: View {
       if talk.reviewing == id, !draft.isEmpty {
         DictatedLabel().padding(.leading, 16)
       }
-      row(talking: talking).slateBar()
+      if tools.isEmpty {
+        row(talking: talking).slateBar()
+      } else {
+        stacked(talking: talking)
+      }
     }
     // This far above the screen's edge, as the design draws it, home indicator or not; just above the keyboard while typing.
-    .padding(.horizontal, 12).padding(.top, 16).padding(.bottom, shell.keyboardVisible ? 8 : 28 - Self.homeIndicator)
-    .background(LinearGradient(stops: [.init(color: backdrop, location: 0.6), .init(color: backdrop.opacity(0), location: 1)], startPoint: .bottom, endPoint: .top))
+    .padding(.horizontal, 12).padding(.top, tools.isEmpty ? 16 : 8).padding(.bottom, shell.keyboardVisible ? 8 : 28 - Self.homeIndicator)
+    .background(LinearGradient(stops: [.init(color: backdrop, location: tools.isEmpty ? 0.6 : 1), .init(color: backdrop.opacity(0), location: 1)], startPoint: .bottom, endPoint: .top))
     .onChange(of: focused) { _, now in
       if now {
         shell.editingField = id
@@ -95,10 +100,43 @@ struct Composer: View {
       if !besideShown || !shell.areasOpen {
         HStack(alignment: .bottom, spacing: 4) {
           moreButton
-          message(talking: talking).slateField()
+          HStack(alignment: .bottom, spacing: 2) {
+            message(talking: talking)
+            if !talking {
+              ends
+            }
+          }
+          .slateField()
         }
       }
     }
+  }
+
+  /// The words on top, then the tools and Send.
+  private func stacked(talking: Bool) -> some View {
+    let shape = RoundedRectangle(cornerRadius: Slate.insetRadius)
+    return VStack(alignment: .leading, spacing: 0) {
+      message(talking: talking)
+      if !talking {
+        HStack(spacing: 0) {
+          ForEach(tools, id: \.icon) { tool in
+            Button {
+              tool.action()
+              focused = true
+            } label: {
+              DesignIcon(tool.icon, size: 16).foregroundStyle(Slate.foreground).frame(width: 40, height: 44).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(tool.label)
+          }
+          Spacer(minLength: 0)
+          ends
+        }
+        .padding(.leading, 2).padding(.top, -8)
+      }
+    }
+    .background { shape.fill(Slate.outlineFill).shadow(color: .black.opacity(0.05), radius: 1, y: 1) }
+    .overlay { shape.strokeBorder(Slate.border, lineWidth: 1) }
   }
 
   @ViewBuilder private var moreButton: some View {
@@ -112,67 +150,57 @@ struct Composer: View {
       .buttonStyle(.plain)
       .accessibilityLabel(more.label)
     }
-    ForEach(tools, id: \.icon) { tool in
-      Button {
-        tool.action()
-        focused = true
-      } label: {
-        DesignIcon(tool.icon, size: 20).foregroundStyle(Slate.foreground).frame(width: 36, height: 44).contentShape(Rectangle())
-      }
-      .buttonStyle(.plain)
-      .accessibilityLabel(tool.label)
+  }
+
+  /// Send or Stop.
+  @ViewBuilder private var ends: some View {
+    if let stop, draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+      Button(action: stop.action) { DesignIcon("square", size: 16).foregroundStyle(Slate.foreground) }
+        .buttonStyle(SlateButtonStyle(kind: .ghost, icon: true)).accessibilityLabel(stop.label)
+    } else {
+      SendButton(text: draft, label: sendLabel, stays: !tools.isEmpty, action: send)
     }
   }
 
-  /// The message or the talk panel, and Send or Stop.
+  /// The message or the talk panel.
   private func message(talking: Bool) -> some View {
-    HStack(alignment: .bottom, spacing: 2) {
-      // One container, not a Group: a Group gives each child its own TalkHold, so the panel replacing the field ends the hold.
-      ZStack(alignment: .leading) {
-        if talking {
-          TalkPanel(verb: "Sending", now: "Send").padding(.vertical, 4)
-        } else if shown {
-          // One line, as the design draws it, typing too; it grows only as the text wraps.
-          SendsOnReturn(owner: id + owner, text: $draft, send: send) { text in
-            TextField(prompt, text: text, prompt: Text(prompt).foregroundStyle(Slate.mutedForeground), axis: .vertical)
-              .lineLimit(1 ... 12)
-              .slateText(.muted).foregroundStyle(Slate.foreground)
-              .padding(.vertical, 12)
-              .focused($focused).submitLabel(.send)
-              .accessibilityLabel("Message, or press and hold to talk")
-              .measuredOnce()
-          }
-        } else {
-          // An area kept alive behind the one showing must not answer for it, and a text field escapes the area's own
-          // hiding, so a hidden area holds one line's room instead.
-          Color.clear.frame(height: 44)
+    // One container, not a Group: a Group gives each child its own TalkHold, so the panel replacing the field ends the hold.
+    ZStack(alignment: .leading) {
+      if talking {
+        TalkPanel(verb: "Sending", now: "Send").padding(.vertical, 4)
+      } else if shown {
+        // One line, as the design draws it, typing too; it grows only as the text wraps.
+        SendsOnReturn(owner: id + owner, text: $draft, send: send) { text in
+          TextField(prompt, text: text, prompt: Text(prompt).foregroundStyle(Slate.mutedForeground), axis: .vertical)
+            .lineLimit(1 ... 12)
+            .slateText(.muted).foregroundStyle(Slate.foreground)
+            .padding(.vertical, 12)
+            .focused($focused).submitLabel(.send)
+            .accessibilityLabel("Message, or press and hold to talk")
+            .measuredOnce()
         }
-      }
-      .padding(.leading, 12)
-      .frame(maxWidth: .infinity, alignment: .leading)
-      .contentShape(Rectangle())
-      // As the design has it, holding the message talks; a tap types. While typing, touches are the field's.
-      .modifier(TalkHold(target: id, delay: .milliseconds(450), active: !focused && (!talking || talk.isHeld), endsWithField: endsWithField,
-                         typed: sendDictated == nil ? $draft : nil, units: maximumUnits, tap: { focused = true }, send: { text in
-                           if let sendDictated {
-                             sendDictated(text)
-                           } else {
-                             draft = text
-                             send()
-                           }
-                         }, edit: { text in
-                           draft = sendDictated == nil || draft.isEmpty ? text : "\(draft) \(text)"
-                           focused = true
-                         }))
-      if !talking {
-        if let stop, draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-          Button(action: stop.action) { DesignIcon("square", size: 16).foregroundStyle(Slate.foreground) }
-            .buttonStyle(SlateButtonStyle(kind: .ghost, icon: true)).accessibilityLabel(stop.label)
-        } else {
-          SendButton(text: draft, label: sendLabel, action: send)
-        }
+      } else {
+        // An area kept alive behind the one showing must not answer for it, and a text field escapes the area's own
+        // hiding, so a hidden area holds one line's room instead.
+        Color.clear.frame(height: 44)
       }
     }
+    .padding(.leading, 12)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .contentShape(Rectangle())
+    // As the design has it, holding the message talks; a tap types. While typing, touches are the field's.
+    .modifier(TalkHold(target: id, delay: .milliseconds(450), active: !focused && (!talking || talk.isHeld), endsWithField: endsWithField,
+                       typed: sendDictated == nil ? $draft : nil, units: maximumUnits, tap: { focused = true }, send: { text in
+                         if let sendDictated {
+                           sendDictated(text)
+                         } else {
+                           draft = text
+                           send()
+                         }
+                       }, edit: { text in
+                         draft = sendDictated == nil || draft.isEmpty ? text : "\(draft) \(text)"
+                         focused = true
+                       }))
   }
 
   /// The bottom inset a composer sits above: the home indicator's, or none on a phone with a Home button. A sheet that reaches

@@ -18,17 +18,22 @@ import SwiftUI
 struct ChatSettingsPage: View {
   @Environment(Chats.self) private var chats
   @Environment(Shell.self) private var shell
+  @Environment(Overlays.self) private var overlays
 
   var body: some View {
     let state = chats.state
     let off = state.link != .connected && !chats.isSample
-    SettingsPage(title: String(localized: "Chat")) {
+    ChatsPage(title: String(localized: "Chat"), large: true, back: String(localized: "Settings")) {
       if chats.isOn {
-        GroupedSection(footer: String(localized: "Only members of this server can reach you. It keeps your messages, so a new device shows them all, and whoever runs it can read them.")) {
-          if let login = chats.me?.login {
+        if let login = chats.me?.login {
+          GroupedSection {
             GroupedRow(title: login, subtitle: String(localized: "Your GitHub username")) { Avatar(repository: "", login: login, size: 32) }
           }
-          GroupedRow(title: chats.host ?? String(localized: "No server"), subtitle: reach(state.link)) { IconTile(icon: "server") }
+        }
+        GroupedSection(header: String(localized: "Server"),
+                       footer: String(localized: "Only members of this server can reach you. It keeps your messages, so a new device shows them all, and whoever runs it can read them."))
+        {
+          GroupedRow(title: chats.host ?? String(localized: "No server"), value: reach(state.link))
         }
         if let people = state.people {
           Group {
@@ -61,9 +66,9 @@ struct ChatSettingsPage: View {
     }
   }
 
-  @ViewBuilder private func privacy(_ people: ChatPeople) -> some View {
+  private func privacy(_ people: ChatPeople) -> some View {
     GroupedSection(header: String(localized: "Privacy")) {
-      ChatChoiceRow(title: String(localized: "Who can message you"), value: people.privacy.messages.label, options: ChatWho.allCases.map { who in
+      ChatChoiceRow(title: String(localized: "Who can message you"), value: people.privacy.messages.short, options: ChatWho.allCases.map { who in
         (who.label, who.detail, people.privacy.messages == who, { change { $0.privacy.messages = who } })
       })
       ChatChoiceRow(title: String(localized: "Friend requests from"), value: asker(people.privacy.requests), options: [ChatWho.shared, .anyone].map { who in
@@ -71,16 +76,8 @@ struct ChatSettingsPage: View {
       })
       toggle(String(localized: "Find me by GitHub username"), people.privacy.findable) { on in change { $0.privacy.findable = on } }
       toggle(String(localized: "Show when you’ve read a message"), people.privacy.receipts) { on in change { $0.privacy.receipts = on } }
-    }
-    if !people.blocked.isEmpty {
-      GroupedSection(header: String(localized: "Blocked")) {
-        ForEach(people.blocked, id: \.github.id) { person in
-          GroupedRow(title: person.github.login) {
-            Avatar(repository: "", login: person.github.login, size: 32)
-          } trailing: {
-            Button("Unblock") { chats.act(.unblock(person.github.id)) }.buttonStyle(SlateButtonStyle(kind: .outline)).fixedSize()
-          }
-        }
+      if !people.blocked.isEmpty {
+        Button { overlays.sheet { ChatBlockedSheet() } } label: { GroupedRow(title: String(localized: "Blocked"), value: "\(people.blocked.count)", chevron: true) }.buttonStyle(.plain)
       }
     }
   }
@@ -114,5 +111,33 @@ struct ChatSettingsPage: View {
     guard var people = chats.state.people else { return }
     change(&people)
     chats.act(.settings(people.privacy, people.notifications))
+  }
+}
+
+/// Who can't reach you, each with a way back.
+private struct ChatBlockedSheet: View {
+  @Environment(Chats.self) private var chats
+  @Environment(Overlays.self) private var overlays
+
+  var body: some View {
+    let blocked = chats.state.people?.blocked ?? []
+    SheetTitle(text: String(localized: "Blocked"))
+    GroupedSection {
+      ForEach(blocked, id: \.github.id) { person in
+        GroupedRow(title: person.github.login) {
+          Avatar(repository: "", login: person.github.login, size: 32)
+        } trailing: {
+          Button("Unblock") { chats.act(.unblock(person.github.id)) }.buttonStyle(SlateButtonStyle(kind: .outline)).fixedSize()
+        }
+      }
+    }
+    .onChange(of: blocked.isEmpty) { overlays.dismiss() }
+  }
+}
+
+private extension ChatWho {
+  /// On a row beside its question.
+  var short: String {
+    self == .shared ? String(localized: "Friends + shared repos") : label
   }
 }

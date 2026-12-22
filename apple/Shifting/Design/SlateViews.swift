@@ -400,16 +400,17 @@ struct NoticeLine<Actions: View>: View {
 /// The send button inside a field: drawn 32 points square, with a 44-point tap area.
 struct SlateSendButton: View {
   let label: LocalizedStringResource
+  var icon = "arrow-up"
   let action: () -> Void
   @Environment(\.isEnabled) private var isEnabled
 
   var body: some View {
     Button(action: action) {
-      DesignIcon("arrow-up", size: 16).foregroundStyle(Slate.primaryForeground).frame(width: 32, height: 32)
+      DesignIcon(icon, size: 16).foregroundStyle(Slate.primaryForeground).frame(width: 32, height: 32)
         .background(Slate.primary, in: RoundedRectangle(cornerRadius: 6))
         .frame(width: 44, height: 44).contentShape(Rectangle())
     }
-    .buttonStyle(.plain).drawnAt(width: 32, height: 32).opacity(isEnabled ? 1 : 0.5)
+    .buttonStyle(PressedFade()).drawnAt(width: 32, height: 32).opacity(isEnabled ? 1 : 0.5)
     .accessibilityLabel(Text(label))
   }
 }
@@ -617,6 +618,30 @@ struct FilterButton: View {
       .padding(.horizontal, -4)
     }
     .buttonStyle(SlateButtonStyle(kind: picked ? .default : on ? .secondary : .outline))
+  }
+}
+
+/// Slate's SegmentedControl: a few choices in one box, the picked one raised.
+struct SlateSegments<Value: Hashable>: View {
+  let options: [(value: Value, label: String)]
+  @Binding var picked: Value
+
+  var body: some View {
+    // At the largest text sizes the choices take more than one line.
+    FlowRow(spacing: 2, lineSpacing: 2) {
+      ForEach(options, id: \.value) { option in
+        let on = option.value == picked
+        Button { picked = option.value } label: {
+          Text(option.label).slateText(.caption).foregroundStyle(on ? Slate.foreground : Slate.mutedForeground).lineLimit(1)
+            .padding(.horizontal, 12).frame(minHeight: 32)
+            .background { RoundedRectangle(cornerRadius: 6).fill(on ? Slate.background : .clear).shadow(color: .black.opacity(on ? 0.05 : 0), radius: 1, y: 1) }
+            .contentShape(Rectangle().inset(by: -6))
+        }
+        .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
+      }
+    }
+    .padding(2).frame(maxWidth: .infinity, alignment: .leading)
+    .background(Slate.muted, in: RoundedRectangle(cornerRadius: Slate.controlRadius))
   }
 }
 

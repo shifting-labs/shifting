@@ -307,6 +307,19 @@ struct ChatLinkTests {
       == "👋 **@Sam-Example** see [owner/repo#12](https://github.com/owner/repo/issues/12), `@sam-example owner/repo#13`, [owner/repo#14](https://example.com), "
       + "https://example.com/?to=@sam-example and @nobody or me@sam-example")
   }
+
+  @Test func dropsALineThatIsOnlyALinkWithACard() {
+    let link = "\(repository)/pull/12#discussion_r7"
+    let ids: Set = ["comment:7"]
+    #expect(ChatLink.without(ids, in: "Before the cut:\n\(link)") == "Before the cut:")
+    #expect(ChatLink.without(ids, in: " \(link) ").isEmpty)
+    #expect(ChatLink.without(ids, in: "\(link)\nCan you?\n\nThanks") == "Can you?\n\nThanks")
+    // Its place in a sentence, another comment, and a comment without a card stay.
+    for text in ["See \(link)", "\(link)8", "Before the cut:\n\(link)\n".replacing("r7", with: "r8")] {
+      #expect(ChatLink.without(ids, in: text) == text.trimmingCharacters(in: .newlines))
+    }
+    #expect(ChatLink.without([], in: link) == link)
+  }
 }
 
 @MainActor

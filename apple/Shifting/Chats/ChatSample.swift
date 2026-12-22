@@ -24,6 +24,8 @@ enum ChatSample {
   private static let mira = GitHubUser(id: 5, login: "mira-okafor")
   private static let ana = GitHubUser(id: 6, login: "ana-silva")
   private static let priya = GitHubUser(id: 7, login: "priya-nair")
+  private static let ads = GitHubUser(id: 8, login: "ads-example")
+  private static let spam = GitHubUser(id: 9, login: "spam-example")
 
   private static func id(_ number: Int) -> UUID {
     UUID(uuidString: SampleData.id(number)) ?? UUID()
@@ -44,7 +46,7 @@ enum ChatSample {
                                             note: "Hi! I maintain the S3 backend for harbor/mirror. Would love to sync on #470 before 1.8.", askedAt: ago(120, now)),
                                 ChatRequest(id: id(9202), person: ChatPerson(github: leo, shared: 0),
                                             note: "Saw your talk on retry budgets. I have a question about the jitter part.", askedAt: ago(24 * 60, now)),
-                              ], outgoing: [], blocked: [])
+                              ], outgoing: [], blocked: [ChatPerson(github: ads, shared: 0), ChatPerson(github: spam, shared: 0)])
     state.groups[group] = ChatGroup(id: group, name: "harbor/mirror", general: general, people: [
       .init(github: mira, admin: true), .init(github: dana, admin: true), .init(github: kenji, admin: false), .init(github: sam, admin: false), .init(github: ana, admin: false),
       .init(github: leo, admin: false),

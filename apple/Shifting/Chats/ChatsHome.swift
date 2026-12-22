@@ -23,8 +23,6 @@ struct ChatsHome: View {
   @Environment(Overlays.self) private var overlays
   @State private var typed = ""
   @State private var filter = ChatFilter.all
-  /// The tiles beside the faces, which grow with the text.
-  @ScaledMetric private var tile: CGFloat = 40
 
   var body: some View {
     let state = chats.state
@@ -65,19 +63,18 @@ struct ChatsHome: View {
     .foldsAreas(shell)
     .scrollDismissesKeyboard(.interactively)
     .areaBar(background: Slate.background) {
-      TopBar {} middle: {} trailing: {
+      // As tall as every home's `TopBar`, which holds one button at each side.
+      HStack(spacing: 0) {
         if listed {
           SlateIconButton(icon: "user-plus", label: String(localized: "Add a friend")) { shell.push(ChatsRoute.add) }
+          SlateIconButton(icon: "square-pen", label: String(localized: "New chat")) { overlays.sheet { NewChatSheet() } }
         }
       }
+      .frame(maxWidth: .infinity, minHeight: 45, alignment: .trailing)
+      .padding(.horizontal, 12).padding(.top, -Slate.headerLift).padding(.bottom, 4)
     }
-    .safeAreaInset(edge: .bottom, spacing: 0) {
-      AreaDockBar(area: .chats, backdrop: Slate.background) {
-        if listed {
-          SlateIconButton(icon: "square-pen", label: String(localized: "New chat")) { overlays.sheet { NewChatSheet() } }.slateBar()
-        }
-      }
-    }
+    .safeAreaInset(edge: .bottom, spacing: 0) { AreaDockBar(area: .chats, backdrop: Slate.background) {} }
+    .environment(\.quietSections, true)
     .background(Slate.background)
     .toolbar(.hidden, for: .navigationBar)
   }
@@ -89,17 +86,13 @@ struct ChatsHome: View {
     let requests = (state.people?.incoming ?? []).map(\.person.github.login) + state.messageRequests.compactMap { $0.other?.login }
     return VStack(alignment: .leading, spacing: 12) {
       SlateSearchField(text: $typed, label: "Search chats", prompt: String(localized: "Search people, groups and topics"))
-      FlowRow(spacing: 8, lineSpacing: 8) {
-        ForEach(ChatFilter.allCases, id: \.self) { choice in
-          FilterButton(label: choice.label, picked: filter == choice, chevron: false) { filter = choice }.accessibilityAddTraits(filter == choice ? .isSelected : [])
-        }
-      }
+      SlateSegments(options: ChatFilter.allCases.map { ($0, $0.label) }, picked: $filter)
       VStack(alignment: .leading, spacing: 0) {
         if !requests.isEmpty, name.isEmpty {
           Button { shell.push(ChatsRoute.requests) } label: {
             ChatListRow(name: state.people?.incoming.count == requests.count ? String(localized: "Friend requests") : String(localized: "Requests"),
                         preview: requests.count > 2 ? String(localized: "\(requests.prefix(2).joined(separator: ", ")) and \(requests.count - 2) more") : requests.formatted(.list(type: .and)),
-                        unread: requests.count) { DesignIcon("user-plus", size: 20).slateTile(tile) }
+                        unread: requests.count, bold: false) { ChatGroupFace(icon: "user-plus", size: 36) }
           }
           .buttonStyle(.plain)
         }
@@ -110,9 +103,9 @@ struct ChatsHome: View {
                         muted: chat.group?.muted ?? chat.conversation.standing.muted)
             {
               if chat.group == nil {
-                Avatar(repository: "", login: chat.name, size: 40)
+                Avatar(repository: "", login: chat.name, size: 36)
               } else {
-                DesignIcon("users", size: 20).slateTile(tile)
+                ChatGroupFace(size: 36)
               }
             }
           }
@@ -122,7 +115,7 @@ struct ChatsHome: View {
           Text("Friends").slateText(.caption).foregroundStyle(Slate.mutedForeground).padding(.top, 12).accessibilityAddTraits(.isHeader)
           ForEach(friends, id: \.github.id) { friend in
             Button { shell.push(ChatsRoute.person(friend.github.id)) } label: {
-              ChatListRow(name: friend.github.login, preview: ChatText.inCommon(friend.shared)) { Avatar(repository: "", login: friend.github.login, size: 40) }
+              ChatListRow(name: friend.github.login, preview: ChatText.inCommon(friend.shared)) { Avatar(repository: "", login: friend.github.login, size: 36) }
             }
             .buttonStyle(.plain)
           }
@@ -166,15 +159,17 @@ private struct ChatListRow<Face: View>: View {
   let preview: String
   var time: String?
   var unread = 0
+  var bold = true
   var muted = false
   @ViewBuilder var face: Face
 
   var body: some View {
+    let new = bold && unread > 0
     HStack(spacing: 12) {
       face
       VStack(alignment: .leading, spacing: 0) {
         HStack(spacing: 8) {
-          Text(name).slateText(.ui).foregroundStyle(Slate.foreground).lineLimit(1)
+          Text(name).slateText(.ui.weight(new ? .semibold : .medium)).foregroundStyle(Slate.foreground).lineLimit(1)
           if muted {
             DesignIcon("bell-off", size: 12).foregroundStyle(Slate.mutedForeground)
           }
@@ -184,12 +179,12 @@ private struct ChatListRow<Face: View>: View {
           }
         }
         HStack(spacing: 8) {
-          Text(preview).slateText(.muted).foregroundStyle(Slate.mutedForeground).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+          Text(preview).slateText(.muted).foregroundStyle(new ? Slate.foreground : Slate.mutedForeground).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
           UnreadCount(unread, quiet: muted)
         }
       }
     }
-    .padding(.vertical, 8).frame(minHeight: 60).contentShape(Rectangle())
+    .padding(.vertical, 8).frame(minHeight: 56).contentShape(Rectangle())
     .accessibilityElement(children: .combine)
     .accessibilityValue([unread > 0 ? UnreadCount.spoken(unread) : nil, muted ? String(localized: "Muted") : nil].compactMap(\.self).joined(separator: ", "))
   }

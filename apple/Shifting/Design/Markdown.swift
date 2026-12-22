@@ -29,6 +29,9 @@ struct MarkdownView: View {
   var style = Style.github
   /// The lines a `suggestion` block replaces, which it then shows as a change; without them it stays plain code.
   var replaced: [PatchView.Line]?
+  /// Only for a chat, which also has the Mac's green links and plain code blocks: what stands in place of a link that reads as one of
+  /// these, in small letters.
+  var tags: [String: LinkTag]?
 
   /// GitHub's look for pull requests and comments; a conversation's reply sets blocks closer, inline code smaller, and code
   /// blocks under their language with a copy button, scrolling sideways inside themselves.
@@ -52,7 +55,7 @@ struct MarkdownView: View {
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
-    .tint(Slate.brandText)
+    .tint(tags == nil ? Slate.brandText : Slate.chatAccent)
   }
 
   /// Each block alone, or on a Slate page an alert with the quote under it, which share one box.
@@ -79,7 +82,7 @@ struct MarkdownView: View {
       VStack(alignment: .leading, spacing: 4) {
         Text(look.title).slateText(.ui).foregroundStyle(Slate.foreground)
         if !words.isEmpty {
-          MarkdownView(text: "", size: size, repository: repository, folded: words, style: .conversation).foregroundStyle(Slate.mutedForeground)
+          MarkdownView(text: "", size: size, repository: repository, folded: words, style: .conversation, tags: tags).foregroundStyle(Slate.mutedForeground)
         }
       }
       .frame(maxWidth: .infinity, alignment: .leading)
@@ -157,7 +160,7 @@ struct MarkdownView: View {
     let content = Group {
       switch block.kind {
       case .paragraph:
-        Text(styled(block.text)).slateText(words)
+        TaggedText(text: styled(block.text), tags: tags).slateText(words)
       case let .heading(level):
         let ruled = level == 2 && style == .github
         Text(Self.slate(block.text, heading(level))).slateText(heading(level))
@@ -167,6 +170,9 @@ struct MarkdownView: View {
               SlateDivider()
             }
           }
+      case .code where tags != nil:
+        ScrollView(.horizontal, showsIndicators: false) { Text(block.text).slateText(.diff).fixedSize().padding(.horizontal, 12).padding(.vertical, 10) }
+          .background(Slate.muted, in: RoundedRectangle(cornerRadius: Slate.controlRadius))
       case .code where style == .conversation:
         CodeBlock(code: block.text, language: block.language)
       case .code where block.language?.lowercased() == "suggestion" && replaced != nil:
@@ -187,7 +193,7 @@ struct MarkdownView: View {
           } else {
             Text(marker).monospacedDigit().foregroundStyle(Slate.mutedForeground).frame(minWidth: style == .conversation && marker == "•" ? 0 : 14, alignment: .leading)
           }
-          Text(styled(block.text))
+          TaggedText(text: styled(block.text), tags: tags)
         }
         .slateText(words).padding(.leading, CGFloat(depth) * 18)
       case let .table(columns):
@@ -203,7 +209,7 @@ struct MarkdownView: View {
         }
         .slateText(.muted)
       case let .details(open):
-        Disclosure(block: block, open: open, size: size)
+        Disclosure(block: block, open: open, size: size, tags: tags)
       case let .permalink(url):
         PermalinkSnippet(url: url, short: block.text, size: size)
       case .alert:
@@ -818,6 +824,7 @@ private struct Disclosure: View {
   let block: MarkdownView.Block
   let open: Bool
   let size: CGFloat
+  let tags: [String: LinkTag]?
   @State private var toggled = false
 
   var body: some View {
@@ -834,7 +841,7 @@ private struct Disclosure: View {
       .buttonStyle(.plain)
       .accessibilityValue(shown ? String(localized: "Expanded") : String(localized: "Collapsed"))
       if shown {
-        MarkdownView(text: "", size: size, folded: block.children)
+        MarkdownView(text: "", size: size, folded: block.children, tags: tags)
       }
     }
   }

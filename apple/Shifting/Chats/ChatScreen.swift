@@ -31,7 +31,7 @@ struct ChatScreen: View {
     } else if let person = personID(conversation), let known = state.person(person), conversation?.topic == nil {
       DirectChat(person: known, conversation: conversation)
     } else {
-      SettingsPage(title: String(localized: "Chat")) {
+      ChatsPage(title: String(localized: "Chat")) {
         if state.link == .connecting || state.catching {
           ChatWaiting()
         } else {
@@ -71,10 +71,10 @@ private struct DirectChat: View {
   var body: some View {
     let login = person.github.login
     let blocked = chats.state.people?.blocked.contains { $0.github.id == person.id } == true
-    ChatTalk(conversation: conversation, person: person.github, empty: String(localized: "No messages with \(login) yet."), prompt: String(localized: "Message \(login)"),
+    ChatTalk(conversation: conversation, person: person.github, empty: String(localized: "No messages with \(login) yet."), prompt: String(localized: "Message"),
              deleting: String(localized: "It goes for \(login) too."))
     {
-      SlateHeader(title: login, subtitle: person.shared.map(ChatText.inCommon)) { SlateBackButton() } trailing: {
+      ChatHeader(title: login, subtitle: person.shared.map(ChatText.inCommon)) {
         SlateIconButton(icon: "ellipsis", label: String(localized: "More")) { menu(blocked: blocked) }
       }
     } instead: {
@@ -149,9 +149,9 @@ struct ChatInstead<Actions: View>: View {
       HStack(spacing: 8) { actions }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
-    .slateBar()
-    .padding(.horizontal, 12).padding(.top, 16).padding(.bottom, 28 - Composer.homeIndicator)
+    .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 28 - Composer.homeIndicator)
     .background(Slate.background)
+    .overlay(alignment: .top) { SlateDivider() }
   }
 }
 
@@ -404,8 +404,7 @@ private struct ChatComposer: View {
           .frame(maxWidth: .infinity, alignment: .leading)
           SlateIconButton(icon: "x", size: 16, label: String(localized: "Cancel")) { self.answering = nil }
         }
-        .padding(.leading, 28).padding(.trailing, 12).padding(.top, 4)
-        .background(alignment: .top) { SlateDivider() }
+        .padding(.leading, 24).padding(.trailing, 12).padding(.top, 4)
       }
       suggestions
       if let review {
@@ -416,6 +415,7 @@ private struct ChatComposer: View {
       Composer(id: "chats:\(key)", prompt: prompt, draft: $draft, tools: tools, focus: focus, send: send)
     }
     .background(Slate.background)
+    .overlay(alignment: .top) { SlateDivider() }
     .onAppear { draft = chats.drafts[key] ?? "" }
     .onChange(of: draft) { _, now in
       if answering?.edits != true {

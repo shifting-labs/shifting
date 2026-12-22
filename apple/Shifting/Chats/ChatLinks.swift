@@ -94,6 +94,14 @@ struct ChatLink: Equatable, Identifiable {
     return words as String
   }
 
+  /// The words without each line that is only a link in `ids`, for what already shows as a card under them.
+  static func without(_ ids: Set<String>, in text: String) -> String {
+    ids.isEmpty ? text : text.split(separator: "\n", omittingEmptySubsequences: false).filter { line in
+      let word = line.trimmingCharacters(in: .whitespaces)
+      return !(page(word).map { ids.contains($0.id) && $0.url.absoluteString == word } ?? false)
+    }.joined(separator: "\n").trimmingCharacters(in: .newlines)
+  }
+
   /// A web address, or `owner/repo#12`, which never starts inside an address or a word.
   /// The patterns are the Mac's own, which both apps' tests hold to the same examples.
   private static let found = pattern(

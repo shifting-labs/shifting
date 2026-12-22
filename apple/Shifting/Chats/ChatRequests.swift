@@ -24,7 +24,7 @@ struct ChatRequestsPage: View {
     let incoming = chats.state.people?.incoming ?? []
     let outgoing = chats.state.people?.outgoing ?? []
     let messages = chats.state.messageRequests
-    SettingsPage(title: String(localized: "Requests")) {
+    ChatsPage(title: String(localized: "Requests"), large: true) {
       if incoming.isEmpty, outgoing.isEmpty, messages.isEmpty {
         SlateEmpty(icon: "user-check", title: String(localized: "Nobody’s waiting")) {}
       }
@@ -49,7 +49,7 @@ struct ChatRequestsPage: View {
               }
             }
           }
-          Text("They don’t know you’ve seen a message request until you accept it.").slateCaption().padding(.horizontal, 4)
+          Text("They don’t know you’ve seen a message request until you accept it.").slateCaption().padding(.horizontal, 16)
         }
       }
       if !outgoing.isEmpty {
@@ -66,7 +66,7 @@ struct ChatRequestsPage: View {
 
   private func section(_ title: String, @ViewBuilder content: () -> some View) -> some View {
     VStack(alignment: .leading, spacing: 12) {
-      Text(title).slateText(.caption).foregroundStyle(Slate.mutedForeground).accessibilityAddTraits(.isHeader)
+      Text(title).slateText(.caption).foregroundStyle(Slate.mutedForeground).accessibilityAddTraits(.isHeader).padding(.horizontal, 16)
       content()
     }
   }
@@ -91,8 +91,7 @@ struct ChatRequestsPage: View {
           .padding(.trailing, -12)
         }
         if let note {
-          let words = Text(note).slateText(.muted).foregroundStyle(Slate.foreground).multilineTextAlignment(.leading).lineLimit(open == nil ? nil : 3)
-            .padding(.horizontal, 12).padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading).slateInset()
+          let words = Text(note).slateText(.muted).foregroundStyle(Slate.foreground).multilineTextAlignment(.leading).lineLimit(open == nil ? nil : 3).chatNote()
           if let open {
             Button { shell.push(open) } label: { words }.buttonStyle(.plain)
           } else {
@@ -122,7 +121,7 @@ struct AddFriendPage: View {
     let elsewhere = login.flatMap { login in
       chats.state.found?.query == login && !here.contains { $0.github.login.caseInsensitiveCompare(login) == .orderedSame } ? login : nil
     }
-    SettingsPage(title: String(localized: "Add a friend")) {
+    ChatsPage(title: String(localized: "Add a friend")) {
       ChatField(prompt: String(localized: "GitHub username or profile link"), text: $typed, plain: true, icon: "search")
       if login == nil {
         Text(typed.isEmpty ? "Friends can always message each other. They find you by your GitHub username too." : "That isn’t a GitHub username.").slateText(.muted).foregroundStyle(Slate.mutedForeground)
@@ -251,7 +250,15 @@ struct ChatPersonSheet: View {
 
   @ViewBuilder private func quote(_ note: String?) -> some View {
     if let note {
-      Text(note).slateText(.muted).foregroundStyle(Slate.foreground).padding(.horizontal, 12).padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading).slateInset()
+      Text(note).slateText(.muted).foregroundStyle(Slate.foreground).chatNote()
     }
+  }
+}
+
+private extension View {
+  /// What someone wrote with a request, in a quiet box.
+  func chatNote() -> some View {
+    padding(.horizontal, 12).padding(.vertical, 10).frame(maxWidth: .infinity, alignment: .leading)
+      .background(Slate.fill, in: RoundedRectangle(cornerRadius: Slate.controlRadius))
   }
 }

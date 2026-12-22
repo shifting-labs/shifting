@@ -58,7 +58,8 @@ struct ChatMessageRow: View {
     HStack(alignment: .firstTextBaseline, spacing: 12) {
       DesignIcon(row.message?.event == .renamed ? "pencil" : [.left, .removed].contains(row.message?.event) ? "user-minus" : "user-plus", size: 14)
         .frame(width: face).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 2 }
-      Text("\(row.message?.eventText(you: you.id) ?? "") · \(ChatTime.clock(row.sentAt))").frame(maxWidth: .infinity, alignment: .leading)
+      Text(row.message?.eventText(you: you.id) ?? "").slateText(.muted).frame(maxWidth: .infinity, alignment: .leading)
+      Text(ChatTime.clock(row.sentAt)).fixedSize()
     }
     .slateCaption().padding(.top, 12)
     .accessibilityElement(children: .combine)
@@ -75,7 +76,7 @@ struct ChatMessageRow: View {
         VStack(alignment: .leading, spacing: 2) {
           if !row.continued {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-              Text(row.from.login).slateText(.ui).foregroundStyle(Slate.foreground).lineLimit(1)
+              Text(row.from.login).slateText(.ui.weight(.semibold)).foregroundStyle(Slate.foreground).lineLimit(1)
               Text(ChatTime.clock(row.sentAt)).slateCaption().fixedSize()
               edited
             }
@@ -86,7 +87,7 @@ struct ChatMessageRow: View {
           words
         }
         if let message = row.message, !message.deleted {
-          ChatCards(text: message.text)
+          ChatCards(text: message.text, from: message.from.login)
           if !message.reactions.isEmpty {
             reactions(message)
           }
@@ -121,9 +122,32 @@ struct ChatMessageRow: View {
     if row.message?.deleted == true {
       Text("Message deleted").slateText(.muted).foregroundStyle(Slate.mutedForeground)
     } else {
-      MarkdownView(text: ChatLink.linked(row.text, named: named) { chats.github.url($0, store: store) }, size: 14, style: .conversation).foregroundStyle(Slate.foreground)
+      let cards = ChatCards.links(in: row.text)
+      let text = ChatLink.without(commentsShown(cards), in: row.text)
+      if !text.isEmpty {
+        MarkdownView(text: ChatLink.linked(text, named: named) { chats.github.url($0, store: store) }, size: 14, style: .conversation, tags: tags(cards)).foregroundStyle(Slate.foreground)
+      }
       if row.continued {
         edited
+      }
+    }
+  }
+
+  /// The review comments whose words show in a card, so their links needn't.
+  private func commentsShown(_ cards: [ChatLink]) -> Set<String> {
+    Set(cards.filter {
+      if case let .comment(item, id) = $0.kind {
+        return chats.github.comment(item, id: id) != nil
+      }
+      return false
+    }.map(\.id))
+  }
+
+  /// A tag for each pull request and issue with a card, which names its repository.
+  private func tags(_ cards: [ChatLink]) -> [String: LinkTag] {
+    cards.reduce(into: [:]) { tags, link in
+      if case let .item(item) = link.kind, let mark = chats.github.item(item, store: store)?.mark {
+        tags[item.key] = LinkTag(icon: mark.icon, color: mark.color, text: "#\(item.number)")
       }
     }
   }
@@ -132,14 +156,14 @@ struct ChatMessageRow: View {
     VStack(alignment: .leading, spacing: 0) {
       if let quoted {
         Text(quoted.from.login).slateText(.caption).foregroundStyle(Slate.foreground)
-        Text(quoted.message?.deleted == true ? String(localized: "Message deleted") : quoted.text).slateCaption().lineLimit(1)
+        Text(quoted.message?.deleted == true ? String(localized: "Message deleted") : quoted.text).lineLimit(1)
       } else {
-        Text("An earlier message").slateCaption()
+        Text("An earlier message")
       }
     }
-    .padding(.leading, 12)
-    .overlay(alignment: .leading) { Capsule().fill(Slate.border).frame(width: 3) }
-    .padding(.vertical, 4)
+    .slateText(.caption.weight(.regular)).foregroundStyle(Slate.foreground)
+    .padding(.horizontal, 10).padding(.vertical, 6).frame(maxWidth: .infinity, alignment: .leading)
+    .background(Slate.fill, in: RoundedRectangle(cornerRadius: Slate.controlRadius)).padding(.vertical, 2)
     .accessibilityElement(children: .combine)
   }
 
@@ -161,6 +185,14 @@ struct ChatMessageRow: View {
         .buttonStyle(.plain).disabled(!canAct)
         .accessibilityLabel("\(reaction.emoji) \(reaction.people.map { $0.id == you.id ? String(localized: "you") : $0.login }.joined(separator: ", "))")
       }
+      if canAct {
+        Button(action: hold) {
+          DesignIcon("smile-plus", size: 14).foregroundStyle(Slate.mutedForeground).padding(.horizontal, 10).frame(minHeight: 28)
+            .overlay { Capsule().strokeBorder(Slate.border, lineWidth: 1) }
+            .contentShape(Rectangle().inset(by: -8))
+        }
+        .buttonStyle(.plain).accessibilityLabel("Add a reaction")
+      }
     }
   }
 
@@ -170,10 +202,10 @@ struct ChatMessageRow: View {
         HStack(spacing: -4) {
           ForEach(replies.people.prefix(3), id: \.id) { Avatar(repository: "", login: $0.login, size: 20) }
         }
-        Text(replies.count == 1 ? String(localized: "1 reply") : String(localized: "\(replies.count) replies")).slateText(.caption).foregroundStyle(Slate.brandText).fixedSize()
-        Text(ChatTime.listed(Date(milliseconds: replies.lastAt))).slateCaption().lineLimit(1)
+        Text(replies.count == 1 ? String(localized: "1 reply") : String(localized: "\(replies.count) replies")).slateText(.caption.weight(.semibold)).foregroundStyle(Slate.chatAccent).fixedSize()
+        Text("Last reply \(ChatTime.listed(Date(milliseconds: replies.lastAt)))").slateCaption().lineLimit(1)
         if newReply {
-          Text("New").slateText(.caption).foregroundStyle(Slate.brandText)
+          Text("New").slateText(.caption).foregroundStyle(Slate.chatAccent)
         }
       }
       .frame(minHeight: 28).contentShape(Rectangle().inset(by: -8))
@@ -257,8 +289,8 @@ struct ChatDivider: View {
 
   var body: some View {
     HStack(spacing: 12) {
-      Text(text).slateText(.caption).foregroundStyle(new ? Slate.brandText : Slate.mutedForeground).fixedSize()
-      Rectangle().fill(new ? Slate.brandText.opacity(0.4) : Slate.border).frame(height: 1)
+      Text(text).slateText(.caption.weight(.semibold)).foregroundStyle(new ? Slate.chatAccent : Slate.mutedForeground).fixedSize()
+      Rectangle().fill(new ? Slate.chatAccent.opacity(0.4) : Slate.border).frame(height: 1)
     }
     .padding(.top, 16)
     .accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)

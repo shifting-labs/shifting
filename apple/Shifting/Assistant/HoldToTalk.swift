@@ -626,12 +626,15 @@ private struct TalkTouch: UIGestureRecognizerRepresentable {
 struct SendButton: View {
   let text: String
   var label: LocalizedStringResource = "Send"
+  /// A chat's box, whose button stays, faded, while there are no words.
+  var stays = false
   let action: () -> Void
 
   var body: some View {
-    if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+    let empty = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    if stays || !empty {
       Group {
-        SlateSendButton(label: label, action: action).padding(6)
+        SlateSendButton(label: label, icon: stays ? "send" : "arrow-up", action: action).disabled(empty).padding(6)
       }
       .accessibilityIdentifier("sendTyped")
     }

@@ -33,6 +33,10 @@ enum Slate {
   static let ring = brand
   static let brand = color(oklch(0.51, 0.2, 277), oklch(0.56, 0.21, 277))
   static let brandText = color(oklch(0.51, 0.2, 277), oklch(0.78, 0.12, 277))
+  /// The Mac app's green accent, which chats wear on both.
+  static let chatAccent = color(oklch(0.52, 0.14, 160), oklch(0.8, 0.15, 155))
+  /// A quiet box without an edge that holds small muted words, which on `muted` itself would be 4.4:1 in light.
+  static let fill = color(oklch(0.977, 0.001, 286.375), oklch(0.274, 0.006, 286.033))
   static let success = color(rgb(0x1F883D), rgb(0x238636))
   static let successText = color(rgb(0x1A7F37), oklch(0.78, 0.14, 145))
   static let warning = color(oklch(0.8, 0.16, 75))

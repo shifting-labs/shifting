@@ -17,9 +17,15 @@ enum Tone {
   case neutral, info, ok, warn, bad, brand
 }
 
+extension EnvironmentValues {
+  /// A page's groups of rows are quiet boxes without an edge, as Chats has them, instead of cards.
+  @Entry var quietSections = false
+}
+
 /// Settings' group of rows: a card with a header above it, large on Settings itself and small on a page it opens, and a note
 /// under it.
 struct GroupedSection<Content: View>: View {
+  @Environment(\.quietSections) private var quiet
   var header: String?
   var footer: String?
   /// Settings' own sections, which take Work's section titles.
@@ -30,15 +36,22 @@ struct GroupedSection<Content: View>: View {
     VStack(alignment: .leading, spacing: big ? 12 : 8) {
       if let header {
         Text(header).slateText(big ? .h4 : .caption).foregroundStyle(big ? Slate.foreground : Slate.mutedForeground).accessibilityAddTraits(.isHeader)
+          .padding(.horizontal, quiet ? 16 : 0)
       }
-      SlateCard {
-        // Each row draws its line above itself; the first one's is clipped.
-        VStack(spacing: 0) { content }.padding(.top, -1)
+      if quiet {
+        rows.background(Slate.fill).clipShape(RoundedRectangle(cornerRadius: Slate.cardRadius))
+      } else {
+        SlateCard { rows }
       }
       if let footer {
-        Text(footer).slateCaption().padding(.horizontal, 4)
+        Text(footer).slateCaption().padding(.horizontal, quiet ? 16 : 4)
       }
     }
+  }
+
+  /// Each row draws its line above itself; the first one's is clipped.
+  private var rows: some View {
+    VStack(spacing: 0) { content }.padding(.top, -1)
   }
 }
 
