@@ -138,6 +138,10 @@ struct ChatState: Equatable {
     case let .conversation(standing):
       guard standing.status != .hidden else {
         conversations[standing.id] = nil
+        // Without members it's over: who left the server isn't to be found there any more either.
+        if standing.members.isEmpty {
+          found = nil
+        }
         return
       }
       conversations[standing.id, default: ChatConversation(standing: standing)].standing = standing

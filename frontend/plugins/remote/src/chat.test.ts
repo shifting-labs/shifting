@@ -131,6 +131,10 @@ it('catches up from the last change it surely holds', () => {
   // One the server no longer lists is gone, as is one hidden here or on another device.
   expect(apply(started, { kind: 'run' }, { kind: 'caughtUp' }).conversations).toEqual({});
   expect(apply(started, talk({ status: 'hidden' })).conversations).toEqual({});
+  // Without members it's over: they left the server, whatever a search said before.
+  const found = apply(started, { kind: 'found', query: 'sam', people: [{ github: SAM, shared: 1, askable: false }] });
+  expect(apply(found, talk({ status: 'hidden' })).found).not.toBeNull();
+  expect(apply(found, talk({ status: 'hidden', members: [] }))).toMatchObject({ conversations: {}, found: null });
 });
 
 it('holds a message until the server sends it back', () => {
