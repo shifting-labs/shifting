@@ -76,16 +76,12 @@
 .home-delivered dd { display: flex; min-width: 0; flex: 1; flex-wrap: wrap; gap: var(--space-1) var(--space-2); margin: 0; overflow-wrap: anywhere; text-wrap: pretty; }
 .home-delivered ul { margin: 0; padding-left: var(--space-4); }
 
-.home-levels { display: flex; flex-direction: column; gap: var(--space-4); line-height: 20px; }
-.home-levels > p { margin: 0; overflow-wrap: anywhere; }
-.home-levels__record { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-1) var(--space-2-5); color: var(--muted-foreground); }
-.home-levels__count { color: var(--foreground); font-size: var(--font-size-h3); font-variant-numeric: tabular-nums; line-height: 32px; }
-.home-levels__steps { display: grid; gap: var(--space-2); grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.home-levels__steps > div { display: flex; min-width: 0; flex-direction: column; gap: var(--space-0-5); padding: var(--card-pad-y) var(--space-3-5); border: 1px solid var(--border); border-radius: var(--radius-lg); }
-.home-levels__steps > .is-next { border-color: var(--foreground); }
-.home-levels__name { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
-.home-levels__name > small { color: var(--muted-foreground); font-size: var(--font-size-sm); line-height: 16px; }
-.home-levels__about { color: var(--muted-foreground); overflow-wrap: anywhere; text-wrap: pretty; }
+.home-levels { display: grid; gap: var(--space-2); margin: 0; grid-template-columns: repeat(2, minmax(0, 1fr)); line-height: 20px; }
+.home-levels > div { min-width: 0; padding: var(--card-pad-y) var(--space-3-5); border: 1px solid var(--border); border-radius: var(--radius-lg); }
+.home-levels > .is-next { border-color: var(--foreground); }
+.home-levels dd { margin: var(--space-0-5) 0 0; color: var(--muted-foreground); overflow-wrap: anywhere; text-wrap: pretty; }
+.home-levels__record { color: var(--muted-foreground); }
+.home-levels__count { margin-right: var(--space-1); font-size: var(--font-size-h3); font-variant-numeric: tabular-nums; }
 
 /* A person, wherever a card names one. */
 .person-name { color: var(--brand-text); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 2px; }
@@ -238,7 +234,7 @@
 .card-thread__words > p { margin: 0; line-height: 22px; overflow-wrap: anywhere; white-space: pre-line; }
 
 @container upfront (max-width: 460px) {
-  .home-levels__steps { grid-template-columns: minmax(0, 1fr); }
+  .home-levels { grid-template-columns: minmax(0, 1fr); }
   .home-delivered__row { flex-direction: column; gap: var(--space-1); }
 }
 

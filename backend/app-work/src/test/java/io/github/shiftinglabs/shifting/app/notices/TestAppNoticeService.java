@@ -179,7 +179,7 @@ class TestAppNoticeService
         assertThat(service.alerts()).singleElement().satisfies(notice -> {
             assertThat(notice.id()).isEqualTo("rule:" + id + ":" + NOW.toEpochMilli());
             assertThat(notice.kind()).isEqualTo(AppNotice.Kind.QUESTION);
-            assertThat(notice.taskId()).isEqualTo("rule:" + id);
+            assertThat(notice.taskId()).isEqualTo("rule:" + id + ":suggest:REVIEW");
             assertThat(notice.title()).isEqualTo("Review PRs that need me");
             assertThat(notice.message()).isEqualTo("Agreed 10 of 10 times. Move it to Suggest?");
             assertThat(notice.occurredAt()).isEqualTo(NOW.plusSeconds(10));
@@ -211,7 +211,7 @@ class TestAppNoticeService
         assertThat(service.alerts()).singleElement().satisfies(notice -> {
             assertThat(notice.id()).isEqualTo("rule:" + id + ":activate:" + NOW.toEpochMilli());
             assertThat(notice.kind()).isEqualTo(AppNotice.Kind.QUESTION);
-            assertThat(notice.taskId()).isEqualTo("rule:" + id + ":activate");
+            assertThat(notice.taskId()).isEqualTo("rule:" + id + ":activate:REVIEW");
             assertThat(notice.title()).isEqualTo("Review PRs that need me");
             assertThat(notice.message()).isEqualTo("Used as written 10 of 10 times. Activate it?");
             assertThat(notice.occurredAt()).isEqualTo(NOW.plusSeconds(20));
@@ -229,7 +229,7 @@ class TestAppNoticeService
         }
 
         assertThat(service.alerts()).singleElement().satisfies(notice -> {
-            assertThat(notice.taskId()).isEqualTo("rule:" + id + ":act");
+            assertThat(notice.taskId()).isEqualTo("rule:" + id + ":act:FIX");
             assertThat(notice.message()).isEqualTo("Agreed 9 of 10 times. Activate it?");
         });
     }
