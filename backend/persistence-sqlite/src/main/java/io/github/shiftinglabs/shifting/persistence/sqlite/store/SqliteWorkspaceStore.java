@@ -124,6 +124,13 @@ public class SqliteWorkspaceStore
         return repository.findById(checkText(workspaceId, "workspaceId")).flatMap(WorkspaceEntity::hostingBinding);
     }
 
+    // Redeclared so this class's transaction covers it: the workspaces it reads first then answer the lookup of each one's binding.
+    @Override
+    public Optional<Workspace> findByHostingRepositoryId(long repositoryId)
+    {
+        return WorkspaceStore.super.findByHostingRepositoryId(repositoryId);
+    }
+
     @Override
     @Transactional
     public WorkspaceHostingBinding bindHosting(String workspaceId, long accountId, long selectedRepositoryId, Optional<Long> upstreamRepositoryId)

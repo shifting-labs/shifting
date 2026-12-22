@@ -72,11 +72,15 @@ import io.github.shiftinglabs.shifting.persistence.sqlite.entity.WorkItemIdentit
 import io.github.shiftinglabs.shifting.persistence.sqlite.entity.WorkspaceEntity;
 import io.github.shiftinglabs.shifting.persistence.sqlite.repository.WorkspaceJpaRepository;
 import jakarta.persistence.EntityManager;
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataAccessException;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.net.URI;
 import java.nio.file.Path;
@@ -159,6 +163,27 @@ class TestSqliteWorkspaceStore
         assertThat(fork.upstreamRepository()).contains(RepoRef.of("upstream", "project"));
         assertThat(fork.monitoredRepositoryId()).isEqualTo(300);
         assertThat(fork.monitoredRepository()).isEqualTo(RepoRef.of("upstream", "project"));
+    }
+
+    @Test
+    // Callers read outside a transaction, where each lookup of its own would be another statement.
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    void findsTheWorkspaceOfARepositoryInOneRead()
+    {
+        create(direct("direct", 100, 0));
+        Workspace fork = create(fork("fork", 200, 300, 1));
+        try {
+            long monitored = store.findHostingRepositoryId(fork.id()).orElseThrow();
+            Statistics statistics = entities.getEntityManagerFactory().unwrap(SessionFactory.class).getStatistics();
+            statistics.setStatisticsEnabled(true);
+            statistics.clear();
+
+            assertThat(store.findByHostingRepositoryId(monitored)).contains(fork);
+            assertThat(statistics.getPrepareStatementCount()).isEqualTo(1);
+        }
+        finally {
+            repository.deleteAll();
+        }
     }
 
     @Test
