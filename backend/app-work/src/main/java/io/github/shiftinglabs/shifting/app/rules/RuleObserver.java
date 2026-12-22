@@ -81,6 +81,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 
@@ -216,6 +217,7 @@ public class RuleObserver
         List<AgentRuleView> saved = rules.list();
         reconcilePending(saved);
         Supplier<List<PullRequest>> candidates = Suppliers.memoize(pullRequests::findAttentionCandidates);
+        Function<PullRequest, Optional<String>> viewers = viewers();
         Map<RuleDefinition.Event, List<Happened>> happened = new EnumMap<>(RuleDefinition.Event.class);
         Map<String, List<RuleRun>> records = saved.stream().collect(toImmutableMap(AgentRuleView::id, rule -> rules.record(rule.id())));
         // The work suggestions started today, the local day the user lives in, for the daily limits.
@@ -226,7 +228,7 @@ public class RuleObserver
                         && LocalDate.ofInstant(run.occurredAt(), ZoneId.systemDefault()).equals(today)).count()));
         for (AgentRuleView rule : saved) {
             // Read for a paused rule too, so what a state was at the last check stays current while the rule waits.
-            List<Happened> events = happened.computeIfAbsent(rule.rule().event(), type -> happened(type, candidates, now));
+            List<Happened> events = happened.computeIfAbsent(rule.rule().event(), type -> happened(type, candidates, viewers, now));
             List<RuleRun> record = records.get(rule.id());
             if (rule.paused()) {
                 continue;
@@ -238,7 +240,7 @@ public class RuleObserver
             for (Happened event : events) {
                 String key = automatic ? automaticKey(event.key(), rule.version()) : event.key();
                 // An event first read after its time passed, as after a week away, would judge the rule by what nobody saw in time.
-                if (known.contains(key) || event.at().isBefore(rule.recordSince()) || !event.at().isAfter(now.minus(within)) || !matches(rule, event)) {
+                if (known.contains(key) || event.at().isBefore(rule.recordSince()) || !event.at().isAfter(now.minus(within)) || !matches(rule, event, viewers)) {
                     continue;
                 }
                 if (!suggests && !automatic) {
@@ -333,7 +335,7 @@ public class RuleObserver
         return parts[0] + ":" + parts[1] + ":rule:" + version + ":" + parts[2];
     }
 
-    private List<Happened> happened(RuleDefinition.Event event, Supplier<List<PullRequest>> candidates, Instant now)
+    private List<Happened> happened(RuleDefinition.Event event, Supplier<List<PullRequest>> candidates, Function<PullRequest, Optional<String>> viewers, Instant now)
     {
         Optional<String> viewer = credentials.cachedLogin();
         Supplier<Stream<PullRequest>> open = () -> candidates.get().stream().filter(RuleObserver::open);
@@ -356,13 +358,13 @@ public class RuleObserver
                     .map(pr -> pullRequest(pr, "merged", pr.mergedAt())).collect(toImmutableList());
             case ISSUE_ASSIGNED -> started(event, viewer, () -> Stream.concat(assignedIssues(viewer.orElseThrow(), now), assignedTickets(now)));
             // Ready as the merge reads it: green, and approved on its current head with no change asked for.
-            case PULL_REQUEST_READY -> open.get().filter(pr -> pr.mine(viewer(pr)) && !pr.draft() && pr.ciStatus() == PullRequestDetail.CiStatus.PASSING)
+            case PULL_REQUEST_READY -> open.get().filter(pr -> !pr.draft() && pr.ciStatus() == PullRequestDetail.CiStatus.PASSING && pr.mine(viewers.apply(pr)))
                     .flatMap(pr -> details.find(pr.id()).stream().filter(detail -> detail.raw().headSha() != null)
                             .filter(detail -> AutoMergeService.approvedHead(detail, detail.raw().headSha()))
                             .map(detail -> pullRequest(pr, "ready:" + detail.raw().headSha(), now))).collect(toImmutableList());
             // Yours in a watched repository, whose task can take the fix; known by the head and the chore, so a push that fails again is another.
             case CHORE_WAITING -> started(event, viewer, () -> open.get()
-                    .flatMap(pr -> RuleWork.chore(pr).filter(chore -> viewer(pr).filter(login -> pr.mine(Optional.of(login))).isPresent()).stream()
+                    .flatMap(pr -> RuleWork.chore(pr).filter(chore -> viewers.apply(pr).filter(login -> pr.mine(Optional.of(login))).isPresent()).stream()
                             .map(chore -> pullRequest(pr, "chore:" + (chore == AgendaItem.Action.RERUN ? "failing" : "conflict") + ":"
                                     + Optional.ofNullable(pr.headPushedAt()).map(Instant::getEpochSecond).orElse(0L), now))));
             case TASK_READY -> readyTasks();
@@ -460,27 +462,30 @@ public class RuleObserver
                 .map(folder -> folder + " (" + growing.get(folder) + ")");
     }
 
-    private boolean matches(AgentRuleView rule, Happened event)
+    private boolean matches(AgentRuleView rule, Happened event, Function<PullRequest, Optional<String>> viewers)
     {
         RuleDefinition definition = rule.rule();
         return anyOf(definition.repositories(), event.repository())
                 && (definition.labels().isEmpty() || event.labels().stream().anyMatch(label -> anyOf(definition.labels(), Optional.of(label))))
-                && (definition.authors().contains("@me") && event.author().filter(author -> viewer(event).filter(author::equalsIgnoreCase).isPresent()).isPresent()
+                && (definition.authors().contains("@me") && event.author().filter(author -> viewer(event, viewers).filter(author::equalsIgnoreCase).isPresent()).isPresent()
                         || anyOf(definition.authors(), event.author()))
                 && (definition.paths().isEmpty() && !definition.ownedLines() || touches(rule, event));
     }
 
-    private Optional<String> viewer(Happened event)
+    private Optional<String> viewer(Happened event, Function<PullRequest, Optional<String>> viewers)
     {
         return event.pullRequestId().isPresent()
-                ? pullRequests.findById(event.pullRequestId().getAsLong()).flatMap(this::viewer)
+                ? pullRequests.findById(event.pullRequestId().getAsLong()).flatMap(viewers)
                 : credentials.cachedLogin();
     }
 
-    private Optional<String> viewer(PullRequest pr)
+    /** Who the user is on a pull request, by the workspace that watches it. One check asks for every open one, so it reads each workspace once. */
+    private Function<PullRequest, Optional<String>> viewers()
     {
-        return workspaces.findAll().stream().filter(workspace -> RuleWork.watchedWorkspace(pr, workspace)).findFirst()
-                .flatMap(workspace -> hosting.viewerLogin(workspace.id()));
+        Supplier<List<Workspace>> watched = Suppliers.memoize(workspaces::findAll);
+        Map<String, Optional<String>> logins = new HashMap<>();
+        return pr -> watched.get().stream().filter(workspace -> RuleWork.watchedWorkspace(pr, workspace)).findFirst()
+                .flatMap(workspace -> logins.computeIfAbsent(workspace.id(), hosting::viewerLogin));
     }
 
     private static boolean anyOf(List<String> wanted, Optional<String> value)

@@ -226,6 +226,22 @@ class TestRuleObserver
         verify(work, times(1)).start(any(), any());
     }
 
+    @Test
+    void aCheckReadsAWorkspacesAccountOnceHoweverManyPullRequestsAreOpen()
+    {
+        rule("""
+                when: pull-request-ready
+                does: merge
+                agrees-when: merged
+                """);
+        candidates(own(11, "viewer", PullRequestDetail.CiStatus.PASSING, true, null, SAVED), own(12, "viewer", PullRequestDetail.CiStatus.PASSING, true, null, SAVED),
+                own(13, "octocat", PullRequestDetail.CiStatus.PASSING, true, null, SAVED));
+
+        tick(Duration.ofMinutes(1));
+
+        verify(hosting).viewerLogin(WAREHOUSE.id());
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void deletingOrEditingARuleStillReconcilesItsAcceptedMerge(boolean deleted)
