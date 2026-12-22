@@ -114,13 +114,19 @@ export async function run(): Promise<{ name: string }[]> {
     assert(taskReads.length > 0 && taskReads.every(command => JSON.stringify(command.args) === JSON.stringify([taskId, workspace.id])),
       'The task screen loads exactly the saved task and workspace IDs');
     assertOrigin();
-    flushSync(() => windowChanged({ fullScreen: false, focused: false }));
-    tasks = [{ id: taskId, targetId: taskId, title, workspaceId: workspace.id, repository: 'owner/repo', kind: 'TASK', status: 'COMPLETED',
-      startedAt: new Date(Date.now() - 60_000).toISOString(), endedAt: new Date().toISOString(), expiresAt: null,
-      pullRequestNumber: null, branch: null, parentId: null, model: null, issueNumber: null, jiraKey: null, waiting: false }];
+    const running: RunningTask = { id: taskId, targetId: taskId, title, workspaceId: workspace.id, repository: 'owner/repo', kind: 'TASK', status: 'RUNNING',
+      startedAt: new Date(Date.now() - 60_000).toISOString(), endedAt: null, expiresAt: null,
+      pullRequestNumber: null, branch: null, parentId: null, model: null, issueNumber: null, jiraKey: null, waiting: false };
+    tasks = [running];
     refreshRunningTasks();
     const mark = () => document.querySelector(`section[aria-label="Pinned"] [data-id="task:${taskId}"] > .slate-witem-row > .slate-witem-main > .slate-wstatus`);
-    await until(() => mark() !== null, 'The pinned result did not arrive');
+    await until(() => mark()?.getAttribute('data-status') === 'running', 'The pinned task shows it is running');
+    const turned = mark()?.getAnimations({ subtree: true }).map(each => each.effect instanceof KeyframeEffect && each.effect.target instanceof HTMLElement);
+    assert(turned?.join() === 'true', 'A running mark turns a box around its icon: turning an svg itself redraws the whole page every frame');
+    flushSync(() => windowChanged({ fullScreen: false, focused: false }));
+    tasks = [{ ...running, status: 'COMPLETED', endedAt: new Date().toISOString() }];
+    refreshRunningTasks();
+    await until(() => mark()?.getAttribute('data-status') !== 'running', 'The pinned result did not arrive');
     await settle();
     assert(mark()?.getAttribute('data-status') === 'unseen', 'A result stays unread while the window is in the background');
     windowChanged({ fullScreen: false, focused: true });

@@ -66,7 +66,7 @@ export function WorkStatus({ status, label, className }: { status?: WorkStatusVa
   if (!status) return <span className={cn('slate-wstatus', className)} aria-hidden="true" />;
   const text = label ?? STATUS_LABEL[status];
   return <span className={cn('slate-wstatus', className)} data-status={status} role="img" aria-label={text} title={text}>
-    {status === 'running' ? <Loader className="slate-spin" /> : <i />}
+    {status === 'running' ? <span className="slate-spin"><Loader /></span> : <i />}
   </span>;
 }
 

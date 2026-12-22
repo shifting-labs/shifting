@@ -24,7 +24,7 @@
 .slack-dest > span { color: var(--foreground); }
 .slack-dest.is-ai { display: inline-flex; align-items: center; gap: var(--space-1-5); color: var(--brand-text); }
 .slack-drafted { display: inline-flex; flex: none; align-items: center; gap: var(--space-1); margin-left: auto; }
-.slack-drafted > svg, .slack-polish-button > svg { color: var(--brand-text); }
+.slack-drafted > svg, .slack-polish-button svg { color: var(--brand-text); }
 .slack-ava {
   display: inline-flex;
   flex: none;

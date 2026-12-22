@@ -59,7 +59,7 @@ function minutes(from: string, to: string) {
 function Entry({ line, showTime }: { line: ContextLogLine; showTime: boolean }) {
   const [Icon, mono] = KIND[line.kind] ?? TOOL;
   const running = line.status === 'running';
-  const icon = running ? <Loader className="slate-spin" /> : line.status === 'failed' ? <CircleX /> : line.status === 'ok' ? <CircleCheck /> : <Icon />;
+  const icon = running ? <span className="slate-spin"><Loader /></span> : line.status === 'failed' ? <CircleX /> : line.status === 'ok' ? <CircleCheck /> : <Icon />;
   const body = line.kind === 'message' ? <span className="slate-qctx-msg">{line.text}</span>
     : mono ? <code className={running ? 'slate-shimmer' : undefined}>{line.text}</code>
       : <span className={cn('slate-qctx-logtext', running && 'slate-shimmer')}>{line.text}</span>;

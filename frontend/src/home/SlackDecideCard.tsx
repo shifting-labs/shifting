@@ -441,7 +441,7 @@ export function SlackDecideCard({ card, now, hold, more, failed, acting }: {
       <div className="upfront-pick__main">
         {catchUp && (summary !== null && 'text' in summary ? <AiSummary>{summary.text}</AiSummary>
           : <div className="home-summary" role="status">
-            <span className="home-summary__label">{summary === null ? <LoaderCircle size={14} className="slate-spin" aria-hidden="true" /> : <Sparkle size={14} aria-hidden="true" />}
+            <span className="home-summary__label">{summary === null ? <span className="slate-spin"><LoaderCircle size={14} aria-hidden="true" /></span> : <Sparkle size={14} aria-hidden="true" />}
               {summary === null ? 'Summarizing' : 'No summary'}</span>
             {summary !== null && <p className="slack-cap">{summary.failed}</p>}
           </div>)}
@@ -530,7 +530,7 @@ export function SlackDecideCard({ card, now, hold, more, failed, acting }: {
           {!assistant && <Button variant="ghost" size="sm" type="button" className="upfront-button slack-polish-button" disabled={polishing !== null}
             title={words === '' ? 'Drafts a reply from the thread for you to change; Send posts it'
               : 'Better words for your reply; the last line can say how, such as “more formal”'} onClick={() => void polishNow()}>
-            {polishing !== null ? <LoaderCircle className="slate-spin" size={14} aria-hidden="true" /> : <Sparkle size={14} aria-hidden="true" />}
+            {polishing !== null ? <span className="slate-spin"><LoaderCircle size={14} aria-hidden="true" /></span> : <Sparkle size={14} aria-hidden="true" />}
             {polishing !== null ? polishing.blank ? 'Drafting' : 'Polishing' : words === '' ? 'Draft reply' : 'Polish'}
           </Button>}
           {polishing?.ask != null && <span className="slack-cap">{polishing.ask}</span>}

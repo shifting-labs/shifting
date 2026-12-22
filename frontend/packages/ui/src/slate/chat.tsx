@@ -175,7 +175,7 @@ export function SyncStatus({ monitoring = false, synced, source, onRefresh, refr
     {monitoring && <span className="slate-sync-item"><Radar aria-hidden="true" />Monitoring</span>}
     <span className="slate-sync-item">Synced {source !== undefined && <>from {source} </>}{synced}</span>
     {onRefresh !== undefined && <button type="button" className="slate-msg-action" aria-label="Refresh now" title="Refresh now" disabled={refreshing} onClick={onRefresh}>
-      <RefreshCw className={refreshing ? 'slate-spin' : undefined} aria-hidden="true" />
+      {refreshing ? <span className="slate-spin"><RefreshCw aria-hidden="true" /></span> : <RefreshCw aria-hidden="true" />}
     </button>}
   </span>;
 }

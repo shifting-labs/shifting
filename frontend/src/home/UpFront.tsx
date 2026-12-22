@@ -1186,7 +1186,7 @@ function Today({ today, picks, tasks, holds, now, hold, undo, toggle, heldOf, ra
   const tomorrow = picks.filter(item => item.status === 'tomorrow').length;
   const cardHead = (back?: ReactNode, rule?: ReactNode) => (
     <CardHead kind={TODAY} lead={<span className="home-today__date">{date}</span>} meta={back ?? <>
-      {running > 0 && <span className="home-today__running"><LoaderCircle size={14} className="assistant-state__spin" aria-hidden="true" />{running} running</span>}
+      {running > 0 && <span className="home-today__running"><span className="assistant-state__spin"><LoaderCircle size={14} aria-hidden="true" /></span>{running} running</span>}
       <Button variant="ghost" size="sm" type="button" aria-haspopup="dialog" title="Choose how picks are selected, pinned or muted" onClick={onPlan}>Customize picks</Button>
     </>}>
       {rule}

@@ -116,7 +116,7 @@ export function DecisionNowItem({ now, log = [], since }: { now: DecisionNow; lo
         <TimelineDecision question={now.question} answer={answered.answer}
           badge={answered.recommended ? <><Sparkle aria-hidden="true" />Recommended</> : undefined} />
       </TimelineItem>
-      <TimelineItem icon={<Loader className="slate-spin" />} tone="running" actor={now.who}
+      <TimelineItem icon={<span className="slate-spin"><Loader /></span>} tone="running" actor={now.who}
         action={answered.left === null ? 'is working on your answer' : `gets your answer in ${answered.left}s`} />
     </>;
   }

@@ -34,9 +34,9 @@ button.tb-split:hover { background: var(--accent); }
 .tb-split.is-from { flex: 0 1 auto; }
 /* The bar over a task's conversation. */
 .task-bar { display: flex; height: var(--window-row-height); min-width: 0; flex: none; box-sizing: border-box; align-items: center; gap: var(--space-2); padding: 0 var(--space-3) 0 var(--space-6); background: var(--background); color: var(--foreground); }
-.task-bar > svg { width: 16px; height: 16px; flex: none; color: var(--muted-foreground); }
+.task-bar > svg, .task-bar__spin > svg { width: 16px; height: 16px; flex: none; color: var(--muted-foreground); }
 .task-bar > .task-bar__asks { color: var(--warning-text); }
-.task-bar__spin { animation: sh-spin 1.4s linear infinite; }
+.task-bar__spin { display: inline-flex; flex: none; animation: sh-spin 1.4s linear infinite; }
 .task-bar__title { min-width: 0; margin: 0; overflow: hidden; font-size: var(--ui-font-size); font-weight: var(--font-weight-medium); line-height: 20px; text-overflow: ellipsis; white-space: nowrap; user-select: text; }
 .task-bar__title.is-provisional { color: var(--muted-foreground); }
 

@@ -149,11 +149,12 @@
 .slate-choice-badge { display: inline-flex; flex-shrink: 0; align-items: center; gap: var(--space-1); color: var(--muted-foreground); font-size: var(--font-size-sm); line-height: 20px; white-space: nowrap; }
 .slate-choice-badge svg { width: 14px; height: 14px; color: var(--brand-text); }
 
-/* Running text: a soft light sweeps across what's in progress; a running Loader spins. Both stop under Reduce Motion. */
+/* Running text: a soft light sweeps across what's in progress; a running Loader spins in its own box, since Chromium redraws the whole page
+   every frame to turn an <svg> itself. Both stop under Reduce Motion. */
 .slate-shimmer { background-image: linear-gradient(100deg, currentColor 0%, currentColor 40%, color-mix(in oklch, currentColor 25%, transparent) 50%, currentColor 60%, currentColor 100%);
   background-repeat: no-repeat; background-size: 250% 100%; -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; animation: slate-shimmer 2.2s linear infinite; }
 @keyframes slate-shimmer { from { background-position: 100% 0; } to { background-position: 0% 0; } }
-.slate-spin { animation: slate-spin 1s linear infinite; }
+.slate-spin { display: inline-flex; flex: none; justify-self: start; animation: slate-spin 1s linear infinite; }
 @keyframes slate-spin { to { transform: rotate(360deg); } }
 
 @media (prefers-reduced-motion: reduce) {

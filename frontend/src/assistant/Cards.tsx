@@ -736,7 +736,7 @@ export const settleCard = (receipt: Omit<Receipt, 'at'>): void => settle({ ...re
 /** A card's kind as a badge tinted by it; a spinner leads it while the work runs. */
 export function StatePill({ text, urgent = false, tone = 'warn', spinning = false }: { text: string; urgent?: boolean; tone?: Tone; spinning?: boolean }) {
   return <span className={`assistant-state${urgent ? ' is-danger' : tone === 'warn' ? '' : ` is-${tone}`}`}>
-    {spinning && <LoaderCircle size={12} className="assistant-state__spin" aria-hidden="true" />}{text}
+    {spinning && <span className="assistant-state__spin"><LoaderCircle size={12} aria-hidden="true" /></span>}{text}
   </span>;
 }
 

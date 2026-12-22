@@ -544,7 +544,7 @@
 .assistant-state.is-danger { background: var(--destructive-subtle); color: var(--destructive); }
 .assistant-state.is-muted { background: var(--muted); color: var(--foreground); }
 .assistant-state.is-purple { background: var(--merged-subtle); color: var(--merged-text); }
-.assistant-state__spin { flex: none; animation: sh-spin 1.6s linear infinite; }
+.assistant-state__spin { display: inline-flex; flex: none; animation: sh-spin 1.6s linear infinite; }
 
 @media (prefers-reduced-motion: reduce) {
   .assistant-state__spin { animation: none; }

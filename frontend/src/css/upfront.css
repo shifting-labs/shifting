@@ -771,7 +771,7 @@ button.decision-card__repo:hover { text-decoration: underline; text-underline-of
 
 /* A card's AI summary and its long parts, right under the head. */
 .is-request .home-summary__label { display: inline-flex; align-items: center; gap: var(--space-1-5); font-size: 13px; line-height: 20px; }
-.home-summary__label > svg { color: var(--brand-text); }
+.home-summary__label svg { color: var(--brand-text); }
 .is-request .home-summary > p { font-size: var(--ui-font-size); line-height: 22px; }
 
 /* A request's own content in its event, the Assistant's read under it, then the answer. */
@@ -823,7 +823,7 @@ button.decision-card__repo:hover { text-decoration: underline; text-underline-of
 
 /* Preserve the action labels as the pane narrows. Icon-only menus keep their glyph. */
 @container upfront (width < 460px) {
-  :is(.assistant-actions.is-sheet, .is-sheet > .upfront-pick__foot) :is(.upfront-button, .assistant-button, .assistant-text-button)[data-variant="ghost"][data-size="sm"]:not([aria-label]) > svg { display: none; }
+  :is(.assistant-actions.is-sheet, .is-sheet > .upfront-pick__foot) :is(.upfront-button, .assistant-button, .assistant-text-button)[data-variant="ghost"][data-size="sm"]:not([aria-label]) > :is(svg, .slate-spin) { display: none; }
 }
 
 /* A Slack question an agent works on, out of the queue until it needs the user; a click brings its card back. */

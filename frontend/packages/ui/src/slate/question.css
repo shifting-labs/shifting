@@ -38,7 +38,7 @@ button.slate-coderef { cursor: pointer; }
 .slate-qctx-entries { display: grid; gap: var(--space-1); margin: 0; padding: 0; list-style: none; }
 .slate-qctx-entry { display: grid; min-width: 0; grid-template-columns: 96px 16px minmax(0, 1fr) auto; align-items: center; column-gap: var(--space-2-5); color: var(--foreground);
   font-size: 13px; line-height: 20px; }
-.slate-qctx-entry > svg { width: 14px; height: 14px; color: var(--muted-foreground); }
+.slate-qctx-entry > svg, .slate-qctx-entry > .slate-spin > svg { width: 14px; height: 14px; color: var(--muted-foreground); }
 .slate-qctx-entry[data-status='failed'] > svg, .slate-qctx-entry[data-status='failed'] > .slate-qctx-result { color: var(--destructive); }
 .slate-qctx-entry[data-status='ok'] > svg { color: var(--success-text); }
 .slate-qctx-entry code { min-width: 0; overflow: hidden; color: var(--foreground); font-family: var(--font-mono); font-size: var(--font-size-sm); text-overflow: ellipsis; white-space: nowrap; }

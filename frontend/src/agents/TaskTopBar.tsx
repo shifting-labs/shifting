@@ -34,7 +34,7 @@ export function TaskBar({ title, status, marks, menu = [], star, onClose, action
   actions?: ReactNode;
 }): React.JSX.Element {
   return <header className="task-bar">
-    {status === 'running' ? <LoaderCircle className="task-bar__spin" role="img" aria-label="Working" />
+    {status === 'running' ? <span className="task-bar__spin" role="img" aria-label="Working"><LoaderCircle aria-hidden="true" /></span>
       : status === 'needs-you' ? <CircleQuestionMark className="task-bar__asks" role="img" aria-label="Needs you" /> : <ListChecks aria-hidden="true" />}
     {title}
     {marks}
