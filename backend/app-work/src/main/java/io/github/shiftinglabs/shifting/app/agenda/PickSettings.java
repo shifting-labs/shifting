@@ -64,6 +64,12 @@ public record PickSettings(List<String> pinned, List<String> muted, boolean pers
         return seen.stream().filter(entry -> entry.ref().equals(ref)).map(Seen::at).max(Comparator.naturalOrder());
     }
 
+    /** Whether the user's Got it on the item covers what happened there at that time. */
+    public boolean cleared(String ref, Instant at)
+    {
+        return seen(ref).filter(seen -> !at.isAfter(seen)).isPresent();
+    }
+
     /** The user's newest hold of the item, whether or not its condition has happened. */
     public Optional<Hold> held(String ref)
     {

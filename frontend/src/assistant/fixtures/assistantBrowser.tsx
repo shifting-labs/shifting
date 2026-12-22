@@ -2152,7 +2152,7 @@ async function preparesTheStepOfEachQueueItem(): Promise<void> {
     await settle();
     await settle();
     const card = element<HTMLElement>('.upfront-pick[aria-label="Retry the commit on conflict"]', ready.host, 'Decide shows the approved change');
-    assert(buttonIn(card, 'Merge') !== undefined && buttonIn(card, 'Dismiss') === undefined && buttonIn(card, 'Done')?.title.includes('comes back if someone writes again') === true,
+    assert(buttonIn(card, 'Merge') !== undefined && buttonIn(card, 'Dismiss') === undefined && buttonIn(card, 'Done')?.title.includes('comes back if someone writes or a check fails again') === true,
       `An approved change of the user's offers Merge, and Done says when it comes back: ${card.textContent}`);
     const chore = element<HTMLElement>('.upfront-chore', card, 'Merging says it is a chore');
     assert(chore.textContent === 'Chore' && chore.title.includes('Merge when ready') === true, `The chore says how it can leave the user’s hands: ${chore.title}`);

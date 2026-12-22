@@ -228,6 +228,41 @@ class TestAgendaDone
         assertThat(done.waiting(review, PickSettings.DEFAULT, Optional.empty()).open()).isFalse();
     }
 
+    @Test
+    void gotItHoldsUntilTheItemIsNewAgain()
+    {
+        Instant seen = MADE.plusSeconds(120);
+        Instant before = MADE.plusSeconds(60);
+        Instant later = MADE.plusSeconds(300);
+        // A review asked for again shows before anything has read the request, and no words change a check, a conflict or a draft.
+        ImmutableMap.of(AgendaItem.Action.REVIEW, AgendaItem.Reason.ASKED, AgendaItem.Action.RE_REVIEW, AgendaItem.Reason.ASKED,
+                AgendaItem.Action.RERUN, AgendaItem.Reason.UNFINISHED, AgendaItem.Action.OPEN, AgendaItem.Reason.UNFINISHED,
+                AgendaItem.Action.MARK_READY, AgendaItem.Reason.UNFINISHED).forEach((action, reason) -> {
+                    assertThat(returns(reason, action, later, seen, before)).as("a new %s", action).isTrue();
+                    assertThat(returns(reason, action, before, seen, later)).as("%s after a comment", action).isFalse();
+                });
+        // The time of a mention, an assigned issue or a merge is the last change there, such as a label, so each waits for words.
+        ImmutableMap.of(AgendaItem.Action.REPLY, AgendaItem.Reason.ASKED, AgendaItem.Action.START, AgendaItem.Reason.ASKED,
+                AgendaItem.Action.MERGE, AgendaItem.Reason.UNFINISHED).forEach((action, reason) -> {
+                    assertThat(returns(reason, action, later, seen, before)).as("%s after a label", action).isFalse();
+                    assertThat(returns(reason, action, before, seen, later)).as("%s after a comment", action).isTrue();
+                });
+    }
+
+    /**
+     * Whether an item that came at {@code at} is back in the queue after a Got it at {@code seen}, with newest words from {@code said}; those
+     * from before the Got it asked nothing, which says nothing about a later request.
+     */
+    private boolean returns(AgendaItem.Reason reason, AgendaItem.Action action, Instant at, Instant seen, Instant said)
+    {
+        AgendaItem item = new AgendaItem("pr:owner/repository#5", reason, action, "Cache snapshot reads", "", Optional.of(at), Optional.of("ws1"),
+                AgendaTarget.pull(1, "owner/repository", 5, Optional.of("ws1")), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+                Optional.empty());
+        PickSettings settings = new PickSettings(ImmutableList.of(), ImmutableList.of(), true, ImmutableList.of(), Optional.empty(),
+                ImmutableList.of(new PickSettings.Seen(item.ref(), seen)), ImmutableList.of(), ImmutableList.of());
+        return done.waiting(item, settings, Optional.of(read(item.ref(), said.isAfter(seen), said))).open();
+    }
+
     private AgendaDone.Status status(AgendaDay day, AgendaItem item)
     {
         Map<String, AgendaDone.Status> statuses = done.statuses(day);

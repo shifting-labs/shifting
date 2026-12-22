@@ -1735,7 +1735,7 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, acting, attenti
           <EyeOff size={14} aria-hidden="true" />Dismiss
         </Button>
       ) : card.group === 'work' && (
-        <Button variant="ghost" size="sm" type="button" className="upfront-button" title="You did this; it comes back if someone writes again"
+        <Button variant="ghost" size="sm" type="button" className="upfront-button" title="You did this; it comes back if someone writes or a check fails again"
           onClick={() => gotIt(PICK_WORDS.done)}>
           <Check size={14} aria-hidden="true" />Done
         </Button>

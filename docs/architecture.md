@@ -1077,11 +1077,13 @@ read is dropped once the user acts after it or says Got it; reads are capped at
 pick shows its unanswered read in place of its stored why line. A read that asks
 nothing turns its ask into an FYI line that takes no slot, and a mention's alert
 waits for its read and is skipped for an FYI. Got it clears an ask without a
-finish until a newer event is read. A pull request the user reviewed asks again
-from the first commit after that review, or a re-request, so one more push brings
-nothing back, and one they approved asks only once a re-request or a dismissal
-takes the approval away. Failing checks are not read: no check log
-is stored in the background, so a read could only repeat the check names.
+finish until a newer event is read; a review asked for again shows at once, and
+failing checks, a conflict or a finished draft come back only anew, whatever is
+said meanwhile. A pull request the user reviewed asks again from the first
+commit after that review, or a re-request, so one more push brings nothing back,
+and one they approved asks only once a re-request or a dismissal takes the
+approval away. Failing checks are not read: no check log is stored in the
+background, so a read could only repeat the check names.
 
 Today's picks follow fixed rules over the agenda snapshot and the profile:
 reasons, points, slots by free calendar hours, caps per area and repository, at

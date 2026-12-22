@@ -100,7 +100,7 @@ class AgendaDone
      */
     record Status(State state, boolean byYou, Optional<String> text, Optional<Instant> at)
     {
-        /** FYI: the newest activity asks nothing of the user. SEEN: the user's Got it, until a newer event is read. Neither is a finish. */
+        /** FYI: the newest activity asks nothing of the user. SEEN: the user's Got it, until the item is new again. Neither is a finish. */
         enum State
         {
             OPEN, DONE, TOMORROW, LESS, FYI, SEEN
@@ -164,15 +164,33 @@ class AgendaDone
         }
     }
 
-    /** A Got it holds until a newer event is read; an ask whose newest activity asks nothing is an FYI. */
+    /**
+     * A Got it holds until the item is new again, by its own time or by newer words there; what was read before it no longer tells what
+     * waits. An ask whose newest activity asks nothing is an FYI.
+     */
     private static Optional<Status> quiet(AgendaItem item, PickSettings settings, Optional<EventRead> read)
     {
-        Optional<Instant> seen = settings.seen(item.ref()).filter(at -> read.filter(value -> value.newest().isAfter(at)).isEmpty());
+        Optional<EventRead> words = read.filter(value -> !settings.cleared(item.ref(), value.newest()));
+        boolean again = dated(item) ? item.at().filter(at -> !settings.cleared(item.ref(), at)).isPresent() : words.isPresent();
+        Optional<Instant> seen = settings.seen(item.ref()).filter(_ -> !again);
         if (seen.isPresent()) {
             return Optional.of(new Status(Status.State.SEEN, true, Optional.of("Got it"), seen));
         }
-        return read.filter(value -> !value.needsYou() && item.reason() == AgendaItem.Reason.ASKED)
+        return words.filter(value -> !value.needsYou() && item.reason() == AgendaItem.Reason.ASKED)
                 .map(value -> new Status(Status.State.FYI, false, Optional.of(value.happening()), Optional.of(value.newest())));
+    }
+
+    /**
+     * Whether an item's own time tells that it came again: a review asked for, or a step of the user's own pull request, such as failed
+     * checks, which no words change. For the rest that time is only the last change there, a label included, so newer words tell.
+     */
+    private static boolean dated(AgendaItem item)
+    {
+        return switch (item.reason()) {
+            case ASKED -> item.action() == AgendaItem.Action.REVIEW || item.action() == AgendaItem.Action.RE_REVIEW;
+            case UNFINISHED -> item.action() != AgendaItem.Action.MERGE;
+            case FOCUS, EXPLORE -> false;
+        };
     }
 
     private Optional<Status> automatic(AgendaItem item, Instant after)

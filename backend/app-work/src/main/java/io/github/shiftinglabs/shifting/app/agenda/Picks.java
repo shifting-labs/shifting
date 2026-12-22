@@ -300,7 +300,7 @@ final class Picks
                     Optional.empty()), why));
         }
         // Feedback cleared with Got it stays out until someone writes again.
-        Optional<Feedback> feedback = mine.feedback().filter(left -> settings.seen(mine.ref()).filter(seen -> !left.at().isAfter(seen)).isEmpty());
+        Optional<Feedback> feedback = mine.feedback().filter(left -> !settings.cleared(mine.ref(), left.at()));
         if (feedback.isPresent()) {
             Feedback left = feedback.orElseThrow();
             return Optional.of(saying(item(mine.ref(), Reason.ASKED, Action.REPLY, mine.title(), info, Optional.of(left.at()), Optional.empty(), size,

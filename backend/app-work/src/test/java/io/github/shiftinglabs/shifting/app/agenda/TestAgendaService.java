@@ -490,6 +490,25 @@ class TestAgendaService
         assertThatThrownBy(() -> agenda.gotIt("pr:owner/repo#999")).isInstanceOf(IllegalArgumentException.class);
     }
 
+    @Test
+    void whatIsAskedAgainAfterGotItShowsWithoutWhatWasReadBefore()
+    {
+        String ref = "pr:owner/repo#34";
+        stored(new EventRead(ref, MORNING.minusSeconds(60), MORNING, true, "riley pushed 3 commits that address your comments.", "It waits on your re-review.",
+                ImmutableList.of(), 1, Optional.empty()));
+        agenda.today(Optional.empty());
+        assertThat(agenda.gotIt(ref).waiting()).extracting(waiting -> waiting.item().ref()).doesNotContain(ref);
+
+        AgendaReader.Waiting before = reader.waiting();
+        Ask again = new Ask(ref, "review_requested", "Evict stale snapshot entries", Optional.of("riley"), false, Optional.of(MORNING.plusSeconds(60)), Optional.of(60),
+                Optional.empty(), Optional.empty(), Optional.empty());
+        when(reader.waiting()).thenReturn(new AgendaReader.Waiting(ImmutableList.of(again), before.mine(), before.refs(), pulls));
+        AgendaView view = agenda.today(Optional.empty());
+
+        assertThat(view.waiting()).extracting(waiting -> waiting.item().ref()).contains(ref);
+        assertThat(view.reads()).isEmpty();
+    }
+
     /** The store answers only for the refs asked about, as the real one does. */
     private void stored(EventRead read)
     {

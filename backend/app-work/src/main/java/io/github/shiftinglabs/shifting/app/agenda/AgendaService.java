@@ -171,11 +171,13 @@ public class AgendaService
         // The queue belongs to the global view: a workspace's own picks answer no one.
         Queue queue = workspaceId.isEmpty() ? queue() : Queue.EMPTY;
         // Any open pick or queue item, an ask or the user's own pull request, shows what its unanswered activity says; the reader drops a read
-        // once answered.
+        // once answered, which for one from before a Got it waits for the next read.
         Set<String> asked = Stream.concat(open.stream(), queue.waiting().stream().map(AgendaView.Waiting::item).filter(item -> item.status().equals("open")))
                 .map(AgendaView.Item::ref).collect(toImmutableSet());
-        Map<String, EventRead> unanswered = reads.find(asked)
-                .entrySet().stream().filter(entry -> entry.getValue().needsYou()).collect(toImmutableMap(Map.Entry::getKey, Map.Entry::getValue));
+        PickSettings settings = picks.get();
+        Map<String, EventRead> unanswered = reads.find(asked).entrySet().stream()
+                .filter(entry -> entry.getValue().needsYou() && !settings.cleared(entry.getKey(), entry.getValue().newest()))
+                .collect(toImmutableMap(Map.Entry::getKey, Map.Entry::getValue));
         return new AgendaView(day.day().toString(), day.generatedAt(), items, day.calendar(), stepUp, lessons.today(), lessons.kept(open),
                 stories.of(shown.stream().map(AgendaView::subject).toList()), unanswered, queue.waiting(), queue.heldNotices(), queue.nextHoldAt(), queue.waitingOnHoldEvent());
     }
