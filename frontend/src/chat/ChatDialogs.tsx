@@ -86,7 +86,7 @@ function FriendPicker({ picked, most, onPick, without = [], find }: { picked: nu
   const left = friends.filter(friend => !without.some(each => each.id === friend.github.id));
   const shown = left.filter(friend => friend.github.login.toLowerCase().includes(typed.trim().toLowerCase()));
   return <>
-    {left.length > 0 && <input ref={find} type="search" className="sh-input" aria-label="Find a friend" placeholder="Find a friend" value={typed} onChange={event => setTyped(event.target.value)}
+    {left.length > 0 && <input ref={find} className="sh-input" aria-label="Find a friend" placeholder="Find a friend" value={typed} onChange={event => setTyped(event.target.value)}
       onKeyDown={event => { if (event.key === 'Enter') event.preventDefault(); }} />}
     <div className="chat-share__people">{shown.map(({ github }) => {
       const on = picked.includes(github.id);

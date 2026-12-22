@@ -65,7 +65,7 @@ export default function AddFriend({ onClose }: { onClose: () => void }) {
     </div>
     <div className="chat-add__body">
       <div className="chat-add__find">
-        <input ref={input} type="search" className="sh-input" aria-label="GitHub username or profile link" placeholder="GitHub username or profile link" spellCheck={false}
+        <input ref={input} className="sh-input" aria-label="GitHub username or profile link" placeholder="GitHub username or profile link" spellCheck={false}
           autoCapitalize="off" autoCorrect="off" value={typed} onChange={event => setTyped(event.target.value)} />
         <div className="chat-add__people">{people.map(match => <button key={match.github.id} type="button" className="chat-pick" aria-pressed={match === chosen}
           onClick={() => setPicked(match.github.id)}>

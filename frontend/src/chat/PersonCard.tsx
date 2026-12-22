@@ -37,7 +37,7 @@ export function PersonCard({ login, shared, children }: { login: string; shared?
   return <div className="chat-person">
     <div className="chat-person__who">
       <Avatar login={login} avatarUrl={profile?.avatarUrl} size={48} />
-      <div className="chat-two"><span className="chat-person__name">{profile?.name ?? login}</span><span className="chat-muted">{login}</span></div>
+      <div className="chat-two"><span className="chat-person__name">{profile?.name ?? login}</span>{profile?.name && <span className="chat-muted">{login}</span>}</div>
     </div>
     {profile?.bio && <p>{profile.bio}</p>}
     {shared !== undefined && <div className="chat-facts"><FolderGit2 size={14} aria-hidden="true" />{inCommon(shared)}</div>}

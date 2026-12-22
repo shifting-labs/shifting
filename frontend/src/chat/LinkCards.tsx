@@ -39,7 +39,7 @@ export default function LinkCards({ text }: { text: string }) {
   const links = useMemo(() => chatLinks(text).filter(link => link.kind !== 'page').slice(0, MOST_CARDS), [text]);
   const code = joinCode(text);
   return <>{links.map(link => <LinkCard key={link.key} link={link} />)}
-    {code !== null && <div className="chat-embed"><a className="chat-embed__box chat-pick" href={joinRoute(code)}><UsersRound size={16} aria-hidden="true" /><span className="chat-two"><span>Invite to a group</span>
+    {code !== null && <div className="chat-embed"><a className="chat-pick" href={joinRoute(code)}><UsersRound size={16} aria-hidden="true" /><span className="chat-two"><span>Invite to a group</span>
       <span className="chat-muted chat-small">See who is in it before you join</span></span></a></div>}</>;
 }
 
