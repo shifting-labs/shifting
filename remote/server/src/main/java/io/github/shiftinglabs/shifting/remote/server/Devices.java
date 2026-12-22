@@ -287,8 +287,8 @@ public class Devices
     /**
      * Lets a device in with a code, which it uses up, as its account's first device, a Mac or a client. The setup line's makes the
      * admin's account, or starts it again; an invite's makes the invited person's, as the GitHub user it names, and a sign-in's the
-     * person's who signed in, only for the key it was made for; either starts it again once it has no devices left. A device already
-     * in gets in again with its own key. Empty otherwise.
+     * person's who signed in, only for the key it was made for and never as an admin; either starts it again once it has no devices
+     * left. A device already in gets in again with its own key. Empty otherwise.
      */
     @Transactional
     public Optional<Admitted> join(UUID deviceId, byte[] publicKey, String code, String name, Account.Device.Kind kind)
@@ -328,6 +328,10 @@ public class Devices
         if (setup.isPresent()) {
             joined.admin(true);
             setupCodes.deleteAllInBatch();
+        }
+        else if (signIn.isPresent()) {
+            // Whoever has an admin's email would be an admin here.
+            joined.admin(false);
         }
         invite.ifPresent(used -> used.use(now));
         invite.flatMap(InviteEntity::getGitHub).ifPresent(joined::github);

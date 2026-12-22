@@ -602,6 +602,25 @@ class TestOpenSignUp
     }
 
     @Test
+    void aSignInNeverMakesAnAdmin()
+            throws Exception
+    {
+        TestDevice admin = new TestDevice();
+        admin.connect(port).join(devices.setupCode(), TestServerSocket.HOST);
+        assertThat(accounts.findByEmail(TestServerSocket.ADMIN).orElseThrow().isAdmin()).isTrue();
+        admin.send(new Leave());
+        assertThat(admin.closeCode()).isEqualTo(1000);
+
+        // With no device left there, an email is all it takes to come back, so it comes back as anyone's account.
+        TestDevice mac = signedUp(TestServerSocket.ADMIN);
+        assertThat(devices.admitted(mac.id).orElseThrow().admin()).isFalse();
+        assertThat(devices.hasAdmin()).isFalse();
+
+        new TestDevice().connect(port).join(devices.setupCode(), TestServerSocket.HOST);
+        assertThat(accounts.findByEmail(TestServerSocket.ADMIN).orElseThrow().isAdmin()).isTrue();
+    }
+
+    @Test
     void aSuspendedPersonIsOutUntilUnsuspended()
             throws Exception
     {
