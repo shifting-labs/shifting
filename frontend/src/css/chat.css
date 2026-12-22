@@ -215,3 +215,4 @@ a.chat-note:hover { background: var(--accent); }
   .chat-list[data-beside] ~ .chat-beside { flex: 1; min-width: 0; border-left: 0; }
 }
 @container chats (max-width: 1120px) { .chat-links { display: none; } }
+@container chats (width > 1120px) { .chat-pane:has(+ .chat-links) .chat-head { padding-right: max(var(--space-4), calc(var(--ask-bar-room, 0px) - 340px)); } }

@@ -69,7 +69,7 @@ struct ChatMessageRow: View {
     case .renamed: "pencil"
     case .pinned: "pin"
     }
-    let line = ChatLine(icon: icon, at: row.sentAt) { Text(row.message?.eventText(you: you.id) ?? "") }.accessibilityElement(children: .combine)
+    let line = ChatLine(icon: icon, at: row.sentAt) { Text(row.message?.eventText(you: you) ?? "") }.accessibilityElement(children: .combine)
     if let pinned = quoted??.message {
       Button { go(pinned) } label: { line }.buttonStyle(.plain)
     } else {

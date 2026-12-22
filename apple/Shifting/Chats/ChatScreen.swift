@@ -431,9 +431,13 @@ struct ChatTalk<Header: View, Instead: View>: View {
   private func toTheEnd(_ scroller: ScrollViewProxy) {
     let near = !back
     back = false
+    // The newest messages may show from their top until this scrolled, which must not ask for older ones: those would hold it there.
+    settled = near
     Task {
       try? await Task.sleep(for: .milliseconds(near ? 0 : 50))
       withAnimation(near ? .default : nil) { scroller.scrollTo(ConversationColumn.end, anchor: .bottom) }
+      try? await Task.sleep(for: .milliseconds(100))
+      settled = true
     }
   }
 

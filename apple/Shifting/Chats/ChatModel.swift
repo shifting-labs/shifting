@@ -82,7 +82,7 @@ extension ChatConversation {
   var preview: String {
     guard let last = messages.last else { return topic == nil ? "" : String(localized: "No messages yet") }
     if last.event != nil {
-      return last.eventText(you: me?.id)
+      return last.eventText(you: me)
     }
     let words = last.words
     return last.from.id == me?.id ? String(localized: "You: \(words)") : topic == nil ? words : "\(last.from.login): \(words)"
@@ -96,11 +96,11 @@ extension ChatMessage {
   }
 
   /// What someone did in a chat instead of saying something, as a line in it.
-  func eventText(you: Int64?) -> String {
-    let who = from.id == you ? String(localized: "You") : from.login
+  func eventText(you: GitHubUser?) -> String {
+    let who = from.id == you?.id ? String(localized: "You") : from.login
     return switch event {
     case .joined: text.isEmpty ? String(localized: "\(who) joined with a link") : String(localized: "\(who) joined with a link from \(text)")
-    case .added: String(localized: "\(who) added \(text)")
+    case .added: String(localized: "\(who) added \(text.components(separatedBy: ", ").map { $0 == you?.login ? String(localized: "you") : $0 }.joined(separator: ", "))")
     case .removed: String(localized: "\(who) removed \(text)")
     case .renamed: String(localized: "\(who) changed the name to \(text)")
     case .pinned: String(localized: "\(who) pinned a message")

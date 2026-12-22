@@ -127,7 +127,7 @@ export function preview(conversation: ChatConversation): string {
   const last = conversation.messages.at(-1);
   if (last === undefined) return conversation.topic === undefined ? '' : 'No messages yet';
   const you = conversation.members[0]?.github;
-  if (last.event !== undefined) return eventText(last, you?.id);
+  if (last.event !== undefined) return eventText(last, you);
   const words = wordsOf(last);
   return last.from.id === you?.id ? `You: ${words}` : conversation.topic === undefined ? words : `${last.from.login}: ${words}`;
 }
@@ -145,11 +145,11 @@ export const wordsOf = ({ text, deleted }: Pick<ChatMessage, 'text'> & Partial<C
   .replace(/\s+/g, ' ').trim();
 
 /** What someone did in a chat instead of saying something, as a line in it. */
-export function eventText({ event, from, text }: Pick<ChatMessage, 'event' | 'from' | 'text'>, you: number | undefined): string {
-  const who = from.id === you ? 'You' : from.login;
+export function eventText({ event, from, text }: Pick<ChatMessage, 'event' | 'from' | 'text'>, you: RemoteGitHubUser | undefined): string {
+  const who = from.id === you?.id ? 'You' : from.login;
   switch (event) {
     case 'joined': return text === '' ? `${who} joined with a link` : `${who} joined with a link from ${text}`;
-    case 'added': return `${who} added ${text}`;
+    case 'added': return `${who} added ${text.split(', ').map(login => login === you?.login ? 'you' : login).join(', ')}`;
     case 'removed': return `${who} removed ${text}`;
     case 'renamed': return `${who} changed the name to ${text}`;
     case 'pinned': return `${who} pinned a message`;

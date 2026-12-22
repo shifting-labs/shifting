@@ -34,10 +34,12 @@ struct Avatar: View {
     let url = store.isPreview || !store.isOnGitHubCom(repository) ? nil : AvatarImages.url(name)
     ZStack {
       shape.fill(Slate.muted)
-      Text(name.prefix(login != nil ? 2 : 1).uppercased())
-        .font(.custom("Geist-Regular", fixedSize: side * 0.42)).foregroundStyle(Slate.foreground)
+      // Not under the image, which may be partly transparent.
       if let shown = image ?? url.flatMap(AvatarImages.cached) {
         Image(uiImage: shown).resizable().scaledToFill().clipShape(shape)
+      } else {
+        Text(name.prefix(login != nil ? 2 : 1).uppercased())
+          .font(.custom("Geist-Regular", fixedSize: side * 0.42)).foregroundStyle(Slate.foreground)
       }
     }
     .frame(width: side, height: side)

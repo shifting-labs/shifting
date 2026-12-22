@@ -40,6 +40,7 @@ it('lists chats newest first, apart from requests, and friends you have none wit
   expect(waitingCount(held)).toBe(3);
   expect(preview(talk(SAM, [message(1, NOON, JANE, { text: 'Thanks,\nmerged' })]))).toBe('You: Thanks, merged');
   expect(preview(talk(SAM, [message(1, NOON, SAM, { text: '', deleted: true })]))).toBe('Message deleted');
+  expect(preview(talk(SAM, [message(1, NOON, SAM, { event: 'added', text: 'lee-example, jane-example' })]))).toBe('sam-example added lee-example, you');
 });
 
 it('lists a group once, for all its topics, and what calls for you in it', () => {

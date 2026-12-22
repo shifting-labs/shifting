@@ -102,6 +102,9 @@ export async function run(): Promise<{ passed: true }> {
   const groups = [...host.querySelectorAll('.chat-links__group')].map(group => [...group.querySelectorAll('h2, .chat-pick .chat-cut:first-child')].map(line => line.textContent));
   assert(JSON.stringify(groups) === JSON.stringify([['Pull requests', 'Document mirror timeouts and retries', 'Cap the retry wait at 30 seconds'], ['Issues', 'private/secret#7', 'Downloads never retry after a 503'],
     ['Review comments', 'retry.ts:41'], ['Links', 'posts/retry-budgets', 'Commit 3f2a91c']]), `The panel: ${JSON.stringify(groups)}`);
+  // The Assistant's bar at the window's edge stands over the panel, so the name beside it keeps its room.
+  host.style.setProperty('--ask-bar-room', '324px');
+  assert(parseFloat(getComputedStyle(element('.chat-head', host)).paddingRight) < 30, 'The chat’s head leaves no room beside the panel');
   return { passed: true };
 }
 
@@ -109,6 +112,7 @@ export async function run(): Promise<{ passed: true }> {
 export async function narrow(): Promise<void> {
   const log = element('.chat-log');
   await until(() => getComputedStyle(element('.chat-links')).display === 'none', 'No room for the panel');
+  assert(getComputedStyle(element('.chat-head')).paddingRight === '324px', 'The chat’s head is at the window’s edge');
   assert(log.scrollWidth <= log.clientWidth, `Nothing scrolls sideways: ${log.scrollWidth} in ${log.clientWidth}`);
   log.scrollTop = -log.scrollHeight;
   await settle();
