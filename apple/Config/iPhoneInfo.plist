@@ -28,6 +28,8 @@
 	<array>
 		<string>remote-notification</string>
 	</array>
+	<key>ShiftingChats</key>
+	<string>$(SHIFTING_CHATS)</string>
 	<key>ShiftingCloudKitEnabled</key>
 	<string>$(SHIFTING_CLOUDKIT_ENABLED)</string>
 	<key>ShiftingCloudKitEnvironment</key>

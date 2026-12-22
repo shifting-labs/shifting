@@ -517,6 +517,7 @@
 			baseConfigurationReference = A10000000000000000000008 /* Shared.xcconfig */;
 			buildSettings = {
 				SHIFTING_APS_ENVIRONMENT = development;
+				SHIFTING_CHATS = YES;
 				SHIFTING_CLOUDKIT_ENVIRONMENT = Development;
 				CLANG_ENABLE_MODULES = YES;
 				DEBUG_INFORMATION_FORMAT = dwarf;
@@ -534,6 +535,7 @@
 			baseConfigurationReference = A10000000000000000000008 /* Shared.xcconfig */;
 			buildSettings = {
 				SHIFTING_APS_ENVIRONMENT = production;
+				SHIFTING_CHATS = NO;
 				SHIFTING_CLOUDKIT_ENVIRONMENT = Production;
 				CLANG_ENABLE_MODULES = YES;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";

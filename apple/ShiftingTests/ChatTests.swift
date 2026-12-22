@@ -329,6 +329,18 @@ struct ChatsTests {
     return (chats, companion, servers)
   }
 
+  @Test func anAppWithoutChatsNeverTurnsItOn() throws {
+    #expect(Chats.isInThisBuild, "A development build has Chats")
+    let defaults = try #require(UserDefaults(suiteName: "chats-\(UUID())"))
+    defaults.set(true, forKey: "chatOn")
+    let servers = Servers()
+    let chats = Chats(server: CompanionServer(socket: { _, _ in servers.make() }), defaults: defaults, isIncluded: false)
+    chats.turnOn()
+    chats.open(notified: UUID())
+    chats.show(sample: ChatSample.state())
+    #expect(!chats.isOn && chats.opening == nil && !chats.isSample)
+  }
+
   private func welcome(_ server: ScriptedServer) throws {
     try server.deliver(.challenge(nonce: Data(repeating: 7, count: 32)))
     try server.deliver(.welcome(protocolVersion: 1, features: ["chat"], run: UUID(), keys: [], peers: [], admin: false))

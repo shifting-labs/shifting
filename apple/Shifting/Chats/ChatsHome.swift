@@ -280,7 +280,7 @@ struct OpensChats: ViewModifier {
   func body(content: Content) -> some View {
     content
       .onOpenURL { url in
-        if let code = ChatText.joinCode(url.absoluteString) {
+        if chats.isIncluded, let code = ChatText.joinCode(url.absoluteString) {
           chats.opening = .join(code: code)
         } else if url.scheme == "shifting" {
           overlays.show(toast: String(localized: "Open this link on your Mac"))

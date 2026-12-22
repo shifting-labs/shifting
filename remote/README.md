@@ -33,9 +33,9 @@ Two parts, used together or apart:
 - **A message server.** Your phone, your Macs and your other devices keep a
   line open to it, the way a chat app does. Each message is sealed so only the
   device it's for can open it. The server passes it on without reading it.
-  People on the same server can also chat with each other, once each turns chat
-  on, one to one or in groups; the server keeps those messages and can read
-  them.
+  People on the same server can also chat with each other in Shifting for Mac,
+  once each turns chat on, one to one or in groups; the server keeps those
+  messages and can read them.
 - **A task host.** The same Shifting backend that runs on your Mac, running on
   a server instead. It shows up as one more place a task can run: "Cloud host"
   beside "Studio Mac".
@@ -159,6 +159,14 @@ Let's Encrypt and renews by itself.
 - **Your own GitHub username**, and that of anyone invited from the server's
   command line, goes in with **Add GitHub username** under **People**.
 
+### Chat with people on the server
+
+In Shifting for Mac, open **Chats** and choose **Turn on chat**. Each person
+does that on each of their Macs. **Add a friend** finds someone on the same
+server by their GitHub username; they accept, or write back. **New group** makes
+a group, and its link lets others on the server join it. **Settings → Chat**
+says who may write to you, what notifies you, and turns chat off.
+
 ### Turn on the Cloud host
 
 ```bash
@@ -268,7 +276,8 @@ setup line and the address carry the key's fingerprint, as in
 - **Live Activities show only a state and counts, never your words.** Apple
   draws them from plain data in the push, so nothing private goes there.
 - **The server sees who talks to whom,** when, and how much, but never what's
-  said.
+  said, except in chat.
+- **Chat is only in Shifting for Mac.** The iPhone app has none.
 - **A server that runs tasks holds your code, prompts, agent sign-ins and a
   GitHub token,** readable by whoever runs it: you, or your company.
 - **It's one more thing to keep running:** a domain, a certificate and updates.

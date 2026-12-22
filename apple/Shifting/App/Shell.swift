@@ -378,6 +378,10 @@ struct AreaDock: View {
     (.work, "Work", String(localized: "Work"), "briefcase"), (.settings, "Settings", String(localized: "Settings"), "settings"),
   ]
 
+  private var areas: [(area: Area, title: LocalizedStringKey, name: String, icon: String)] {
+    chats.isIncluded ? Self.areas : Self.areas.filter { $0.area != .chats }
+  }
+
   /// A task runs on a Mac, or a request is on its way to one: the Assistant's icon carries a dot, on every area.
   private var busy: Bool {
     store.tasks.contains { $0.status == .running } || !store.isPreview && RequestsPage.waiting(sync) > 0
@@ -405,11 +409,11 @@ struct AreaDock: View {
     .buttonStyle(SlateButtonStyle(kind: .secondary, icon: true))
     .accessibilityLabel("Areas")
     .accessibilityValue([here.name, busy ? String(localized: "something is running") : nil, waiting > 0 ? UnreadCount.spoken(waiting) : nil].compactMap(\.self).joined(separator: ", "))
-    .accessibilityHint("Shows Assistant, Chats, Work and Settings")
+    .accessibilityHint(chats.isIncluded ? Text("Shows Assistant, Chats, Work and Settings") : Text("Shows Assistant, Work and Settings"))
     .accessibilityIdentifier(shown ? "areas" : "")
     // VoiceOver switches straight from the button, with no need to unfold it first.
     .accessibilityActions {
-      ForEach(Self.areas, id: \.area) { entry in
+      ForEach(areas, id: \.area) { entry in
         Button(entry.title) { shell.select(entry.area) }
       }
     }
@@ -419,7 +423,7 @@ struct AreaDock: View {
 
   private var unfolded: some View {
     VStack(spacing: 0) {
-      ForEach(Self.areas, id: \.area) { entry in
+      ForEach(areas, id: \.area) { entry in
         tab(entry.area, entry.title, icon: entry.icon)
       }
     }

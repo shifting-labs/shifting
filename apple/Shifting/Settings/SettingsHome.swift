@@ -166,10 +166,12 @@ struct SettingsHome: View {
               IconTile(icon: "ticket")
             }
           }
-          link(.chat) {
-            GroupedRow(title: String(localized: "Chat"), value: chats.isOn ? String(localized: "On") : String(localized: "Off"), chevron: true) { IconTile(icon: "messages-square") }
+          if chats.isIncluded {
+            link(.chat) {
+              GroupedRow(title: String(localized: "Chat"), value: chats.isOn ? String(localized: "On") : String(localized: "Off"), chevron: true) { IconTile(icon: "messages-square") }
+            }
+            .accessibilityIdentifier("settingsChat")
           }
-          .accessibilityIdentifier("settingsChat")
           link(.notifications) {
             GroupedRow(title: String(localized: "Notifications"), value: notificationsOn ? String(localized: "On") : String(localized: "Off"), chevron: true) {
               IconTile(icon: "bell")

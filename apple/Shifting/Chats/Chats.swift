@@ -21,6 +21,9 @@ import UserNotifications
 @MainActor
 @Observable
 final class Chats {
+  /// A build for the App Store has no Chats until a closed iPhone hears about messages on every server and people can report one.
+  static let isInThisBuild = Bundle.main.object(forInfoDictionaryKey: "ShiftingChats") as? String == "YES"
+  let isIncluded: Bool
   private(set) var state = ChatState()
   /// Turned on on this iPhone; nothing connects for chat until then.
   private(set) var isOn: Bool
@@ -55,11 +58,12 @@ final class Chats {
 
   private static let onKey = "chatOn"
 
-  init(server: CompanionServer, defaults: UserDefaults = .standard, echo: Duration = .seconds(20)) {
+  init(server: CompanionServer, defaults: UserDefaults = .standard, echo: Duration = .seconds(20), isIncluded: Bool = Chats.isInThisBuild) {
     self.server = server
     self.defaults = defaults
     self.echo = echo
-    isOn = defaults.bool(forKey: Self.onKey)
+    self.isIncluded = isIncluded
+    isOn = isIncluded && defaults.bool(forKey: Self.onKey)
     server.onChat = { [weak self] in self?.take($0) }
     server.update(chat: isOn)
   }
@@ -85,7 +89,7 @@ final class Chats {
   }
 
   func turnOn(who: ChatWho? = nil, repositories: [String] = []) {
-    guard !isOn else { return }
+    guard isIncluded, !isOn else { return }
     starting = (who, repositories)
     turn(true)
   }
@@ -102,7 +106,7 @@ final class Chats {
 
   /// Sample data in or out; the real chats stand again after it.
   func show(sample: ChatState?) {
-    guard isSample != (sample != nil) else { return }
+    guard isIncluded, isSample != (sample != nil) else { return }
     isSample = sample != nil
     state = sample ?? ChatState()
     isOn = isSample || defaults.bool(forKey: Self.onKey)
@@ -300,7 +304,7 @@ final class Chats {
 
   /// Opens the chat a tapped notification names. One for an account whose chat this iPhone doesn't have on yet turns it on.
   func open(notified conversation: UUID) {
-    guard !isSample else { return }
+    guard isIncluded, !isSample else { return }
     turnOn()
     opening = .chat(conversation)
   }
