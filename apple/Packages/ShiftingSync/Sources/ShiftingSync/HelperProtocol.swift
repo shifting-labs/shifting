@@ -76,11 +76,17 @@ public struct HelperRequest: Decodable, Sendable {
     case callBackend(HelperCall)
     /// Pieces of the answers to this computer's calls, oldest first, as many as one answer line holds.
     case backendAnswers
+    /// Chat on this computer's Remote server, on or off: on, the server runs with iPhone access off too.
+    case serverChat(on: Bool)
+    /// Chat frames that arrived, as the server wrote them, as many as one answer line holds.
+    case chatInbox
+    /// One chat frame for the server, as its JSON text; unavailable while chat isn't connected.
+    case chatSend(String)
 
     public var isControl: Bool {
       switch self {
       case .synchronize, .publishStatus, .publishReceipts, .publishReadResult, .publishSources, .cloudCheck, .linkInbox, .linkReceipts, .linkReadResult,
-           .linkStatus, .activityUpdates, .linkCalls, .linkAnswer, .callBackend, .backendAnswers: false
+           .linkStatus, .activityUpdates, .linkCalls, .linkAnswer, .callBackend, .backendAnswers, .chatInbox, .chatSend: false
       default: true
       }
     }
@@ -90,7 +96,7 @@ public struct HelperRequest: Decodable, Sendable {
       switch self {
       case .linkInbox, .linkReceipts, .linkReadResult, .linkStatus, .activityUpdates, .configureServer, .checkServerCode, .serverStatus, .serverRetry,
            .serverCompare, .serverConfirm, .serverDecide, .serverManage, .serverSignIn, .accountPhones, .linkCalls, .linkAnswer, .callBackend,
-           .backendAnswers: true
+           .backendAnswers, .serverChat, .chatInbox, .chatSend: true
       default: false
       }
     }
@@ -130,7 +136,8 @@ public struct HelperRequest: Decodable, Sendable {
     id = try root.decode(UUID.self, forKey: Field("id"))
     let name = try root.decode(String.self, forKey: Field("operation"))
     if let bare = ["checkConnection": Operation.checkConnection, "serverStatus": .serverStatus, "serverRetry": .serverRetry,
-                   "serverSignIn": .serverSignIn, "accountPhones": .accountPhones, "linkCalls": .linkCalls, "backendAnswers": .backendAnswers][name]
+                   "serverSignIn": .serverSignIn, "accountPhones": .accountPhones, "linkCalls": .linkCalls, "backendAnswers": .backendAnswers,
+                   "chatInbox": .chatInbox][name]
     {
       guard !root.contains(Field("payload")) else { throw HelperError.invalidRequest }
       operation = bare
@@ -249,6 +256,12 @@ public struct HelperRequest: Decodable, Sendable {
       // Checked as the piece it becomes, whose sender the helper adds.
       _ = try call.call(from: call.to)
       operation = .callBackend(call)
+    case "serverChat":
+      guard keys == ["on"] else { throw HelperError.invalidRequest }
+      operation = try .serverChat(on: payload.decode(Bool.self, forKey: Field("on")))
+    case "chatSend":
+      guard keys == ["frame"] else { throw HelperError.invalidRequest }
+      operation = try .chatSend(payload.decode(String.self, forKey: Field("frame")))
     default: throw HelperError.invalidRequest
     }
   }
@@ -449,6 +462,8 @@ public struct HelperResponse: Encodable, Sendable {
   public var answers: [BackendAnswer]?
   /// The account's other computers connected to the server now, so a caller knows a host is there before it waits on one.
   public var computersOnline: [UUID]?
+  /// Where chat stands, with what arrived.
+  public var chat: HelperChat?
 
   public enum Status: String, Encodable, Sendable { case ok, error, unavailable, invalidRequest, requestTooLarge }
 
@@ -498,6 +513,25 @@ public struct HelperResponse: Encodable, Sendable {
   }
 }
 
+/// Where chat with the Remote server stands: `off`, `connecting`, `connected`, or `unsupported` by a server without it; and the
+/// frames that arrived, one a line, of which a long one may go on in the next answer. A new `run` means some may be missing, as
+/// after each connect: a line cut short before it never ends, and the window asks the server for what it missed.
+public struct HelperChat: Encodable, Equatable, Sendable {
+  public enum State: String, Encodable, Sendable {
+    case off, connecting, connected, unsupported
+  }
+
+  public let state: State
+  public let run: UUID?
+  public let frames: Data
+
+  public init(state: State, run: UUID? = nil, frames: Data = Data()) {
+    self.state = state
+    self.run = run
+    self.frames = frames
+  }
+}
+
 /// The Remote server a Mac uses and where joining it stands. `state` is `paused` while iPhone access is off; `connecting`, with the
 /// next try's time after a failure; `waiting` until a device of its account approves it, with the six digits once one compares;
 /// `connected`, with its account, and the people on an admin's Mac; `declined`, `expired` or `removed`; `wrongKey` when the
@@ -524,6 +558,8 @@ public struct HelperServerStatus: Encodable, Equatable, Sendable {
   public var people: ServerPeople?
   /// The invite this Mac made last, with its link, which the server keeps only as a hash.
   public var invited: HelperServerInvite?
+  /// Chat is on.
+  public var chat = false
 
   public init(host: String, fingerprint: String?, email: String, name: String, joining: String?) {
     self.host = host
@@ -585,12 +621,15 @@ public struct HelperServerAccount: Encodable, Equatable, Sendable {
   }
 
   public let email: String
+  /// Who its person is on GitHub, as an admin said; chat needs it.
+  public let github: GitHubUser?
   public let admin: Bool
   public let waiting: [Waiting]
   public let devices: [Device]
 
-  public init(email: String, admin: Bool, waiting: [Waiting], devices: [Device]) {
+  public init(email: String, github: GitHubUser? = nil, admin: Bool, waiting: [Waiting], devices: [Device]) {
     self.email = email
+    self.github = github
     self.admin = admin
     self.waiting = waiting
     self.devices = devices

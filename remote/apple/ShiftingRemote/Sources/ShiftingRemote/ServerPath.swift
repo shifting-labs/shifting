@@ -30,6 +30,8 @@ public final class ServerPath {
     /// The code or the ask, until the server welcomes this computer.
     public var join: ServerLink.Join?
     public var root: ServerLink.Root?
+    /// Chat is on with this server.
+    public var chat: Bool?
   }
 
   /// The connection while one runs.
@@ -49,14 +51,15 @@ public final class ServerPath {
   private let onServerLost: @Sendable () -> Void
   private let onChange: @Sendable () -> Void
   private let onCalls: @Sendable () -> Void
+  private let onChat: @Sendable () -> Void
 
   /// `load` and `save` keep the settings; `signed` keeps what phones signed. `onInput` hears that work or a phone arrived,
   /// `onServerLost` that the server restarted and lost what waited, and `onChange` that the connection's state changed, after
-  /// which the owner calls `changed()`; `onCalls` that pieces of backend calls or of their answers wait. `endpoint` is where a
-  /// task host reaches its server inside Docker's network.
+  /// which the owner calls `changed()`; `onCalls` that pieces of backend calls or of their answers wait, and `onChat` that chat
+  /// frames do, or that chat connected or dropped. `endpoint` is where a task host reaches its server inside Docker's network.
   public init(kind: ServerAccount.Device.Kind = .mac, endpoint: URL? = nil, load: @escaping @Sendable () -> Settings?, save: @escaping @Sendable (Settings?) -> Void, signed: SignedFiles,
               onInput: @escaping @Sendable () -> Void, onServerLost: @escaping @Sendable () -> Void, onChange: @escaping @Sendable () -> Void,
-              onCalls: @escaping @Sendable () -> Void = {})
+              onCalls: @escaping @Sendable () -> Void = {}, onChat: @escaping @Sendable () -> Void = {})
   {
     self.kind = kind
     self.endpoint = endpoint
@@ -67,6 +70,28 @@ public final class ServerPath {
     self.onServerLost = onServerLost
     self.onChange = onChange
     self.onCalls = onCalls
+    self.onChat = onChat
+  }
+
+  /// Phone access or chat is on, so a server that is set runs.
+  public var wanted: Bool {
+    serving == true || settings?.chat == true
+  }
+
+  /// Chat on or off with the server that is set. The owner starts one that isn't running yet; off, it stops unless phone access is on.
+  public func configure(chat on: Bool) {
+    guard var settings else { return }
+    settings.chat = on
+    save(settings)
+    link?.update(chat: on)
+    if !on, serving == false {
+      stop()
+    }
+  }
+
+  /// Where chat stands, with as much of what arrived as one answer line holds.
+  public func drainChat() -> (chat: HelperChat, more: Bool) {
+    link?.drainChat(bytes: 256 * 1024) ?? (HelperChat(state: settings?.chat == true ? .connecting : .off), false)
   }
 
   public var settings: Settings? {
@@ -97,7 +122,7 @@ public final class ServerPath {
   }
 
   /// A new server, joined with a setup line's or an invite's code, or by asking to join a person's account; or none: this computer
-  /// leaves the old one first. While phone access is off, the new one waits for it; while it's on, the owner starts it.
+  /// leaves the old one first. While phone access is off, the new one waits for it, or for chat; while it's on, the owner starts it.
   public func configure(host: String?, fingerprint: String?, code: String?, email: String?, name: String?) {
     guard let host, let name, let join = code.map({ ServerLink.Join.code(code: $0, name: name) }) ?? email.map({ .ask(email: $0, name: name, again: true) })
     else {
@@ -139,7 +164,7 @@ public final class ServerPath {
 
   public func start(_ settings: Settings, identity: DeviceIdentity, keys: [SealingKeyPair]) {
     let started = ServerLink(host: settings.host, name: settings.name, kind: kind, endpoint: endpoint, identity: identity, isMac: true, sealing: keys, join: settings.join,
-                             pin: settings.pin, root: settings.root,
+                             pin: settings.pin, root: settings.root, chat: settings.chat == true,
                              onInput: onInput, onState: { [onChange] _ in onChange() },
                              // The owner learns a phone is on the server, and sends it each change while it is.
                              onReach: { [onInput] _ in onInput() },
@@ -154,7 +179,7 @@ public final class ServerPath {
                                signed.save($0, as: SignedFiles.follows)
                                onInput()
                              },
-                             onCalls: onCalls)
+                             onCalls: onCalls, onChat: onChat)
     started.trust(peers)
     started.restore(alertKinds: signed.load(SignedFiles.alertKinds))
     started.restore(follows: signed.load(SignedFiles.follows))
@@ -184,10 +209,15 @@ public final class ServerPath {
     link = nil
   }
 
-  /// Phone access is off: the server waits for it.
+  /// Phone access is off: no phone is trusted, and the server waits for it unless chat runs.
   public func pause() {
     serving = false
-    stop()
+    peers = []
+    if settings?.chat == true {
+      link?.trust(peers)
+    } else {
+      stop()
+    }
   }
 
   public func status() -> HelperServerStatus? {
@@ -199,9 +229,10 @@ public final class ServerPath {
     case nil: nil
     }
     var status = HelperServerStatus(host: settings.host, fingerprint: fingerprint, email: settings.email, name: settings.name, joining: joining)
+    status.chat = settings.chat == true
     switch link?.currentState ?? .stopped {
     // Just after the owner starts, it doesn't know yet whether phone access is on.
-    case .stopped: status.state = serving == false ? "paused" : "connecting"
+    case .stopped: status.state = serving == false && settings.chat != true ? "paused" : "connecting"
     case let .connecting(nextTry):
       status.state = "connecting"
       status.nextTryAt = nextTry.map { Int64($0.timeIntervalSince1970 * 1000) }
@@ -239,7 +270,7 @@ public final class ServerPath {
     let members = link.currentRoot.map { AccountList.verify(rootID: $0.id, rootKey: $0.publicKey, entries: account.entries, now: now) } ?? [:]
     // Fellow computers by their presence; phones by their trusted peers'.
     let online = link.currentOnline.union(link.currentPresence.filter { $0.value.state == .connected }.keys)
-    return HelperServerAccount(email: account.email, admin: account.admin,
+    return HelperServerAccount(email: account.email, github: account.github, admin: account.admin,
                                waiting: account.waiting.map {
                                  let compared = link.compared($0.deviceID)
                                  return .init(deviceID: $0.deviceID, name: $0.name, kind: $0.kind, askedAt: $0.askedAt, expiresAt: $0.expiresAt,

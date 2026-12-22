@@ -77,13 +77,15 @@ actor CompanionTransport {
   private let onCalls: @Sendable () -> Void
   /// The server restarted and lost what waited for this Mac; Electron looks at iCloud, where phones keep it too.
   private let onServerLost: @Sendable () -> Void
-  /// The Remote server path, which runs while iPhone access is on and a server is set; its settings stay in the helper's defaults.
+  /// Chat frames wait for Electron, which carries them to the window, or chat connected or dropped.
+  private let onChat: @Sendable () -> Void
+  /// The Remote server path, which runs while iPhone access or chat is on and a server is set; its settings stay in the helper's defaults.
   private lazy var server = ServerPath(load: {
     UserDefaults.standard.data(forKey: "remoteServer").flatMap { try? JSONDecoder().decode(ServerPath.Settings.self, from: $0) }
   }, save: {
     UserDefaults.standard.set($0.flatMap { try? JSONEncoder().encode($0) }, forKey: "remoteServer")
   }, signed: SignedFiles(folder: (try? companionFolder()) ?? FileManager.default.temporaryDirectory), onInput: onInput, onServerLost: onServerLost,
-  onChange: { [weak self] in Task { await self?.serverChanged() } }, onCalls: onCalls)
+  onChange: { [weak self] in Task { await self?.serverChanged() } }, onCalls: onCalls, onChat: onChat)
   private var directPath = "link"
   /// Reads answered already, so the timing log tells a watched read's later answers from the first.
   private var answeredReads: Set<UUID> = []
@@ -93,11 +95,14 @@ actor CompanionTransport {
   private var core = LinkCore()
   private let timing = Logger(subsystem: "io.github.shifting-labs.shifting.companion", category: "Timing")
 
-  init(onLinkInput: @escaping @Sendable () -> Void = {}, onServerLost: @escaping @Sendable () -> Void = {}, onCalls: @escaping @Sendable () -> Void = {}) {
+  init(onLinkInput: @escaping @Sendable () -> Void = {}, onServerLost: @escaping @Sendable () -> Void = {}, onCalls: @escaping @Sendable () -> Void = {},
+       onChat: @escaping @Sendable () -> Void = {})
+  {
     link = LinkServer(onInput: onLinkInput)
     onInput = onLinkInput
     self.onServerLost = onServerLost
     self.onCalls = onCalls
+    self.onChat = onChat
   }
 
   func perform(_ request: HelperRequest) async -> HelperResponse {
@@ -190,7 +195,7 @@ actor CompanionTransport {
         }
       case .linkInbox, .linkReceipts, .linkReadResult, .linkStatus, .activityUpdates, .configureServer, .checkServerCode, .serverStatus, .serverRetry,
            .serverCompare, .serverConfirm, .serverDecide, .serverManage, .serverSignIn, .accountPhones, .linkCalls, .linkAnswer, .callBackend,
-           .backendAnswers:
+           .backendAnswers, .serverChat, .chatInbox, .chatSend:
         throw HelperError.invalidRequest
       }
     } catch let error as CloudKitConnectionError {
@@ -297,6 +302,20 @@ actor CompanionTransport {
         response.answers = drained.answers
         response.moreChanges = drained.more
         response.computersOnline = Array(server.link?.currentOnline ?? [])
+      case let .serverChat(on):
+        server.configure(chat: on)
+        try await runServer()
+        response.server = server.status()
+      case .chatInbox:
+        // A helper that started again runs the server for chat here, with iPhone access off too.
+        try await runServer()
+        let drained = server.drainChat()
+        response.chat = drained.chat
+        response.moreChanges = drained.more
+      case let .chatSend(frame):
+        if server.link?.send(chat: frame) != true {
+          response = HelperResponse(id: request.id, status: .unavailable, message: "Chat isn’t connected now.")
+        }
       default:
         throw HelperError.invalidRequest
       }
@@ -542,12 +561,20 @@ actor CompanionTransport {
   }
 
   /// A new server, joined with a code or by asking to join a person's account, or none: this Mac leaves the old one first. While
-  /// iPhone access is off, the new one waits for it.
+  /// iPhone access is off, the new one waits for it, or for chat.
   private func configureServer(host: String?, fingerprint: String?, code: String?, email: String?, name: String?) async throws {
     server.configure(host: host, fingerprint: fingerprint, code: code, email: email, name: name)
-    if server.serving == true, let settings = server.settings {
-      try await server.start(settings, identity: identities.loadOrCreate(), keys: identities.sealingKeys())
-    }
+    try await runServer()
+  }
+
+  /// Starts a server that is set and not running yet, while iPhone access or chat is on.
+  private func runServer() async throws {
+    guard server.wanted, server.link == nil, server.settings != nil else { return }
+    let identity = try await identities.loadOrCreate()
+    let keys = try await identities.sealingKeys()
+    // Another request may have started it, or chat may be off, by the time the Keychain answered.
+    guard server.wanted, server.link == nil, let settings = server.settings else { return }
+    server.start(settings, identity: identity, keys: keys)
   }
 
   /// Tells this Mac's phones its server once the server has let it in, with the account's newest choice of flow, renewing the note

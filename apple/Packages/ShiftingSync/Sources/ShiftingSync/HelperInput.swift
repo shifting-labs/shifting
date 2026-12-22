@@ -112,6 +112,11 @@ public actor HelperOutput {
     try FileHandle.standardOutput.write(contentsOf: Data("{\"version\":1,\"event\":\"callsChanged\"}\n".utf8))
   }
 
+  /// Chat frames wait, or chat connected or dropped.
+  public func chatHint() throws {
+    try FileHandle.standardOutput.write(contentsOf: Data("{\"version\":1,\"event\":\"chatChanged\"}\n".utf8))
+  }
+
   public func reply(_ response: HelperResponse) throws {
     let encoder = JSONEncoder()
     encoder.dateEncodingStrategy = .millisecondsSince1970

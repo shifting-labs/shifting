@@ -46,7 +46,7 @@ export function PersonLogin({ login, within = false }: { login: string; within?:
     : <strong className="person-login">{login}</strong>;
 }
 
-function loadProfile(login: string): Promise<UserProfileDto | null> {
+export function loadProfile(login: string): Promise<UserProfileDto | null> {
   return once(profileRequests, login.toLowerCase(), () => window.bridge.getGitHubUserProfile(login));
 }
 

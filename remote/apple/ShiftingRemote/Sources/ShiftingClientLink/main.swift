@@ -36,7 +36,8 @@ else {
 
 let output = HelperOutput()
 let transport = ClientTransport(folder: URL(fileURLWithPath: path, isDirectory: true), key: SymmetricKey(data: key),
-                                endpoint: environment["SHIFTING_SERVER_URL"].flatMap(URL.init(string:)), onCalls: { Task { try? await output.callsHint() } })
+                                endpoint: environment["SHIFTING_SERVER_URL"].flatMap(URL.init(string:)), onCalls: { Task { try? await output.callsHint() } },
+                                onChat: { Task { try? await output.chatHint() } })
 do {
   try await HelperInput.serve(standardInputBytes(), perform: { await transport.perform($0) }, reply: { try await output.reply($0) })
 } catch {

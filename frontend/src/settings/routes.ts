@@ -21,6 +21,7 @@ export type SettingsSection =
   | 'general'
   | 'remote-access'
   | 'remote-server'
+  | 'chat'
   | 'appearance'
   | 'browser'
   | 'shortcuts'
@@ -84,6 +85,8 @@ const ALL_SETTINGS_ENTRIES: SettingsEntry[] = [
   { section: 'remote-access', group: 'App', label: 'iPhone access', slug: 'iphone', rows: ['Remote access', 'iCloud', 'Pair an iPhone', 'Paired iPhones', 'Mac name'] },
   { section: 'remote-server', group: 'App', label: 'Remote server', slug: 'remote', rows: ['Invite or setup line', 'Add this Mac', 'Server address', 'Your email',
     'Waiting for you', 'Your devices', 'People', 'Invite someone'] },
+  { section: 'chat', group: 'App', label: 'Chat', slug: 'chat', rows: ['Turn on chat', 'Who can message you', 'Who can send you friend requests',
+    'Let people find you by GitHub username', 'Show when you’ve read a message', 'Blocked', 'Direct messages', 'Show message text in notifications'] },
   { section: 'browser', group: 'App', label: 'Browser', slug: 'browser', rows: ['Default web browser', 'Sign-in spaces', 'Links open in', 'Saved passwords', 'Offer to save passwords', 'Import passwords', 'Passkeys', 'Site permissions', 'Save files to', 'Ask where to save each file', 'History', 'Clear browsing data', 'Full screen behavior', 'Page zoom', 'Sleep unused pages'] },
   { section: 'shortcuts', group: 'App', label: 'Keyboard shortcuts', slug: 'shortcuts', rows: ['Navigation', 'Home', 'Workspaces', 'Circles', 'Recent', 'Pull requests', 'Assistant', 'Find', 'Task overview', 'Editor', 'Jira', 'Mail'] },
   {
@@ -134,9 +137,9 @@ const ALL_SETTINGS_ENTRIES: SettingsEntry[] = [
 
 /**
  * Work on a Cloud host needs no iPhone access here, and shows no disk or load of this computer's; the window the Mac app opens onto
- * its host leaves the Remote server to the Mac app too.
+ * its host leaves the Remote server and chat to the Mac app too.
  */
-const CLIENT_HIDDEN: ReadonlySet<SettingsSection> = new Set(['remote-access', 'resources', ...isMacHostWindow() ? ['remote-server' as const] : []]);
+const CLIENT_HIDDEN: ReadonlySet<SettingsSection> = new Set(['remote-access', 'resources', ...isMacHostWindow() ? ['remote-server', 'chat'] as const : []]);
 
 export const SETTINGS_ENTRIES: SettingsEntry[] = isClientWindow() ? ALL_SETTINGS_ENTRIES.filter(entry => !CLIENT_HIDDEN.has(entry.section)) : ALL_SETTINGS_ENTRIES;
 

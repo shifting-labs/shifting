@@ -13,7 +13,7 @@
  */
 import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import {
-  Activity, Bot, ChevronLeft, ChevronRight, ChevronsUpDown, CircleUser, Gauge, Globe, KeyRound, FolderGit2, Keyboard, ListChecks, PanelLeft,
+  Activity, Bot, ChevronLeft, ChevronRight, ChevronsUpDown, CircleUser, Gauge, Globe, KeyRound, FolderGit2, Keyboard, ListChecks, MessageSquare, PanelLeft,
   ScrollText, Search, Settings, Plug, Server, Smartphone, Sparkle, Sun, Tags, ToggleRight, TriangleAlert, X,
 } from 'lucide-react';
 import { JiraIcon } from '@shifting/jira/renderer';
@@ -54,6 +54,7 @@ const SETTINGS_ICONS: Record<SettingsSection, ReactNode> = {
   general: <Settings size={16} aria-hidden="true" />,
   'remote-access': <Smartphone size={16} aria-hidden="true" />,
   'remote-server': <Server size={16} aria-hidden="true" />,
+  chat: <MessageSquare size={16} aria-hidden="true" />,
   appearance: <Sun size={16} aria-hidden="true" />,
   browser: <Globe size={16} aria-hidden="true" />,
   shortcuts: <Keyboard size={16} aria-hidden="true" />,
@@ -117,7 +118,7 @@ export function WindowBar({ fullScreen, settings = false, folded, onToggleWorkLi
 }
 
 /** `work` is All my work, which opens from Home and keeps Home marked in the sidebar. */
-export type AppPage = 'home' | 'work' | 'work-items' | 'recent' | 'calendar' | 'pulls' | 'workspaces' | 'teams' | 'jira' | 'gmail' | 'settings' | 'assistant';
+export type AppPage = 'home' | 'work' | 'work-items' | 'recent' | 'calendar' | 'pulls' | 'workspaces' | 'teams' | 'jira' | 'gmail' | 'chats' | 'settings' | 'assistant';
 
 
 

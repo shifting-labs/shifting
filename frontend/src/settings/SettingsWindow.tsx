@@ -38,6 +38,7 @@ import WorkflowPage from './WorkflowPage';
 import FeaturesPage from './FeaturesPage';
 import RemoteAccessPage from './RemoteAccessPage';
 import RemoteServerPage from './RemoteServerPage';
+import ChatSettings from '../chat/ChatSettings';
 import GitLabSettings from '../hosting/GitLabSettings';
 import { WorkspaceHostingAccount } from '../hosting/WorkspaceHostingAccount';
 import GitHubPage from './GitHubPage';
@@ -432,6 +433,7 @@ export default function SettingsWindow({ section, workspace, workspaces = [], on
           {section === 'browser' && <BrowserPage />}
           {section === 'remote-access' && <RemoteAccessPage />}
           {section === 'remote-server' && <RemoteServerPage />}
+          {section === 'chat' && <ChatSettings />}
           {section === 'shortcuts' && <ShortcutsPage />}
           {section === 'models' && (models === null || modelsScope !== modelWorkspaceId) && (
             <div className="setw-page">

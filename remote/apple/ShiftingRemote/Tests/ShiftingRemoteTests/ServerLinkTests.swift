@@ -75,6 +75,10 @@ private final class FakeSocket: ServerSocket, @unchecked Sendable {
     push(.success(text))
   }
 
+  func deliver(text: String) {
+    push(.success(text))
+  }
+
   func end(code: Int) {
     lock.withLock { self.code = code }
     push(.failure(URLError(.networkConnectionLost)))
@@ -616,6 +620,54 @@ private func exchanges(_ socket: FakeSocket) -> [Data] {
   #expect(Date.now < next)
   try await Task.sleep(for: .milliseconds(900))
   #expect(connected.sockets.all.count == 2)
+}
+
+@Test func chatPassesThroughAsItCameOnceItsOn() async throws {
+  let connected = try await Connected()
+  let link = connected.link
+  let read = #"{"type":"chat","kind":"caughtUp"}"#
+  // Off, nothing of chat is kept or sent.
+  connected.socket.deliver(text: read)
+  #expect(!link.send(chat: read))
+  #expect(link.drainChat(bytes: 100).chat == HelperChat(state: .off, run: link.drainChat(bytes: 100).chat.run))
+
+  // On, the link connects again to say so in its hello.
+  link.update(chat: true)
+  try await eventually { connected.sockets.all.count == 2 }
+  try connected.socket.deliver(.challenge(nonce: nonce))
+  try await eventually { !connected.socket.sent.isEmpty }
+  guard case let .hello(signed) = connected.socket.sent[0] else {
+    Issue.record("The link says hello first")
+    return
+  }
+  #expect(try ServerHello.open(signed, publicKey: connected.mac.publicIdentity.publicKey).features == ["chat"])
+  #expect(link.drainChat(bytes: 100).chat.state == .connecting)
+  let welcome = ServerFrame.welcome(protocolVersion: 1, features: ["chat"], run: UUID(), keys: [], peers: [], admin: false)
+  try connected.socket.deliver(welcome)
+  try await eventually { link.drainChat(bytes: 0).chat.state == .connected }
+
+  // Frames wait as lines, and a long one comes in pieces.
+  connected.socket.deliver(text: read)
+  connected.socket.deliver(text: read.replacingOccurrences(of: ",", with: ",\n"))
+  try await eventually { link.drainChat(bytes: 0).more }
+  try await Task.sleep(for: .milliseconds(100))
+  let first = link.drainChat(bytes: 20)
+  let rest = link.drainChat(bytes: 1000)
+  #expect(first.more && first.chat.frames.count == 20 && !rest.more && first.chat.run == rest.chat.run)
+  #expect(String(decoding: first.chat.frames + rest.chat.frames, as: UTF8.self) == read + "\n" + read.replacingOccurrences(of: ",", with: ", ") + "\n")
+
+  // Only chat goes out this way.
+  #expect(link.send(chat: read) && !link.send(chat: #"{"type":"leave"}"#) && !link.send(chat: "no"))
+  #expect(connected.socket.sent.last == .unknown("chat"))
+
+  // What waited on a dropped connection goes with it: the next run starts over.
+  connected.socket.deliver(text: read)
+  connected.socket.end(code: 1006)
+  try await eventually { connected.sockets.all.count == 3 }
+  try connected.socket.deliver(welcome)
+  try await eventually { link.drainChat(bytes: 0).chat.state == .connected }
+  let next = link.drainChat(bytes: 1000)
+  #expect(next.chat.frames.isEmpty && next.chat.run != first.chat.run)
 }
 
 @Test func aPrivateAddressPinsTheWholeHashAndAnotherKeyIsFinal() async throws {

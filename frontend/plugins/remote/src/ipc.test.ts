@@ -15,6 +15,7 @@
 import type { IpcMainInvokeEvent } from 'electron';
 import { expect, it, vi } from 'vitest';
 import { RemoteInvites, registerRemoteIpc, signInPage, type RemoteMainHost } from './main';
+import { NO_CHAT } from './chat';
 import { createRemoteBridge } from './preload';
 
 const DEVICE = '0F8FAD5B-D9CB-469F-A165-70867728950E';
@@ -28,14 +29,15 @@ function connect(signInServer?: string, signInKey: unknown = KEY) {
   const invites = new RemoteInvites();
   const openHost = vi.fn<Parameters<RemoteMainHost['openHost']>, ReturnType<RemoteMainHost['openHost']>>(async () => undefined);
   const openBrowser = vi.fn<Parameters<RemoteMainHost['openBrowser']>, ReturnType<RemoteMainHost['openBrowser']>>(async () => undefined);
-  registerRemoteIpc({ ipc: { handle: (channel, handler) => { handlers.set(channel, handler); } }, invites, helper, openHost, signInServer, openBrowser });
-  const heard = new Map<string, () => void>();
+  const chat = { snapshot: vi.fn(() => ({ number: 0, state: NO_CHAT })), act: vi.fn(async () => undefined), discard: vi.fn(), hint: vi.fn(async () => undefined) };
+  registerRemoteIpc({ ipc: { handle: (channel, handler) => { handlers.set(channel, handler); } }, invites, helper, openHost, signInServer, openBrowser, chat });
+  const heard = new Map<string, unknown>();
   const bridge = createRemoteBridge({ invoke: async (channel, ...args: unknown[]) => {
     const handler = handlers.get(channel);
     if (!handler) throw new Error(`Unregistered Remote channel: ${channel}`);
     return handler({} as IpcMainInvokeEvent, ...args);
   }, subscribe: (channel, callback) => { heard.set(channel, callback); return () => heard.delete(channel); } });
-  return { bridge, helper, invites, heard, openHost, openBrowser };
+  return { bridge, helper, invites, heard, openHost, openBrowser, chat };
 }
 
 it('opens the sign-in page for this Mac’s key, only when there’s a server to sign in to', async () => {
@@ -165,4 +167,20 @@ it('opens a window only onto a task host of this Mac’s account, and only while
     await expect(bridge.openRemoteHost(other), other).rejects.toThrow('Invalid Remote server request.');
   }
   expect(openHost).toHaveBeenCalledOnce();
+});
+
+it('turns chat on with this server, and hands the window’s part to the feed', async () => {
+  const { bridge, helper, chat } = connect();
+  await bridge.turnChat(true);
+  expect(helper).toHaveBeenLastCalledWith('serverChat', { on: true });
+  expect(chat.hint).toHaveBeenCalledOnce();
+  // Another server starts without chat.
+  await bridge.setRemoteServer(null);
+  expect(chat.hint).toHaveBeenCalledTimes(2);
+  await expect(bridge.turnChat('yes' as never)).rejects.toThrow('Invalid Remote server request.');
+  expect(await bridge.getChat()).toEqual({ number: 0, state: NO_CHAT });
+  await bridge.chat({ kind: 'find', query: 'jane' });
+  expect(chat.act).toHaveBeenCalledWith({ kind: 'find', query: 'jane' });
+  await bridge.discardChatMessage(DEVICE);
+  expect(chat.discard).toHaveBeenCalledWith(DEVICE);
 });

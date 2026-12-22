@@ -18,7 +18,7 @@ import { Dialog } from './primitives';
 import { settingsRoute } from './routes';
 
 // A Mac working on its Cloud host is a client of your account: it joined as this computer, by its own name.
-const host = (): RemoteHost => ({
+export const remoteHost = (): RemoteHost => ({
   bridge: window.bridge,
   macName: () => isClientWindow() ? window.bridge.computerName() : window.bridge.readCompanion().then(view => view.macName),
   openIPhoneAccess: () => { window.location.hash = settingsRoute('remote-access'); },
@@ -30,5 +30,5 @@ const host = (): RemoteHost => ({
 
 /** Settings → Remote server: the Mac joins its own Shifting Remote server, which the plugin draws. */
 export default function RemoteServerPage() {
-  return <RemoteServerSettings host={host()} />;
+  return <RemoteServerSettings host={remoteHost()} />;
 }

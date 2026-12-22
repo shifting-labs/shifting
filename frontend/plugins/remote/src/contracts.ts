@@ -11,6 +11,9 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import type { ChatAction, ChatSnapshot, ChatUpdate } from './chat';
+
+export * from './chat';
 
 export type RemoteDeviceKind = 'mac' | 'host' | 'client' | 'phone';
 
@@ -20,6 +23,8 @@ export type RemoteDeviceKind = 'mac' | 'host' | 'client' | 'phone';
  */
 export type RemoteAccount = {
   email: string;
+  /** Who this person is on GitHub, which chat needs; left out until an admin says it. */
+  github?: RemoteGitHubUser;
   admin: boolean;
   /** `confirmed` once the asking device's person says the digits match; only then may this Mac approve it. */
   waiting: { deviceID: string; name: string; kind: RemoteDeviceKind; askedAt: number; expiresAt: number; address?: string; digits?: string; confirmed: boolean }[];
@@ -60,6 +65,8 @@ export type RemoteServerStatus = {
   confirmed?: boolean;
   nextTryAt?: number;
   closeCode?: number;
+  /** This Mac asked its server for chat. */
+  chat?: boolean;
   account?: RemoteAccount;
   people?: RemotePeople;
   /** The invite this Mac made last, with its link; the server keeps only its hash. */
@@ -106,6 +113,17 @@ export type RemoteBridge = {
   remoteSignInServer: () => Promise<string | null>;
   /** Opens that server's sign-in page in the browser; the link it hands back comes in as an invite. */
   signInToRemote: () => Promise<void>;
+  /** Chat as this Mac holds it now; `onChat` says what happens after it. */
+  getChat: () => Promise<ChatSnapshot>;
+  onChat: (callback: (update: ChatUpdate) => void) => () => void;
+  /** Chat on or off with the current server. */
+  turnChat: (on: boolean) => Promise<RemoteServerStatus | null>;
+  /** One thing to ask the server for, which comes back through `onChat`; fails while chat isn't connected, but for a message, which waits. */
+  chat: (action: ChatAction) => Promise<void>;
+  /** Drops a message that didn't go. */
+  discardChatMessage: (id: string) => Promise<void>;
+  /** The conversation a clicked notification opens. */
+  onOpenChat: (callback: (conversation: string) => void) => () => void;
 };
 
 export const HOST = /^[a-z0-9.-]+(:[0-9]{1,5})?$/;

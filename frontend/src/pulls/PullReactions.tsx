@@ -196,7 +196,8 @@ export function Reactions({ reactions, reaction }: {
   {reaction?.error && <span className="pr-reaction-error" role="alert">{reaction.error}</span>}</div>;
 }
 
-const REACTION_CHOICES = [
+/** GitHub's reactions, as its name, emoji and words. */
+export const REACTION_CHOICES = [
   ['+1', '👍', 'thumbs up'],
   ['-1', '👎', 'thumbs down'],
   ['laugh', '😄', 'laugh'],

@@ -54,7 +54,8 @@ describe('a client’s link', () => {
     const child = Object.assign(new EventEmitter(), { stdin: new PassThrough(), stdout: new PassThrough(), stderr: new PassThrough(), kill: vi.fn() });
     const launch = vi.fn(() => child) as unknown as typeof spawn;
     const place = path.join(folder(), 'link');
-    const link = new ClientLink('/client-link', place, 'c2VhbGVk', launch);
+    const chat = vi.fn();
+    const link = new ClientLink('/client-link', place, 'c2VhbGVk', chat, launch);
     expect(fs.statSync(place).mode & 0o777).toBe(0o700);
     const host = 'A3A3A3A3-0000-4000-8000-000000000001';
     // The helper answers each request as it comes: the status a test puts in, and the host on the server for the forwarder's look.
@@ -80,6 +81,8 @@ describe('a client’s link', () => {
     expect(link.forwarder.host).toBe(host);
     expect(launch).toHaveBeenCalledWith('/client-link', [], { stdio: 'pipe',
       env: expect.objectContaining({ SHIFTING_CLIENT_LINK_DIR: place, SHIFTING_CLIENT_LINK_KEY: 'c2VhbGVk' }) });
+    child.stdout.write('{"version":1,"event":"chatChanged"}\n');
+    expect(chat).toHaveBeenCalledOnce();
     // Removed, it calls no host.
     await answer({ host: 'shifting.example.com', state: 'removed', joining: null });
     expect(link.forwarder.host).toBe('');

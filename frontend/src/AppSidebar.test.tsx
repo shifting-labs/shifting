@@ -94,8 +94,8 @@ describe('workspace bar', () => {
 });
 
 describe('places in the column', () => {
-  it('lists Home, Workspaces, Recent, Pull requests, Work items, Circles and Calendar in that order, with you below', () => {
-    expect(navLabels(column('home'), 'Places')).toEqual(['Home', 'Workspaces', 'Recent', 'Pull requests', 'Work items', 'Circles', 'Calendar']);
+  it('lists Home, Workspaces, Recent, Pull requests, Work items, Circles, Calendar and Chats in that order, with you below', () => {
+    expect(navLabels(column('home'), 'Places')).toEqual(['Home', 'Workspaces', 'Recent', 'Pull requests', 'Work items', 'Circles', 'Calendar', 'Chats']);
     expect(navLabels(column('pulls', { githubConnected: false }), 'Places')).toEqual(['Workspaces', 'Recent', 'Pull requests', 'Work items', 'Circles', 'Calendar']);
     // Usage, Resources and Settings live in your menu; the column keeps only you at its foot.
     expect(navLabels(column('home'), 'Tools')).toEqual(['Account']);
@@ -107,8 +107,9 @@ describe('places in the column', () => {
     expect(column('home')).toContain('aria-label="Workspaces" title="Workspaces (⌘2)"');
     expect(column('home', { githubConnected: false })).toContain('aria-label="Workspaces" title="Workspaces (⌘1)"');
     expect(column('home', { jiraConnected: true, googleConnected: true })).toContain('aria-label="Gmail" title="Gmail (⌘9)"');
+    expect(column('home')).toContain('aria-label="Chats" title="Chats (⌘8)"');
     expect(railPlaces({ githubConnected: true, jiraConnected: true, googleConnected: true }).map(place => place.page))
-      .toEqual(['home', 'workspaces', 'recent', 'pulls', 'work-items', 'teams', 'calendar', 'jira', 'gmail']);
+      .toEqual(['home', 'workspaces', 'recent', 'pulls', 'work-items', 'teams', 'calendar', 'jira', 'gmail', 'chats']);
   });
 
   it('names the place under a web page for its way back, and Shifting for a page with no place of its own', () => {
@@ -134,7 +135,7 @@ describe('places in the column', () => {
     expect(navLabels(column('home'), 'Places')).not.toContain('Gmail');
     const signedIn = column('gmail', { googleConnected: true });
     // Google calendars show in the Calendar, so Gmail is the one Google place.
-    expect(navLabels(signedIn, 'Places').at(-1)).toBe('Gmail');
+    expect(navLabels(signedIn, 'Places').at(-2)).toBe('Gmail');
     expect(navLabels(signedIn, 'Places')).not.toContain('Google Workspace');
     expect(signedIn).toContain('aria-label="Gmail" aria-current="page"');
   });

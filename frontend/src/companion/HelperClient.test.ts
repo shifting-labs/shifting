@@ -196,12 +196,16 @@ it('tells a link hint and a calls hint from an iCloud one', () => {
   client.onCloudChange = cloud;
   client.onLinkChange = link;
   client.onCallsChange = calls;
+  const chat = vi.fn();
+  client.onChatChange = chat;
   void client.request('checkConnection').catch(() => undefined);
   child.stdin.read();
   child.stdout.write('{"version":1,"event":"linkChanged"}\n');
   expect(link).toHaveBeenCalledOnce();
   child.stdout.write('{"version":1,"event":"callsChanged"}\n');
   expect(calls).toHaveBeenCalledOnce();
+  child.stdout.write('{"version":1,"event":"chatChanged"}\n');
+  expect(chat).toHaveBeenCalledOnce();
   expect(link).toHaveBeenCalledOnce();
   expect(cloud).not.toHaveBeenCalled();
   client.stop();

@@ -21,6 +21,8 @@ import BrowserRail from './BrowserRail';
 import { LeaveGroup, type BrowserGroup } from './BrowserGroup';
 import Toast from './Toast';
 import { useResizablePane } from './useResizablePane';
+import ChatsPage, { useOpenChat } from './chat/ChatsPage';
+import { CHAT_ROUTE } from './chat/model';
 import { placeLabel, RailPlaces, RailTools, railPlaces } from './RailPlaces';
 import FindBar from './FindBar';
 import { FocusBreakProvider } from './focus/FocusBreakProvider';
@@ -113,6 +115,7 @@ function pageFromRoute(hash: string): AppPage {
   if (hash.startsWith('#/teams?')) return 'teams';
   if (settingsLocationFromRoute(hash) !== null) return 'settings';
   if (conversationFromRoute(hash) !== undefined) return 'assistant';
+  if (CHAT_ROUTE.test(hash)) return 'chats';
   const match = /^#\/(home|work|work-items|recent|calendar|pulls|workspaces|teams|gmail)$/.exec(hash);
   return match ? match[1] as AppPage : 'home';
 }
@@ -138,6 +141,7 @@ export default function App() {
 
 function AppContent() {
   const [status, setStatus] = useState<Status>('checking');
+  useOpenChat();
   const [setup, setSetup] = useState<SetupPreferencesDto | null>(null);
   const [hostingConnected, setHostingConnected] = useState(false);
   const [githubConnected, setGithubConnected] = useState(false);
@@ -1117,6 +1121,7 @@ function AppContent() {
           {page === 'jira' && <JiraScreen />}
           {page === 'gmail' && <GmailScreen askAbout={askAboutGoogle} askBlocked={googleWorkspaceIds?.length === 0 ? 'Add a workspace first' : undefined} />}
           {page === 'teams' && <TeamsPage />}
+          {page === 'chats' && <ChatsPage />}
           {page === 'assistant' && <AssistantPage notices={notices} chatEnabled={assistantAvailable} />}
           {page === 'pulls' && (
             <PullsScreen

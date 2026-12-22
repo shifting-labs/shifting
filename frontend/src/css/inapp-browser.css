@@ -473,6 +473,10 @@
 .browser-rail__places .app-sidebar__item > span:first-child { width: 18px; flex-basis: 18px; color: var(--foreground); }
 .browser-rail__tools { padding-top: var(--space-1); border-top: var(--divider-width) solid var(--border); }
 .browser-rail:not(.is-expanded) :is(.app-sidebar__label, .app-sidebar__meta, .app-sidebar__fold, .app-sidebar__badge, .app-sidebar__update-meta, .app-sidebar__update-error) { display: none; }
+/* A folded place still says how many wait, on its icon's corner. */
+.browser-rail:not(.is-expanded) .browser-rail__places .app-sidebar__item { position: relative; }
+.browser-rail:not(.is-expanded) .browser-rail__places .app-sidebar__badge { position: absolute; top: 0; right: 0; display: block; min-width: 16px; box-sizing: border-box; margin: 0; padding: 0 var(--space-1);
+  background: var(--primary); color: var(--primary-foreground); font-size: 10px; line-height: 16px; text-align: center; }
 .browser-rail:not(.is-expanded) .app-sidebar__item { height: 34px; justify-content: center; gap: 0; padding: 0; }
 .browser-rail__pages hr { border: 0; border-top: var(--divider-width) solid var(--border); margin: var(--space-1-5) var(--space-1); }
 .browser-rail__group { position: relative; display: flex; flex-direction: column; gap: var(--space-1); }

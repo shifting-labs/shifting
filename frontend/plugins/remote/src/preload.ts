@@ -16,7 +16,7 @@ import type { IpcRenderer } from 'electron';
 import type { RemoteBridge } from './contracts';
 
 /** `subscribe` hears what the main process sends on a channel, and returns how to stop. */
-export function createRemoteBridge(ipcRenderer: Pick<IpcRenderer, 'invoke'> & { subscribe: (channel: string, callback: () => void) => () => void }): RemoteBridge {
+export function createRemoteBridge(ipcRenderer: Pick<IpcRenderer, 'invoke'> & { subscribe: <T>(channel: string, callback: (payload: T) => void) => () => void }): RemoteBridge {
   return {
     remoteInviteWaiting: () => ipcRenderer.invoke('remote:invite-waiting'),
     takeRemoteInvite: () => ipcRenderer.invoke('remote:invite-take'),
@@ -32,5 +32,11 @@ export function createRemoteBridge(ipcRenderer: Pick<IpcRenderer, 'invoke'> & { 
     openRemoteHost: deviceID => ipcRenderer.invoke('remote:open-host', deviceID),
     remoteSignInServer: () => ipcRenderer.invoke('remote:sign-in-server'),
     signInToRemote: () => ipcRenderer.invoke('remote:sign-in'),
+    getChat: () => ipcRenderer.invoke('chat:get'),
+    onChat: callback => ipcRenderer.subscribe('chat:update', callback),
+    turnChat: on => ipcRenderer.invoke('chat:turn', on),
+    chat: action => ipcRenderer.invoke('chat:act', action),
+    discardChatMessage: id => ipcRenderer.invoke('chat:discard', id),
+    onOpenChat: callback => ipcRenderer.subscribe('chat:open', callback),
   };
 }

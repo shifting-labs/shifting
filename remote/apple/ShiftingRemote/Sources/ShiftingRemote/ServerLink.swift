@@ -184,6 +184,16 @@ public final class ServerLink: @unchecked Sendable {
   private var flowOf: [UUID: UUID] = [:]
   /// Pieces of calls, on a task host, or of their answers, on the computer that called, are waiting to be taken.
   private let onCalls: @Sendable () -> Void
+  /// The hello asks for chat, which this device then hears.
+  private var chat: Bool
+  /// Chat frames as the server wrote them, one a line, until the window takes them, and what they follow on from: each welcome, and
+  /// each time too many waited, starts a new run, after which the window asks the server for what it missed.
+  private var chatLines = Data()
+  private var chatRun: UUID?
+  /// The server speaks chat, as its welcome said.
+  private var chatSpoken = false
+  /// Chat frames wait to be taken, or chat connected or dropped.
+  private let onChat: @Sendable () -> Void
 
   /// One call's side of the server's mailbox: its pieces not delivered yet, and the pieces waiting for room behind them.
   private struct Flow {
@@ -197,6 +207,8 @@ public final class ServerLink: @unchecked Sendable {
   public static let callWindow = 2 * 1024 * 1024
   /// What waits to be taken, calls or answers; past this a piece is dropped, and whoever takes the rest fails its call at the gap.
   static let mostCallBytes = 16 * 1024 * 1024
+  /// What of chat waits to be taken, as with no window open; past this it's dropped for a new run.
+  static let mostChatBytes = 16 * 1024 * 1024
   /// How long a piece may wait for the other computer: a call is answered now or not at all.
   static let pieceLifetime: Int64 = 60000
   /// How long a piece may wait for room: a computer that takes nothing for this long is gone, and a task host's part can't hold its
@@ -204,7 +216,7 @@ public final class ServerLink: @unchecked Sendable {
   static let roomWait: TimeInterval = 20
 
   public init(host: String, name: String = "", kind: ServerAccount.Device.Kind = .mac, endpoint: URL? = nil, identity: DeviceIdentity, isMac: Bool, sealing: [SealingKeyPair], join: Join? = nil,
-              pin: String? = nil, root: Root? = nil,
+              pin: String? = nil, root: Root? = nil, chat: Bool = false,
               socket: @escaping @Sendable (URL, String?) -> any ServerSocket = { WebSocketTaskSocket(url: $0, pin: $1) },
               onInput: @escaping @Sendable () -> Void = {}, onState: @escaping @Sendable (State) -> Void = { _ in },
               onMessage: @escaping @Sendable (UUID, LinkMessage) -> Void = { _, _ in }, onReach: @escaping @Sendable (Set<UUID>) -> Void = { _ in },
@@ -213,7 +225,7 @@ public final class ServerLink: @unchecked Sendable {
               onAlertKinds: @escaping @Sendable ([SignedPayload]) -> Void = { _ in },
               onFollows: @escaping @Sendable ([SignedPayload]) -> Void = { _ in },
               onGrant: @escaping @Sendable (UUID, SignedPayload) -> Void = { _, _ in },
-              onCalls: @escaping @Sendable () -> Void = {})
+              onCalls: @escaping @Sendable () -> Void = {}, onChat: @escaping @Sendable () -> Void = {})
   {
     self.host = host
     self.name = name
@@ -225,6 +237,7 @@ public final class ServerLink: @unchecked Sendable {
     self.join = join
     self.pin = pin
     self.root = root
+    self.chat = chat
     socketFor = socket
     self.onInput = onInput
     self.onState = onState
@@ -236,6 +249,7 @@ public final class ServerLink: @unchecked Sendable {
     self.onFollows = onFollows
     self.onGrant = onGrant
     self.onCalls = onCalls
+    self.onChat = onChat
   }
 
   public func start() {
@@ -545,6 +559,55 @@ public final class ServerLink: @unchecked Sendable {
     }
   }
 
+  /// Chat on or off: the hello says it, so an open connection starts again.
+  public func update(chat on: Bool) {
+    queue.async { [self] in
+      guard on != chat else { return }
+      chat = on
+      guard socket != nil else { return }
+      drop()
+      connect()
+    }
+  }
+
+  /// Where chat stands, with at most `bytes` of what arrived; `more` says some still waits.
+  public func drainChat(bytes budget: Int) -> (chat: HelperChat, more: Bool) {
+    queue.sync {
+      let taken = Data(chatLines.prefix(budget))
+      chatLines = Data(chatLines.dropFirst(taken.count))
+      let state: HelperChat.State = !chat ? .off : !isConnected ? .connecting : chatSpoken ? .connected : .unsupported
+      return (HelperChat(state: state, run: chatRun, frames: taken), !chatLines.isEmpty)
+    }
+  }
+
+  /// Sends one chat frame as the window wrote it; false while chat isn't connected, and for anything that isn't chat.
+  public func send(chat text: String) -> Bool {
+    queue.sync {
+      guard chat, chatSpoken, isConnected, Self.isChat(text) else { return false }
+      write(text)
+      return true
+    }
+  }
+
+  private static func isChat(_ text: String) -> Bool {
+    (try? JSONDecoder().decode(ServerFrame.self, from: Data(text.utf8))) == .unknown("chat")
+  }
+
+  /// A chat frame waits as it came, for only the window reads it.
+  private func keep(chat text: String) {
+    guard chat else { return }
+    if chatLines.count + text.utf8.count > Self.mostChatBytes {
+      chatLines = Data()
+      chatRun = UUID()
+    }
+    let first = chatLines.isEmpty
+    // A line break in JSON stands between its parts, never inside a string.
+    chatLines.append(Data((text.replacingOccurrences(of: "\n", with: " ") + "\n").utf8))
+    if first {
+      onChat()
+    }
+  }
+
   /// How Apple reaches this phone's app, given to the server at each welcome and again when it changes. Never set on a Mac.
   public func update(pushToken token: ServerFrame.PushToken?) {
     queue.async { [self] in
@@ -816,7 +879,11 @@ public final class ServerLink: @unchecked Sendable {
         self.pin = seen
       }
       if let frame = try? JSONDecoder().decode(ServerFrame.self, from: Data(text.utf8)) {
-        handle(frame)
+        if frame == .unknown("chat") {
+          keep(chat: text)
+        } else {
+          handle(frame)
+        }
       }
       receive(current)
     case .failure:
@@ -840,7 +907,7 @@ public final class ServerLink: @unchecked Sendable {
   private func handle(_ frame: ServerFrame) {
     switch frame {
     case let .challenge(nonce):
-      guard let hello = try? ServerHello(server: host, deviceID: identity.id, nonce: nonce).signed(by: identity),
+      guard let hello = try? ServerHello(server: host, deviceID: identity.id, nonce: nonce, features: chat ? ["chat"] : []).signed(by: identity),
             let publicKey = try? identity.publicIdentity.publicKey else { return }
       switch join {
       case let .code(code, name): write(.join(code: code, name: name, kind: kind, publicKey: publicKey, hello: hello))
@@ -874,7 +941,7 @@ public final class ServerLink: @unchecked Sendable {
     case let .invited(email, code, expiresAt):
       invited = (email, code, expiresAt)
       onState(state)
-    case let .welcome(_, _, run, keys, peers, admin):
+    case let .welcome(_, features, run, keys, peers, admin):
       lostRun = self.run.map { $0 != run } ?? false
       self.run = run
       // A device that joined with a code is its account's first device.
@@ -885,6 +952,9 @@ public final class ServerLink: @unchecked Sendable {
       asked = nil
       attempts = 0
       presence = Dictionary(peers.map { ($0.deviceID, $0) }, uniquingKeysWith: { $1 })
+      chatSpoken = features.contains("chat")
+      chatLines = Data()
+      chatRun = UUID()
       set(.connected(admin: admin))
       keys.forEach(take(note:))
       membersSentAt.removeAll()
@@ -1146,7 +1216,11 @@ public final class ServerLink: @unchecked Sendable {
   }
 
   private func write(_ frame: ServerFrame) {
-    guard let socket, let text = Self.text(frame) else { return }
+    Self.text(frame).map(write)
+  }
+
+  private func write(_ text: String) {
+    guard let socket else { return }
     let current = generation
     socket.send(text) { [weak self] error in
       guard error != nil, let self else { return }
@@ -1241,6 +1315,9 @@ public final class ServerLink: @unchecked Sendable {
     state = new
     onState(new)
     updateReach()
+    if chat {
+      onChat()
+    }
   }
 
   private static func text(_ frame: ServerFrame) -> String? {

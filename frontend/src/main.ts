@@ -47,7 +47,7 @@ import { AGY_INSTALL_COMMAND } from './settings/model';
 import { isAssistantShortcut, isNextTaskShortcut, isStarredShortcut } from './assistantShortcut';
 import { APP_NAVIGATION_SHORTCUTS, type AppNavigationTarget } from './appNavigation';
 import { registerGoogleIpc } from '@shifting/google/main';
-import { RemoteInvites, registerRemoteIpc } from '@shifting/remote/main';
+import { RemoteInvites, registerRemoteIpc, type RemoteOperation } from '@shifting/remote/main';
 import type { RemoteServerStatus } from '@shifting/remote/contracts';
 import { CloudHostWindows } from './cloudHostWindow';
 import { HostStatus } from './hostStatus';
@@ -121,7 +121,8 @@ import { AgentSubscriptions } from './agents/subscriptions';
 import { parseRunningTasks, runningTaskQueries } from './agents/runningTaskModel';
 import { CodeTerminals, parseTerminalLaunch, terminalEnvironment } from './terminals';
 import { Dictation } from './dictation/dictation';
-import { HelperClient } from './companion/HelperClient';
+import { HelperClient, type HelperReply } from './companion/HelperClient';
+import { startChat } from './chat/chatMain';
 import { isLidClosedMode, parseLidClosedStatus } from './settings/lidClosedModel';
 import { CompanionHost, hardwareModel, type MacFacts } from './companion/CompanionHost';
 import { PairingApprovalPrompt } from './companion/PairingApprovalPrompt';
@@ -162,6 +163,7 @@ import type {
   WatchRepositoryCommand,
   WatchRepositoryTopology,
   WindowState,
+  WorkspaceDto,
 } from './types';
 import {
   backendBase,
@@ -943,13 +945,22 @@ async function startClientLink(helper: string | null): Promise<void> {
         : 'Shifting can’t reach this computer’s key store. Open Shifting again once you’re signed in.';
       return;
     }
-    clientLink = new ClientLink(helper, path.join(app.getPath('userData'), 'link'), key);
+    clientLink = new ClientLink(helper, path.join(app.getPath('userData'), 'link'), key, () => void chatFeed.hint());
     setBackendUrl(await clientLink.forwarder.listen());
+    void chatFeed.hint();
   }
   catch (error) {
     clientLinkFailure = `This computer’s keys don’t open: ${error instanceof Error ? error.message : String(error)}`;
   }
 }
+
+/** The helper that keeps this Mac's server connection: a client's own link, or else the iPhone connection helper. */
+function remoteHelper(operation: RemoteOperation, payload?: object): Promise<HelperReply> {
+  return workRuns !== 'host' ? companionHelper.request(operation, payload)
+    : clientLink?.request(operation, payload) ?? Promise.reject(new Error(clientLinkFailure ?? 'This computer’s link to your server isn’t running.'));
+}
+const chatFeed = startChat({ helper: remoteHelper, workspaces: () => backendJson<WorkspaceDto[]>(`${backendBase()}/api/workspaces`), window: () => mainWindow, reveal: revealWindow });
+companionHelper.onChatChange = () => void chatFeed.hint();
 
 const agentSubscriptions = new AgentSubscriptions((taskId, after, signal) => fetch(
   taskUrl(taskId, '/stream')
@@ -2698,10 +2709,7 @@ function registerIpc(): void {
     if (part === 'editor' && ideViews.processIds().length > 0) throw new Error('Close the editor first: it runs from this part.');
     return removePart(part);
   });
-  registerRemoteIpc({ ipc: ipcMain, invites: remoteInvites,
-    // A client joins your server through its own link; a Mac through its iPhone connection helper.
-    helper: (operation, payload) => workRuns !== 'host' ? companionHelper.request(operation, payload)
-      : clientLink?.request(operation, payload) ?? Promise.reject(new Error(clientLinkFailure ?? 'This computer’s link to your server isn’t running.')),
+  registerRemoteIpc({ ipc: ipcMain, invites: remoteInvites, helper: remoteHelper, chat: chatFeed,
     openHost: host => cloudHostWindows.show(host),
     // ponytail: only a test server until the hosted one has its address, which becomes the default here.
     signInServer: process.env.SHIFTING_REMOTE_SIGN_IN?.trim().toLowerCase(),
@@ -3035,6 +3043,8 @@ function startBackendServices(): void {
   appNotices.start();
   // A client of a Cloud host reads no Slack of its own: the host does.
   if (!isClient) slackGroup.start();
+  // A Cloud host's window leaves chat to the Mac app that opened it.
+  if (clientHost === null) void chatFeed.hint();
   refreshDashboardInBackground();
   void pollPrNotifications();
   prNotificationTimer = setInterval(() => { void pollPrNotifications(); }, 5_000);
@@ -3154,6 +3164,7 @@ app.on('before-quit', () => {
   slackGroup.dispose();
   browserTabs.dispose();
   clearInterval(hostStatusTimer);
+  chatFeed.close();
   killBackend();
   cloudHostWindows.close();
   clientLink?.close();

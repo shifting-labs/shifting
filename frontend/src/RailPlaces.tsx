@@ -12,11 +12,13 @@
  * limitations under the License.
  */
 import { useContext, useState, type ReactNode } from 'react';
-import { Calendar, CircleDot, FolderGit2, GitPullRequest, History, House, Mail, Users } from 'lucide-react';
+import { Calendar, CircleDot, FolderGit2, GitPullRequest, History, House, Mail, MessageSquare, Users } from 'lucide-react';
 import { JiraIcon } from '@shifting/jira/renderer';
 import type { AppPage } from './AppSidebar';
 import { NavRow } from './NavRow';
 import { AccountButton } from './AccountMenu';
+import { useChat } from './chat/chatStore';
+import { waitingCount } from './chat/model';
 import UpdateButton from './updates/UpdateButton';
 import { ClientHostContext, isClientWindow, isMacHostWindow } from './clientWindow';
 import { CloudMark } from './CloudMark';
@@ -52,6 +54,8 @@ export function railPlaces(flags: PlaceFlags): Place[] {
     { page: 'calendar', label: 'Calendar', glyph: icon(Calendar) },
     flags.jiraConnected && { page: 'jira', label: 'Jira', glyph: <JiraIcon size={18} /> },
     flags.googleConnected && { page: 'gmail', label: 'Gmail', glyph: icon(Mail) },
+    // Last, so the places above keep their shortcuts. The Mac app keeps the chat, so its window onto a Cloud host has none.
+    flags.githubConnected && !isMacHostWindow() && { page: 'chats', label: 'Chats', glyph: icon(MessageSquare) },
   ];
   return places.filter(place => place !== false);
 }
@@ -91,11 +95,12 @@ function HostCard() {
 /** Where you can go in the app, at the top of the column beside the sidebar. */
 export function RailPlaces(props: PlaceProps & PlaceFlags) {
   const host = useCloudHost();
+  const waiting = useChat(waitingCount);
   return (
     <nav className="app-sidebar__nav browser-rail__places" aria-label="Places">
       {isClientWindow() && <HostCard />}
       {railPlaces(props).map(({ page, label, glyph }, index) =>
-        <NavRow key={page} label={label} icon={glyph} active={props.current === page}
+        <NavRow key={page} label={label} icon={glyph} active={props.current === page} badge={page === 'chats' && waiting > 0 ? { count: waiting, label: `${waiting} waiting` } : undefined}
           title={index < 9 ? `${label} (⌘${index + 1})` : label} onClick={() => props.onNavigate(page)} />)}
       {host !== null && <>
         <div className="browser-rail__label">On your server</div>

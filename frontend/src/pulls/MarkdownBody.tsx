@@ -15,7 +15,7 @@ import { useHostingPresentation } from './PullRequestWorkspace';
 import { shortSha } from '@shifting/ui/displayText';
 import hljs from './highlight';
 import { ArrowUpRight, CircleDot, GitPullRequest, Info, Lightbulb, MessageSquareWarning, OctagonAlert, TriangleAlert, type LucideIcon } from 'lucide-react';
-import { Fragment, useCallback, useEffect, useId, useMemo, useState, type ChangeEvent, type MouseEvent, type ReactNode } from 'react';
+import { createContext, Fragment, useCallback, useContext, useEffect, useId, useMemo, useState, type ChangeEvent, type MouseEvent, type ReactNode } from 'react';
 import { once } from '../dataCache';
 import {
   openGitHubReference,
@@ -621,12 +621,12 @@ export function inline(
       if (!href || !src) return <span key={key}>{linkedImage[1]} ({linkDestination(linkedImage[2])})</span>;
       return <a className="md-image-link" key={key} href={href} onClick={event => {
         event.preventDefault(); void openMarkdownLink(href, resolveWebLink);
-      }}><img src={src} alt={linkedImage[1]} /></a>;
+      }}><Picture src={src} alt={linkedImage[1]} linked /></a>;
     }
     const image = part.match(IMAGE);
     if (image) {
       const src = resolveWebLink === undefined ? linkDestination(image[2]) : resolveWebLink(linkDestination(image[2]));
-      return src ? <img className="md-image" key={key} src={src} alt={image[1]} /> : <span key={key}>{image[1]} ({linkDestination(image[2])})</span>;
+      return src ? <Picture key={key} src={src} alt={image[1]} /> : <span key={key}>{image[1]} ({linkDestination(image[2])})</span>;
     }
     if ((part.startsWith('**') && part.endsWith('**')) || (part.startsWith('__') && part.endsWith('__'))) return <strong key={key}>{inline(part.slice(2, -2), `${key}-strong`, definitions, repository, agent, resolveWebLink)}</strong>;
     if ((part.startsWith('_') && part.endsWith('_')) || (part.startsWith('*') && part.endsWith('*'))) return <em key={key}>{inline(part.slice(1, -1), `${key}-em`, definitions, repository, agent, resolveWebLink)}</em>;
@@ -1002,7 +1002,15 @@ function SuggestedChange({ base, text }: { base: SuggestionBase; text: string })
   );
 }
 
-export default function MarkdownBody({ body, className = '', repository, resolveWebLink, suggestion, onTaskToggle, tasksDisabled = false }: {
+const PicturesAsLinks = createContext(false);
+
+function Picture({ src, alt, linked = false }: { src: string; alt: string; linked?: boolean }) {
+  if (!useContext(PicturesAsLinks)) return <img className={linked ? undefined : 'md-image'} src={src} alt={alt} />;
+  if (linked) return <>{alt || src}</>;
+  return <a href={src} onClick={event => { event.preventDefault(); void openMarkdownLink(src); }}>{alt || src}</a>;
+}
+
+export default function MarkdownBody({ body, className = '', repository, resolveWebLink, suggestion, onTaskToggle, tasksDisabled = false, typed = false }: {
   body: string;
   className?: string;
   repository?: string;
@@ -1012,6 +1020,8 @@ export default function MarkdownBody({ body, className = '', repository, resolve
   suggestion?: SuggestionBase;
   onTaskToggle?: (taskIndex: number, checked: boolean) => void;
   tasksDisabled?: boolean;
+  /** Words from a chat: `List<String>` stays as typed instead of reading as HTML, and a picture is a link, since loading it would tell its server who read them. */
+  typed?: boolean;
 }) {
   const { server, repository: workspaceRepository } = useHostingPresentation();
   const hostingLink = useMemo<WebLinkResolver | undefined>(() => server?.provider !== 'GITLAB' ? undefined : href => {
@@ -1036,13 +1046,13 @@ export default function MarkdownBody({ body, className = '', repository, resolve
   // Parsing and highlighting cost far more than the render, and a long thread re-renders on every keystroke and poll.
   const blocks = useMemo(() => {
     const document = extractHttpLinkDefinitions(fenceIndentedCode(body));
-    return <MarkdownBlocks markdown={htmlToMarkdown(document.body)} definitions={document.definitions} repository={referenceRepository} resolveWebLink={resolveWebLink}
+    return <MarkdownBlocks markdown={typed ? document.body : htmlToMarkdown(document.body)} definitions={document.definitions} repository={referenceRepository} resolveWebLink={resolveWebLink}
       suggestion={suggestionKey === undefined ? undefined : JSON.parse(suggestionKey) as SuggestionBase}
       tasksInteractive={tasksInteractive} tasksDisabled={tasksDisabled} />;
-  }, [body, referenceRepository, resolveWebLink, suggestionKey, tasksInteractive, tasksDisabled]);
+  }, [body, typed, referenceRepository, resolveWebLink, suggestionKey, tasksInteractive, tasksDisabled]);
   return (
     <div className={`markdown-body ${className}`.trim()} onChange={toggleTask}>
-      {blocks}
+      <PicturesAsLinks.Provider value={typed}>{blocks}</PicturesAsLinks.Provider>
     </div>
   );
 }

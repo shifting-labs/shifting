@@ -723,3 +723,15 @@ describe('ordinary web links', () => {
     expect(html).not.toContain('https://github.com/example/project/issues/7');
   });
 });
+
+describe('words typed in a chat', () => {
+  it('keeps what reads as HTML, and loads no picture', () => {
+    const html = renderToStaticMarkup(<MarkdownBody typed body={'Use `List` or List<String> and <T>.\nThen <img src="https://pixel.example.com/a.png">\n\n'
+      + '![Chart](https://pixel.example.com/b.png) [![](https://pixel.example.com/c.png)](https://example.com/)'} />);
+    expect(html.replace(/<[^>]+>/g, '')).toContain('List&lt;String&gt; and &lt;T&gt;');
+    expect(html).not.toContain('<img');
+    expect(html).toContain('<a href="https://pixel.example.com/b.png">Chart</a>');
+    // Elsewhere pictures still show.
+    expect(renderToStaticMarkup(<MarkdownBody body="![Chart](https://example.com/b.png)" />)).toContain('<img');
+  });
+});

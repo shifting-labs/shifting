@@ -1,0 +1,104 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+import { readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { expect, it } from 'vitest';
+import { applyChat, checkedChatAction, NO_CHAT, receivedChat, type ChatEvent, type ChatMessage, type ChatState } from './chat';
+
+const TALK = '3f2504e0-4f89-41d3-9a0c-0305e82c3310';
+const JANE = { id: 1002, login: 'jane-example' };
+const SAM = { id: 1003, login: 'sam-example' };
+const id = (number: number) => `3f2504e0-4f89-41d3-9a0c-${String(number).padStart(12, '0')}`;
+const message = (number: number, change = number, more: Partial<ChatMessage> = {}): ChatMessage =>
+  ({ id: id(number), number, change, from: SAM, text: `Message ${number}`, sentAt: 1_000 + number, deleted: false, reactions: [], ...more });
+const talk = (more: object = {}): ChatEvent => ({ kind: 'conversation', id: TALK, status: 'open', members: [{ github: JANE, read: 0 }, { github: SAM }], unread: 0, muted: false, ...more });
+const page = (messages: ChatMessage[], gap = false): ChatEvent => ({ kind: 'messages', conversation: TALK, messages, gap });
+const apply = (state: ChatState, ...events: ChatEvent[]) => events.reduce(applyChat, state);
+const numbers = (state: ChatState) => state.conversations[TALK].messages.map(each => each.number);
+/** Caught up with messages 11 to 60, of a longer conversation. */
+const started = apply(NO_CHAT, { kind: 'link', link: 'connected' }, { kind: 'run' }, talk(), page(Array.from({ length: 50 }, (_, index) => message(index + 11)), true), { kind: 'caughtUp' });
+
+it('reads every example of the protocol, and sends only what the server takes', () => {
+  const folder = path.resolve(__dirname, '../../../../remote/protocol/examples/chat');
+  const fromServer = ['found', 'state', 'conversation', 'messages', 'caughtUp'];
+  const names = readdirSync(folder).map(name => name.replace('.json', ''));
+  expect(names).toEqual(expect.arrayContaining([...fromServer, 'send', 'catchUp']));
+  for (const name of names) {
+    const { frame } = JSON.parse(readFileSync(path.join(folder, `${name}.json`), 'utf8')) as { frame: { kind: string } };
+    const read = fromServer.includes(name) ? receivedChat(frame) : checkedChatAction(frame);
+    // Main itself says what this Mac works in and holds, so the window can't.
+    if (['repositories', 'catchUp'].includes(name)) expect(read, name).toBeNull();
+    else expect(JSON.stringify(read).toLowerCase().length, name).toBe(JSON.stringify(frame).length);
+  }
+  // A field a later server adds is left out; one missing or of another kind drops the frame.
+  expect(receivedChat({ kind: 'caughtUp', later: 1 })).toEqual({ kind: 'caughtUp' });
+  for (const odd of [null, 'caughtUp', { kind: 'typing' }, { kind: 'constructor' }, { kind: 'conversation', id: TALK }, { kind: 'found', query: 'jane', people: [{ github: JANE }] }]) {
+    expect(receivedChat(odd), JSON.stringify(odd)).toBeNull();
+  }
+  const send = { kind: 'send', id: id(1), conversation: TALK, text: 'Hi' };
+  expect(checkedChatAction({ ...send, text: 'Two\nlines\tand 👍' })).not.toBeNull();
+  for (const refused of [{ ...send, githubID: 1003 }, { kind: 'send', id: id(1), text: 'Hi' }, { ...send, text: ' \n' }, { ...send, text: 'a'.repeat(8001) }, { ...send, text: 'be\u0007ep' },
+    { ...send, text: '\ud83d' }, { ...send, id: 'one' }, { ...send, later: 1 }, { kind: 'ask', githubID: 0 }, { kind: 'ask', githubID: 1003, note: '' }, { kind: 'read', conversation: TALK, number: 0 },
+    { kind: 'find', query: 'a b' }, { kind: 'react', id: id(1), emoji: '👍 ', on: true }, { kind: 'settings', privacy: { messages: 'shared', requests: 'friends', findable: true, receipts: true },
+      notifications: { direct: true, showText: false } }]) {
+    expect(checkedChatAction(refused), JSON.stringify(refused)).toBeNull();
+  }
+});
+
+it('keeps messages in order, each as its latest change left it', () => {
+  const later = apply(started, page([message(62, 62)]), page([message(61, 61)]), page([message(20, 64, { text: 'Edited' })]), page([message(20, 63, { text: 'Older words' })]));
+  expect(numbers(later).slice(-3)).toEqual([60, 61, 62]);
+  expect(later.conversations[TALK].messages.find(each => each.number === 20)?.text).toBe('Edited');
+  expect(later.conversations[TALK].change).toBe(64);
+});
+
+it('puts an older page before what it holds, and leaves out news of a message it doesn’t hold', () => {
+  // Message 3 changed while its page is asked for: without the ones between, it would hide that they're missing.
+  const asked = apply(started, { kind: 'loading', conversation: TALK }, page([message(3, 61, { text: 'Edited' })]));
+  expect(numbers(asked)[0]).toBe(11);
+  expect(asked.conversations[TALK]).toMatchObject({ loading: true, whole: false, change: 61 });
+  const answered = apply(asked, page([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(number => message(number, number === 3 ? 61 : number))));
+  expect(numbers(answered)).toHaveLength(60);
+  expect(answered.conversations[TALK]).toMatchObject({ loading: false, whole: true });
+});
+
+it('catches up from the last change it surely holds', () => {
+  // Message 70 comes before the server got to what was missed, and the connection drops again.
+  const cut = apply(started, { kind: 'run' }, talk(), page([message(70, 70)]));
+  expect(cut.conversations[TALK].change).toBe(60);
+  const caught = apply(cut, { kind: 'run' }, talk(), page([message(5, 66, { text: 'Edited' }), message(61, 61), message(70, 70)]), { kind: 'caughtUp' });
+  expect(numbers(caught).slice(0, 1)).toEqual([11]);
+  expect(numbers(caught).slice(-3)).toEqual([60, 61, 70]);
+  expect(caught.conversations[TALK].change).toBe(70);
+  // Too much missed: what's held before the newest page goes, since the ones between aren't there.
+  const far = apply(started, { kind: 'run' }, talk(), page(Array.from({ length: 50 }, (_, index) => message(index + 101)), true), { kind: 'caughtUp' });
+  expect(numbers(far)[0]).toBe(101);
+  // One the server no longer lists is gone, as is one hidden here or on another device.
+  expect(apply(started, { kind: 'run' }, { kind: 'caughtUp' }).conversations).toEqual({});
+  expect(apply(started, talk({ status: 'hidden' })).conversations).toEqual({});
+});
+
+it('holds a message until the server sends it back', () => {
+  const sending = apply(started, { kind: 'sending', message: { id: id(61), conversation: TALK, text: 'Hi', sentAt: 1 } });
+  expect(sending.outbox).toHaveLength(1);
+  const unsent = apply(sending, { kind: 'unsent', id: id(61) });
+  expect(unsent.outbox[0].unsent).toBe(true);
+  // Trying again starts the wait again.
+  expect(apply(unsent, { kind: 'sending', message: { id: id(61), conversation: TALK, text: 'Hi', sentAt: 1 } }).outbox).toEqual(sending.outbox);
+  expect(apply(unsent, { kind: 'discard', id: id(61) }).outbox).toEqual([]);
+  const echoed = apply(sending, page([message(61, 61, { from: JANE, text: 'Hi' })]));
+  expect(echoed.outbox).toEqual([]);
+  expect(numbers(echoed).at(-1)).toBe(61);
+  expect(apply(echoed, { kind: 'link', link: 'off' })).toEqual({ ...NO_CHAT, link: 'off' });
+});

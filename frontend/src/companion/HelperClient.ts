@@ -19,11 +19,11 @@ export const FRAME_BYTES = 512 * 1024;
 export type HelperOperation = 'checkConnection' | 'identity' | 'createInvitation' | 'synchronize' | 'publishStatus' | 'publishReceipts' | 'publishReadResult'
   | 'publishSources' | 'cloudCheck' | 'linkInbox' | 'linkReceipts' | 'linkReadResult' | 'linkStatus' | 'activityUpdates'
   | 'configureServer' | 'checkServerCode' | 'serverStatus' | 'serverRetry' | 'serverCompare' | 'serverConfirm' | 'serverDecide' | 'serverManage'
-  | 'serverSignIn' | 'accountPhones' | 'linkCalls' | 'linkAnswer' | 'callBackend' | 'backendAnswers';
+  | 'serverSignIn' | 'accountPhones' | 'linkCalls' | 'linkAnswer' | 'callBackend' | 'backendAnswers' | 'serverChat' | 'chatInbox' | 'chatSend';
 // The same-Wi-Fi link and the Remote server never call iCloud, so an iCloud cooldown doesn't hold them.
 const LINK_OPERATIONS: readonly HelperOperation[] = ['linkInbox', 'linkReceipts', 'linkReadResult', 'linkStatus', 'activityUpdates', 'configureServer', 'checkServerCode',
   'serverStatus', 'serverRetry', 'serverCompare', 'serverConfirm', 'serverDecide', 'serverManage', 'serverSignIn', 'accountPhones', 'linkCalls', 'linkAnswer',
-  'callBackend', 'backendAnswers'];
+  'callBackend', 'backendAnswers', 'serverChat', 'chatInbox', 'chatSend'];
 export type HelperReply = { id: string; status: 'ok' | 'error' | 'unavailable' | 'invalidRequest' | 'requestTooLarge';
   message?: string; code?: string; identity?: unknown; invitation?: unknown; check?: unknown; claim?: unknown; contentBytes?: number;
   requests?: unknown; publishedReceipts?: unknown; publishedSources?: unknown; readRequests?: unknown; retryAfterSeconds?: number; moreChanges?: boolean;
@@ -49,7 +49,9 @@ export type HelperReply = { id: string; status: 'ok' | 'error' | 'unavailable' |
   /** Pieces of the answers to this computer's backend calls, checked. */
   answers?: unknown;
   /** The account's other computers on the server now. */
-  computersOnline?: unknown };
+  computersOnline?: unknown;
+  /** Where chat stands, and what of it arrived, as `@shifting/remote` reads it. */
+  chat?: unknown };
 
 export class HelperFailure extends Error {
   constructor(message: string, readonly code?: string, readonly retryAfterSeconds?: number) { super(message); }
@@ -115,6 +117,8 @@ export class HelperClient {
   onLinkChange: (() => void) | null = null;
   /** Pieces of backend calls wait, on a task host, or pieces of their answers, on the computer that called. */
   onCallsChange: (() => void) | null = null;
+  /** Chat frames wait, or chat connected or dropped. */
+  onChatChange: (() => void) | null = null;
   private child: ChildProcessWithoutNullStreams | null = null;
   private cooldown: HelperCooldown;
   private pending = new Map<string, { resolve: (value: HelperReply) => void; reject: (failure: Error) => void; timer: ReturnType<typeof setTimeout> }>();
@@ -172,11 +176,12 @@ export class HelperClient {
         frames.receive(chunk, value => {
           if (value !== null && typeof value === 'object' && 'event' in value) {
             const hint = value as Record<string, unknown>;
-            if (Object.keys(hint).length !== 2 || hint.version !== 1 || !['cloudChanged', 'linkChanged', 'callsChanged'].includes(String(hint.event))) {
+            if (Object.keys(hint).length !== 2 || hint.version !== 1 || !['cloudChanged', 'linkChanged', 'callsChanged', 'chatChanged'].includes(String(hint.event))) {
               throw new Error('Invalid companion change hint.');
             }
             if (hint.event === 'linkChanged') this.onLinkChange?.();
             else if (hint.event === 'callsChanged') this.onCallsChange?.();
+            else if (hint.event === 'chatChanged') this.onChatChange?.();
             else this.onCloudChange?.();
             return;
           }

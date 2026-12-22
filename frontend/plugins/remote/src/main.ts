@@ -15,11 +15,14 @@
 import type { IpcMain } from 'electron';
 import { CODE, EMAIL, FINGERPRINT, GITHUB_LOGIN, HOST, MAC_NAME, parseAddress, type RemoteGitHubUser, type RemoteInvitation, type RemoteServerCode, type RemoteServerJoin,
   type RemoteServerStatus } from './contracts';
+import type { ChatFeed } from './chatFeed';
 
+export { ChatFeed, type ChatFeedHost } from './chatFeed';
 export { Forwarder, type ForwarderHelper } from './forwarder';
 
 export type RemoteOperation = 'configureServer' | 'checkServerCode' | 'serverStatus' | 'serverRetry' | 'serverCompare' | 'serverConfirm' | 'serverDecide'
-  | 'serverManage' | 'serverSignIn';
+  | 'serverManage' | 'serverSignIn' | 'serverChat' | 'chatInbox' | 'chatSend';
+
 /** An invite link clicked in another app, kept until the Remote server page takes it: the newest one. */
 export class RemoteInvites {
   private pending: string | null = null;
@@ -53,6 +56,7 @@ export type RemoteMainHost = {
   signInServer?: string;
   /** Opens a web page in the person's own browser, where Google lets them sign in. */
   openBrowser: (url: string) => Promise<void>;
+  chat: Pick<ChatFeed, 'snapshot' | 'act' | 'discard' | 'hint'>;
 };
 
 /** A server's sign-in page for this Mac's key: over HTTPS, unless the server runs on this Mac. */
@@ -98,7 +102,7 @@ function checkedDevice(deviceID: unknown): string {
   return deviceID as string;
 }
 
-export function registerRemoteIpc({ ipc, invites, helper, openHost, signInServer, openBrowser }: RemoteMainHost): void {
+export function registerRemoteIpc({ ipc, invites, helper, openHost, signInServer, openBrowser, chat }: RemoteMainHost): void {
   const status = async (operation: RemoteOperation, payload?: object) => ((await helper(operation, payload)).server ?? null) as RemoteServerStatus | null;
   const service = signInServer !== undefined && text(signInServer, HOST, 253) ? signInServer : null;
   ipc.handle('remote:sign-in-server', () => service);
@@ -110,7 +114,20 @@ export function registerRemoteIpc({ ipc, invites, helper, openHost, signInServer
     await openBrowser(signInPage(service, key as string));
   });
   ipc.handle('remote:status', () => status('serverStatus'));
-  ipc.handle('remote:set', (_event, join: unknown) => status('configureServer', checkedJoin(join) ?? {}));
+  // Another server starts without chat, which the window hears of at once.
+  const then = async (next: Promise<RemoteServerStatus | null>) => {
+    const server = await next;
+    void chat.hint();
+    return server;
+  };
+  ipc.handle('remote:set', (_event, join: unknown) => then(status('configureServer', checkedJoin(join) ?? {})));
+  ipc.handle('chat:get', () => chat.snapshot());
+  ipc.handle('chat:turn', (_event, on: unknown) => {
+    if (typeof on !== 'boolean') throw invalid();
+    return then(status('serverChat', { on }));
+  });
+  ipc.handle('chat:act', (_event, action: unknown) => chat.act(action));
+  ipc.handle('chat:discard', (_event, id: unknown) => chat.discard(id));
   ipc.handle('remote:retry', () => status('serverRetry'));
   ipc.handle('remote:invite-waiting', () => invites.waiting);
   ipc.handle('remote:invite-take', () => invites.take());

@@ -25,7 +25,8 @@ struct ConnectionHelper {
     let output = HelperOutput()
     let transport = CompanionTransport(onLinkInput: { Task { try? await output.linkHint() } },
                                        onServerLost: { Task { try? await output.changeHint() } },
-                                       onCalls: { Task { try? await output.callsHint() } })
+                                       onCalls: { Task { try? await output.callsHint() } },
+                                       onChat: { Task { try? await output.chatHint() } })
     let arguments = Array(CommandLine.arguments.dropFirst())
     if arguments.isEmpty, Bundle.main.object(forInfoDictionaryKey: "ShiftingCloudKitEnabled") as? String == "YES" {
       let application = NSApplication.shared

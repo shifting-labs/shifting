@@ -112,6 +112,8 @@ private actor Answers {
     case .serverCompare(device) = try operation("serverCompare", #"{"deviceID":"\#(device)"}"#),
     case .serverConfirm("482913") = try operation("serverConfirm", #"{"digits":"482913"}"#),
     case .serverDecide(device, "remove") = try operation("serverDecide", #"{"deviceID":"\#(device)","choice":"remove"}"#),
+    case .serverChat(true) = try operation("serverChat", #"{"on":true}"#), case .chatInbox = try operation("chatInbox"),
+    case .chatSend("{}") = try operation("chatSend", #"{"frame":"{}"}"#),
     case .serverManage("admin", "jane@example.com", nil) = try operation("serverManage", #"{"action":"admin","email":"jane@example.com"}"#),
     case .serverManage("invite", "jane@example.com", GitHubUser(id: 1002, login: "jane-example")) =
     try operation("serverManage", #"{"action":"invite","email":"jane@example.com","github":{"id":1002,"login":"jane-example"}}"#)
@@ -125,7 +127,10 @@ private actor Answers {
   {
     #expect(throws: (any Error).self) { try operation("configureServer", payload) }
   }
-  for (name, payload) in [("serverStatus", "{}"), ("serverRetry", "{}"), ("serverSignIn", "{}"), ("accountPhones", "{}"), ("serverDecide", #"{"deviceID":"\#(device)","choice":"ban"}"#),
+  // A frame of chat may be longer than a control line.
+  #expect(try operation("chatInbox").isLink && !operation("chatSend", #"{"frame":"{}"}"#).isControl)
+  for (name, payload) in [("serverStatus", "{}"), ("chatInbox", "{}"), ("serverChat", "{}"), ("chatSend", #"{"frame":{}}"#),
+                          ("serverRetry", "{}"), ("serverSignIn", "{}"), ("accountPhones", "{}"), ("serverDecide", #"{"deviceID":"\#(device)","choice":"ban"}"#),
                           ("serverDecide", #"{"deviceID":"\#(device)"}"#), ("serverDecide", #"{"deviceID":"\#(device)","choice":"approve","more":1}"#),
                           ("serverDecide", #"{"macID":"\#(device)","choice":"approve"}"#), ("serverCompare", #"{"deviceID":"me"}"#), ("serverConfirm", #"{"digits":"48291"}"#), ("serverConfirm", #"{"digits":"482 913"}"#),
                           ("serverManage", #"{"action":"promote","email":"jane@example.com"}"#), ("serverManage", #"{"action":"admin","email":"jane"}"#),

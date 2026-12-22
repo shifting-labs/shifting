@@ -29,6 +29,7 @@ actor ClientTransport {
   private let signed: SignedFiles
   private let endpoint: URL?
   private let onCalls: @Sendable () -> Void
+  private let onChat: @Sendable () -> Void
   private lazy var server = ServerPath(kind: .client, endpoint: endpoint, load: { [settingsFile] in
     (try? Data(contentsOf: settingsFile)).flatMap { try? JSONDecoder().decode(ServerPath.Settings.self, from: $0) }
   }, save: { [settingsFile] in
@@ -37,15 +38,16 @@ actor ClientTransport {
     } else {
       try? FileManager.default.removeItem(at: settingsFile)
     }
-  }, signed: signed, onInput: {}, onServerLost: {}, onChange: { [weak self] in Task { await self?.serverChanged() } }, onCalls: onCalls)
+  }, signed: signed, onInput: {}, onServerLost: {}, onChange: { [weak self] in Task { await self?.serverChanged() } }, onCalls: onCalls, onChat: onChat)
 
   /// `endpoint`, when given, is where the server is reached.
-  init(folder: URL, key: SymmetricKey, endpoint: URL?, onCalls: @escaping @Sendable () -> Void) {
+  init(folder: URL, key: SymmetricKey, endpoint: URL?, onCalls: @escaping @Sendable () -> Void, onChat: @escaping @Sendable () -> Void) {
     identities = DeviceIdentityFileStore(role: .mac, folder: folder.appendingPathComponent("keys", isDirectory: true), sealedWith: key)
     settingsFile = folder.appendingPathComponent("server.json")
     signed = SignedFiles(folder: folder)
     self.endpoint = endpoint
     self.onCalls = onCalls
+    self.onChat = onChat
   }
 
   func perform(_ request: HelperRequest) async -> HelperResponse {
@@ -95,6 +97,18 @@ actor ClientTransport {
         response.answers = drained.answers
         response.moreChanges = drained.more
         response.computersOnline = Array(server.link?.currentOnline ?? [])
+      case let .serverChat(on):
+        server.configure(chat: on)
+        try await serve()
+        response.server = server.status()
+      case .chatInbox:
+        let drained = server.drainChat()
+        response.chat = drained.chat
+        response.moreChanges = drained.more
+      case let .chatSend(frame):
+        if server.link?.send(chat: frame) != true {
+          response = HelperResponse(id: request.id, status: .unavailable, message: "Chat isn’t connected now.")
+        }
       // Phones, iCloud and the host's side of calls are a Mac's or a host's.
       default:
         throw HelperError.invalidRequest
