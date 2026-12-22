@@ -23,7 +23,7 @@ import { EMPTY_TIMELINE_PAYLOAD } from '../../pulls/model';
 import { dropWords } from '../../home/commentWords';
 import { resetFolds } from '../../home/foldState';
 import { HOLD_MS, LINGER_MS } from '../../home/hold';
-import { useTodayAgenda, type TodayAgenda } from '../../home/useTodayAgenda';
+import { AGENDA_CHANGED, useTodayAgenda, type TodayAgenda } from '../../home/useTodayAgenda';
 import '../../index.css';
 import { changeInput, controlTimers, element, runScenarios, until } from '../../fixtures/harness';
 import type { WorkItemDto } from '../../workitems/contracts';
@@ -1283,6 +1283,35 @@ async function readsTheMarksTheAssistantMade(): Promise<void> {
     assert(Number(reads) === 1, `A mark the assistant made reaches the lists when its receipt arrives: ${reads} reads`);
   }
   finally { view.dispose(); }
+
+  // From a card's own chat too, once the answer is whole: the card leaves with its thread.
+  const home = upFrontFixture({ question: false, waiting: [{ ...QUEUE_REVIEW, item: { ...QUEUE_REVIEW.item, ref: 'pr:owner/repository#5401' } }] });
+  askBridge();
+  const conversation = window.bridge.getAssistantConversation;
+  let running = true;
+  window.bridge = { ...window.bridge, getAttentionMarks: async () => { reads++; return []; }, setPrAttentionHandled: async () => {},
+    getAssistantConversation: async id => {
+      const chat = await conversation(id);
+      return { ...chat, running, items: [...chat.items, acknowledged] };
+    } };
+  let changes = 0;
+  const changed = () => { changes++; };
+  window.addEventListener(AGENDA_CHANGED, changed);
+  try {
+    await settle();
+    await settle();
+    changeInput(askInput(home.host), 'Nothing needed from me here');
+    enter(askInput(home.host));
+    await settle();
+    await settle();
+    assert(home.host.querySelector('.card-thread') !== null && changes === 0, `The card stays while the Assistant answers: ${changes}`);
+    running = false;
+    await until(() => changes === 1 && Number(reads) === 2, 'Decide and the lists read again once it answered');
+  }
+  finally {
+    window.removeEventListener(AGENDA_CHANGED, changed);
+    home.dispose();
+  }
 }
 
 async function actsOnAPullRequestFromItsCard(): Promise<void> {

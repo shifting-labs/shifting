@@ -14,6 +14,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { pollVisible } from '../ide/pollVisible';
 import { errorMessage } from '../errorMessage';
+import { usePutAway } from '../home/useTodayAgenda';
 import type { MessageFile } from './MessageFiles';
 import type { AssistantAskDto, AssistantIntent, AssistantSummaryDto, AssistantTargetDto, AssistantViewDto } from '../types';
 
@@ -80,6 +81,8 @@ export function useAssistant(open: boolean, conversation: string): Assistant {
   const running = view?.running === true || (view?.assessing ?? 0) > 0 || conversations.some(each => each.running);
   // A reply sent from Home with Async on runs while the Assistant is closed; it is followed until it ends.
   useEffect(() => open || running ? pollVisible(load, running ? RUNNING_POLL_MS : OPEN_POLL_MS) : undefined, [load, open, running]);
+
+  usePutAway(view?.items ?? []);
 
   const act = useCallback(async (action: () => Promise<unknown>): Promise<boolean> => {
     setError(null);

@@ -12,8 +12,9 @@
  * limitations under the License.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import type { AgendaDto, ItemStartChoice, HoldUntil } from '../types';
+import type { AgendaDto, AssistantItemDto, ItemStartChoice, HoldUntil } from '../types';
 import { rememberTaskStart } from '../agents/taskStartPreferences';
+import { reloadHandled } from './attention';
 import { useHandled } from './useHandled';
 import { withoutSnoozed } from './today';
 import { errorMessage } from '../errorMessage';
@@ -57,6 +58,16 @@ export function useReloads(load: () => unknown, request: RefObject<number>): voi
       window.removeEventListener(AGENDA_CHANGED, reload);
     };
   }, [load, request]);
+}
+
+/** The lists read marks once at start, and Decide now and then, so what the Assistant put away leaves both when its receipt is in `items`. */
+export function usePutAway(items: readonly AssistantItemDto[]): void {
+  const marked = items.filter(item => item.receipt?.outcome === 'DONE' && (item.receipt.operation === 'ACKNOWLEDGE' || item.receipt.operation === 'SNOOZE')).length;
+  useEffect(() => {
+    if (marked === 0) return;
+    void reloadHandled().catch(() => {});
+    window.dispatchEvent(new Event(AGENDA_CHANGED));
+  }, [marked]);
 }
 
 /** Today's picks for one Home: read on open and focus, after pull request refreshes, and after every mark. */

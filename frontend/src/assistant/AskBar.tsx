@@ -21,9 +21,7 @@ import RepositoryPicker from '../agents/RepositoryPicker';
 import RoleModel from '../agents/RoleModel';
 import { usePickedDraft } from '../agents/usePickedDraft';
 import { useTaskSuggestions } from '../agents/useTaskSuggestions';
-import { reloadHandled } from '../home/attention';
 import { openTarget } from '../home/TodayList';
-import { AGENDA_CHANGED } from '../home/useTodayAgenda';
 import type { AppNotice } from '../notices/contracts';
 import { settingsRoute } from '../settings/routes';
 import type { AgendaTargetDto, AssistantIntent, AssistantItemDto, AssistantReceiptDto, AssistantSummaryDto, AssistantTargetDto } from '../types';
@@ -325,14 +323,6 @@ export default function AskBar({ chatEnabled, onScreen, notices, onLeaveWebPage,
     const receipt = arrived.receipt;
     leave(() => openReceipt(receipt, onPage));
   }, [items, leave, onPage, open]);
-
-  // The lists read marks once at start, and Decide now and then, so what the Assistant put away leaves both when its receipt arrives.
-  const marked = items.filter(item => item.receipt?.outcome === 'DONE' && (item.receipt.operation === 'ACKNOWLEDGE' || item.receipt.operation === 'SNOOZE')).length;
-  useEffect(() => {
-    if (marked === 0) return;
-    void reloadHandled().catch(() => {});
-    window.dispatchEvent(new Event(AGENDA_CHANGED));
-  }, [marked]);
 
   useEffect(() => setAnswered(current => {
     const live = new Set([...current].filter(each => notices.some(notice => notice.id === each)));

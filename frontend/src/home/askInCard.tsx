@@ -24,6 +24,7 @@ import { pollVisible } from '../ide/pollVisible';
 import type { AssistantItemDto, AssistantViewDto, CardTalkDto } from '../types';
 import { focusComposer, keepDraft, useAskTarget } from './askTarget';
 import { suggestedWords, withCodeKept } from './commentWords';
+import { usePutAway } from './useTodayAgenda';
 
 /**
  * Asking on Home: its one composer asks about the card on screen. The card's conversation takes its middle's place once something is
@@ -259,6 +260,8 @@ export function useCardThread(key: string, active: boolean) {
   useEffect(() => { void load(); }, [load]);
   const running = view?.running === true;
   useEffect(() => id !== null && (running || active) ? pollVisible(load, running ? 1000 : 5000) : undefined, [id, load, running, active]);
+  // A card put away leaves with its thread, so only once the answer is whole.
+  usePutAway(running || view === null ? [] : view.items);
   const { talk, complete, reread } = useCardTalk(id, key, view?.items ?? []);
   const rereadTalk = useRef(reread);
   useEffect(() => { rereadTalk.current = reread; });
