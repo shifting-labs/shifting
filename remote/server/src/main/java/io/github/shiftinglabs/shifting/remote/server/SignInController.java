@@ -39,9 +39,7 @@ import java.util.Optional;
 import java.util.regex.Pattern;
 
 import static java.nio.charset.StandardCharsets.US_ASCII;
-import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.Objects.requireNonNull;
-import static org.springframework.web.util.HtmlUtils.htmlEscape;
 
 /**
  * Signing in on the server's own page, while sign-up is open. Shifting opens {@code /sign-in} with its key's hash; the person picks
@@ -54,7 +52,6 @@ public class SignInController
     private static final Pattern KEY_HASH = Pattern.compile("[A-Za-z0-9_-]{43}");
     private static final ImmutableSet<String> LOOPBACK = ImmutableSet.of("localhost", "127.0.0.1", "::1");
     private static final MediaType HTML = MediaType.parseMediaType("text/html;charset=UTF-8");
-    private static final String AGAIN = "Go back to Shifting and choose Sign in again.";
 
     private final RemoteServerProperties properties;
     private final Devices devices;
@@ -76,16 +73,16 @@ public class SignInController
     private record Started(String keyHash, String verifier) {}
 
     @GetMapping("/sign-in")
-    public ResponseEntity<String> start(@RequestParam("key") String keyHash, HttpServletRequest request)
+    public ResponseEntity<String> start(@RequestParam(name = "key", defaultValue = "") String keyHash, HttpServletRequest request)
     {
         if (!properties.anyoneMaySignUp()) {
             return ResponseEntity.notFound().build();
         }
         if (!KEY_HASH.matcher(keyHash).matches()) {
-            return page(HttpStatus.BAD_REQUEST, "This sign-in link isn’t whole", AGAIN, Optional.empty());
+            return page(HttpStatus.BAD_REQUEST, SignInPage.ended());
         }
         if (!limits.maySignIn(address(request))) {
-            return page(HttpStatus.TOO_MANY_REQUESTS, "Too many sign-ins from your network", "Try again in an hour.", Optional.empty());
+            return page(HttpStatus.TOO_MANY_REQUESTS, SignInPage.tooMany());
         }
         String state = randomText();
         String verifier = randomText();
@@ -102,21 +99,21 @@ public class SignInController
         Optional<Started> signIn = state.map(started::getIfPresent);
         state.ifPresent(started::invalidate);
         if (signIn.isEmpty()) {
-            return page(HttpStatus.BAD_REQUEST, "This sign-in has ended", AGAIN, Optional.empty());
+            return page(HttpStatus.BAD_REQUEST, SignInPage.ended());
         }
+        String again = "/sign-in?key=" + signIn.get().keyHash();
         // Google comes back without a code when the person cancels.
         if (code.isEmpty()) {
-            return page(HttpStatus.OK, "You’re not signed in", AGAIN, Optional.empty());
+            return page(HttpStatus.OK, SignInPage.cancelled(again));
         }
         Optional<String> email = google.email(code.get(), signIn.get().verifier(), returnAddress());
         if (email.isEmpty()) {
-            return page(HttpStatus.BAD_GATEWAY, "Google didn’t confirm your email", AGAIN, Optional.empty());
+            return page(HttpStatus.BAD_GATEWAY, SignInPage.unconfirmed(again));
         }
         return switch (devices.signIn(email.get(), signIn.get().keyHash())) {
-            case Code(String made) -> page(HttpStatus.OK, "Signed in as " + email.get(), "Shifting opens to finish. If it doesn’t, choose Open Shifting.",
-                    Optional.of("shifting://join?server=" + properties.host() + "&invite=" + made));
-            case NoCode.SIGN_UP_FULL -> page(HttpStatus.OK, "Sign-up is full for now", "More people get in as it grows. Try again in a few days.", Optional.empty());
-            case NoCode.SUSPENDED -> page(HttpStatus.OK, "This account is blocked", "Only whoever runs this server can unblock " + email.get() + ".", Optional.empty());
+            case Code(String made) -> page(HttpStatus.OK, SignInPage.signedIn(email.get(), "shifting://join?server=" + properties.host() + "&invite=" + made));
+            case NoCode.SIGN_UP_FULL -> page(HttpStatus.OK, SignInPage.full());
+            case NoCode.SUSPENDED -> page(HttpStatus.OK, SignInPage.blocked(email.get()));
         };
     }
 
@@ -136,39 +133,9 @@ public class SignInController
         return (loopback ? "http://" : "https://") + properties.host() + "/sign-in/google";
     }
 
-    /** A short page with one sentence; with a link, a button that opens Shifting, which the page also opens itself. */
-    private static ResponseEntity<String> page(HttpStatus status, String title, String text, Optional<String> link)
+    private static ResponseEntity<String> page(HttpStatus status, SignInPage page)
     {
-        String open = link.map(to -> """
-                <p><a id="open" href="%s">Open Shifting</a></p>
-                <script>location.replace(document.getElementById('open').href)</script>
-                """.formatted(escaped(to))).orElse("");
-        String html = """
-                <!doctype html>
-                <html lang="en">
-                <head>
-                <meta charset="utf-8">
-                <meta name="viewport" content="width=device-width, initial-scale=1">
-                <title>%1$s</title>
-                <style>
-                body { font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; max-width: 30rem; margin: 18vh auto; padding: 0 24px; color: #1f2328 }
-                h1 { font-size: 22px; margin: 0 0 8px }
-                #open { display: inline-block; margin-top: 4px; padding: 8px 16px; border-radius: 8px; background: #1f2328; color: #fff; text-decoration: none }
-                </style>
-                </head>
-                <body>
-                <h1>%1$s</h1>
-                <p>%2$s</p>
-                %3$s</body>
-                </html>
-                """.formatted(escaped(title), escaped(text), open);
-        return ResponseEntity.status(status).contentType(HTML).cacheControl(CacheControl.noStore()).header("Referrer-Policy", "no-referrer").body(html);
-    }
-
-    /** Only what HTML needs escaped; the page is UTF-8. */
-    private static String escaped(String text)
-    {
-        return htmlEscape(text, UTF_8.name());
+        return ResponseEntity.status(status).contentType(HTML).cacheControl(CacheControl.noStore()).header("Referrer-Policy", "no-referrer").body(page.html());
     }
 
     /** 32 random bytes in base64url: a state, or a PKCE verifier. */

@@ -649,19 +649,29 @@ class TestOpenSignUp
     void pagesSayWhatHappened()
             throws Exception
     {
-        assertThat(get("/sign-in?key=short").statusCode()).isEqualTo(400);
-        HttpResponse<String> unknown = get("/sign-in/google?state=unknown&code=4/0Ab");
-        assertThat(unknown.statusCode()).isEqualTo(400);
-        assertThat(unknown.body()).contains("This sign-in has ended");
+        // A link that was cut, and one that's over.
+        for (String path : ImmutableList.of("/sign-in", "/sign-in?key=short", "/sign-in/google", "/sign-in/google?state=unknown&code=4/0Ab")) {
+            HttpResponse<String> ended = get(path);
+            assertThat(ended.statusCode()).isEqualTo(400);
+            assertThat(ended.body()).contains("<title>This sign-in has ended</title>", "Go back to Shifting and choose Sign in again.");
+        }
 
-        Map<String, String> cancelled = start(new TestDevice());
+        TestDevice mac = new TestDevice();
+        String again = "href=\"/sign-in?key=" + Devices.keyHash(mac.keys.getPublic().getEncoded()) + "\">Try again</a>";
+        Map<String, String> cancelled = start(mac);
         HttpResponse<String> back = get("/sign-in/google?state=" + cancelled.get("state") + "&error=access_denied");
-        assertThat(back.body()).contains("You’re not signed in");
+        assertThat(back.body()).contains("You’re not signed in", again);
         // Each sign-in comes back once.
         assertThat(get("/sign-in/google?state=" + cancelled.get("state") + "&code=4/0Ab").statusCode()).isEqualTo(400);
 
         // Google vouched for no email.
-        assertThat(callBack(start(new TestDevice())).statusCode()).isEqualTo(502);
+        HttpResponse<String> unconfirmed = callBack(start(mac));
+        assertThat(unconfirmed.statusCode()).isEqualTo(502);
+        assertThat(unconfirmed.body()).contains("Google didn’t confirm your email", again);
+
+        // An email can hold what HTML can't.
+        google.picked.set("jane&o'hara@example.com");
+        assertThat(callBack(start(mac)).body()).contains("As jane&amp;o&#39;hara@example.com. Shifting opens by itself").doesNotContain("jane&o'hara");
     }
 
     /** Moves the clock to the next minute or hour, so a test's counts all land in one. */
