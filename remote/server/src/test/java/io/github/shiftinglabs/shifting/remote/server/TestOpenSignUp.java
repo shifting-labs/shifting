@@ -656,6 +656,7 @@ class TestOpenSignUp
         assertThat(run(1, "suspend", SAM)).startsWith("Nobody suspended");
         assertThat(run(1, "unsuspend", SAM)).startsWith("No sam@example.com");
         assertThat(run(2, "suspend")).startsWith("Usage");
+        assertThat(run(2, "suspned", JANE)).startsWith("Usage");
         new TestDevice().connect(port).join(devices.setupCode(), TestServerSocket.HOST);
         assertThat(run(1, "suspend", TestServerSocket.ADMIN)).startsWith("Nobody suspended");
     }
