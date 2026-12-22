@@ -106,8 +106,11 @@ public class ChatPersonEntity
         return repositories.isEmpty() ? ImmutableSet.of() : ImmutableSet.copyOf(repositories.split("\n"));
     }
 
-    public void repositories(List<String> repositories)
+    /** False when they're as they were. */
+    public boolean repositories(List<String> repositories)
     {
+        String before = this.repositories;
         this.repositories = String.join("\n", ImmutableSet.copyOf(repositories));
+        return !this.repositories.equals(before);
     }
 }

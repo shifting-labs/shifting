@@ -1978,6 +1978,21 @@ class TestServerSocket
         assertThat(jane.closeCode()).isEqualTo(4400);
     }
 
+    @Test
+    void whatADeviceHearsFirstAsksTheDatabaseLittle()
+    {
+        String jane = chatAccount(JANE, JANE_GITHUB);
+        for (int index = 0; index < 20; index++) {
+            befriend(jane, chatAccount("friend" + index + "@example.com", new GitHubUser(2000 + index, "friend-" + index)));
+        }
+        Statistics statistics = entities.unwrap(SessionFactory.class).getStatistics();
+        statistics.setStatisticsEnabled(true);
+        statistics.clear();
+        assertThat(chatState(jane).friends()).hasSize(20);
+        // Each friend asked for alone would be twenty more, and every device hears this when the server is back.
+        assertThat(statistics.getPrepareStatementCount()).isLessThan(15);
+    }
+
     /** Someone else's first Mac, speaking chat, joined with an admin's invite that names their GitHub user. */
     private TestDevice chatter(String email, GitHubUser github)
             throws Exception
