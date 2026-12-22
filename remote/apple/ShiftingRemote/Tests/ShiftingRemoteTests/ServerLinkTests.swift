@@ -33,6 +33,12 @@ private final class FakeSocket: ServerSocket, @unchecked Sendable {
   private var written: [ServerFrame] = []
   private var code: Int?
   private var key: String?
+  private var deaf = false
+
+  /// From now on nothing answers a ping, and no error comes either.
+  func goSilent() {
+    lock.withLock { deaf = true }
+  }
 
   var sent: [ServerFrame] {
     lock.withLock { written }
@@ -65,7 +71,9 @@ private final class FakeSocket: ServerSocket, @unchecked Sendable {
   }
 
   func ping(_ completion: @escaping @Sendable ((any Error)?) -> Void) {
-    completion(nil)
+    if !lock.withLock({ deaf }) {
+      completion(nil)
+    }
   }
 
   func close() {}
@@ -247,6 +255,22 @@ private struct Connected {
   try await eventually { !sockets.all[0].sent.isEmpty }
   guard case let .hello(signed) = sockets.all[0].sent[0] else { throw PairingError.invalidData }
   #expect(try ServerHello.open(signed, publicKey: identity.publicIdentity.publicKey).server == host)
+}
+
+@Test func aServerThatStopsAnsweringIsLeftForANewConnection() async throws {
+  let sockets = Sockets()
+  let link = ServerLink(host: host, identity: DeviceIdentity(), isMac: true, sealing: [SealingKeyPair(key: .init(), createdAt: .now)], pingInterval: 0.05,
+                        socket: { sockets.make($0, $1) })
+  link.start()
+  try await eventually { sockets.all.count == 1 }
+  try sockets.all[0].deliver(.challenge(nonce: nonce))
+  try sockets.all[0].deliver(.welcome(protocolVersion: 1, features: [], run: UUID(), keys: [], peers: [], admin: false))
+  try await eventually { link.currentState == .connected(admin: false) }
+  try await Task.sleep(for: .milliseconds(300))
+  #expect(sockets.all.count == 1 && link.currentState == .connected(admin: false))
+  sockets.all[0].goSilent()
+  try await eventually { sockets.all.count == 2 }
+  link.stop()
 }
 
 @Test func aRequestFromATrustedPhoneWaitsInTheInboxOnce() async throws {

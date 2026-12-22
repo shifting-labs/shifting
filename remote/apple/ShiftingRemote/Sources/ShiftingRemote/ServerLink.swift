@@ -94,7 +94,6 @@ public final class ServerLink: @unchecked Sendable {
     var confirmed = false
   }
 
-  public static let pingInterval: TimeInterval = 25
   /// Bad hello, not let in, connected elsewhere, suspended, update needed, asked too often.
   public static let finalCodes: Set<Int> = [4401, 4403, 4409, 4423, 4426, 4429]
 
@@ -110,6 +109,7 @@ public final class ServerLink: @unchecked Sendable {
   /// A Mac lets its phones in with member notes; a phone only says hello.
   private let isMac: Bool
   private let socketFor: @Sendable (URL, String?) -> any ServerSocket
+  private let pingInterval: TimeInterval
   private let onInput: @Sendable () -> Void
   private let onState: @Sendable (State) -> Void
   private let onMessage: @Sendable (UUID, LinkMessage) -> Void
@@ -145,6 +145,8 @@ public final class ServerLink: @unchecked Sendable {
   private var state = State.stopped
   private var attempts = 0
   private var ping: DispatchSourceTimer?
+  /// Nothing came from the server since the last ping.
+  private var silent = false
   private var peers: [UUID: Peer] = [:]
   private var notes: [UUID: SignedPayload] = [:]
   private var peerKeys: [UUID: P256.KeyAgreement.PublicKey] = [:]
@@ -220,7 +222,7 @@ public final class ServerLink: @unchecked Sendable {
   static let roomWait: TimeInterval = 20
 
   public init(host: String, name: String = "", kind: ServerAccount.Device.Kind = .mac, endpoint: URL? = nil, identity: DeviceIdentity, isMac: Bool, sealing: [SealingKeyPair], join: Join? = nil,
-              pin: String? = nil, root: Root? = nil, chat: Bool = false,
+              pin: String? = nil, root: Root? = nil, chat: Bool = false, pingInterval: TimeInterval = 25,
               socket: @escaping @Sendable (URL, String?) -> any ServerSocket = { WebSocketTaskSocket(url: $0, pin: $1) },
               onInput: @escaping @Sendable () -> Void = {}, onState: @escaping @Sendable (State) -> Void = { _ in },
               onMessage: @escaping @Sendable (UUID, LinkMessage) -> Void = { _, _ in }, onReach: @escaping @Sendable (Set<UUID>) -> Void = { _ in },
@@ -242,6 +244,7 @@ public final class ServerLink: @unchecked Sendable {
     self.pin = pin
     self.root = root
     self.chat = chat
+    self.pingInterval = pingInterval
     socketFor = socket
     self.onInput = onInput
     self.onState = onState
@@ -918,6 +921,7 @@ public final class ServerLink: @unchecked Sendable {
     guard current == generation, let socket else { return }
     switch result {
     case let .success(text):
+      silent = false
       // The key matched the fingerprint, so the whole hash is pinned from now on.
       if let pin, let seen = socket.serverKey, seen.count > pin.count, seen.hasPrefix(pin) {
         self.pin = seen
@@ -1284,12 +1288,21 @@ public final class ServerLink: @unchecked Sendable {
     ping?.cancel()
     let timer = DispatchSource.makeTimerSource(queue: queue)
     let current = generation
-    timer.schedule(deadline: .now() + Self.pingInterval, repeating: Self.pingInterval)
+    silent = false
+    timer.schedule(deadline: .now() + pingInterval, repeating: pingInterval)
     timer.setEventHandler { [weak self] in
       guard let self else { return }
+      // A path can die without an error, as when a Mac changes networks: then no ping is ever answered.
+      guard !silent else { return failed(current) }
+      silent = true
       socket?.ping { error in
-        guard error != nil else { return }
-        self.queue.async { self.failed(current) }
+        self.queue.async {
+          if error != nil {
+            self.failed(current)
+          } else if current == self.generation {
+            self.silent = false
+          }
+        }
       }
     }
     timer.resume()
