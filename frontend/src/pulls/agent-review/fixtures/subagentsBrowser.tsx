@@ -15,7 +15,7 @@ import { prDetail } from '../../fixtures/pullRequest';
 import { installDesktopFixture } from '../../../ide/fixtures/desktop';
 import { flushSync } from 'react-dom';
 import { createFixtureRoot } from '../../../fixtures/reactFixture';
-import type { Bridge, PullRequestDetailDto, PullRequestDto } from '../../../types';
+import type { Bridge, PullRequestDetailDto } from '../../../types';
 import type { TaskDiscussionDto } from '../../../agents/discussions/contracts';
 import type { AgentEventEnvelope } from '../../../agents/events';
 import { agentTurn, createPreviewBridge } from '../../../agents/fixtures/previewBridge';
@@ -99,7 +99,7 @@ export async function run(local = false): Promise<string> {
       return discussion;
     },
     getWorkspaceHostingViewer: async () => (await window.bridge.getUserProfile?.().catch(() => null))?.login ?? null,
-    fetchWorkspaceHostingAttention: async () => ({ login: (await window.bridge.getUserProfile?.().catch(() => null))?.login ?? null, pullRequests: await window.bridge.fetchAttentionPrs?.().catch(() => []) ?? [] }),
+    fetchWorkspaceHostingAttention: async () => ({ login: (await window.bridge.getUserProfile?.().catch(() => null))?.login ?? null, pullRequests: (await window.bridge.fetchAttentionPrs?.().catch(() => null))?.prs ?? [] }),
     getUserProfile: async () => ({ login: 'bob', name: null, avatarUrl: '', htmlUrl: '', publicRepos: 0, followers: 0,
       following: 0, bio: null, location: null, company: null, email: null }),
     getAgentReview: async () => { reviewReads++; return review; },
@@ -117,7 +117,7 @@ export async function run(local = false): Promise<string> {
       return () => { stops++; };
     },
     // The whole attention list can take seconds to rebuild; the review's pull request must open without it.
-    fetchAttentionPrs: () => new Promise<PullRequestDto[]>(() => {}),
+    fetchAttentionPrs: () => new Promise(() => {}),
     fetchPullRequestDetailByRef: async () => detail,
     refreshPullRequestDetailByRef: async () => ({ full: true as const, detail, status: null }),
     refreshAllPullRequestDetailByRef: async () => detail,

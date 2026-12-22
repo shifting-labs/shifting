@@ -96,7 +96,7 @@ export async function runMainScreen(keepMounted = false, explore = false, missin
   }) as typeof window.setTimeout;
   const bridge = {
     getWorkspaceHostingViewer: async () => (await window.bridge.getUserProfile?.().catch(() => null))?.login ?? null,
-    fetchWorkspaceHostingAttention: async () => ({ login: (await window.bridge.getUserProfile?.().catch(() => null))?.login ?? null, pullRequests: await window.bridge.fetchAttentionPrs?.().catch(() => []) ?? [] }),
+    fetchWorkspaceHostingAttention: async () => ({ login: (await window.bridge.getUserProfile?.().catch(() => null))?.login ?? null, pullRequests: (await window.bridge.fetchAttentionPrs?.().catch(() => null))?.prs ?? [] }),
     getUserProfile: async () => ({ login: 'bob', name: null, avatarUrl: '', htmlUrl: '', publicRepos: 0, followers: 0,
       following: 0, bio: null, location: null, company: null, email: null }),
     fetchPrs: async () => ({ pullRequests: [row], page: 0, pageSize: 50, totalPullRequests: 1, openPullRequests: 1, hasMore: false }),
@@ -336,7 +336,7 @@ export async function runReviewWorkspace(local = false, taskPr = false): Promise
   let back = 0;
   const bridge = {
     getWorkspaceHostingViewer: async () => (await window.bridge.getUserProfile?.().catch(() => null))?.login ?? null,
-    fetchWorkspaceHostingAttention: async () => ({ login: (await window.bridge.getUserProfile?.().catch(() => null))?.login ?? null, pullRequests: await window.bridge.fetchAttentionPrs?.().catch(() => []) ?? [] }),
+    fetchWorkspaceHostingAttention: async () => ({ login: (await window.bridge.getUserProfile?.().catch(() => null))?.login ?? null, pullRequests: (await window.bridge.fetchAttentionPrs?.().catch(() => null))?.prs ?? [] }),
     getUserProfile: async () => ({ login: 'bob', name: null, avatarUrl: '', htmlUrl: '', publicRepos: 0, followers: 0,
       following: 0, bio: null, location: null, company: null, email: null }),
     getModelSettings: agent.getModelSettings,
@@ -360,7 +360,7 @@ export async function runReviewWorkspace(local = false, taskPr = false): Promise
       historyReads++;
       return agent.readAgentHistory(taskId, before, after);
     },
-    fetchAttentionPrs: async () => [],
+    fetchAttentionPrs: async () => ({ etag: null, prs: [] }),
     fetchPrs: async () => { listReads++; throw new Error('A review workspace must not load the PR list'); },
     fetchPullRequestDetailByRef: async (repo, number) => {
       if (local && taskPr && repo === review.repo && number === 77) return prDetail({ repo: review.repo, number: 77, title: 'Publish the reviewed fix' });
@@ -506,7 +506,7 @@ export async function runOpenReviewWorkspaceStream(): Promise<string> {
   const streams: { listener: (message: AgentStreamMessage) => void; live: boolean }[] = [];
   const bridge = {
     getWorkspaceHostingViewer: async () => (await window.bridge.getUserProfile?.().catch(() => null))?.login ?? null,
-    fetchWorkspaceHostingAttention: async () => ({ login: (await window.bridge.getUserProfile?.().catch(() => null))?.login ?? null, pullRequests: await window.bridge.fetchAttentionPrs?.().catch(() => []) ?? [] }),
+    fetchWorkspaceHostingAttention: async () => ({ login: (await window.bridge.getUserProfile?.().catch(() => null))?.login ?? null, pullRequests: (await window.bridge.fetchAttentionPrs?.().catch(() => null))?.prs ?? [] }),
     getUserProfile: async () => ({ login: 'bob', name: null, avatarUrl: '', htmlUrl: '', publicRepos: 0, followers: 0,
       following: 0, bio: null, location: null, company: null, email: null }),
     getModelSettings: agent.getModelSettings,
@@ -524,7 +524,7 @@ export async function runOpenReviewWorkspaceStream(): Promise<string> {
       streams.push(stream);
       return () => { stream.live = false; };
     },
-    fetchAttentionPrs: async () => [],
+    fetchAttentionPrs: async () => ({ etag: null, prs: [] }),
     fetchPullRequestDetailByRef: async () => detail,
     refreshPullRequestDetailByRef: async () => ({ full: true as const, detail, status: null }),
     fetchPrDiffFiles: async () => [file('reviewed.txt')],
@@ -579,7 +579,7 @@ export async function runOverlayChangesStream(): Promise<string> {
   const streams: { listener: (message: AgentStreamMessage) => void; live: boolean }[] = [];
   const bridge = {
     getWorkspaceHostingViewer: async () => (await window.bridge.getUserProfile?.().catch(() => null))?.login ?? null,
-    fetchWorkspaceHostingAttention: async () => ({ login: (await window.bridge.getUserProfile?.().catch(() => null))?.login ?? null, pullRequests: await window.bridge.fetchAttentionPrs?.().catch(() => []) ?? [] }),
+    fetchWorkspaceHostingAttention: async () => ({ login: (await window.bridge.getUserProfile?.().catch(() => null))?.login ?? null, pullRequests: (await window.bridge.fetchAttentionPrs?.().catch(() => null))?.prs ?? [] }),
     getUserProfile: async () => ({ login: 'bob', name: null, avatarUrl: '', htmlUrl: '', publicRepos: 0, followers: 0,
       following: 0, bio: null, location: null, company: null, email: null }),
     getAgentReview: async () => review,
@@ -590,7 +590,7 @@ export async function runOverlayChangesStream(): Promise<string> {
       return () => { stream.live = false; };
     },
     findPullRequestTask: async () => null,
-    fetchAttentionPrs: async () => [],
+    fetchAttentionPrs: async () => ({ etag: null, prs: [] }),
     setPrAttentionHandled: async () => {},
     fetchMergeMode: async () => ({ mergeQueue: false }),
     fetchPullRequestDetailByRef: async () => detail,
@@ -939,7 +939,7 @@ export async function runReviewSheet(): Promise<string> {
     ],
     fetchPrDiffCommits: async () => [{ sha: diffHead ?? 'head', parentSha: null, message: null, author: null, authoredAt: null }],
     getWorkspaceHostingViewer: async () => (await window.bridge.getUserProfile?.().catch(() => null))?.login ?? null,
-    fetchWorkspaceHostingAttention: async () => ({ login: (await window.bridge.getUserProfile?.().catch(() => null))?.login ?? null, pullRequests: await window.bridge.fetchAttentionPrs?.().catch(() => []) ?? [] }),
+    fetchWorkspaceHostingAttention: async () => ({ login: (await window.bridge.getUserProfile?.().catch(() => null))?.login ?? null, pullRequests: (await window.bridge.fetchAttentionPrs?.().catch(() => null))?.prs ?? [] }),
     getUserProfile: async () => ({ login: 'bob', name: null, avatarUrl: '', htmlUrl: '', publicRepos: 0, followers: 0, following: 0,
       bio: null, location: null, company: null, email: null }),
   } satisfies Pick<Bridge, 'getReviewDraft' | 'checkReviewDraftDelivery' | 'confirmReviewDraftReview' | 'saveReviewDraft' | 'addReviewDraftComment' | 'submitReviewDraft' | 'getAgentReview'
@@ -1094,7 +1094,7 @@ export async function runListSearch(): Promise<string> {
   const originalBridge = window.bridge;
   const bridge = {
     getWorkspaceHostingViewer: async () => (await window.bridge.getUserProfile?.().catch(() => null))?.login ?? null,
-    fetchWorkspaceHostingAttention: async () => ({ login: (await window.bridge.getUserProfile?.().catch(() => null))?.login ?? null, pullRequests: await window.bridge.fetchAttentionPrs?.().catch(() => []) ?? [] }),
+    fetchWorkspaceHostingAttention: async () => ({ login: (await window.bridge.getUserProfile?.().catch(() => null))?.login ?? null, pullRequests: (await window.bridge.fetchAttentionPrs?.().catch(() => null))?.prs ?? [] }),
     getUserProfile: async () => ({ login: 'bob', name: null, avatarUrl: '', htmlUrl: '', publicRepos: 0, followers: 0,
       following: 0, bio: null, location: null, company: null, email: null }),
     fetchPrs: async () => {
@@ -1112,7 +1112,7 @@ export async function runListSearch(): Promise<string> {
       return result.promise;
     },
     listWorkspaces: async () => [],
-    fetchAttentionPrs: async () => [],
+    fetchAttentionPrs: async () => ({ etag: null, prs: [] }),
     fetchPullRequestDetailByRef: async (_repo, number) => page.find(detail => detail.number === number) ?? page[0],
     refreshPullRequestDetailByRef: async (_repo, number) =>
       ({ full: true as const, detail: page.find(detail => detail.number === number) ?? page[0], status: null }),
@@ -1259,7 +1259,7 @@ export async function runListLoadingRace(trigger: 'sync' | 'attention'): Promise
   const originalBridge = window.bridge;
   const bridge = {
     getWorkspaceHostingViewer: async () => (await window.bridge.getUserProfile?.().catch(() => null))?.login ?? null,
-    fetchWorkspaceHostingAttention: async () => ({ login: (await window.bridge.getUserProfile?.().catch(() => null))?.login ?? null, pullRequests: await window.bridge.fetchAttentionPrs?.().catch(() => []) ?? [] }),
+    fetchWorkspaceHostingAttention: async () => ({ login: (await window.bridge.getUserProfile?.().catch(() => null))?.login ?? null, pullRequests: (await window.bridge.fetchAttentionPrs?.().catch(() => null))?.prs ?? [] }),
     getUserProfile: async () => ({ login: 'bob', name: null, avatarUrl: '', htmlUrl: '', publicRepos: 0, followers: 0,
       following: 0, bio: null, location: null, company: null, email: null }),
     fetchPrs: (workspaceId) => {
@@ -1273,7 +1273,7 @@ export async function runListLoadingRace(trigger: 'sync' | 'attention'): Promise
     findPullRequestTask: async () => null,
     listAgentReviews: async () => [],
     listLocalReviewComments: async () => [],
-    fetchAttentionPrs: async () => [],
+    fetchAttentionPrs: async () => ({ etag: null, prs: [] }),
     fetchPullRequestDetailByRef: async (repo) => ({ ...detail, repo }),
     refreshPullRequestDetailByRef: async (repo) => ({ full: true as const, detail: { ...detail, repo }, status: null }),
     recordRecentTouch: async () => {},
@@ -1376,7 +1376,7 @@ export async function runSelectionStability(): Promise<string> {
     const navigations: number[] = [];
     const bridge = {
       getWorkspaceHostingViewer: async () => (await window.bridge.getUserProfile?.().catch(() => null))?.login ?? null,
-    fetchWorkspaceHostingAttention: async () => ({ login: (await window.bridge.getUserProfile?.().catch(() => null))?.login ?? null, pullRequests: await window.bridge.fetchAttentionPrs?.().catch(() => []) ?? [] }),
+    fetchWorkspaceHostingAttention: async () => ({ login: (await window.bridge.getUserProfile?.().catch(() => null))?.login ?? null, pullRequests: (await window.bridge.fetchAttentionPrs?.().catch(() => null))?.prs ?? [] }),
     getUserProfile: async () => ({ login: 'bob', name: null, avatarUrl: '', htmlUrl: '', publicRepos: 0, followers: 0,
         following: 0, bio: null, location: null, company: null, email: null }),
       fetchPrs: async (_workspaceId, page) => ({
@@ -1385,7 +1385,7 @@ export async function runSelectionStability(): Promise<string> {
       }),
       onPullRequestsSynced: listener => { synced.push(listener); return () => {}; },
       listWorkspaces: async () => [],
-      fetchAttentionPrs: async () => [],
+      fetchAttentionPrs: async () => ({ etag: null, prs: [] }),
       // The linked pull request resolves after the first row's detail, whose row update used to abandon it.
       fetchPullRequestDetailByRef: async (_repo, number) => {
         if (number === older.number) await new Promise(resolve => window.setTimeout(resolve, 100));
@@ -1561,7 +1561,7 @@ export async function runCheckLogs(): Promise<string> {
   const opened: string[] = [];
   Object.assign(window, { bridge: {
     getWorkspaceHostingViewer: async () => (await window.bridge.getUserProfile?.().catch(() => null))?.login ?? null,
-    fetchWorkspaceHostingAttention: async () => ({ login: (await window.bridge.getUserProfile?.().catch(() => null))?.login ?? null, pullRequests: await window.bridge.fetchAttentionPrs?.().catch(() => []) ?? [] }),
+    fetchWorkspaceHostingAttention: async () => ({ login: (await window.bridge.getUserProfile?.().catch(() => null))?.login ?? null, pullRequests: (await window.bridge.fetchAttentionPrs?.().catch(() => null))?.prs ?? [] }),
     getUserProfile: async () => ({ login: 'bob' }),
     openInAppBrowser: async (url: string) => { opened.push(url); },
     getPrCheckLog: (repo: string, number: number, jobId: number) => {
@@ -2068,7 +2068,7 @@ export async function runTitleEdit(): Promise<string> {
   const writes: { repo: string; number: number; title: string; answer: ReturnType<typeof Promise.withResolvers<void>> }[] = [];
   window.bridge = { ...original,
     getWorkspaceHostingViewer: async () => (await window.bridge.getUserProfile?.().catch(() => null))?.login ?? null,
-    fetchWorkspaceHostingAttention: async () => ({ login: (await window.bridge.getUserProfile?.().catch(() => null))?.login ?? null, pullRequests: await window.bridge.fetchAttentionPrs?.().catch(() => []) ?? [] }),
+    fetchWorkspaceHostingAttention: async () => ({ login: (await window.bridge.getUserProfile?.().catch(() => null))?.login ?? null, pullRequests: (await window.bridge.fetchAttentionPrs?.().catch(() => null))?.prs ?? [] }),
     getUserProfile: async () => { throw new Error('No viewer in this fixture'); },
     updatePrTitle: (repo, number, title) => {
       const answer = Promise.withResolvers<void>();
@@ -2310,7 +2310,7 @@ export async function runPrivateThreads(answeredBy: 'task' | 'review' | 'history
   const original = window.bridge;
   const bridge = {
     getWorkspaceHostingViewer: async () => (await window.bridge.getUserProfile?.().catch(() => null))?.login ?? null,
-    fetchWorkspaceHostingAttention: async () => ({ login: (await window.bridge.getUserProfile?.().catch(() => null))?.login ?? null, pullRequests: await window.bridge.fetchAttentionPrs?.().catch(() => []) ?? [] }),
+    fetchWorkspaceHostingAttention: async () => ({ login: (await window.bridge.getUserProfile?.().catch(() => null))?.login ?? null, pullRequests: (await window.bridge.fetchAttentionPrs?.().catch(() => null))?.prs ?? [] }),
     getUserProfile: async () => ({ login: 'alice', name: null, avatarUrl: '', htmlUrl: '', publicRepos: 0, followers: 0,
       following: 0, bio: null, location: null, company: null, email: null }),
     fetchPullRequestDetailByRef: async () => detail,
@@ -2343,7 +2343,7 @@ export async function runPrivateThreads(answeredBy: 'task' | 'review' | 'history
     },
     listLocalReviewComments: async () => [],
     listWorkspaces: async () => [],
-    fetchAttentionPrs: async () => [],
+    fetchAttentionPrs: async () => ({ etag: null, prs: [] }),
     setPrAttentionHandled: async () => {},
     fetchMergeMode: async () => ({ mergeQueue: false }),
     recordRecentTouch: async () => {},
@@ -2452,7 +2452,7 @@ export async function runFixComments(): Promise<string> {
       assert(detail !== undefined, `Unexpected pull request ${number}`);
       return detail;
     },
-    fetchAttentionPrs: async () => [],
+    fetchAttentionPrs: async () => ({ etag: null, prs: [] }),
     listWorkspaces: async () => [],
     findAgentReview: async () => null,
     findTaskAgentReview: async () => null,
@@ -2578,11 +2578,11 @@ export async function runPreparePrivateThreads(mode: 'ready' | 'failure' | 'mode
   const catalog = await createPreviewBridge('workspace-1').getModelSettings();
   const bridge = {
     getWorkspaceHostingViewer: async () => (await window.bridge.getUserProfile?.().catch(() => null))?.login ?? null,
-    fetchWorkspaceHostingAttention: async () => ({ login: (await window.bridge.getUserProfile?.().catch(() => null))?.login ?? null, pullRequests: await window.bridge.fetchAttentionPrs?.().catch(() => []) ?? [] }),
+    fetchWorkspaceHostingAttention: async () => ({ login: (await window.bridge.getUserProfile?.().catch(() => null))?.login ?? null, pullRequests: (await window.bridge.fetchAttentionPrs?.().catch(() => null))?.prs ?? [] }),
     getUserProfile: async () => ({ login: 'alice', name: null, avatarUrl: '', htmlUrl: '', publicRepos: 0, followers: 0,
       following: 0, bio: null, location: null, company: null, email: null }),
     fetchPullRequestDetailByRef: async (_repo: string, requested: number) => requested === number ? detail : nextDetail,
-    fetchAttentionPrs: async () => [],
+    fetchAttentionPrs: async () => ({ etag: null, prs: [] }),
     listWorkspaces: async () => watched ? [workspace] : [],
     searchRepositories: async query => {
       assert(query === repo, 'Repository setup must look up the comment’s own repository');

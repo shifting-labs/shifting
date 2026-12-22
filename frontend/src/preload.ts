@@ -619,6 +619,7 @@ const bridge: Bridge = {
   stopRepositoryContextBuildRuntime: invoke('repository-context:build:stop-runtime'),
   failRepositoryContextBuild: invoke('repository-context:build:fail'),
   cleanupRepositoryContextBuild: invoke('repository-context:build:cleanup'),
+  getMemoryNeeds: invoke('memory:needs'),
   getMemoryPage: invoke('memory:page'),
   editMemory: invoke('memory:edit'),
   restoreMemory: invoke('memory:restore'),

@@ -240,7 +240,7 @@ export async function runDevelopmentDeliveryScenarios(): Promise<{ name: string;
     fetchPrDiffFiles: async (): Promise<[]> => [],
     fetchPrDiffCommits: async (): Promise<[]> => [],
     getWorkspaceHostingViewer: async () => (await window.bridge.getUserProfile?.().catch(() => null))?.login ?? null,
-    fetchWorkspaceHostingAttention: async () => ({ login: (await window.bridge.getUserProfile?.().catch(() => null))?.login ?? null, pullRequests: await window.bridge.fetchAttentionPrs?.().catch(() => []) ?? [] }),
+    fetchWorkspaceHostingAttention: async () => ({ login: (await window.bridge.getUserProfile?.().catch(() => null))?.login ?? null, pullRequests: (await window.bridge.fetchAttentionPrs?.().catch(() => null))?.prs ?? [] }),
     getUserProfile: async (): Promise<null> => null,
     fetchRepoUsers: async (): Promise<RepoUserDto[]> => [],
     fetchRepoLabels: async (): Promise<RepoLabelDto[]> => [],

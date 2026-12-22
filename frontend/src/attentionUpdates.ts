@@ -13,6 +13,8 @@
  */
 import type { PrAttentionUpdate, PullRequestDto } from './types';
 
+type RowUpdate = Omit<PrAttentionUpdate, 'etag'>;
+
 /** Each row's JSON as main last sent it to the page, in the order it was sent. */
 export type SentAttention = ReadonlyMap<number, string>;
 
@@ -21,7 +23,7 @@ export type SentAttention = ReadonlyMap<number, string>;
  * unchanged rows cross to the page as a short id list. Null when nothing changed. The backend builds each row from
  * several tables, so main compares whole rows rather than asking the backend what changed.
  */
-export function attentionUpdate(prs: PullRequestDto[], sent: SentAttention): { update: PrAttentionUpdate | null; sent: SentAttention } {
+export function attentionUpdate(prs: PullRequestDto[], sent: SentAttention): { update: RowUpdate | null; sent: SentAttention } {
   const rows = new Map<number, string>();
   const changed: PullRequestDto[] = [];
   for (const pr of prs) {
@@ -36,7 +38,7 @@ export function attentionUpdate(prs: PullRequestDto[], sent: SentAttention): { u
 }
 
 /** The whole list after an update, keeping unchanged rows; null when a row is unknown because an earlier update was missed. */
-export function applyAttentionUpdate(shown: ReadonlyMap<number, PullRequestDto>, update: PrAttentionUpdate): PullRequestDto[] | null {
+export function applyAttentionUpdate(shown: ReadonlyMap<number, PullRequestDto>, update: RowUpdate): PullRequestDto[] | null {
   const changed = new Map(update.changed.map(pr => [pr.id, pr]));
   const rows: PullRequestDto[] = [];
   for (const id of update.ids) {

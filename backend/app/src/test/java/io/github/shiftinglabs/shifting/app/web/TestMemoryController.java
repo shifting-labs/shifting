@@ -42,6 +42,7 @@ import java.util.Optional;
 import java.util.OptionalLong;
 
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -49,6 +50,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.springframework.test.web.servlet.setup.MockMvcBuilders.standaloneSetup;
@@ -116,6 +118,15 @@ class TestMemoryController
                 .andExpect(jsonPath("$.outcomes.development[0].otherLines").value(65))
                 .andExpect(jsonPath("$.outcomes.growing[0].area").value("catalog"))
                 .andExpect(jsonPath("$.outcomes.growing[0].how").value("Contributor, rising"));
+    }
+
+    @Test
+    void countsTheMemoriesThatNeedTheUserWithoutBuildingThePage()
+            throws Exception
+    {
+        when(pages.needs("workspace")).thenReturn(2L);
+        mvc.perform(get("/api/workspaces/workspace/memory/needs")).andExpect(status().isOk()).andExpect(content().string("2"));
+        verify(pages, never()).page("workspace");
     }
 
     @Test

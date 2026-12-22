@@ -237,7 +237,7 @@ async function mount(initial: TeamDirectory | TeamDirectory[] = seededDirectory(
       if (delayRefresh) await new Promise<void>(resolve => { finishRefresh = resolve; });
       return result;
     },
-    fetchAttentionPrs: async () => prs,
+    fetchAttentionPrs: async () => ({ etag: null, prs }),
     listWorkspaces: async () => { workspaceReads++; return workspaces; },
     fetchWorkspaceIssueAttention: async (_workspaceId, etag) => {
       issueEtags.push(etag ?? null);

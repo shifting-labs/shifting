@@ -24,6 +24,7 @@ import io.github.shiftinglabs.shifting.agent.core.TurnId;
 import io.github.shiftinglabs.shifting.agent.core.store.AgentTaskStore;
 import io.github.shiftinglabs.shifting.agent.core.store.AgentTurnStore;
 import io.github.shiftinglabs.shifting.agent.core.store.AgentUnitOfWork;
+import io.github.shiftinglabs.shifting.app.config.WriteVersion;
 import io.github.shiftinglabs.shifting.app.jira.JiraService;
 import io.github.shiftinglabs.shifting.app.workitem.WorkItemService;
 import io.github.shiftinglabs.shifting.app.workspace.WorkspaceIssueService;
@@ -84,7 +85,7 @@ class TestJiraDevelopment
     private final AtomicReference<JiraIssueTask> linked = new AtomicReference<>();
     private final IssueDevelopmentService service = new IssueDevelopmentService(mock(IssueDevelopmentStore.class), mock(RepositoryIssueStore.class), workspaces,
             tasks, taskStore, unitOfWork, mock(WorkspaceIssueService.class), Clock.fixed(NOW, ZoneOffset.UTC), turns,
-            mock(WorkItemService.class), sources, jira);
+            mock(WorkItemService.class), sources, jira, new WriteVersion());
 
     @BeforeEach
     void setUp()

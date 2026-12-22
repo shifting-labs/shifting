@@ -151,6 +151,7 @@ import type {
   IssueAttentionRead,
   LinkedWorkChoice,
   QueueAgentInputRequest,
+  PrAttentionRead,
   PullRequestDto,
   PullRequestRoute,
   RecentDraftRequest,
@@ -216,7 +217,8 @@ let nativePrNotificationsDisabled = false;
 let pendingPrNotification: { repo: string; number: number; workspaceId?: string; accountId?: number } | null = null;
 let pendingCompanionTask: { workspaceId: string; taskId: string } | null = null;
 let sentAttention: SentAttention = new Map();
-let polledAttention: { etag: string | null; prs: PullRequestDto[] } | null = null;
+/** The last poll: its etag, and the etag its rows first came with, which is the one a page holds them by. */
+let polledAttention: { etag: string | null; rowsEtag: string | null; prs: PullRequestDto[] } | null = null;
 const showingPrNotifications = new Map<number, Notification>();
 
 function notificationState(): PrNotificationState {
@@ -265,10 +267,11 @@ async function pollPrNotifications(): Promise<void> {
     const read = await backendJsonIfChanged<PullRequestDto[]>(`${backendBase()}/prs/attention`, polledAttention?.etag ?? null);
     if (generation !== prNotificationGeneration || prMonitorMutations > 0) return;
     if (read.changed) {
-      polledAttention = { etag: read.etag, prs: read.value };
       const next = attentionUpdate(read.value, sentAttention);
+      // A write that changed no row moves the etag alone, and the page's rows stay current.
+      polledAttention = { etag: read.etag, rowsEtag: next.update === null ? polledAttention?.rowsEtag ?? read.etag : read.etag, prs: read.value };
       sentAttention = next.sent;
-      if (next.update !== null) mainWindow?.webContents.send('prs:attention-updated', next.update);
+      if (next.update !== null) mainWindow?.webContents.send('prs:attention-updated', { ...next.update, etag: read.etag });
     }
     if (polledAttention === null) return;
     const prs = polledAttention.prs;
@@ -2130,6 +2133,7 @@ function registerIpc(): void {
     backendJson(`${specCheckUrl(workspaceId)}/${encodeURIComponent(checkId)}/candidates/${encodeURIComponent(candidateId)}/dismiss`,
       jsonInit('POST', parseDismissContextSpecFindingRequest(request))).then(parseContextSpecCheck));
   const memoryUrl = (workspaceId: string, path = '') => workspaceUrl(workspaceId, `/memory${path}`);
+  ipcMain.handle('memory:needs', (_event, workspaceId: string) => backendJson<number>(memoryUrl(workspaceId, '/needs')));
   ipcMain.handle('memory:page', (_event, workspaceId: string) => backendJson(memoryUrl(workspaceId)).then(parseMemoryPage));
   ipcMain.handle('memory:edit', (_event, workspaceId: string, memoryId: unknown, expectedVersion: unknown, title: unknown, text: unknown) =>
     backendJson(memoryUrl(workspaceId, `/${parseMemoryId(memoryId)}`),
@@ -2248,7 +2252,7 @@ function registerIpc(): void {
   ipcMain.handle('home:timeline', (_event, work: string) =>
     backendJson(`${backendBase()}/api/home/timeline?work=${encodeURIComponent(work)}`, { headers: agentHeaders() }));
   ipcMain.handle('home:timelines', () => backendJson(`${backendBase()}/api/home/timelines`, { headers: agentHeaders() }));
-  ipcMain.handle('home:pull-decisions', () => backendJson(`${backendBase()}/api/home/pull-decisions`, { headers: agentHeaders() }));
+  ipcMain.handle('home:pull-decisions', sharedRead(() => backendJson(`${backendBase()}/api/home/pull-decisions`, { headers: agentHeaders() })));
   ipcMain.handle('home:assistant-finished', () => backendJson(`${backendBase()}/api/home/assistant-finished`, { headers: agentHeaders() }));
   ipcMain.handle('home:decided', (_event, decision: unknown) => backendJson(`${backendBase()}/api/home/decisions`, jsonInit('POST', decision, agentHeaders())));
   ipcMain.handle('home:card-thread', async (_event, card: unknown, create: unknown) => {
@@ -2384,11 +2388,14 @@ function registerIpc(): void {
   });
   ipcMain.handle('prs:list', (_event, workspaceId: string | undefined, page: number, pageSize: number) =>
     backendJson(`${workspaceId ? workspaceUrl(workspaceId, '/pull-requests') : `${backendBase()}/prs`}?${new URLSearchParams({ page: String(page), size: String(pageSize) })}`));
-  ipcMain.handle('prs:attention', sharedRead(async () => {
-    // The poll's copy answers when the backend says nothing changed since it, which spares rebuilding every row.
-    const known = polledAttention;
-    const read = await backendJsonIfChanged<PullRequestDto[]>(`${backendBase()}/prs/attention`, known?.etag ?? null);
-    return read.changed ? read.value : known?.prs ?? backendJson<PullRequestDto[]>(`${backendBase()}/prs/attention`);
+  ipcMain.handle('prs:attention', sharedRead(async (held: unknown): Promise<PrAttentionRead> => {
+    // The poll's copy answers when the backend says nothing changed since it, and a page that holds that copy gets no rows: they are megabytes.
+    const polled = polledAttention;
+    const etag = polled?.etag ?? (typeof held === 'string' ? held : null);
+    const read = await backendJsonIfChanged<PullRequestDto[]>(`${backendBase()}/prs/attention`, etag);
+    if (read.changed) return { etag: read.etag, prs: read.value };
+    const rowsEtag = polled?.rowsEtag ?? etag;
+    return { etag: rowsEtag, prs: rowsEtag === held ? null : polled?.prs ?? null };
   }));
   ipcMain.handle('issues:authored', () => backendJson(`${backendBase()}/issues/authored`));
   ipcMain.handle('done:list', (_event, from: unknown, to: unknown) =>

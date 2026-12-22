@@ -236,7 +236,7 @@ public class AgendaReader
         List<Other> issues = new ArrayList<>();
         for (Workspace workspace : watched) {
             Optional<String> login = read("viewer of " + workspace.id(), () -> hosting.viewerLogin(workspace.id()), Optional.<String>empty());
-            List<RepositoryIssue> open = read("issues of " + workspace.id(), () -> issueDevelopment.attention(workspace.id()).issues(), ImmutableList.<RepositoryIssue>of());
+            List<RepositoryIssue> open = openIssues(workspace);
             asks.addAll(issueAsks(workspace, open, login, circles, refs, snoozed));
             issues.addAll(untaken(workspace, open, login, snoozed));
         }
@@ -286,11 +286,16 @@ public class AgendaReader
         List<Ask> asks = new ArrayList<>(pullRequestAsks(pulls.involved(), viewer, pulls.mentioned(), pulls.latest(), pulls.afterReview(), ImmutableList.of()));
         for (Workspace workspace : workspaces.findAll()) {
             Optional<String> login = read("viewer of " + workspace.id(), () -> hosting.viewerLogin(workspace.id()), Optional.<String>empty());
-            List<RepositoryIssue> open = read("issues of " + workspace.id(), () -> issueDevelopment.attention(workspace.id()).issues(), ImmutableList.<RepositoryIssue>of());
+            List<RepositoryIssue> open = openIssues(workspace);
             asks.addAll(issueAsks(workspace, open, login, ImmutableList.of(), refs, snoozed));
         }
         asks.addAll(ticketAsks(tickets(snoozed), refs));
         return new Waiting(asks, mine(pulls, viewer, ImmutableMap.of(), refs), refs, rows);
+    }
+
+    private List<RepositoryIssue> openIssues(Workspace workspace)
+    {
+        return read("issues of " + workspace.id(), () -> issueDevelopment.attentionWithoutBodies(workspace.id()).issues(), ImmutableList.of());
     }
 
     /** The Jira tickets assigned to the user, as the last read stored them, without the snoozed ones. */

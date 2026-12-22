@@ -153,7 +153,7 @@ window.bridge = new Proxy({
   readAgentPendingApprovals: async () => [],
   // My work in the Assistant lists the watched repositories and what asks for attention; the movie has none.
   listWorkspaces: async () => [],
-  fetchAttentionPrs: async () => [],
+  fetchAttentionPrs: async () => ({ etag: null, prs: [] }),
   readNoticeDigests: async (requests: DigestRequest[]) => requests.filter(request => request.noticeId === FINISHED.id).map(digest),
 }, {
   // The sidebar and task page read more than the movie needs; the rest answers empty.

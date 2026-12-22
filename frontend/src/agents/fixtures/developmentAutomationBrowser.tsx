@@ -45,7 +45,7 @@ function installPullRequestBridge(bridge: ReturnType<typeof createPreviewBridge>
     readWorktreeChanges: async (_host: unknown, request: WorktreeChangesRequest): Promise<WorktreeChangesDto> => ({ branch: 'task', headSha: 'head', baseSha: 'base', baseLabel: 'main',
       scope: request.scope, selectedCommit: null, sourceFingerprint: null, commits: [], files: [], staged: [], unstaged: [], untracked: [], truncated: false }),
     getWorkspaceHostingViewer: async () => (await window.bridge.getUserProfile?.().catch(() => null))?.login ?? null,
-    fetchWorkspaceHostingAttention: async () => ({ login: (await window.bridge.getUserProfile?.().catch(() => null))?.login ?? null, pullRequests: await window.bridge.fetchAttentionPrs?.().catch(() => []) ?? [] }),
+    fetchWorkspaceHostingAttention: async () => ({ login: (await window.bridge.getUserProfile?.().catch(() => null))?.login ?? null, pullRequests: (await window.bridge.fetchAttentionPrs?.().catch(() => null))?.prs ?? [] }),
     getUserProfile: async (): Promise<null> => null,
     findAgentReview: async (): Promise<null> => null,
     // The pull request panel loads the review comments staged for it.

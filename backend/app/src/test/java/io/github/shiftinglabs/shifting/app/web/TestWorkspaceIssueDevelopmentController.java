@@ -14,7 +14,6 @@
 package io.github.shiftinglabs.shifting.app.web;
 
 import com.google.common.collect.ImmutableList;
-import com.google.common.collect.ImmutableMap;
 import io.github.shiftinglabs.shifting.app.agent.IssueDevelopmentService;
 import io.github.shiftinglabs.shifting.app.agent.RepositorySignIn;
 import io.github.shiftinglabs.shifting.app.config.WriteVersion;
@@ -107,34 +106,20 @@ class TestWorkspaceIssueDevelopmentController
     void attentionUsesEligibleQueryRoute()
             throws Exception
     {
-        when(development.attention("workspace")).thenReturn(new RepositoryIssuePage(1, RepoRef.of("owner", "repo"), ImmutableList.of(), 0, 100, 0, false, Optional.empty()));
+        when(development.attentionWithoutBodies("workspace"))
+                .thenReturn(new RepositoryIssuePage(1, RepoRef.of("owner", "repo"), ImmutableList.of(), 0, 100, 0, false, Optional.empty()));
         mvc.perform(get("/api/workspaces/workspace/issues/attention"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.issues").isEmpty());
-        verify(development).attention("workspace");
-    }
-
-    @Test
-    void attentionLeavesOutIssueBodies()
-            throws Exception
-    {
-        RepositoryIssue issue = new RepositoryIssue(70, 7, "Retry uploads", "A long description", "octocat", "", "https://github.com/owner/repo/issues/7", ImmutableList.of("bug"),
-                ImmutableList.of(), 3, Instant.EPOCH, Instant.EPOCH, Optional.empty());
-        when(development.attention("workspace")).thenReturn(new RepositoryIssuePage(1, RepoRef.of("owner", "repo"), ImmutableList.of(issue), 0, 100, 1, false, Optional.empty()));
-        when(development.metadata("workspace", ImmutableList.of(70L)))
-                .thenReturn(ImmutableMap.of(70L, new IssueDevelopmentService.Metadata("ISSUE:github.com:70", false, Optional.empty())));
-        mvc.perform(get("/api/workspaces/workspace/issues/attention"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.issues[0].title").value("Retry uploads"))
-                .andExpect(jsonPath("$.issues[0].commentCount").value(3))
-                .andExpect(jsonPath("$.issues[0].body").value(""));
+        verify(development).attentionWithoutBodies("workspace");
     }
 
     @Test
     void attentionStaysNotModifiedUntilAnIssueTableChanges()
             throws Exception
     {
-        when(development.attention("workspace")).thenReturn(new RepositoryIssuePage(1, RepoRef.of("owner", "repo"), ImmutableList.of(), 0, 100, 0, false, Optional.empty()));
+        when(development.attentionWithoutBodies("workspace"))
+                .thenReturn(new RepositoryIssuePage(1, RepoRef.of("owner", "repo"), ImmutableList.of(), 0, 100, 0, false, Optional.empty()));
         String etag = mvc.perform(get("/api/workspaces/workspace/issues/attention")).andExpect(status().isOk()).andReturn().getResponse().getHeader(HttpHeaders.ETAG);
         write("agent_turn");
         write("pull_requests");

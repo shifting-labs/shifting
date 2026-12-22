@@ -26,6 +26,7 @@ import { ATTENTION_SEED, ISSUE_ATTENTION_REFRESH_MS, attentionCandidates, issueA
 import { myWorkItems, taskDecisions, workRows } from './work';
 import { publishWorkCount } from './workCount';
 import { errorMessage } from '../errorMessage';
+import { readAttentionPrs } from './attentionPrs';
 
 // The backend searches GitHub for the viewer's issues at most this often; asking sooner only rereads its answer.
 const AUTHORED_ISSUES_REFRESH_MS = 5 * 60 * 1000;
@@ -108,10 +109,10 @@ export function useMyWork({ ended = false, quiet = false, tickets = NO_TICKETS }
     let request = 0;
     const reload = () => {
       const current = ++request;
-      void window.bridge.fetchAttentionPrs().then(rows => {
+      void readAttentionPrs().then(rows => {
         if (!active || current !== request) return;
         setCached(SEED.attention, rows);
-        setAttentionPrs(shown => sameJson(shown, rows) ? shown : rows); setAttentionError(null);
+        setAttentionPrs(rows); setAttentionError(null);
       }).catch(error => {
         if (active && current === request) setAttentionError(errorMessage(error));
       });
@@ -122,7 +123,7 @@ export function useMyWork({ ended = false, quiet = false, tickets = NO_TICKETS }
       const rows = (event as CustomEvent<PullRequestDto[] | null | undefined>).detail;
       if (rows == null) { reload(); return; }
       setCached(SEED.attention, rows);
-      setAttentionPrs(shown => sameJson(shown, rows) ? shown : rows);
+      setAttentionPrs(rows);
       setAttentionError(null);
     };
     reload();

@@ -24,6 +24,7 @@ import io.github.shiftinglabs.shifting.agent.core.TurnId;
 import io.github.shiftinglabs.shifting.agent.core.store.AgentTaskStore;
 import io.github.shiftinglabs.shifting.agent.core.store.AgentTurnStore;
 import io.github.shiftinglabs.shifting.agent.core.store.AgentUnitOfWork;
+import io.github.shiftinglabs.shifting.app.config.WriteVersion;
 import io.github.shiftinglabs.shifting.app.jira.JiraService;
 import io.github.shiftinglabs.shifting.app.workitem.WorkItemService;
 import io.github.shiftinglabs.shifting.app.workspace.WorkspaceIssueService;
@@ -73,6 +74,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -100,8 +102,9 @@ class TestIssueDevelopmentService
     private final WorkItemService workItems = mock(WorkItemService.class);
     private final JiraService jira = mock(JiraService.class);
     private final JiraIssueTaskStore tickets = mock(JiraIssueTaskStore.class);
+    private final WriteVersion writes = new WriteVersion();
     private final IssueDevelopmentService service = new IssueDevelopmentService(sources, issues, workspaces, tasks, taskStore,
-            unitOfWork, remote, Clock.fixed(NOW, ZoneOffset.UTC), turns, workItems, tickets, jira);
+            unitOfWork, remote, Clock.fixed(NOW, ZoneOffset.UTC), turns, workItems, tickets, jira, writes);
 
     @BeforeEach
     void setUp()
@@ -363,6 +366,28 @@ class TestIssueDevelopmentService
         when(issues.findPage(any(), any(), eq(0), eq(Integer.MAX_VALUE))).thenReturn(page);
         assertThat(service.attention("workspace")).isSameAs(page);
         verifyNoInteractions(remote);
+    }
+
+    @Test
+    void openIssuesLeaveOutTheirTextAndAreReadAgainOnlyAfterAWrite()
+    {
+        RepositoryIssue cached = issues.find(workspaces, workspaces.findById("workspace").orElseThrow(), 7).orElseThrow();
+        RepositoryIssuePage page = new RepositoryIssuePage(2, REPO, ImmutableList.of(cached), 0, Integer.MAX_VALUE, 1, false, Optional.of(NOW));
+        when(issues.findPage(any(), any(), eq(0), eq(Integer.MAX_VALUE))).thenReturn(page);
+        assertThat(cached.body()).isNotEmpty();
+        assertThat(service.attentionWithoutBodies("workspace").issues()).singleElement().satisfies(issue -> {
+            assertThat(issue.title()).isEqualTo(cached.title());
+            assertThat(issue.body()).isEmpty();
+        });
+
+        writes.written("agent_task");
+        service.attentionWithoutBodies("workspace");
+        verify(issues, times(1)).findPage(any(), any(), eq(0), eq(Integer.MAX_VALUE));
+
+        when(issues.findPage(any(), any(), eq(0), eq(Integer.MAX_VALUE)))
+                .thenReturn(new RepositoryIssuePage(2, REPO, ImmutableList.of(), 0, Integer.MAX_VALUE, 0, false, Optional.of(NOW)));
+        writes.written("hosting_issue_rows");
+        assertThat(service.attentionWithoutBodies("workspace").issues()).isEmpty();
     }
 
     @Test

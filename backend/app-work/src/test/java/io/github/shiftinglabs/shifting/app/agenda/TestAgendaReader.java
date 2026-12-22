@@ -311,7 +311,7 @@ class TestAgendaReader
                 "/tmp/ws1", Optional.empty(), Optional.empty(), 0, NOW, NOW, HostingServer.GITHUB_COM);
         when(workspaces.findAll()).thenReturn(ImmutableList.of(workspace));
         when(hosting.viewerLogin("ws1")).thenReturn(Optional.of("me"));
-        when(issueDevelopment.attention("ws1")).thenReturn(new RepositoryIssuePage(1L, workspace.monitoredRepository(), ImmutableList.of(
+        when(issueDevelopment.attentionWithoutBodies("ws1")).thenReturn(new RepositoryIssuePage(1L, workspace.monitoredRepository(), ImmutableList.of(
                 issue(7, "riley", ImmutableList.of(), ImmutableList.of("storage")),
                 issue(8, "riley", ImmutableList.of("me"), ImmutableList.of()),
                 issue(9, "me", ImmutableList.of(), ImmutableList.of()),

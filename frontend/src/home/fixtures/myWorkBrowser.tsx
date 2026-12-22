@@ -60,7 +60,7 @@ function installBridge(rows: PullRequestDto[], options: Options = {}) {
     getUserProfile: async () => ME,
     listWorkspaces: async () => [WORKSPACE],
     getModelSettings: async () => PREVIEW_CATALOG,
-    fetchAttentionPrs: async () => rows,
+    fetchAttentionPrs: async () => ({ etag: null, prs: rows }),
     onPullRequestsSynced: () => () => {},
     fetchWorkspaceIssueAttention: async () => ({ etag: null, snapshot: null }),
     getWorkspaceHostingViewer: async () => ME.login,

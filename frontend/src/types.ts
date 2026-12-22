@@ -141,7 +141,10 @@ export type PullRequestDto = {
 };
 
 /** An attention poll as main sends it: every row's id in order, and only the rows that changed since the last update. */
-export type PrAttentionUpdate = { ids: number[]; changed: PullRequestDto[] };
+export type PrAttentionUpdate = { ids: number[]; changed: PullRequestDto[]; etag: string | null };
+
+/** The attention list, or null rows when they are unchanged since the read whose etag the caller passed. */
+export type PrAttentionRead = { etag: string | null; prs: PullRequestDto[] | null };
 
 export type PullRequestPageDto = {
   pullRequests: PullRequestDto[];
@@ -2777,7 +2780,7 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   savePat: (pat: string) => Promise<boolean>;
   hasPat: () => Promise<boolean>;
   fetchPrs: (workspaceId: string | undefined, page: number, pageSize: number) => Promise<PullRequestPageDto>;
-  fetchAttentionPrs: () => Promise<PullRequestDto[]>;
+  fetchAttentionPrs: (etag?: string | null) => Promise<PrAttentionRead>;
   findStoredPullRequest: (repo: string, number: number, route?: PullRequestRoute) => Promise<PullRequestDto | null>;
   /** Open issues the viewer opened anywhere on GitHub and that changed in the last thirty days. */
   fetchAuthoredIssues: () => Promise<AuthoredIssueDto[]>;
@@ -3420,6 +3423,8 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   stopRepositoryContextBuildRuntime: (workspaceId: string, taskId: string, generation: string) => Promise<ContextBuildViewDto>;
   failRepositoryContextBuild: (workspaceId: string, taskId: string, reason: string) => Promise<ContextBuildViewDto>;
   cleanupRepositoryContextBuild: (workspaceId: string, taskId: string) => Promise<ContextBuildViewDto>;
+  /** How many of the workspace's memories need the user; a local read. */
+  getMemoryNeeds: (workspaceId: string) => Promise<number>;
   /** The workspace's memories with their flags, the memory switches and the guideline files every turn reads; local reads only. */
   getMemoryPage: (workspaceId: string) => Promise<MemoryPageDto>;
   /** Replaces a memory's text with the user's words, which makes it theirs; fails when it changed since `expectedVersion`. */

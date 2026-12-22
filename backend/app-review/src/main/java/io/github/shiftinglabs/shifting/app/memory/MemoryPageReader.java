@@ -111,6 +111,25 @@ public class MemoryPageReader
                 new Outcomes(notes(workspaceId, findings::notes), notes(workspaceId, changes::notes), notes(workspaceId, growth::notes)));
     }
 
+    /** How many memories need the user: someone reported them wrong, or part of their scope is gone from the monitored branch head. */
+    public long needs(String workspaceId)
+    {
+        List<Memory> list = memories.list(workspaceId);
+        Set<String> gone = builds.baseline(workspaceId).map(head -> gone(workspaceId, head.sha(), list)).orElseGet(ImmutableSet::of);
+        return list.stream().filter(memory -> !memory.reports().isEmpty() || memory.scope().stream().anyMatch(gone::contains)).count();
+    }
+
+    private Set<String> gone(String workspaceId, String head, List<Memory> list)
+    {
+        try {
+            return missing(repositories.requireReadyRepository(workspaceId), head, list);
+        }
+        catch (RuntimeException failure) {
+            log.warn("The memory count of workspace {} leaves out scope checks", workspaceId, failure);
+            return ImmutableSet.of();
+        }
+    }
+
     private <T> List<T> notes(String workspaceId, Function<String, List<T>> read)
     {
         try {
