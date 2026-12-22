@@ -478,7 +478,11 @@ public final class ServerLink: @unchecked Sendable {
   /// let it in.
   public func startOver(answerWithin: TimeInterval = 10) async -> Bool {
     await change(.startOver, answerWithin: answerWithin) { [self] in
-      if case .waiting = state { request?.devices != nil } else { false }
+      if case .waiting = state {
+        request?.devices != nil
+      } else {
+        false
+      }
     }
   }
 

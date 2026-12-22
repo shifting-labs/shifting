@@ -752,7 +752,8 @@ public struct ServerAccount: Codable, Equatable, Sendable {
   public let mostDevices: Int?
 
   public init(email: String, github: GitHubUser? = nil, admin: Bool, rootID: UUID, waiting: [Waiting], devices: [Device], entries: [SignedPayload],
-              removed: [UUID], mostDevices: Int? = nil) {
+              removed: [UUID], mostDevices: Int? = nil)
+  {
     self.email = email
     self.github = github
     self.admin = admin
