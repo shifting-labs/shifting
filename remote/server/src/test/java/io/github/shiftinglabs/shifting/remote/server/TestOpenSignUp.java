@@ -343,6 +343,51 @@ class TestOpenSignUp
     }
 
     @Test
+    void anAccountsDevicesTogetherMaySendThreeTimesWhatOneMay()
+            throws Exception
+    {
+        startOf(Duration.ofMinutes(1));
+        TestDevice mac = signedUp(JANE);
+        for (int index = 1; index <= 4; index++) {
+            TestDevice phone = phoneOf(mac).connect(port);
+            phone.greet(TestServerSocket.HOST);
+            // Each stays within what one may send, but three of them and the Mac's notes for them use up what the account may.
+            for (int sent = 1; sent < MESSAGES; sent++) {
+                phone.send(phone.envelope(UUID.randomUUID(), mac, new byte[] {1}));
+                assertThat(phone.next()).isInstanceOf(index < 4 ? Taken.class : Full.class);
+            }
+        }
+    }
+
+    @Test
+    void aDeviceThatComesBackInALoopOrForTheSameAgainAndAgainIsPaused()
+            throws Exception
+    {
+        startOf(Duration.ofMinutes(1));
+        TestDevice mac = signedUp(JANE);
+        for (int index = 1; index < Limits.RETURNS_A_MINUTE; index++) {
+            mac.twin().connect(port).greet(TestServerSocket.HOST);
+        }
+        TestDevice again = mac.twin().connect(port);
+        again.send(new Hello(again.hello(TestServerSocket.HOST)));
+        assertThat(again.closeCode()).isEqualTo(1013);
+
+        // Never confirming what it gets, a device gets it again each time, up to twice what it may send.
+        TestDevice sam = signedUp(SAM);
+        TestDevice phone = phoneOf(sam);
+        sam.send(sam.envelope(UUID.randomUUID(), phone, new byte[700_000]));
+        assertThat(sam.next()).isInstanceOf(Taken.class);
+        for (int index = 0; index < 2; index++) {
+            TestDevice back = phone.twin().connect(port);
+            back.greet(TestServerSocket.HOST);
+            back.caughtUp();
+        }
+        TestDevice greedy = phone.twin().connect(port);
+        greedy.greet(TestServerSocket.HOST);
+        assertThat(greedy.closeCode()).isEqualTo(1013);
+    }
+
+    @Test
     void oneAddressMayTryOnlySoOften()
             throws Exception
     {
@@ -577,6 +622,7 @@ class TestOpenSignUp
     {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         assertThat(commands.run(arguments, new PrintStream(out, true, UTF_8))).isEqualTo(status);
+        TestServerSocket.writtenElsewhere(DATA);
         return out.toString(UTF_8);
     }
 

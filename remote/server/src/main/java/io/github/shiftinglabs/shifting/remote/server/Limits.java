@@ -43,7 +43,11 @@ import static java.util.Objects.requireNonNull;
 public class Limits
 {
     static final long ACCOUNT_BYTES_A_DAY = 10L * 1024 * 1024 * 1024;
+    /** What an account's devices may send a minute together, in as many times what one of them may. */
+    private static final int ACCOUNT_SHARE = 3;
     static final int PUSHES_AN_HOUR = 2_000;
+    /** A device that comes back more often than this is in a loop. */
+    static final int RETURNS_A_MINUTE = 60;
     static final Duration PAUSE = Duration.ofMinutes(10);
     /** Connections from one address that no device's hello, join or ask has made good yet: an office's Macs come back together. */
     static final int STRANGERS_A_MINUTE = 100;
@@ -56,7 +60,9 @@ public class Limits
     private final Tally messages = new Tally(Duration.ofMinutes(1));
     private final Tally bytes = new Tally(Duration.ofMinutes(1));
     private final Tally accountBytes = new Tally(Duration.ofDays(1));
+    private final Tally got = new Tally(Duration.ofMinutes(1));
     private final Tally pushes = new Tally(Duration.ofHours(1));
+    private final Tally returns = new Tally(Duration.ofMinutes(1));
     private final Tally strangers = new Tally(Duration.ofMinutes(1));
     private final Tally signIns = new Tally(Duration.ofHours(1));
     /** Until when each paused device stays out. */
@@ -72,7 +78,7 @@ public class Limits
     public enum Verdict
     {
         FINE,
-        /** Its messages go by iCloud, as when a mailbox is full, until the minute or the account's day is over. */
+        /** Its messages go by iCloud, as when a mailbox is full, until the minute, or its account's minute or day, is over. */
         OVER,
         /** It's out of control: it's cut off, and stays out for {@link #PAUSE}. */
         PAUSED
@@ -106,21 +112,35 @@ public class Limits
         long sent = bytes.add(device.id().toString(), size);
         counts.minute(frames, sent);
         long mostFrames = properties.messagesPerMinute();
-        long mostBytes = properties.megabytesPerMinute() * 1024L * 1024;
-        if (frames > 2 * mostFrames || sent > 2 * mostBytes) {
-            paused.put(device.id(), clock.millis() + PAUSE.toMillis());
-            log.warn("{} {} sent {} messages and {} MB in a minute; it stays out for {} minutes", device.role(), device.id(), frames, sent >> 20, PAUSE.toMinutes());
+        if (frames > 2 * mostFrames || sent > 2 * mostBytes()) {
+            pause(device.id(), "sent " + frames + " messages and " + (sent >> 20) + " MB in a minute");
             return Verdict.PAUSED;
         }
-        if (frames > mostFrames || sent > mostBytes) {
+        if (frames > mostFrames || sent > mostBytes() || messages.add(device.accountId(), 1) > ACCOUNT_SHARE * mostFrames) {
             return Verdict.OVER;
         }
         return accountBytes.add(device.accountId(), size) > ACCOUNT_BYTES_A_DAY ? Verdict.OVER : Verdict.FINE;
     }
 
-    public boolean isPaused(UUID deviceId)
+    /** Counts what a device gets from its mailbox; false, pausing it, past twice what it may send a minute: it gets the same again and again. */
+    public boolean mayGet(Admitted device, int size)
     {
-        return Optional.ofNullable(paused.getIfPresent(deviceId)).filter(until -> until > clock.millis()).isPresent();
+        if (!properties.anyoneMaySignUp() || got.add(device.id().toString(), size) <= 2 * mostBytes()) {
+            return true;
+        }
+        pause(device.id(), "got more than " + (2 * mostBytes() >> 20) + " MB from its mailbox in a minute");
+        return false;
+    }
+
+    private long mostBytes()
+    {
+        return properties.megabytesPerMinute() * 1024L * 1024;
+    }
+
+    private void pause(UUID deviceId, String why)
+    {
+        paused.put(deviceId, clock.millis() + PAUSE.toMillis());
+        log.warn("{} {}; it stays out for {} minutes", deviceId, why, PAUSE.toMinutes());
     }
 
     /** Counts a push a device wants sent through Apple; false when it wants too many. */
@@ -135,10 +155,24 @@ public class Limits
         return !properties.anyoneMaySignUp() || address.map(from -> strangers.add(network(from), 1) <= STRANGERS_A_MINUTE).orElse(true);
     }
 
-    /** A connection turned out to be a device this server knows, or one signed in to ask. */
-    public void known(Optional<String> address)
+    /**
+     * A connection proved to be a device this server knows, or one signed in to ask, so it counts against that device rather than its
+     * address. False while the device is paused, which it is from coming back in a loop too.
+     */
+    public boolean known(UUID deviceId, Optional<String> address)
     {
-        address.filter(from -> properties.anyoneMaySignUp()).ifPresent(from -> strangers.add(network(from), -1));
+        if (!properties.anyoneMaySignUp()) {
+            return true;
+        }
+        if (Optional.ofNullable(paused.getIfPresent(deviceId)).filter(until -> until > clock.millis()).isPresent()) {
+            return false;
+        }
+        address.ifPresent(from -> strangers.add(network(from), -1));
+        if (returns.add(deviceId.toString(), 1) > RETURNS_A_MINUTE) {
+            pause(deviceId, "came back more than " + RETURNS_A_MINUTE + " times in a minute");
+            return false;
+        }
+        return true;
     }
 
     /** Counts someone opening the sign-in page; false when their address opens it too often. */

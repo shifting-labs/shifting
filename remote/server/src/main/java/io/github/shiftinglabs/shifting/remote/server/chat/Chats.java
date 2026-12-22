@@ -141,15 +141,16 @@ public class Chats
 
     /**
      * What one chat frame leads to: answers for the device that sent it, frames for every chat device of some people, pushes for
-     * their phones, and whether anyone's {@link ChatFrame.State} may have changed.
+     * their phones, and the people whose {@link ChatFrame.State} may have changed.
      */
-    public record Handled(List<ChatFrame> answers, List<Tell> tells, List<Alert> alerts, boolean stateChanged)
+    public record Handled(List<ChatFrame> answers, List<Tell> tells, List<Alert> alerts, Set<String> changed)
     {
         public Handled
         {
             answers = ImmutableList.copyOf(answers);
             tells = ImmutableList.copyOf(tells);
             alerts = ImmutableList.copyOf(alerts);
+            changed = ImmutableSet.copyOf(changed);
         }
     }
 
@@ -192,11 +193,11 @@ public class Chats
         final ImmutableList.Builder<ChatFrame> answers = ImmutableList.builder();
         final ImmutableList.Builder<Tell> tells = ImmutableList.builder();
         final ImmutableList.Builder<Alert> alerts = ImmutableList.builder();
-        private boolean stateChanged;
+        private final ImmutableSet.Builder<String> changed = ImmutableSet.builder();
 
         Handled handled()
         {
-            return new Handled(answers.build(), tells.build(), alerts.build(), stateChanged);
+            return new Handled(answers.build(), tells.build(), alerts.build(), changed.build());
         }
     }
 
@@ -240,18 +241,19 @@ public class Chats
         }
         switch (frame) {
             case Repositories repositories -> {
+                // ponytail: others see how many they share with this person with the server's next look at everyone, within a minute.
                 kept(accountId).repositories(repositories.repositories());
-                out.stateChanged = true;
+                out.changed.add(accountId);
             }
             case Settings settings -> {
                 // ponytail: others see a read mark appear or go with their conversation's next change.
                 kept(accountId).settings(settings.privacy(), settings.notifications());
-                out.stateChanged = true;
+                out.changed.add(accountId);
             }
             case Find find -> out.answers.add(find(accountId, find.query()));
             case Ask ask -> {
                 ask(accountId, ask, now, out);
-                out.stateChanged = true;
+                out.changed.add(accountId);
             }
             case Answer answer -> {
                 requests.findById(answer.request().toString())
@@ -264,38 +266,32 @@ public class Chats
                                 request.state(DECLINED);
                             }
                         });
-                out.stateChanged = true;
+                out.changed.add(accountId);
             }
             case Cancel cancel -> {
                 requests.findById(cancel.request().toString())
                         .filter(request -> request.getFromId().equals(accountId) && PENDING.contains(request.getState()))
-                        .ifPresent(request -> request.state(CANCELLED));
-                out.stateChanged = true;
-            }
-            case Unfriend unfriend -> {
-                other(accountId, unfriend.githubId()).ifPresent(friend -> {
-                    friends.deleteById(ChatFriendEntity.id(accountId, friend.getId()));
-                    friends.deleteById(ChatFriendEntity.id(friend.getId(), accountId));
-                    retell(accountId, friend.getId(), out);
-                });
-                out.stateChanged = true;
-            }
-            case Block block -> {
-                other(accountId, block.githubId())
-                        .filter(blocked -> !blocks.existsById(ChatBlockEntity.id(accountId, blocked.getId())))
-                        .ifPresent(blocked -> {
-                            blocks.save(new ChatBlockEntity(accountId, blocked.getId(), now));
-                            retell(accountId, blocked.getId(), out);
+                        .ifPresent(request -> {
+                            request.state(CANCELLED);
+                            out.changed.add(request.getToId());
                         });
-                out.stateChanged = true;
+                out.changed.add(accountId);
             }
-            case Unblock unblock -> {
-                other(accountId, unblock.githubId()).ifPresent(blocked -> {
-                    blocks.deleteById(ChatBlockEntity.id(accountId, blocked.getId()));
-                    retell(accountId, blocked.getId(), out);
-                });
-                out.stateChanged = true;
-            }
+            case Unfriend unfriend -> other(accountId, unfriend.githubId()).ifPresent(friend -> {
+                friends.deleteById(ChatFriendEntity.id(accountId, friend.getId()));
+                friends.deleteById(ChatFriendEntity.id(friend.getId(), accountId));
+                retell(accountId, friend.getId(), out);
+            });
+            case Block block -> other(accountId, block.githubId())
+                    .filter(blocked -> !blocks.existsById(ChatBlockEntity.id(accountId, blocked.getId())))
+                    .ifPresent(blocked -> {
+                        blocks.save(new ChatBlockEntity(accountId, blocked.getId(), now));
+                        retell(accountId, blocked.getId(), out);
+                    });
+            case Unblock unblock -> other(accountId, unblock.githubId()).ifPresent(blocked -> {
+                blocks.deleteById(ChatBlockEntity.id(accountId, blocked.getId()));
+                retell(accountId, blocked.getId(), out);
+            });
             case Send send -> send(accountId, send, now, out);
             case Edit edit -> own(accountId, edit.id()).ifPresent(message -> change(message, () -> message.edit(edit.text(), now), out));
             case Delete delete -> own(accountId, delete.id()).ifPresent(message -> change(message, () -> talk.delete(message), out));
@@ -408,6 +404,7 @@ public class Chats
         }
         boolean refused = blocked || person(otherId).privacy().requests() == Privacy.Who.SHARED && shared(person(accountId).repositories(), otherId) == 0;
         requests.save(new ChatRequestEntity(UUID.randomUUID(), accountId, otherId, ask.note(), refused ? DROPPED : WAITING, now));
+        out.changed.add(otherId);
     }
 
     private void accept(ChatRequestEntity request, long now, Out out)
@@ -548,9 +545,10 @@ public class Chats
         }
     }
 
-    /** Once a friendship or block between two people changes, each hears how their direct conversation stands, if they have one. */
+    /** Once a friendship or block between two people changes, each hears so, and how their direct conversation stands, if they have one. */
     private void retell(String accountId, String otherId, Out out)
     {
+        out.changed.add(accountId, otherId);
         conversations.findByFoundBy(ChatConversationEntity.pair(accountId, otherId))
                 .flatMap(conversation -> seat(conversation.getId(), accountId))
                 .ifPresent(seat -> tellViews(seat, out));

@@ -65,7 +65,6 @@ import io.github.shiftinglabs.shifting.remote.server.chat.repository.ChatReachRe
 import io.github.shiftinglabs.shifting.remote.server.chat.repository.ChatReactionRepository;
 import io.github.shiftinglabs.shifting.remote.server.chat.repository.ChatRequestRepository;
 import io.github.shiftinglabs.shifting.remote.server.entity.AccountEntity;
-import io.github.shiftinglabs.shifting.remote.server.impl.StoredMailboxes;
 import io.github.shiftinglabs.shifting.remote.server.repository.AccountEntryRepository;
 import io.github.shiftinglabs.shifting.remote.server.repository.AccountRepository;
 import io.github.shiftinglabs.shifting.remote.server.repository.ActivityTokenRepository;
@@ -102,6 +101,10 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.SQLException;
+import java.sql.Statement;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -476,7 +479,49 @@ class TestServerSocket
     }
 
     @Test
-    void whatWaitsOutlivesARestartButCallsBetweenComputersWaitInMemory()
+    void aDeviceThatStopsReadingHoldsUpNobodyElse()
+            throws Exception
+    {
+        long now = System.currentTimeMillis();
+        TestDevice mac = admin();
+        TestDevice phone = new TestDevice();
+        mac.send(mac.member(phone, now));
+        await(() -> devices.admitted(phone.id).isPresent());
+        phone.connect(port).greet(HOST);
+        phone.caughtUp();
+        assertThat(mac.presence().state()).isEqualTo(Presence.State.CONNECTED);
+
+        // Its network takes the first few megabytes. The rest waits in its mailbox, while its Mac goes on.
+        phone.stopReading();
+        List<UUID> sent = new ArrayList<>();
+        for (int index = 0; index < 8; index++) {
+            sent.add(UUID.randomUUID());
+            mac.send(mac.envelope(sent.getLast(), phone, new byte[3 * 1024 * 1024]));
+            assertThat(mac.next()).isEqualTo(new Taken(sent.getLast()));
+        }
+
+        // Its Mac's comings and goings, which it's told of, hold up nobody else's.
+        TestDevice back = mac.twin().connect(port);
+        back.greet(HOST);
+        TestDevice jane = new TestDevice().connect(port);
+        jane.join(devices.invite(Optional.of(ADMIN), JANE, Optional.empty()).orElseThrow().code(), HOST);
+        jane.caughtUp();
+
+        // Past what may wait for it in memory it's cut off, which its Mac hears.
+        for (int index = 0; index < 600; index++) {
+            back.send(new Exchange(phone.id, new byte[ServerFrame.MAX_EXCHANGE_BYTES]));
+        }
+        assertThat(back.presence().state()).isEqualTo(Presence.State.AWAY);
+
+        // Reading again, it gets everything, in order.
+        TestDevice again = phone.twin().connect(port);
+        again.greet(HOST);
+        again.caughtUp();
+        assertThat(ids(again.log)).containsExactlyElementsOf(sent);
+    }
+
+    @Test
+    void whatWaitsIsOnDiskSoItOutlivesARestart()
             throws Exception
     {
         long now = System.currentTimeMillis();
@@ -491,18 +536,17 @@ class TestServerSocket
         assertThat(host.next()).isInstanceOf(Welcome.class);
         host.close();
 
-        // The Mac's status for its phone waits on disk, so a new server process finds it; a call to the host, between two computers,
-        // waits in memory only, as the caller gives up on it within a minute anyway.
+        // The Mac's status for its phone waits on disk, so a new server process finds it, and so does a call to the host.
         UUID status = UUID.randomUUID();
         UUID call = UUID.randomUUID();
         mac.send(mac.envelope(status, phone, "status".getBytes(UTF_8), "status"));
         assertThat(mac.next()).isEqualTo(new Taken(status));
         mac.send(mac.envelope(call, host, "call".getBytes(UTF_8)));
         assertThat(mac.next()).isEqualTo(new Taken(call));
-        assertThat(new StoredMailboxes(waitingEnvelopes).waiting(phone.id, System.currentTimeMillis())).extracting(Envelope::id).containsExactly(status);
-        assertThat(waitingEnvelopes.findById(call.toString())).isEmpty();
+        assertThat(waitingEnvelopes.findById(status.toString()).orElseThrow().getRecipient()).isEqualTo(phone.id.toString());
+        assertThat(waitingEnvelopes.findById(call.toString()).orElseThrow().getRecipient()).isEqualTo(host.id.toString());
 
-        // Each still reaches its device when it connects; the phone's receipt tells the Mac, read from what waited on disk.
+        // Each reaches its device when it connects; the phone's receipt tells the Mac, read from what waited on disk.
         TestDevice back = host.twin().connect(port);
         back.greet(HOST);
         back.caughtUp();
@@ -1820,7 +1864,20 @@ class TestServerSocket
     {
         ByteArrayOutputStream printed = new ByteArrayOutputStream();
         assertThat(commands.run(arguments, new PrintStream(printed, true, UTF_8))).isEqualTo(status);
+        writtenElsewhere(DATA);
         return printed.toString(UTF_8);
+    }
+
+    /** What the server sees of a command, which its terminal runs in a process of its own: another connection wrote to the database. */
+    static void writtenElsewhere(Path data)
+    {
+        try (Connection other = DriverManager.getConnection("jdbc:sqlite:" + data.resolve("server.db") + "?busy_timeout=30000");
+                Statement statement = other.createStatement()) {
+            statement.execute("PRAGMA user_version = 1");
+        }
+        catch (SQLException failed) {
+            throw new IllegalStateException(failed);
+        }
     }
 
     private static PrintStream quiet()

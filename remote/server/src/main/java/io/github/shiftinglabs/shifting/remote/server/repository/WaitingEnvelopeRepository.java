@@ -18,17 +18,19 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
-import java.util.List;
 import java.util.Optional;
 
 public interface WaitingEnvelopeRepository
         extends JpaRepository<WaitingEnvelopeEntity, String>
 {
-    List<WaitingEnvelopeEntity> findByRecipientOrderByPosition(String recipient);
+    @Query("SELECT e FROM WaitingEnvelopeEntity e WHERE e.recipient = :recipient AND e.position > :after AND e.expiresAt > :now AND e.keptAt > :keptAfter " +
+            "ORDER BY e.position LIMIT 1")
+    Optional<WaitingEnvelopeEntity> next(String recipient, long after, long now, long keptAfter);
 
     Optional<WaitingEnvelopeEntity> findFirstByRecipientAndSenderAndCollapse(String recipient, String sender, String collapse);
 
-    @Query("SELECT COUNT(e) FROM WaitingEnvelopeEntity e WHERE e.recipient = :recipient")
+    /** From the index alone, as {@link #bytesFor}; counting the entities would read every envelope. */
+    @Query("SELECT COUNT(*) FROM WaitingEnvelopeEntity e WHERE e.recipient = :recipient")
     long countFor(String recipient);
 
     @Query("SELECT COALESCE(SUM(e.size), 0) FROM WaitingEnvelopeEntity e WHERE e.recipient = :recipient")

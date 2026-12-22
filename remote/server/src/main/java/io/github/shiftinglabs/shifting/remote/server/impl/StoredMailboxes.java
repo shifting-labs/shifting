@@ -20,11 +20,9 @@ import io.github.shiftinglabs.shifting.remote.server.repository.WaitingEnvelopeR
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-import static com.google.common.collect.ImmutableList.toImmutableList;
 import static java.util.Objects.requireNonNull;
 
 /**
@@ -70,12 +68,10 @@ public class StoredMailboxes
 
     @Override
     @Transactional(readOnly = true)
-    public synchronized List<Envelope> waiting(UUID deviceId, long now)
+    public Optional<Waiting> next(UUID deviceId, long after, long now)
     {
-        return envelopes.findByRecipientOrderByPosition(deviceId.toString()).stream()
-                .filter(waiting -> waiting.getExpiresAt() > now && now - waiting.getKeptAt() < LONGEST_WAIT.toMillis())
-                .map(WaitingEnvelopeEntity::envelope)
-                .collect(toImmutableList());
+        return envelopes.next(deviceId.toString(), after, now, now - LONGEST_WAIT.toMillis())
+                .map(waiting -> new Waiting(waiting.getPosition(), waiting.envelope()));
     }
 
     @Override

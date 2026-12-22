@@ -88,6 +88,7 @@ final class TestDevice
     final List<String> texts = Collections.synchronizedList(new ArrayList<>());
     private final CompletableFuture<Integer> closed = new CompletableFuture<>();
     private final StringBuilder partial = new StringBuilder();
+    private volatile boolean reading = true;
     private WebSocket socket;
     private byte[] nonce;
     /** What it asks to join as. */
@@ -151,6 +152,12 @@ final class TestDevice
                 .buildAsync(URI.create("ws://localhost:" + port + "/v1/connect"), this)
                 .get(5, TimeUnit.SECONDS);
         return closeCode();
+    }
+
+    /** Takes nothing more from its network, as when its app hangs; it may still send. */
+    void stopReading()
+    {
+        reading = false;
     }
 
     void close()
@@ -434,7 +441,9 @@ final class TestDevice
             }
             partial.setLength(0);
         }
-        webSocket.request(1);
+        if (reading) {
+            webSocket.request(1);
+        }
         return null;
     }
 

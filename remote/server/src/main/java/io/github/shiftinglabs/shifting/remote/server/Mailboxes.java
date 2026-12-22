@@ -16,14 +16,14 @@ package io.github.shiftinglabs.shifting.remote.server;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Envelope;
 
 import java.time.Duration;
-import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import static java.util.Objects.requireNonNull;
+
 /**
  * Envelopes waiting for their recipients, sealed, until each is confirmed, expires or has waited a day. The server keeps them on its
- * disk, so a restart loses none; only backend calls between two computers, which fail after a minute without an answer, wait in
- * memory. A gateway in a cluster would keep them in Postgres.
+ * disk, so a restart loses none and a device that's away or slow costs no memory. A gateway in a cluster would keep them in Postgres.
  */
 public interface Mailboxes
 {
@@ -37,12 +37,21 @@ public interface Mailboxes
      */
     boolean keep(Envelope envelope, long now);
 
-    /** What waits for a device, oldest first. */
-    List<Envelope> waiting(UUID deviceId, long now);
+    /** The first envelope waiting for a device past this position, the oldest from 0. */
+    Optional<Waiting> next(UUID deviceId, long after, long now);
 
     /** The device confirmed the envelope: who sent it, if it waited here for that device. */
     Optional<UUID> remove(UUID deviceId, UUID envelopeId);
 
     /** Drops what expired or waited too long. */
     void tidy(long now);
+
+    /** Each envelope kept for a device has a higher position than those before it. */
+    record Waiting(long position, Envelope envelope)
+    {
+        public Waiting
+        {
+            requireNonNull(envelope, "envelope is null");
+        }
+    }
 }

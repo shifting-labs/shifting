@@ -819,10 +819,16 @@ public class Devices
     @Transactional(readOnly = true)
     public List<SignedPayload> sealingKeys(Set<UUID> of)
     {
-        return sealingKeys.findByExpiresAtGreaterThan(clock.millis()).stream()
-                .filter(note -> of.contains(UUID.fromString(note.getDeviceId())))
+        return sealingKeys.findByDeviceIdInAndExpiresAtGreaterThan(of.stream().map(UUID::toString).collect(toImmutableList()), clock.millis()).stream()
                 .map(note -> new SignedPayload(note.getPayload(), note.getSignature()))
                 .collect(toImmutableList());
+    }
+
+    /** Changes when a command, run beside this server, has changed what's kept; what this server changes itself leaves it. */
+    @Transactional(readOnly = true)
+    public long version()
+    {
+        return accounts.dataVersion();
     }
 
     /** One line per person, then one per device of theirs, with the IDs the command line removes by. */

@@ -16,10 +16,11 @@ package io.github.shiftinglabs.shifting.remote.server.repository;
 import io.github.shiftinglabs.shifting.remote.server.entity.SealingKeyEntity;
 import org.springframework.data.jpa.repository.JpaRepository;
 
+import java.util.Collection;
 import java.util.List;
 
 public interface SealingKeyRepository
         extends JpaRepository<SealingKeyEntity, String>
 {
-    List<SealingKeyEntity> findByExpiresAtGreaterThan(long now);
+    List<SealingKeyEntity> findByDeviceIdInAndExpiresAtGreaterThan(Collection<String> deviceIds, long now);
 }

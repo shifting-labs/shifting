@@ -35,8 +35,8 @@ actor HostTransport {
   private var alerts = PhoneAlerts.Raiser()
   /// The grant each phone was last handed, by its lease and the connection it came on.
   private var handedOut: [UUID: String] = [:]
-  /// The status last sent, signed again for each phone as it connects: the server keeps what waits for a phone only in memory, and
-  /// a host has no iCloud to keep it.
+  /// The status last sent, signed again for each phone as it connects: the server keeps what waits for a phone for a day at most,
+  /// and a host has no iCloud to keep it.
   private var lastStatus: (projection: SnapshotProjection, source: SourceRevision, name: String)?
   private let endpoint: URL?
   private lazy var server = ServerPath(kind: .host, endpoint: endpoint, load: { [settingsFile] in

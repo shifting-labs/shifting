@@ -27,7 +27,10 @@ import java.util.UUID;
 
 /** An envelope waiting for its recipient: its header and sealed bytes, which the server can't open. */
 @Entity
-@Table(name = "waiting_envelope", indexes = @Index(name = "waiting_envelope_recipient", columnList = "recipient, position"))
+@Table(name = "waiting_envelope", indexes = {
+        // With the size, so adding up what waits never reads the envelopes themselves.
+        @Index(name = "waiting_envelope_order", columnList = "recipient, position, size"),
+        @Index(name = "waiting_envelope_collapse", columnList = "recipient, sender, collapse")})
 @Getter
 public class WaitingEnvelopeEntity
 {

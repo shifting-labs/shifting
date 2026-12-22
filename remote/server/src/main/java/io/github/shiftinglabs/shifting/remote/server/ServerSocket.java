@@ -17,7 +17,10 @@ import com.fasterxml.jackson.core.json.JsonWriteFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.ObjectWriter;
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableSet;
 import com.google.common.collect.Maps;
+import com.google.common.collect.Sets;
+import com.google.common.util.concurrent.MoreExecutors;
 import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame;
 import io.github.shiftinglabs.shifting.remote.protocol.SealingKey;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame;
@@ -63,7 +66,6 @@ import io.github.shiftinglabs.shifting.remote.server.Devices.Admitted;
 import io.github.shiftinglabs.shifting.remote.server.Devices.Joining;
 import io.github.shiftinglabs.shifting.remote.server.Devices.Role;
 import io.github.shiftinglabs.shifting.remote.server.chat.Chats;
-import io.github.shiftinglabs.shifting.remote.server.impl.MemoryMailboxes;
 import io.github.shiftinglabs.shifting.support.JsonContracts;
 import jakarta.websocket.CloseReason;
 import jakarta.websocket.Endpoint;
@@ -73,6 +75,7 @@ import jakarta.websocket.PongMessage;
 import jakarta.websocket.Session;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.core.NestedRuntimeException;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -82,16 +85,25 @@ import java.nio.ByteBuffer;
 import java.security.SecureRandom;
 import java.security.interfaces.ECPublicKey;
 import java.time.Clock;
+import java.time.Duration;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.Executor;
+import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Function;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
 
+import static com.google.common.base.Suppliers.memoize;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.PROTOCOL;
 import static io.github.shiftinglabs.shifting.support.DeviceSignatures.pairingKey;
@@ -102,9 +114,10 @@ import static java.util.concurrent.CompletableFuture.completedFuture;
  * Each device's one connection. A new connection gets a challenge and has a few seconds to answer with one signed hello, or,
  * for a Mac the server doesn't know yet, with a setup or an ask; an asking Mac waits on its connection for the admin's answer.
  * Once in, a device sends notes and envelopes. The server passes envelopes only between a Mac and the phones its notes let in,
- * and never opens them. Each one waits in memory until its recipient confirms it, so a device that connects gets what waited, then
- * {@code caughtUp}, then live envelopes. Each device hears where its peers are, connected, asleep or away, when it's welcomed and
- * whenever that changes. Where anyone may sign up, {@link Limits} say how much each may send.
+ * and never opens them. Each one waits in its recipient's mailbox until that confirms it, so a device that connects gets what waited,
+ * then {@code caughtUp}, then live envelopes. Each device hears where its peers are, connected, asleep or away, when it's welcomed and
+ * whenever that changes. What goes to a device goes out on a queue of its own, so one that reads slowly holds up nobody else, and
+ * where anyone may sign up, {@link Limits} say how much each may send.
  */
 @Component
 public class ServerSocket
@@ -119,6 +132,11 @@ public class ServerSocket
     /** Documents a waiting device may pass on in all: an approval takes four. */
     private static final int MAX_WAITING_EXCHANGES = 16;
     private static final int DELIVERIES = 10_000;
+    /** Characters that may wait to go out to one device, besides its envelopes, which wait in its mailbox; past them it isn't reading. */
+    private static final int MOST_UNSENT = 8 * 1024 * 1024;
+    /** How often every connected device is checked though nothing changed, for what runs out by itself, such as a phone's note. */
+    private static final Duration FULL_PASS = Duration.ofMinutes(1);
+    private static final Executor SENDERS = Executors.newVirtualThreadPerTaskExecutor();
     private static final Logger log = LoggerFactory.getLogger(ServerSocket.class);
     private static final ObjectMapper MAPPER = JsonContracts.mapper();
     /** In ASCII: Linux's Foundation hands a device a frame in pieces, and stops the device's process on a piece that splits a character. */
@@ -129,8 +147,6 @@ public class ServerSocket
     private final Chats chats;
     private final Presences presences;
     private final Mailboxes mailboxes;
-    /** Backend calls between two computers, which fail after a minute without an answer: they wait in memory, not on disk. */
-    private final Mailboxes calls = new MemoryMailboxes();
     private final Pushes pushes;
     private final DailyCounts counts;
     private final Limits limits;
@@ -142,6 +158,12 @@ public class ServerSocket
     private final Map<UUID, Connection> admitted = Maps.newConcurrentMap();
     /** Devices waiting on their requests to join, by device ID. */
     private final Map<UUID, Connection> asking = Maps.newConcurrentMap();
+    /** Accounts that changed since the last tick, whose devices hear so with the next. */
+    private final Set<String> changed = Sets.newConcurrentHashSet();
+    /** When every connected device was last checked; 0 for with the next tick. */
+    private volatile long passedAt;
+    /** The database's version as the last tick found it. */
+    private volatile long version;
     /** Envelopes taken, by ID, so a resent one is kept once and its recipient's {@code received} reaches its sender. */
     private final Map<UUID, Delivery> deliveries = Collections.synchronizedMap(new LinkedHashMap<>(16, 0.75f, false)
     {
@@ -153,10 +175,7 @@ public class ServerSocket
     });
     /** Held while a device's presence changes, and {@link #admitted} with it, so its peers hear its changes in the order they happened. */
     private final Object presenceLock = new Object();
-    /**
-     * One per recipient, held while an envelope for it is kept and sent or while it catches up, so nothing waiting is skipped or
-     * sent twice. ponytail: never dropped; fine for a personal or team server.
-     */
+    /** One per recipient, held while an envelope for it is kept, so one sent twice at once is kept once. ponytail: never dropped, a few bytes a device. */
     private final Map<UUID, Object> mailLocks = Maps.newConcurrentMap();
     /**
      * Held while a chat frame changes what's kept, so two messages to a conversation never take one number. ponytail: one lock for
@@ -212,8 +231,14 @@ public class ServerSocket
         private volatile long pingedAt;
         private volatile Admitted device;
         private volatile UUID askingFor;
-        /** What waited for it has been sent, so envelopes go to it as they come. */
-        private volatile boolean caughtUp;
+        /** Runs what sends to it, in order; only {@link #send}, {@link #close} and its mailbox's envelopes go through here. */
+        private final Executor outgoing = MoreExecutors.newSequentialExecutor(SENDERS);
+        /** The characters waiting in {@link #outgoing}. */
+        private final AtomicLong unsent = new AtomicLong();
+        /** It's closing: nothing more is read from it or sent to it. */
+        private volatile boolean closing;
+        /** The position of the last envelope it was sent, or -1 until it may have any; touched only in {@link #outgoing}. */
+        private long mailed = -1;
         /** The pieces of a message still coming in. */
         private StringBuilder gathered = new StringBuilder();
         /** Documents it passed on while waiting. */
@@ -221,9 +246,7 @@ public class ServerSocket
         /** Its hello listed chat, so it hears its person's chat. */
         private volatile boolean chat;
         /** Its account, for an admin's device the people, and its person's chat, as it last heard them, so it hears only changes. */
-        private volatile String account;
-        private volatile String people;
-        private volatile String chatState;
+        private final Map<Class<?>, String> heard = new HashMap<>();
 
         Connection(Session session, byte[] nonce, long now, Optional<String> address)
         {
@@ -277,7 +300,7 @@ public class ServerSocket
     /** Puts a message together from its pieces; one longer than any the connection may send closes it. */
     private void gather(Connection connection, String piece, boolean last)
     {
-        if (!connection.session.isOpen()) {
+        if (connection.closing) {
             return;
         }
         if (connection.gathered.length() + piece.length() > (connection.device == null ? MAX_EXCHANGE_TEXT : MAX_FRAME_BYTES)) {
@@ -317,15 +340,17 @@ public class ServerSocket
     }
 
     /**
-     * Closes connections that never said hello in time or went silent, and pings the rest; moves waiting devices on once their
-     * requests are answered; cuts off removed devices; and tells each device when its account changes, from the command line too,
-     * and admins' devices when the people do.
+     * Closes connections that never said hello in time or went silent, and pings the rest. Then the devices of each account that
+     * changed hear so, however often it changed; after a command changed anything, and every {@link #FULL_PASS}, everyone's do.
      */
-    @Scheduled(fixedDelayString = "${shifting.server.tick:1000}")
+    @Scheduled(fixedDelayString = "${shifting.server.tick:250}")
     public void tick()
     {
         long now = clock.millis();
         for (Connection connection : connections.values()) {
+            if (connection.closing) {
+                continue;
+            }
             if (connection.device == null && connection.askingFor == null) {
                 if (now - connection.openedAt > properties.helloTimeout().toMillis()) {
                     close(connection, CloseCode.BAD_HELLO);
@@ -336,23 +361,26 @@ public class ServerSocket
             }
             else if (now - connection.pingedAt >= properties.pingInterval().toMillis()) {
                 connection.pingedAt = now;
-                try {
-                    synchronized (connection) {
-                        connection.session.getBasicRemote().sendPing(ByteBuffer.allocate(0));
-                    }
-                }
-                catch (IOException | IllegalStateException failed) {
-                    close(connection, CloseReason.CloseCodes.GOING_AWAY);
-                }
+                SENDERS.execute(() -> ping(connection));
             }
         }
-        // ponytail: reads each waiting device's request and every connected device's account each tick; fine for a personal or team server.
-        asking.values().forEach(this::settle);
-        sweep();
-        share();
-        devices.tidy();
-        mailboxes.tidy(now);
-        calls.tidy(now);
+        long current = devices.version();
+        if (current != version || Math.abs(now - passedAt) >= FULL_PASS.toMillis()) {
+            version = current;
+            passedAt = now;
+            changed.clear();
+            asking.values().forEach(this::settle);
+            refresh(device -> true);
+            devices.tidy();
+            mailboxes.tidy(now);
+            return;
+        }
+        Set<String> accounts = ImmutableSet.copyOf(changed);
+        if (!accounts.isEmpty()) {
+            changed.removeAll(accounts);
+            // An admin's device shows everyone's changes: at once where admins invite the people, with the next pass where anyone may sign up.
+            refresh(device -> accounts.contains(device.accountId()) || device.admin() && !properties.anyoneMaySignUp());
+        }
     }
 
     private Object mailLock(UUID recipient)
@@ -371,7 +399,7 @@ public class ServerSocket
             case Join join -> {
                 Admitted joined = join(connection, join);
                 // An account started again leaves its old devices behind.
-                sweep();
+                changed.add(joined.accountId());
                 admit(connection, joined);
             }
             case Ask ask -> ask(connection, ask);
@@ -386,27 +414,24 @@ public class ServerSocket
             connection.askingFor = null;
         }
         connection.device = device;
-        limits.known(connection.address);
         Set<UUID> peers = devices.peers(device.id());
         Connection previous;
         synchronized (presenceLock) {
             List<Presence> where = peers.stream().map(this::presence).collect(toImmutableList());
             send(connection, new Welcome(PROTOCOL, ImmutableList.of(ChatFrame.FEATURE), run, devices.sealingKeys(peers), where, device.admin()));
-            // Only now can other threads find it, so nothing, such as the roster each tick shares, reaches it before its Welcome.
+            // Only now can other threads find it, so nothing, such as its account's changes, reaches it before its Welcome.
             previous = admitted.put(device.id(), connection);
             present(device.id(), Presence.State.CONNECTED);
         }
         // Its account before what waited, so it knows its devices when their envelopes come.
-        share(connection);
+        refresh(connection, devices::account, devices::people);
         if (previous != null && previous != connection) {
             close(previous, CloseCode.CONNECTED_ELSEWHERE);
         }
-        synchronized (mailLock(device.id())) {
-            mailboxes.waiting(device.id(), clock.millis()).forEach(envelope -> send(connection, envelope));
-            calls.waiting(device.id(), clock.millis()).forEach(envelope -> send(connection, envelope));
-            send(connection, new CaughtUp());
-            connection.caughtUp = true;
-        }
+        connection.outgoing.execute(() -> {
+            connection.mailed = 0;
+            catchUp(connection);
+        });
         counts.connected(device.id());
         log.info("{} {} connected", device.role(), device.id());
     }
@@ -415,9 +440,6 @@ public class ServerSocket
     {
         // Which device it claims to be decides the key its signature must check against.
         UUID claimed = parse(signed.payload()).deviceId();
-        if (limits.isPaused(claimed)) {
-            throw new Refused(CloseReason.CloseCodes.TRY_AGAIN_LATER);
-        }
         Optional<Admitted> device = devices.admitted(claimed);
         if (device.isEmpty()) {
             Optional<Admitted> suspended = devices.suspended(claimed);
@@ -434,7 +456,16 @@ public class ServerSocket
             throw new Refused(CloseCode.NOT_ADMITTED);
         }
         check(connection, open(signed, device.get().key()));
+        known(connection, claimed);
         return device.get();
+    }
+
+    /** This connection proved which device it is. One the server knows counts against that device's limits, no more against its address's. */
+    private void known(Connection connection, UUID deviceId)
+    {
+        if (!limits.known(deviceId, connection.address)) {
+            throw new Refused(CloseReason.CloseCodes.TRY_AGAIN_LATER);
+        }
     }
 
     /** Says what a code is for, then closes; a code nobody holds closes it as not admitted. */
@@ -448,7 +479,9 @@ public class ServerSocket
     {
         ServerHello hello = open(join.hello(), pairingKey(join.publicKey()));
         check(connection, hello);
-        return devices.join(hello.deviceId(), join.publicKey(), join.code(), join.name(), join.kind()).orElseThrow(() -> new Refused(CloseCode.NOT_ADMITTED));
+        Admitted joined = devices.join(hello.deviceId(), join.publicKey(), join.code(), join.name(), join.kind()).orElseThrow(() -> new Refused(CloseCode.NOT_ADMITTED));
+        known(connection, joined.id());
+        return joined;
     }
 
     private void ask(Connection connection, Ask ask)
@@ -459,6 +492,7 @@ public class ServerSocket
         if (known.isPresent()) {
             // A device approved while it wasn't connected.
             if (known.get().role() == Role.MAC && Arrays.equals(known.get().key().getEncoded(), ask.publicKey())) {
+                known(connection, hello.deviceId());
                 admit(connection, known.get());
                 return;
             }
@@ -475,13 +509,15 @@ public class ServerSocket
         if (request.state() != Request.State.WAITING) {
             throw new Refused(CloseCode.NOT_ADMITTED);
         }
-        limits.known(connection.address);
+        known(connection, hello.deviceId());
         connection.askingFor = hello.deviceId();
         Connection previous = asking.put(hello.deviceId(), connection);
         if (previous != null && previous != connection) {
             close(previous, CloseCode.CONNECTED_ELSEWHERE);
         }
-        share();
+        devices.askingFor(hello.deviceId()).ifPresent(changed::add);
+        // It may have been answered just before others could find it here.
+        settle(connection);
     }
 
     /** A waiting device may only stop asking, or pass a few documents to devices of the account it asks to join. */
@@ -492,9 +528,10 @@ public class ServerSocket
         }
         switch (read(text, CloseCode.BAD_FRAME)) {
             case Leave ignored -> {
+                Optional<String> asked = devices.askingFor(connection.askingFor);
                 devices.leave(connection.askingFor);
                 close(connection, CloseReason.CloseCodes.NORMAL_CLOSURE);
-                share();
+                asked.ifPresent(changed::add);
             }
             case Exchange exchange when connection.exchanges.incrementAndGet() <= MAX_WAITING_EXCHANGES -> {
                 UUID asker = connection.askingFor;
@@ -515,13 +552,13 @@ public class ServerSocket
             if (macId == null || connection.device != null) {
                 return;
             }
+            // Its request first: read after, one approved in between would look neither let in nor waiting.
+            Optional<Request> request = devices.joining(macId).map(Joining::request);
             Optional<Admitted> approved = devices.admitted(macId);
             if (approved.isPresent()) {
                 admit(connection, approved.get());
-                return;
             }
-            Optional<Request> request = devices.joining(macId).map(Joining::request);
-            if (request.isEmpty() || request.get().state() != Request.State.WAITING) {
+            else if (request.isEmpty() || request.get().state() != Request.State.WAITING) {
                 request.ifPresent(answered -> send(connection, answered));
                 close(connection, CloseCode.NOT_ADMITTED);
             }
@@ -591,15 +628,14 @@ public class ServerSocket
         }
         // A note for a phone someone removed from the Mac's account is dropped; the Mac hears of the removal with its account.
         if (devices.saveMember(note, member.signed())) {
-            share();
+            changed.add(mac.accountId());
         }
     }
 
     private void revoke(Admitted mac, Revoke revoke)
     {
         devices.revoke(mac.id(), revoke.phoneId());
-        sweep();
-        share();
+        changed.add(mac.accountId());
     }
 
     /** Approve or decline a device asking to join the sender's account, or remove a device; one it may not answer changes nothing. */
@@ -610,11 +646,14 @@ public class ServerSocket
             case DECLINE -> devices.decline(sender, decide.deviceId());
             case REMOVE -> {
                 devices.remove(sender, decide.deviceId());
-                sweep();
+                if (sender.admin()) {
+                    // It may have been someone else's.
+                    passedAt = 0;
+                }
             }
         }
         Optional.ofNullable(asking.get(decide.deviceId())).ifPresent(this::settle);
-        share();
+        changed.add(sender.accountId());
     }
 
     /** An admin invites someone, cancels an invite, makes someone an admin or a member, or removes them. */
@@ -626,12 +665,9 @@ public class ServerSocket
             case GITHUB -> devices.setGitHub(manage.email(), manage.github().orElseThrow());
             case ADMIN -> devices.setAdmin(manage.email(), true);
             case MEMBER -> devices.setAdmin(manage.email(), false);
-            case REMOVE -> {
-                devices.removePerson(manage.email());
-                sweep();
-            }
+            case REMOVE -> devices.removePerson(manage.email());
         }
-        share();
+        passedAt = 0;
     }
 
     /**
@@ -654,9 +690,7 @@ public class ServerSocket
                     .forEach(to -> send(to, new Chat(tell.frame())));
         }
         handled.alerts().forEach(alert -> chatPush(sender, alert));
-        if (handled.stateChanged()) {
-            share();
-        }
+        changed.addAll(handled.changed());
     }
 
     /** A plain push, which the phone shows as it comes; one the phone's chat is connected for would only repeat what it heard. */
@@ -691,8 +725,7 @@ public class ServerSocket
     {
         devices.leave(mac.id());
         close(connection, CloseReason.CloseCodes.NORMAL_CLOSURE);
-        sweep();
-        share();
+        changed.add(mac.accountId());
     }
 
     /** Everything kept about the person goes. This Mac hears so, and their other devices are cut off. */
@@ -703,8 +736,7 @@ public class ServerSocket
         }
         send(connection, new AccountDeleted());
         close(connection, CloseReason.CloseCodes.NORMAL_CLOSURE);
-        sweep();
-        share();
+        changed.add(mac.accountId());
     }
 
     /** The Mac closes its connection next; its phones hear it's asleep now rather than away once that closes. */
@@ -725,8 +757,6 @@ public class ServerSocket
     /** Where a device is from now on, which its connected peers hear; callers hold {@link #presenceLock}. */
     private void present(UUID id, Presence.State state)
     {
-        // ponytail: sends to the peers while holding the one lock, so a slow peer holds up others' changes; fine for a personal or
-        // team server, per-device locks if it serves many people.
         Presence presence = new Presence(id, state, clock.millis());
         presences.save(presence);
         for (UUID peer : devices.peers(id)) {
@@ -780,17 +810,56 @@ public class ServerSocket
                 }
                 return;
             }
-            if (!(betweenComputers(sender, envelope.to()) ? calls : mailboxes).keep(envelope, clock.millis())) {
+            if (!mailboxes.keep(envelope, clock.millis())) {
                 send(connection, new Full(envelope.id()));
                 return;
             }
             deliveries.put(envelope.id(), new Delivery(sender.id(), envelope.to()));
-            Connection recipient = admitted.get(envelope.to());
-            if (recipient != null && recipient.caughtUp) {
-                send(recipient, envelope);
-            }
         }
+        // Before the recipient has it, so its sender never hears it was delivered first.
         send(connection, new Taken(envelope.id()));
+        Optional.ofNullable(admitted.get(envelope.to())).ifPresent(recipient -> recipient.outgoing.execute(() -> mail(recipient)));
+    }
+
+    /** Sends a device all that waits for it, reading each envelope only once the one before has gone out, then that it's caught up. */
+    private void catchUp(Connection connection)
+    {
+        if (mail(connection)) {
+            connection.outgoing.execute(() -> catchUp(connection));
+            return;
+        }
+        send(connection, new CaughtUp());
+    }
+
+    /**
+     * Sends a device the next envelope waiting in its mailbox, on its own queue. So however slowly it reads, only one of them is in
+     * memory; false when there's none, or before it may have any.
+     */
+    private boolean mail(Connection connection)
+    {
+        if (connection.closing || connection.mailed < 0) {
+            return false;
+        }
+        Optional<Mailboxes.Waiting> next;
+        try {
+            next = mailboxes.next(connection.device.id(), connection.mailed, clock.millis());
+        }
+        catch (NestedRuntimeException failed) {
+            log.warn("A mailbox couldn't be read; its device gets what waits when it's back", failed);
+            close(connection, CloseReason.CloseCodes.TRY_AGAIN_LATER);
+            return false;
+        }
+        if (next.isEmpty()) {
+            return false;
+        }
+        String text = text(next.get().envelope());
+        if (!limits.mayGet(connection.device, text.length())) {
+            close(connection, CloseReason.CloseCodes.TRY_AGAIN_LATER);
+            return false;
+        }
+        connection.mailed = next.get().position();
+        write(connection, text);
+        return true;
     }
 
     /** An alert isn't kept: Apple's push is its delivery, and its sender falls back to iCloud when there's none. */
@@ -828,26 +897,9 @@ public class ServerSocket
     private void received(Admitted recipient, Received received)
     {
         // What waited on disk names its sender after a restart too, which the deliveries in memory forget.
-        Optional<UUID> from = mailboxes.remove(recipient.id(), received.id()).or(() -> calls.remove(recipient.id(), received.id()))
+        Optional<UUID> from = mailboxes.remove(recipient.id(), received.id())
                 .or(() -> Optional.ofNullable(deliveries.get(received.id())).filter(delivery -> delivery.to().equals(recipient.id())).map(Delivery::from));
         from.map(admitted::get).ifPresent(sender -> send(sender, new Delivered(received.id())));
-    }
-
-    /** A Mac, task host or client sending to another of them: only backend calls and their answers go that way. */
-    private boolean betweenComputers(Admitted sender, UUID to)
-    {
-        return sender.role() == Role.MAC && Optional.ofNullable(admitted.get(to)).map(connection -> connection.device).or(() -> devices.admitted(to))
-                .filter(device -> device.role() == Role.MAC).isPresent();
-    }
-
-    /** Cuts off every connection whose device the server no longer lets in. */
-    private void sweep()
-    {
-        for (Connection connection : admitted.values()) {
-            if (devices.admitted(connection.device.id()).isEmpty()) {
-                cutOff(connection);
-            }
-        }
     }
 
     /** A Mac the admin removed hears so before its connection closes; a suspended person's devices hear that by its code. */
@@ -861,43 +913,44 @@ public class ServerSocket
         close(connection, CloseCode.NOT_ADMITTED);
     }
 
-    /** Every connected device hears its account when it changed since it last heard, and an admin's devices the people too. */
-    private synchronized void share()
+    /** Brings these connected devices up to date, reading each account and the people once. */
+    private void refresh(Predicate<Admitted> concerned)
     {
-        admitted.values().forEach(this::share);
+        Map<String, Optional<Account>> accounts = new HashMap<>();
+        Supplier<People> people = memoize(devices::people);
+        for (Connection connection : admitted.values()) {
+            if (concerned.test(connection.device)) {
+                refresh(connection, id -> accounts.computeIfAbsent(id, devices::account), people);
+            }
+        }
     }
 
-    /** One device hears its account, and the people for an admin's device, as they stand, unless it heard them so already. */
-    private synchronized void share(Connection connection)
+    /** Cuts off a device the server no longer lets in; any other hears its account, an admin's device the people too, and its person's chat. */
+    private void refresh(Connection connection, Function<String, Optional<Account>> accounts, Supplier<People> people)
     {
         Optional<Admitted> device = devices.admitted(connection.device.id());
         if (device.isEmpty()) {
+            cutOff(connection);
             return;
         }
-        devices.account(device.get().accountId()).ifPresent(account -> {
-            String text = text(account);
-            if (!text.equals(connection.account)) {
-                connection.account = text;
-                send(connection, account);
-            }
-        });
+        connection.device = device.get();
+        accounts.apply(device.get().accountId()).ifPresent(account -> tell(connection, account));
         if (device.get().admin()) {
-            People people = devices.people();
-            String text = text(people);
-            if (!text.equals(connection.people)) {
-                connection.people = text;
-                send(connection, people);
-            }
+            tell(connection, people.get());
         }
-        // ponytail: every change works out every chat device's whole state again; per-person updates once a server has thousands.
         if (connection.chat) {
-            chats.state(device.get().accountId()).map(Chat::new).ifPresent(chat -> {
-                String text = text(chat);
-                if (!text.equals(connection.chatState)) {
-                    connection.chatState = text;
-                    send(connection, chat);
-                }
-            });
+            chats.state(device.get().accountId()).map(Chat::new).ifPresent(chat -> tell(connection, chat));
+        }
+    }
+
+    /** Sends a device what it hears again and again, such as its account, unless it's as it last heard it. */
+    private static void tell(Connection connection, ServerFrame frame)
+    {
+        String text = text(frame);
+        synchronized (connection.heard) {
+            if (!text.equals(connection.heard.put(frame.getClass(), text))) {
+                send(connection, text);
+            }
         }
     }
 
@@ -941,14 +994,45 @@ public class ServerSocket
         }
     }
 
-    /** One send at a time per connection, which the container requires. */
     private static void send(Connection connection, ServerFrame frame)
     {
+        send(connection, text(frame));
+    }
+
+    /** A frame goes out after those before it, and this never waits for the device. One that has stopped reading is cut off. */
+    private static void send(Connection connection, String text)
+    {
+        if (connection.closing) {
+            return;
+        }
+        if (connection.unsent.addAndGet(text.length()) > MOST_UNSENT) {
+            // Not through its queue, which stands still.
+            connection.closing = true;
+            SENDERS.execute(() -> shut(connection, CloseReason.CloseCodes.TRY_AGAIN_LATER));
+            return;
+        }
+        connection.outgoing.execute(() -> {
+            write(connection, text);
+            connection.unsent.addAndGet(-text.length());
+        });
+    }
+
+    /** Waits until the device's network has taken the text, so only its own queue may call this. */
+    private static void write(Connection connection, String text)
+    {
         try {
-            String text = WRITER.writeValueAsString(frame);
-            synchronized (connection) {
-                connection.session.getBasicRemote().sendText(text);
-            }
+            connection.session.getBasicRemote().sendText(text);
+        }
+        catch (IOException | IllegalStateException failed) {
+            close(connection, CloseReason.CloseCodes.GOING_AWAY);
+        }
+    }
+
+    /** Not through its queue: a ping gets in between the pieces of a long text, so a slow device still answers in time. */
+    private static void ping(Connection connection)
+    {
+        try {
+            connection.session.getBasicRemote().sendPing(ByteBuffer.allocate(0));
         }
         catch (IOException | IllegalStateException failed) {
             close(connection, CloseReason.CloseCodes.GOING_AWAY);
@@ -960,7 +1044,14 @@ public class ServerSocket
         close(connection, CloseReason.CloseCodes.getCloseCode(code.code()));
     }
 
+    /** Closes a connection once what was sent to it before has gone out. */
     private static void close(Connection connection, CloseReason.CloseCode code)
+    {
+        connection.closing = true;
+        connection.outgoing.execute(() -> shut(connection, code));
+    }
+
+    private static void shut(Connection connection, CloseReason.CloseCode code)
     {
         try {
             connection.session.close(new CloseReason(code, ""));
