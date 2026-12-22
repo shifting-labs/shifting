@@ -13,7 +13,8 @@
  */
 import { expect, it } from 'vitest';
 import { NO_CHAT, type ChatConversation, type ChatMessage, type ChatState } from '@shifting/remote/contracts';
-import { CHAT_ROUTE, chatList, cleaned, dayLabel, friendsWithout, listTime, logRows, peopleHere, preview, typedLogin, waitingCount } from './model';
+import { topicAbout } from './links';
+import { CHAT_ROUTE, chatList, cleaned, conversationWith, dayLabel, friendsWithout, groupLink, joinCode, listTime, logRows, peopleHere, person, preview, topicsOf, typedLogin, waitingCount, type ListFilter } from './model';
 
 const JANE = { id: 1002, login: 'jane-example' };
 const SAM = { id: 1003, login: 'sam-example' };
@@ -31,13 +32,41 @@ const state = (...conversations: ChatConversation[]): ChatState => ({ ...NO_CHAT
 it('lists chats newest first, apart from requests, and friends you have none with', () => {
   const held = state(talk(SAM, [message(1, NOON - MINUTE)], { unread: 2 }), talk({ id: 1007, login: 'kim-example' }, [message(1, NOON)], { muted: true, unread: 5 }),
     talk({ id: 1008, login: 'ann-example' }, [message(1, NOON)], { status: 'request', unread: 1 }));
-  expect(chatList(held, false, '').map(each => each.members[1].github.login)).toEqual(['kim-example', 'sam-example']);
-  expect(chatList(held, true, ' SAM').map(each => each.members[1].github.login)).toEqual(['sam-example']);
+  expect(chatList(held, 'all', '').map(each => each.name)).toEqual(['kim-example', 'sam-example']);
+  expect(chatList(held, 'unread', ' SAM').map(each => each.name)).toEqual(['sam-example']);
   expect(friendsWithout(held, '').map(each => each.github.login)).toEqual(['lee-example']);
   // Two unread, and one request; a muted chat adds nothing.
   expect(waitingCount(held)).toBe(3);
   expect(preview(talk(SAM, [message(1, NOON, JANE, { text: 'Thanks,\nmerged' })]))).toBe('You: Thanks, merged');
   expect(preview(talk(SAM, [message(1, NOON, SAM, { text: '', deleted: true })]))).toBe('Message deleted');
+});
+
+it('lists a group once, for all its topics, and what calls for you in it', () => {
+  const topic = (id: string, name: string, messages: ChatMessage[], more: Partial<ChatConversation> = {}) =>
+    ({ ...talk(JANE, messages, more), id, members: [{ github: JANE, read: 0 }], topic: { group: 'harbor', name, last: messages.length } });
+  const held = state(talk(SAM, [message(1, NOON - 5 * MINUTE)]), topic('general', 'General', [message(1, NOON - 9 * MINUTE, LEE, { event: 'joined', text: 'sam-example' })], { unread: 1 }),
+    topic('pull', 'harbor/mirror#482 Cap the wait', [message(1, NOON - MINUTE, SAM, { text: 'Merged' })], { unread: 4, mentions: 1 }), topic('new', 'Release 1.8', []));
+  held.groups = { harbor: { id: 'harbor', name: 'harbor/mirror', general: 'general', people: [{ github: { id: 1009, login: 'max-example' }, admin: true }], muted: false, listed: true } };
+  const rows = (show: ListFilter, typed = '') => chatList(held, show, typed).map(each => [each.name, each.unread, preview(each.latest)]);
+  expect(rows('all')).toEqual([['harbor/mirror', 5, 'sam-example: Merged'], ['sam-example', 0, 'Message 1']]);
+  expect([rows('people'), rows('groups'), rows('unread'), rows('all', 'release')].map(each => each.map(([name]) => name))).toEqual([['sam-example'], ['harbor/mirror'], ['harbor/mirror'], ['harbor/mirror']]);
+  expect(topicsOf(held, held.groups.harbor).map(each => each.id)).toEqual(['general', 'new', 'pull']);
+  // Muted, only what reaches you counts.
+  for (const each of Object.values(held.conversations)) each.muted = true;
+  expect([rows('groups')[0][1], waitingCount(held)]).toEqual([1, 1]);
+  expect(preview(held.conversations.general)).toBe('lee-example joined with a link from sam-example');
+  expect(preview(held.conversations.new)).toBe('No messages yet');
+  // Its topics aren't chats with someone, and the people in it can be written to.
+  expect(conversationWith(held, JANE.id)).toBeUndefined();
+  expect(person(held, 1009)).toEqual({ github: { id: 1009, login: 'max-example' } });
+});
+
+it('reads a group’s link wherever it stands, and a topic’s pull request from its name', () => {
+  const code = 'AbCdEfGhIjKlMnOpQrStUv';
+  expect(joinCode(`Come in: ${groupLink(code)}.`)).toBe(code);
+  for (const text of ['', code, `shifting://group/${code}x`, 'shifting://join?server=example.com']) expect(joinCode(text), text).toBeNull();
+  expect(topicAbout('harbor/mirror#482 Cap the wait')).toMatchObject({ short: '#482 Cap the wait', reference: { owner: 'harbor', repo: 'mirror', number: 482 } });
+  expect(['Release 1.8', 'After harbor/mirror#482', '#482'].map(topicAbout)).toEqual([null, null, null]);
 });
 
 it('finds people you know here who can’t be searched for, so none of them looks like they aren’t here', () => {
@@ -69,5 +98,6 @@ it('reads a username however it’s pasted, and words without what the server tu
   for (const typed of ['jane-example', ' @jane-example ', 'https://github.com/jane-example/', 'github.com/jane-example']) expect(typedLogin(typed), typed).toBe('jane-example');
   for (const typed of ['', 'Jane Example', 'https://github.com/example/harbor', '-jane']) expect(typedLogin(typed), typed).toBeNull();
   expect(cleaned('  \u001b[31mred\u0007\tand\nplain \ud83d')).toBe('[31mred\tand\nplain');
-  expect(['#/chats', '#/chats/requests', '#/chats/1003', '#/chats/0', '#/chats/jane'].map(route => CHAT_ROUTE.exec(route)?.[1] ?? CHAT_ROUTE.test(route))).toEqual([true, 'requests', '1003', false, false]);
+  expect(['#/chats', '#/chats/requests', '#/chats/1003', '#/chats/0', '#/chats/jane', '#/chats/join/short', '#/chats/topic/0b1c2d3e-1111-4222-8333-444455556666'].map(route => CHAT_ROUTE.exec(route)?.[1] ?? CHAT_ROUTE.test(route)))
+    .toEqual([true, 'requests', '1003', false, false, false, 'topic/0b1c2d3e-1111-4222-8333-444455556666']);
 });

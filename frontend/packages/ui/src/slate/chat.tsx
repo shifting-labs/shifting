@@ -12,11 +12,11 @@
  * limitations under the License.
  */
 
-// Slate's chat pieces: ConversationItem, MessageList, MessageDivider, Message, its actions and reactions, MessageMore, Mention, Composer
-// and SyncStatus, ported from the design system's bundle with the same class names and markup.
+// Slate's chat pieces: ConversationItem, ChannelAvatar, MessageList, MessageDivider, Message, its actions, reactions and ThreadSummary,
+// SystemMessage, MessageMore, Mention, Composer and SyncStatus, ported from the design system's bundle with the same class names and markup.
 import type { ComponentProps, ReactNode } from 'react';
 import { cn } from 'cn';
-import { BellOff, CircleAlert, Clock, MessagesSquare, Radar, RefreshCw } from 'lucide-react';
+import { BellOff, ChevronRight, CircleAlert, Clock, MessagesSquare, Radar, RefreshCw } from 'lucide-react';
 import '../composer.css';
 import './chat.css';
 
@@ -39,6 +39,11 @@ export function ConversationItem({ avatar, name, preview, time, unread = 0, acti
   </a>;
 }
 
+/** What a group shows in a person's picture's place. */
+export function ChannelAvatar({ className, ...props }: ComponentProps<'span'>) {
+  return <span data-slot="channel-avatar" className={cn('slate-chavatar', className)} {...props} />;
+}
+
 export function MessageList({ className, ...props }: ComponentProps<'div'>) {
   return <div role="log" data-slot="message-list" className={cn('slate-msgs', className)} {...props} />;
 }
@@ -53,10 +58,10 @@ export function MessageDivider({ tone = 'day', className, children }: { tone?: '
  * time in the gutter on hover; a `highlighted` one, such as the one that names the reader, sits on a muted fill. `status` says one of
  * the reader's own is still on its way or didn't go; `actions` show over its corner while it's pointed at, or stay with `actionsOpen`.
  */
-export function Message({ avatar, author, time, dateTime, edited = false, continued = false, highlighted = false, status, failure, actions, actionsOpen = false, reactions,
+export function Message({ avatar, author, time, dateTime, edited = false, continued = false, highlighted = false, status, failure, actions, actionsOpen = false, reactions, thread,
   className, children, ...props }: Omit<ComponentProps<'article'>, 'children'> & { avatar?: ReactNode; author: ReactNode; time?: ReactNode; dateTime?: string;
     edited?: boolean; continued?: boolean; highlighted?: boolean; status?: 'sending' | 'failed'; /** After "Not sent.", what to do about it. */ failure?: ReactNode;
-    actions?: ReactNode; actionsOpen?: boolean; reactions?: ReactNode; children?: ReactNode }) {
+    actions?: ReactNode; actionsOpen?: boolean; reactions?: ReactNode; /** Its thread, under its reactions. */ thread?: ReactNode; children?: ReactNode }) {
   return <article data-slot="message" data-continued={continued ? '' : undefined} data-highlighted={highlighted ? '' : undefined} data-status={status}
     data-actions-open={actionsOpen ? '' : undefined}
     className={cn('slate-msg', className)} {...props}>
@@ -72,6 +77,7 @@ export function Message({ avatar, author, time, dateTime, edited = false, contin
       {status === 'sending' && <div className="slate-msg-status"><Clock aria-hidden="true" />Sending…</div>}
       {status === 'failed' && <div className="slate-msg-status" data-tone="destructive"><CircleAlert aria-hidden="true" />Not sent.{failure}</div>}
       {reactions !== undefined && <div className="slate-msg-extra">{reactions}</div>}
+      {thread !== undefined && <div className="slate-msg-extra">{thread}</div>}
     </div>
     {actions !== undefined && <div className="slate-msg-actions">{actions}</div>}
   </article>;
@@ -95,6 +101,26 @@ export function Reaction({ emoji, count, active, label, className, ...props }: O
     aria-label={`${emoji}, ${count} ${count === 1 ? 'reaction' : 'reactions'}`} title={label} {...props}>
     <span className="slate-reaction-emoji" aria-hidden="true">{emoji}</span><span className="slate-reaction-count" aria-hidden="true">{count}</span>
   </button>;
+}
+
+/** A message's thread: who's in it, how many replies it holds and when the last one came. `isNew` marks one with replies the reader hasn't seen. */
+export function ThreadSummary({ count, lastReply, avatars, isNew = false, className, ...props }: Omit<ComponentProps<'button'>, 'children'> & {
+  count: number; lastReply: ReactNode; avatars: ReactNode; isNew?: boolean }) {
+  return <button type="button" data-slot="thread-summary" data-new={isNew ? '' : undefined} className={cn('slate-thread', className)} {...props}>
+    <span className="slate-thread-avatars" aria-hidden="true">{avatars}</span>
+    <span className="slate-thread-count">{count} {count === 1 ? 'reply' : 'replies'}</span>
+    <span className="slate-thread-last">{isNew ? 'New' : 'Last'} reply {lastReply}</span>
+    <ChevronRight className="slate-thread-chevron" aria-hidden="true" />
+  </button>;
+}
+
+/** A line about the conversation instead of from someone in it, such as who joined. */
+export function SystemMessage({ icon, time, dateTime, className, children }: { icon: ReactNode; time?: ReactNode; dateTime?: string; className?: string; children: ReactNode }) {
+  return <div data-slot="system-message" className={cn('slate-sysmsg', className)}>
+    <span className="slate-sysmsg-icon" aria-hidden="true">{icon}</span>
+    <p className="slate-sysmsg-text">{children}</p>
+    {time !== undefined && <time className="slate-sysmsg-time" dateTime={dateTime}>{time}</time>}
+  </div>;
 }
 
 /** Replies the list hides, as a link that shows them: "Show 2 earlier replies" unless `children` says otherwise. */

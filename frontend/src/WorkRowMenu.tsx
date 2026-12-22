@@ -63,8 +63,8 @@ export function RowMenu({ menu, onClose }: { menu: OpenRowMenu | null; onClose: 
   </div>;
 }
 
-/** A task's new name in a field over its row, opened from the row's menu. Enter or leaving the field saves; Escape keeps the old name. */
-export function RenameField({ title, anchor, onRename, onClose }: { title: string; anchor: HTMLElement; onRename: (title: string) => void; onClose: () => void }) {
+/** A new name, a task's unless `label` says otherwise, in a field over its row, opened from the row's menu. Enter or leaving the field saves; Escape keeps the old name. */
+export function RenameField({ title, label = 'Task name', anchor, onRename, onClose }: { title: string; label?: string; anchor: HTMLElement; onRename: (title: string) => void; onClose: () => void }) {
   const popup = useRef<HTMLDivElement>(null);
   // Enter saves and closes the field, which blurs it; the flag keeps that from saving twice.
   const done = useRef(false);
@@ -77,7 +77,7 @@ export function RenameField({ title, anchor, onRename, onClose }: { title: strin
     if (next !== '' && next !== title) onRename(next);
   };
   return <div ref={popup} className="work-rename" popover="manual">
-    <input type="text" aria-label="Task name" defaultValue={title} onBlur={event => finish(event.currentTarget.value)}
+    <input type="text" aria-label={label} defaultValue={title} onBlur={event => finish(event.currentTarget.value)}
       onKeyDown={event => {
         if (event.key !== 'Enter' && event.key !== 'Escape') return;
         event.preventDefault();

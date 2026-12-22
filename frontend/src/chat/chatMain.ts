@@ -21,13 +21,16 @@ export function chatRepositories(workspaces: WorkspaceDto[]): string[] {
     .map(each => `${each.monitoredOwner}/${each.monitoredRepo}`);
 }
 
-/** Chat for the app's one window, with a macOS notification for each new message while Shifting isn't in front. */
+/**
+ * Chat for the app's one window, with a macOS notification for each new message while Shifting isn't in front. `open` shows a conversation,
+ * or the group behind a link, as `join/` and its code.
+ */
 export function startChat({ helper, workspaces, window, reveal }: {
   helper: ChatFeedHost['helper'];
   workspaces: () => Promise<WorkspaceDto[]>;
   window: () => BrowserWindow | null;
   reveal: () => Promise<void>;
-}): ChatFeed {
+}): { feed: ChatFeed; open: (what: string) => void } {
   // One for each conversation: a newer message takes its place. Kept here, since one that's collected no longer hears its click.
   const shown = new Map<string, Notification>();
   let failed = false;
@@ -35,8 +38,19 @@ export function startChat({ helper, workspaces, window, reveal }: {
     const page = window();
     if (page !== null && !page.isDestroyed() && !page.webContents.isDestroyed()) page.webContents.send(channel, payload);
   };
+  // A page still loading, as when the link starts Shifting, hears of it once it listens.
+  let opening: string | null = null;
+  const open = (what: string) => {
+    opening = what;
+    void reveal().then(() => { if (window()?.webContents.isLoading() === false) listening(); }).catch(error => console.warn('Unable to open a chat', error));
+  };
+  const listening = () => {
+    if (opening !== null) send('chat:open', opening);
+    opening = null;
+  };
   const feed = new ChatFeed({
     helper,
+    listening,
     changed: update => send('chat:update', update),
     repositories: () => workspaces().then(chatRepositories),
     notify: (message, conversation, showText) => {
@@ -45,8 +59,7 @@ export function startChat({ helper, workspaces, window, reveal }: {
       const group = conversation.topic && feed.snapshot().state.groups[conversation.topic.group];
       const notification = new Notification({ title: group ? `${message.from.login} in ${group.name}` : message.from.login, body: showText ? message.text.slice(0, 300) : 'New message' });
       shown.set(conversation.id, notification);
-      // ponytail: a reopened window's page may not listen yet, so then the click only brings Shifting back.
-      notification.on('click', () => void reveal().then(() => send('chat:open', conversation.id)).catch(error => console.warn('Unable to open a chat', error)));
+      notification.on('click', () => open(conversation.id));
       notification.on('failed', (_event, error) => {
         // An unsigned build or a person's no: asking again for each message changes nothing.
         failed = true;
@@ -55,5 +68,5 @@ export function startChat({ helper, workspaces, window, reveal }: {
       notification.show();
     },
   });
-  return feed;
+  return { feed, open };
 }

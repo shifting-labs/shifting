@@ -41,6 +41,12 @@ function itemLink(href: string): ChatLink | null {
   return reference === null ? null : { kind: 'item', key: itemKey(reference), href, reference };
 }
 
+/** A topic about a pull request or issue is named `owner/repo#12 Its title`, which reads as `#12 Its title`; any other topic is its own words. */
+export function topicAbout(name: string): { reference: GitHubReference; short: string } | null {
+  const [link] = chatLinks(name);
+  return link?.kind === 'item' && name.toLowerCase().split(' ', 1)[0] === itemKey(link.reference) ? { reference: link.reference, short: name.slice(name.indexOf('#')) } : null;
+}
+
 export const itemKey = ({ owner, repo, number }: GitHubReference): string => `${owner}/${repo}#${number}`.toLowerCase();
 
 function pageLink(href: string): ChatLink | null {

@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { useMemo, useRef } from 'react';
-import { CircleDot } from 'lucide-react';
+import { CircleDot, UsersRound } from 'lucide-react';
 import { plural } from '@shifting/ui/displayText';
 import { ago } from '@shifting/ui/relativeTime';
 import { PullRequestSummary } from '@shifting/ui/slate';
@@ -26,6 +26,7 @@ import { ReviewThreadCard, ReviewThreadCodeTitle, ReviewThreadMessage } from '..
 import type { PullRequestDetailDto, PullTimelineCommentDto, PullTimelinePayloadDto } from '../types';
 import UserAvatar from '../UserAvatar';
 import { chatLinks, type ChatLink } from './links';
+import { joinCode, joinRoute } from './model';
 import { usePreview } from './previews';
 
 type ItemLink = Exclude<ChatLink, { kind: 'page' }>;
@@ -36,7 +37,10 @@ const MOST_CARDS = 3;
 /** A card for each pull request, issue and review comment a message links, as GitHub has it now. What you can't see stays a link. */
 export default function LinkCards({ text }: { text: string }) {
   const links = useMemo(() => chatLinks(text).filter(link => link.kind !== 'page').slice(0, MOST_CARDS), [text]);
-  return links.map(link => <LinkCard key={link.key} link={link} />);
+  const code = joinCode(text);
+  return <>{links.map(link => <LinkCard key={link.key} link={link} />)}
+    {code !== null && <div className="chat-embed"><a className="chat-embed__box chat-pick" href={joinRoute(code)}><UsersRound size={16} aria-hidden="true" /><span className="chat-two"><span>Invite to a group</span>
+      <span className="chat-muted chat-small">See who is in it before you join</span></span></a></div>}</>;
 }
 
 function LinkCard({ link }: { link: ItemLink }) {
@@ -87,8 +91,8 @@ function CommentCard({ link, detail, payload, comment, onOpen }: { link: ItemLin
   </ReviewThreadCard>;
 }
 
-export function IssueIcon({ state }: { state: string }) {
-  return <CircleDot size={16} className={`chat-issue is-${state.toLowerCase()}`} aria-hidden="true" />;
+export function IssueIcon({ state, size = 16 }: { state: string; size?: number }) {
+  return <CircleDot size={size} className={`chat-issue is-${state.toLowerCase()}`} aria-hidden="true" />;
 }
 
 /** The review comment a link names, in its thread; null when the pull request no longer has it. */

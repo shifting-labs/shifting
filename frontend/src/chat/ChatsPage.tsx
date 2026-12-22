@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { MessageSquare } from 'lucide-react';
 import type { RemoteServerStatus } from '@shifting/remote/contracts';
 import { Button } from '@shifting/ui/slate';
@@ -19,29 +19,36 @@ import { usePoll } from '../resources/live';
 import { settingsRoute } from '../settings/routes';
 import { useHash } from '../useHash';
 import AddFriend from './AddFriend';
+import { JoinWithLink, NewGroup } from './ChatDialogs';
 import ChatList from './ChatList';
 import { useChat } from './chatStore';
 import DirectChat, { ChatPane } from './DirectChat';
-import { CHAT_ROUTE, chatRoute, other } from './model';
+import GroupChat from './GroupChat';
+import JoinGroup from './JoinGroup';
+import { CHAT_ROUTE, routeOf } from './model';
 import Requests from './Requests';
 import TurnOnChat from './TurnOnChat';
 import '../css/chat.css';
 
-/** Your chats at `#/chats`: the list, and beside it the chat, the requests, or nothing picked yet. */
+/** Your chats at `#/chats`: the list, and beside it the chat, the requests, a group a link leads to, or nothing picked yet. */
 export default function ChatsPage() {
   const link = useChat(state => state.link);
   const unnamed = useChat(state => state.link === 'connected' && state.people === null);
   const target = CHAT_ROUTE.exec(useHash())?.[1];
-  const [adding, setAdding] = useState(false);
+  const [asking, setAsking] = useState<'friend' | 'group' | 'link' | null>(null);
+  const close = useCallback(() => setAsking(null), []);
   if (link === 'unknown') return null;
   if (link === 'off') return <TurnOnChat />;
   if (link === 'unsupported') return <p className="chat-none">Your server is too old for chat. Its admin updates it to the latest version.</p>;
   if (unnamed) return <Unnamed />;
   return <div className="chat-page">
-    <ChatList target={target} onAdd={() => setAdding(true)} />
+    <ChatList target={target} onAdd={() => setAsking('friend')} onNewGroup={() => setAsking('group')} onJoin={() => setAsking('link')} />
     {target === undefined ? <ChatPane label="Chat"><p className="chat-none"><MessageSquare size={20} aria-hidden="true" />Pick a chat</p></ChatPane>
-      : target === 'requests' ? <Requests /> : <DirectChat key={target} githubID={Number(target)} />}
-    {adding && <AddFriend onClose={() => setAdding(false)} />}
+      : target === 'requests' ? <Requests /> : target.startsWith('topic/') ? <GroupChat topicID={target.slice('topic/'.length)} />
+        : target.startsWith('join/') ? <JoinGroup code={target.slice('join/'.length)} /> : <DirectChat key={target} githubID={Number(target)} />}
+    {asking === 'friend' && <AddFriend onClose={close} />}
+    {asking === 'group' && <NewGroup onClose={close} />}
+    {asking === 'link' && <JoinWithLink onClose={close} />}
   </div>;
 }
 
@@ -56,15 +63,16 @@ function Unnamed() {
   </div>;
 }
 
-/** A clicked notification opens its chat, from wherever the window is. */
+/** A clicked notification opens its chat, and a group's link, sent as `join/` and its code, that group's page, from wherever the window is. */
 export function useOpenChat(): void {
   const conversations = useChat(state => state.conversations);
   const [asked, setAsked] = useState<string | null>(null);
   useEffect(() => window.bridge.onOpenChat?.(setAsked), []);
   const found = asked === null ? undefined : conversations[asked];
+  const route = asked?.startsWith('join/') ? `#/chats/${asked}` : found && routeOf(found);
   useEffect(() => {
-    if (found === undefined) return;
-    window.location.hash = chatRoute(other(found));
+    if (route === undefined) return;
+    window.location.hash = route;
     setAsked(null);
-  }, [found]);
+  }, [route]);
 }

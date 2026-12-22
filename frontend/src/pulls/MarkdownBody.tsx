@@ -16,6 +16,7 @@ import { shortSha } from '@shifting/ui/displayText';
 import hljs from './highlight';
 import { ArrowUpRight, CircleDot, GitPullRequest, Info, Lightbulb, MessageSquareWarning, OctagonAlert, TriangleAlert, type LucideIcon } from 'lucide-react';
 import { createContext, Fragment, useCallback, useContext, useEffect, useId, useMemo, useState, type ChangeEvent, type MouseEvent, type ReactNode } from 'react';
+import { Mention } from '@shifting/ui/slate';
 import { once } from '../dataCache';
 import {
   openGitHubReference,
@@ -608,7 +609,7 @@ export function inline(
     cursor = match.index + match[0].length;
   }
   parts.push(text.slice(cursor));
-  return parts.filter(Boolean).map((part, index) => {
+  return parts.filter(Boolean).map((part, index, all) => {
     const key = `${keyPrefix}-${index}`;
     if (/^\\[!-/:-@[-`{-~]$/.test(part)) return <Fragment key={key}>{part.slice(1)}</Fragment>;
     const html = part.match(/^<(strong|sub)>([^]*)<\/\1>$/);
@@ -692,7 +693,7 @@ export function inline(
         event.preventDefault(); void openMarkdownLink(href, resolveWebLink);
       }}>{repository === ANY_REPOSITORY ? shortCommit(part) : part}</a>;
     }
-    if (part.startsWith('@')) return <span className="md-link" key={key}>{part}</span>;
+    if (part.startsWith('@')) return <Named key={key} text={part} inWord={/[\p{L}\p{N}_./-]$/u.test(all[index - 1] ?? '')} />;
     if (agent) return <Fragment key={key}>{linkIssueNumbers(part, repository)}</Fragment>;
     // Unlike Markdown files, GitHub descriptions and comments keep every source line break.
     return <Fragment key={key}>{part.split('\n').map((line, lineIndex) => (
@@ -1012,6 +1013,17 @@ function SuggestedChange({ base, text }: { base: SuggestionBase; text: string })
 
 /** Whether the words come from a chat: a picture is a link, and a reference leaves its title to the card under the message. */
 const FromChat = createContext(false);
+
+/** In a group's chat, the usernames there, in lowercase, and the reader's own: an `@` before one of them names that person. */
+export const PeopleInChat = createContext<{ names: ReadonlySet<string>; you: string } | null>(null);
+
+/** An `@name`; one inside a word, as in an address, names nobody in a chat. */
+function Named({ text, inWord }: { text: string; inWord: boolean }) {
+  const people = useContext(PeopleInChat);
+  const login = text.slice(1);
+  if (people !== null && !inWord && people.names.has(login.toLowerCase())) return <Mention self={login.toLowerCase() === people.you}>{login}</Mention>;
+  return people === null ? <span className="md-link">{text}</span> : <>{text}</>;
+}
 
 function Picture({ src, alt, linked = false }: { src: string; alt: string; linked?: boolean }) {
   if (!useContext(FromChat)) return <img className={linked ? undefined : 'md-image'} src={src} alt={alt} />;

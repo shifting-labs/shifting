@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { useCallback, useState, useSyncExternalStore } from 'react';
-import { applyChat, NO_CHAT, type ChatAction, type ChatState, type ChatUpdate, type ChatWho } from '@shifting/remote/contracts';
+import { applyChat, NO_CHAT, type ChatAction, type ChatMessage, type ChatState, type ChatUpdate, type ChatWho } from '@shifting/remote/contracts';
 import { errorMessage } from '../errorMessage';
 
 // The window's copy of the chat main keeps: main's state as it opened, then each event main applies to its own.
@@ -56,10 +56,26 @@ export function useChat<T>(select: (state: ChatState) => T): T {
   return useSyncExternalStore(subscribe, () => select(state), () => select(NO_CHAT));
 }
 
-/** Asks the server for one thing and keeps why it couldn't; what changed comes back through `useChat`. */
+/** The message sent under `id` once the server has it; null when it was taken off the outbox instead. */
+export function whenSent(id: string): Promise<ChatMessage | null> {
+  return new Promise(resolve => {
+    let waited = false;
+    const look = () => {
+      const message = Object.values(state.conversations).flatMap(held => [held, ...Object.values(held.threads)]).flatMap(held => held.messages).find(each => each.id === id);
+      const waits = state.outbox.some(waiting => waiting.id === id);
+      if (message === undefined && (waits || !waited)) { waited ||= waits; return; }
+      stop();
+      resolve(message ?? null);
+    };
+    const stop = subscribe(look);
+    look();
+  });
+}
+
+/** Asks the server for one thing, says whether it went, and keeps why it couldn't; what changed comes back through `useChat`. */
 export function useChatAct() {
   const [error, setError] = useState<string | null>(null);
-  const act = useCallback((action: ChatAction): Promise<void> => window.bridge.chat(action).then(() => setError(null), failure => setError(errorMessage(failure))), []);
+  const act = useCallback((action: ChatAction): Promise<boolean> => window.bridge.chat(action).then(() => { setError(null); return true; }, failure => { setError(errorMessage(failure)); return false; }), []);
   return { act, error };
 }
 

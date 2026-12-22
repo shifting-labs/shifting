@@ -123,6 +123,7 @@ import { CodeTerminals, parseTerminalLaunch, terminalEnvironment } from './termi
 import { Dictation } from './dictation/dictation';
 import { HelperClient, type HelperReply } from './companion/HelperClient';
 import { startChat } from './chat/chatMain';
+import { joinCode } from './chat/model';
 import { isLidClosedMode, parseLidClosedStatus } from './settings/lidClosedModel';
 import { CompanionHost, hardwareModel, type MacFacts } from './companion/CompanionHost';
 import { PairingApprovalPrompt } from './companion/PairingApprovalPrompt';
@@ -499,6 +500,8 @@ app.on('open-url', (event, url) => {
     void showRemoteInvite();
     return;
   }
+  const code = /^shifting:/i.test(url) ? joinCode(url) : null;
+  if (code !== null) openChat(`join/${code}`);
   if (!/^https?:\/\//i.test(url)) return;
   pendingLinks.push(url);
   void openPendingLinks();
@@ -959,7 +962,7 @@ function remoteHelper(operation: RemoteOperation, payload?: object): Promise<Hel
   return workRuns !== 'host' ? companionHelper.request(operation, payload)
     : clientLink?.request(operation, payload) ?? Promise.reject(new Error(clientLinkFailure ?? 'This computer’s link to your server isn’t running.'));
 }
-const chatFeed = startChat({ helper: remoteHelper, workspaces: () => backendJson<WorkspaceDto[]>(`${backendBase()}/api/workspaces`), window: () => mainWindow, reveal: revealWindow });
+const { feed: chatFeed, open: openChat } = startChat({ helper: remoteHelper, workspaces: () => backendJson<WorkspaceDto[]>(`${backendBase()}/api/workspaces`), window: () => mainWindow, reveal: revealWindow });
 companionHelper.onChatChange = () => void chatFeed.hint();
 
 const agentSubscriptions = new AgentSubscriptions((taskId, after, signal) => fetch(

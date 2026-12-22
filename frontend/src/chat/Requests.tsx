@@ -18,9 +18,10 @@ import { ago } from '@shifting/ui/relativeTime';
 import { Button } from '@shifting/ui/slate';
 import Avatar from '../Avatar';
 import { useChat, useChatAct } from './chatStore';
-import { AskedDialog, BackToChats, blocking, RequestButtons, type Asked } from './DirectChat';
+import { BackToChats, blocking, RequestButtons } from './DirectChat';
 import { chatRoute, inCommon, messageRequests, other, person } from './model';
 import { openProfile, PersonCard } from './PersonCard';
+import { AskedDialog, type Asked } from './Talk';
 
 /** Who asks to be your friend, who writes without being one, and whom you asked; the person picked shows beside them. */
 export default function Requests() {

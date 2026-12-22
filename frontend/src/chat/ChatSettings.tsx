@@ -73,6 +73,8 @@ export default function ChatSettings() {
       <h2 className="setw-section">Notifications</h2>
       <SettingsCard>
         <SettingsRow title="Direct messages"><Toggle label="Direct messages" on={people.notifications.direct} disabled={off} onChange={direct => change({}, { direct })} /></SettingsRow>
+        <SettingsRow title="Mentions and replies in groups" subtitle="They reach you in muted groups too."><Toggle label="Mentions and replies in groups" on={people.notifications.mentions} disabled={off} onChange={mentions => change({}, { mentions })} /></SettingsRow>
+        <SettingsRow title="Every message in groups"><Toggle label="Every message in groups" on={people.notifications.groups} disabled={off} onChange={groups => change({}, { groups })} /></SettingsRow>
         <SettingsRow title="Show message text in notifications"><Toggle label="Show message text in notifications" on={people.notifications.showText} disabled={off} onChange={showText => change({}, { showText })} /></SettingsRow>
       </SettingsCard>
     </>}

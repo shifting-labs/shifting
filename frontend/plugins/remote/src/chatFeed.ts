@@ -19,6 +19,8 @@ export type ChatFeedHost = {
   helper: (operation: 'chatInbox' | 'chatSend', payload?: object) => Promise<{ chat?: unknown; moreChanges?: boolean }>;
   /** Tells the window, which may be closed. */
   changed: (update: ChatUpdate) => void;
+  /** The window asks where chat stands, so its page hears what it's told from here on. */
+  listening?: () => void;
   /** What this Mac works in on GitHub, as owner/name, which the server counts for "people who share a repository". */
   repositories: () => Promise<string[]>;
   /** A new message for this person, with what they let a notification show. */
@@ -60,6 +62,7 @@ export class ChatFeed {
   }
 
   snapshot(): ChatSnapshot {
+    this.host.listening?.();
     return { number: this.number, state: this.state };
   }
 

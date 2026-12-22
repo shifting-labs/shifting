@@ -1219,7 +1219,7 @@ it('keeps an invite to a Remote server for its settings page', async () => {
 
 it('takes the web links macOS hands to Shifting and leaves other schemes alone', async () => {
   await startMain();
-  for (const url of ['https://example.com/', 'mailto:someone@example.com']) {
+  for (const url of ['https://example.com/', 'mailto:someone@example.com', 'shifting://group/not-a-code']) {
     const event = { preventDefault: vi.fn() };
     (desktop.listeners.get('open-url') as unknown as (event: { preventDefault: () => void }, url: string) => void)(event, url);
     expect(event.preventDefault).toHaveBeenCalledOnce();

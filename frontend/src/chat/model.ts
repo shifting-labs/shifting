@@ -11,24 +11,39 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import type { ChatConversation, ChatMessage, ChatOutgoing, ChatPerson, ChatState, RemoteGitHubUser } from '@shifting/remote/contracts';
+import type { ChatConversation, ChatGroup, ChatMessage, ChatOutgoing, ChatPerson, ChatState, RemoteGitHubUser } from '@shifting/remote/contracts';
 import { clock, plural, shortDate } from '@shifting/ui/displayText';
 
-export const CHAT_ROUTE = /^#\/chats(?:\/(requests|[1-9]\d*))?$/;
+export const CHAT_ROUTE = /^#\/chats(?:\/(requests|[1-9]\d*|topic\/[0-9a-f-]{36}|join\/[A-Za-z0-9_-]{22}))?$/;
 export const REQUESTS_ROUTE = '#/chats/requests';
 /** A direct chat is named by who it's with, so one with no messages yet has an address too. */
 export const chatRoute = (person: RemoteGitHubUser): string => `#/chats/${person.id}`;
 
+/** A group's link, as an admin copies it, and the page that shows the group behind it. */
+export const groupLink = (code: string): string => `shifting://group/${code}`;
+const GROUP_LINK = /shifting:\/\/group\/([A-Za-z0-9_-]{22})(?![A-Za-z0-9_-])/i;
+export const joinCode = (text: string): string | null => GROUP_LINK.exec(text)?.[1] ?? null;
+export const joinRoute = (code: string): string => `#/chats/join/${code}`;
+
+/** The conversations between two people; the others are a group's topics. */
+const direct = (state: ChatState): ChatConversation[] => Object.values(state.conversations).filter(conversation => conversation.topic === undefined);
 /** The other person of a direct conversation; you come first. */
 export const other = (conversation: ChatConversation): RemoteGitHubUser => (conversation.members[1] ?? conversation.members[0]).github;
-export const conversationWith = (state: ChatState, githubID: number): ChatConversation | undefined =>
-  Object.values(state.conversations).find(conversation => other(conversation).id === githubID);
+export const conversationWith = (state: ChatState, githubID: number): ChatConversation | undefined => direct(state).find(conversation => other(conversation).id === githubID);
+export const routeOf = (conversation: ChatConversation): string => conversation.topic === undefined ? chatRoute(other(conversation)) : `#/chats/topic/${conversation.id}`;
+
+/** A group's topics: General, then the one written in last; one nobody wrote in yet is new, so it comes before them. */
+export const topicsOf = (state: ChatState, group: Pick<ChatGroup, 'id' | 'general'>): ChatConversation[] => Object.values(state.conversations)
+  .filter(conversation => conversation.topic?.group === group.id).sort((one, next) => Number(next.id === group.general) - Number(one.id === group.general) || newestFirst(one, next));
+/** What calls for you: every unread message, or in a muted chat those that reach you. */
+export const calls = (conversation: ChatConversation): number => conversation.muted ? conversation.mentions : conversation.unread;
 
 /** Someone you may be writing to: from the people the server told you of, or from your conversation, which doesn't say what you share. */
 export function person(state: ChatState, githubID: number): { github: RemoteGitHubUser; shared?: number } | null {
   const known = [...state.people?.friends ?? [], ...state.found?.people ?? [], ...(state.people?.incoming ?? []).map(request => request.person),
-    ...(state.people?.outgoing ?? []).map(request => request.person), ...state.people?.blocked ?? []].find(each => each.github.id === githubID);
-  if (known !== undefined) return known;
+    ...(state.people?.outgoing ?? []).map(request => request.person), ...state.people?.blocked ?? []].find(each => each.github.id === githubID)
+    ?? Object.values(state.groups).flatMap(group => group.people).find(each => each.github.id === githubID);
+  if (known !== undefined) return { github: known.github, ...('shared' in known ? { shared: known.shared } : {}) };
   const conversation = conversationWith(state, githubID);
   return conversation === undefined ? null : { github: other(conversation) };
 }
@@ -39,26 +54,38 @@ export const inCommon = (shared: number): string => shared === 0 ? 'No repositor
 export const messageRequests = (state: ChatState): ChatConversation[] =>
   Object.values(state.conversations).filter(conversation => conversation.status === 'request').sort(newestFirst);
 
-/** What waits for you: unread messages of chats that aren't muted, and each request. */
+/** What waits for you: what calls for you in each chat, and each request. */
 export function waitingCount(state: ChatState): number {
-  return Object.values(state.conversations).reduce((sum, conversation) => sum + (conversation.status === 'request' ? 1 : conversation.muted ? 0 : conversation.unread),
+  return Object.values(state.conversations).reduce((sum, conversation) => sum + (conversation.status === 'request' ? 1 : calls(conversation)),
     state.people?.incoming.length ?? 0);
 }
 
-const lastAt = (conversation: ChatConversation): number => conversation.messages.at(-1)?.sentAt ?? 0;
-const newestFirst = (one: ChatConversation, next: ChatConversation): number => lastAt(next) - lastAt(one);
+const lastAt = (conversation: ChatConversation): number => conversation.messages.at(-1)?.sentAt ?? (conversation.topic === undefined ? 0 : Infinity);
+// Two without a message are equal, which Infinity - Infinity doesn't say.
+const newestFirst = (one: ChatConversation, next: ChatConversation): number => lastAt(one) === lastAt(next) ? 0 : lastAt(next) - lastAt(one);
 
-/** The chats a list shows, newest first, by the name typed. */
-export function chatList(state: ChatState, unreadOnly: boolean, typed: string): ChatConversation[] {
+/** A person or a group in the list. A group opens at General, and stands for all its topics: the one written in last, and what's unread in any. */
+export type ListedChat = { conversation: ChatConversation; name: string; group?: ChatGroup; latest: ChatConversation; unread: number };
+export type ListFilter = 'all' | 'unread' | 'people' | 'groups';
+
+/** The chats a list shows, newest first, by the name typed; a group also goes by its topics' names. */
+export function chatList(state: ChatState, show: ListFilter, typed: string): ListedChat[] {
   const name = typed.trim().toLowerCase();
-  return Object.values(state.conversations).filter(conversation => conversation.status !== 'request' && conversation.status !== 'hidden'
-    && (!unreadOnly || conversation.unread > 0) && other(conversation).login.toLowerCase().includes(name)).sort(newestFirst);
+  const people = direct(state).filter(conversation => conversation.status !== 'request').map((conversation): ListedChat =>
+    ({ conversation, name: other(conversation).login, latest: conversation, unread: conversation.unread }));
+  const groups = Object.values(state.groups).flatMap((group): ListedChat[] => {
+    const topics = topicsOf(state, group);
+    return topics[0]?.id !== group.general ? [] : [{ conversation: topics[0], name: group.name, group, unread: topics.reduce((sum, topic) => sum + calls(topic), 0),
+      latest: [...topics].sort((one, next) => Number(one.messages.length === 0) - Number(next.messages.length === 0) || newestFirst(one, next))[0] }];
+  });
+  return [...show === 'groups' ? [] : people, ...show === 'people' ? [] : groups].filter(chat => (show !== 'unread' || chat.unread > 0) && (chat.name.toLowerCase().includes(name)
+    || chat.group !== undefined && topicsOf(state, chat.group).some(topic => topic.topic?.name.toLowerCase().includes(name)))).sort((one, next) => newestFirst(one.latest, next.latest));
 }
 
 /** Friends you have no chat with yet, by the name typed. */
 export function friendsWithout(state: ChatState, typed: string): ChatPerson[] {
   const name = typed.trim().toLowerCase();
-  const chats = new Set(Object.values(state.conversations).map(conversation => other(conversation).id));
+  const chats = new Set(direct(state).map(conversation => other(conversation).id));
   return (state.people?.friends ?? []).filter(friend => !chats.has(friend.github.id) && friend.github.login.toLowerCase().includes(name));
 }
 
@@ -70,18 +97,32 @@ export function peopleHere(state: ChatState, login: string): { github: RemoteGit
   const name = login.toLowerCase();
   const people = new Map<number, { github: RemoteGitHubUser; shared?: number; askable?: boolean }>();
   const known = [...state.people?.incoming ?? [], ...state.people?.outgoing ?? []].map(request => request.person);
-  for (const each of [...state.found?.people ?? [], ...state.people?.friends ?? [], ...known, ...Object.values(state.conversations).map(conversation => ({ github: other(conversation) }))]) {
+  for (const each of [...state.found?.people ?? [], ...state.people?.friends ?? [], ...known, ...direct(state).map(conversation => ({ github: other(conversation) }))]) {
     if (each.github.login.toLowerCase().includes(name) && !people.has(each.github.id)) people.set(each.github.id, each);
   }
   return [...people.values()];
 }
 
-/** A chat's last words on one line. */
+/** A chat's last words on one line, in a group with who said them. */
 export function preview(conversation: ChatConversation): string {
   const last = conversation.messages.at(-1);
-  if (last === undefined) return '';
+  if (last === undefined) return conversation.topic === undefined ? '' : 'No messages yet';
+  const you = conversation.members[0]?.github;
+  if (last.event !== undefined) return eventText(last, you?.id);
   const words = last.deleted ? 'Message deleted' : last.text.replace(/\s+/g, ' ').trim();
-  return last.from.id === conversation.members[0]?.github.id ? `You: ${words}` : words;
+  return last.from.id === you?.id ? `You: ${words}` : conversation.topic === undefined ? words : `${last.from.login}: ${words}`;
+}
+
+/** What someone did to a group, as a line in it. */
+export function eventText({ event, from, text }: Pick<ChatMessage, 'event' | 'from' | 'text'>, you: number | undefined): string {
+  const who = from.id === you ? 'You' : from.login;
+  switch (event) {
+    case 'joined': return text === '' ? `${who} joined with a link` : `${who} joined with a link from ${text}`;
+    case 'added': return `${who} added ${text}`;
+    case 'removed': return `${who} removed ${text}`;
+    case 'renamed': return `${who} changed the name to ${text}`;
+    default: return `${who} left`;
+  }
 }
 
 const dayOf = (at: number): number => new Date(at).setHours(0, 0, 0, 0);
@@ -126,9 +167,10 @@ export function logRows(messages: ChatMessage[], outbox: ChatOutgoing[], me: Rem
     const before = all[index - 1]?.message;
     const { message } = row;
     const day = before === undefined || dayOf(before.sentAt) !== dayOf(message.sentAt) ? dayLabel(message.sentAt, now) : undefined;
-    const isNew = !marked && message.number !== undefined && message.number > readTo && message.from.id !== me.id;
+    const isNew = !marked && message.number !== undefined && message.number > readTo && message.from.id !== me.id && message.event === undefined;
     marked ||= isNew;
     return { ...row, day, isNew, continued: day === undefined && !isNew && before?.from.id === message.from.id && message.replyTo === undefined
+      && message.event === undefined && before.event === undefined
       && message.sentAt - (before?.sentAt ?? 0) < SAME_BREATH_MS };
   });
 }
