@@ -753,6 +753,10 @@ describe('sealed result selection', () => {
     expect(findingPublication(running, review.findings[1])).toEqual({ kind: 'blocked', reason: 'Publishing unlocks when validation and complete coverage are accepted' });
     expect(findingInResults(running, { ...review.findings[1], origin: 'DISCUSSION' })).toBe(false);
     expect(findingInResults({ ...review, runs: [{ ...review.runs[0], state: 'FAILED' }] }, review.findings[0])).toBe(false);
+    const stopped: AgentReviewDto = { ...review, runs: [{ ...review.runs[0], state: 'STOPPED' }] };
+    expect(findingInResults(stopped, review.findings[1])).toBe(true);
+    expect(findingPublication(stopped, review.findings[1]).kind).toBe('blocked');
+    expect(findingInResults({ ...stopped, runs: [...stopped.runs, { ...source, id: 'run-2', state: 'RUNNING', steps: [] }] }, review.findings[1])).toBe(false);
     expect(findingInResults({ ...review, runs: [{ ...review.runs[0], state: 'INCOMPLETE' }] }, { ...review.findings[1], origin: 'DISCUSSION' })).toBe(false);
     expect(findingInResults({ ...review, draft: draft([draftItem({ findingId: 'finding-2', published: false })]) }, review.findings[1])).toBe(false);
     expect(findingInResults({ ...review, draft: draft([draftItem({ findingId: 'finding-2', published: true })]) }, review.findings[1])).toBe(true);

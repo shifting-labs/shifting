@@ -89,7 +89,7 @@ describe('the finding card', () => {
     expect(render(finding, sending)).toContain('Sending</span>');
   });
 
-  it.each(['summary', 'inline', 'file'] as const)('shows the reviewed lines once in %s: in a suggested change, or as an excerpt without one', place => {
+  it.each(['summary', 'inline', 'file', 'outside'] as const)('shows the reviewed lines once in %s: in a suggested change, or as an excerpt without one', place => {
     const html = render(finding, undefined, place);
     // The suggested change shows the reviewed lines as the ones it replaces, so no excerpt repeats them under it.
     expect(html).not.toContain('is-excerpt');
@@ -103,8 +103,8 @@ describe('the finding card', () => {
       expect(plain).toContain('<td class="is-line">119</td>');
       expect(plain).toContain('<code class="hljs">    <span class="hljs-keyword">return</span> result;</code>');
     }
-    // The path names the finding in Summary; under its own file in Changes only the lines do. No surface gives it a heading.
-    if (place === 'summary') expect(html).toContain(`<span class="fc__where is-open" title="${finding.path}:118–119">`);
+    // The path names the finding in Summary and off the diff; under its own file in Changes only the lines do. No surface gives it a heading.
+    if (place === 'summary' || place === 'outside') expect(html).toContain(`<span class="fc__where is-open" title="${finding.path}:118–119">`);
     else expect(html).toContain('<span class="fc__range">Lines 118–119</span>');
     expect(html).not.toContain(`>${finding.title}<`);
     expect(html.match(/class="md-suggestion"/g)).toHaveLength(1);
@@ -190,11 +190,27 @@ describe('the finding card', () => {
   });
 
   it('keeps an outdated finding postable at the code and commit it was found on', () => {
-    const html = render({ ...finding, outdated: true });
+    const [run] = reviewFixture().runs;
+    const html = render({ ...finding, outdated: true }, undefined, 'summary', [], { runs: [run, { ...run, id: 'run-2', ordinal: 2, headSha: 'e'.repeat(40) }] });
     expect(html).toContain('Outdated</span>');
     expect(html).toContain('md-suggestion__row is-del');
     expect(html).toContain('>Add to review</button>');
     expect(html).toContain('>Resolve</button>');
+  });
+
+  it('does not say the code changed when a newer review of the same commit has not looked at a finding again', () => {
+    const html = render({ ...finding, outdated: true });
+    expect(html).toContain('Not rechecked</span>');
+    expect(html).not.toContain('Outdated');
+    expect(html).not.toContain('The code changed');
+  });
+
+  it('names the file wherever the diff around the card does not', () => {
+    const where = (place: FindingPlace) => render(finding, undefined, place).match(/<span class="fc__where is-open"[^>]*>(.*?)<\/span><span class="fc__short/)?.[1].replace(/<[^>]+>/g, '');
+    expect(where('inline')).toBe('Lines 118–119');
+    expect(where('file')).toBe('Lines 118–119');
+    expect(where('outside')).toBe(`${finding.path}:118–119`);
+    expect(where('summary')).toBe(where('outside'));
   });
 
   it('ticks a comment into the review or out of it in place of its severity, and keeps the severity where it cannot be', () => {

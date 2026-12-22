@@ -85,7 +85,7 @@ it('exports the selected finding, retained evidence, limitations and every follo
   const finding = { ...review.findings[0], state: 'RESOLVED' as const, stateReason: 'Handled elsewhere', outdated: true, revision: 2 };
   review.runs[0] = { ...review.runs[0], coverage: { complete: false, omissions: ['Race not reproduced'],
     warnings: ['Integration test needs credentials'], recordedAt: finding.updatedAt } };
-  review.runs.push({ ...review.runs[0], id: 'other-run', ordinal: 2, coverage: { complete: true, omissions: [],
+  review.runs.push({ ...review.runs[0], id: 'other-run', ordinal: 2, headSha: 'e'.repeat(40), coverage: { complete: true, omissions: [],
     warnings: ['Unrelated warning'], recordedAt: finding.updatedAt } });
   review.queuedInputIds = ['queued-question'];
   review.messages = [...review.messages, ...Array.from({ length: 25 }, (_, index) => ({

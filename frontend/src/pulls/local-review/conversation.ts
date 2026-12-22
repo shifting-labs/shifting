@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { findingLines, type AgentReviewDto, type ReviewFindingDto } from '../agent-review/contracts';
-import { messagesFor, queued } from '../agent-review/model';
+import { codeChangedSince, messagesFor, queued } from '../agent-review/model';
 import type { LocalReviewThreadDto } from './types';
 import type { ReviewRequest } from '../../agents/InstructionCard';
 
@@ -106,7 +106,7 @@ export function findingConversation(review: AgentReviewDto, finding: ReviewFindi
     `Review: ${review.id}\nTask: ${review.task.id}\nFinding: ${finding.label} (${finding.id}) · revision ${finding.revision}\nReviewer: ${review.task.laneLabel}`,
     ...(review.sourceTaskId ? [`Source development task: ${review.sourceTaskId}`] : []),
     `Reviewed commit: ${finding.validatedHeadSha}\nLocation: ${lines === null ? 'Whole change' : `${lines.path} ${lines.range} (${lines.side})`}`,
-    `Status: ${finding.state}${finding.outdated ? ' · Outdated' : ''}`,
+    `Status: ${finding.state}${codeChangedSince(review, finding) ? ' · Outdated' : ''}`,
     ...(finding.stateReason ? ['State reason:', quote(finding.stateReason)] : []),
     ...(run ? [`## Review scope\nRun: ${run.id} · ${run.state}\nBase: ${run.baseSha}\nMerge base: ${run.mergeBaseSha}`,
       `Reported coverage: ${run.coverage === null ? 'not recorded' : run.coverage.complete ? 'complete' : 'incomplete'}`,

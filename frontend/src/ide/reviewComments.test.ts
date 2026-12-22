@@ -54,7 +54,7 @@ describe('review comment browser', () => {
       { ...finding, id: 'withdrawn', state: 'WITHDRAWN' as const },
       { ...finding, id: 'unselected' },
       { ...finding, id: 'old', origin: 'DISCUSSION' as const, outdated: true, side: 'LEFT' as const },
-    ] };
+    ], runs: [...review.runs, { ...review.runs[0], id: 'run-2', headSha: 'e'.repeat(40) }] };
     const cards = reviewCommentCards({ review: value });
     expect(cards.map(card => card.id)).toEqual([`finding:${finding.id}`, 'finding:old']);
     expect(cards[0].target).toBeNull();

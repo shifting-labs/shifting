@@ -40,7 +40,7 @@ import { useAsyncAction } from '../useAsyncAction';
 import type { ReviewNavigationTarget } from './agent-review/AgentReviewTab';
 import { findingLines, type AgentReviewDto, type ReviewDraftDto, type ReviewDraftItemDto, type ReviewFindingDto, type ReviewSide } from './agent-review/contracts';
 import { draftItemFor, findingInResults, messagesFor } from './agent-review/model';
-import ReviewFindingCard from './agent-review/ReviewFindingCard';
+import ReviewFindingCard, { type FindingPlace } from './agent-review/ReviewFindingCard';
 import FindingConversation from './agent-review/ReviewThread';
 import { commentLines, diffComments, filterComments, findingKey, findingsOnThreads, localKey, postedFindings, stepComment, threadKey, threadRootId,
   type CommentFilter, type DiffComment } from './diffComments';
@@ -85,6 +85,9 @@ export type AgentReviewProjection = {
   onReviewChange: (review: AgentReviewDto) => void;
   onOpenInReview: (findingId: string) => void;
 };
+
+/** Jumps already made. The request outlives this view, so a reloaded diff or a way back here must not make one again. */
+const jumped = new WeakSet<ReviewNavigationTarget>();
 
 const SINGLE_FILE_MODE_THRESHOLD = 20;
 const MULTI_FILE_LINE_LIMIT = 1000;
@@ -275,7 +278,7 @@ export function DiffViewer({
   const displayedAgentReview = agentReview === undefined ? undefined : { ...agentReview, navigation };
   // Open the file first, so a single-file view mounts the inline card or its file-end fallback.
   useEffect(() => {
-    if (navigation === null || navigationPath === null) return;
+    if (navigation === null || navigationPath === null || jumped.has(navigation)) return;
     if (files.some(file => file.filename === navigationPath)) setSelected(navigationPath);
     setClosed(previous => reopened(previous, navigationPath));
     const scroll = () => {
@@ -287,6 +290,8 @@ export function DiffViewer({
       const top = target.getBoundingClientRect().top - container.getBoundingClientRect().top
         + container.scrollTop - 96;
       container.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+      // Without files yet, the finding only waits where it will not stay.
+      if (files.length > 0) jumped.add(navigation);
     };
     // Two frames: the first mounts the file the click may just have opened, the second measures it.
     requestAnimationFrame(() => requestAnimationFrame(scroll));
@@ -514,7 +519,7 @@ export function DiffViewer({
           {displayedAgentReview && <UnplacedAgentFindings agentReview={displayedAgentReview} focusKey={focus?.key ?? null}
             findings={findings.filter(finding => !files.some(file => file.filename === finding.path) && !findingsShownAsThreads.has(finding.id)
               && (finding.state !== 'RESOLVED' || focus?.key === findingKey(finding) || finding.id === navigation?.findingId))}
-            label="Review findings on files outside this diff" />}
+            place="outside" label="Review findings on files outside this diff" />}
           {reviewThreads && <UnplacedReviewThreads focusKey={focus?.key ?? null}
             draw={activity => <DiffReviewThread reviewThreads={reviewThreads} activity={activity} viewer={viewer} review={review}
               agentReview={displayedAgentReview} finding={posted.get(threadRootId(activity) ?? -1)} open={activity.payload.resolved || undefined} />}
@@ -1527,7 +1532,7 @@ function DiffFileCard({
         threads={fileLocalThreads.filter(thread => !placedLocalThreads.has(thread.id) && localShown(thread))} baseSha={baseSha} headSha={headSha} />}
       {open && agentReview && <UnplacedAgentFindings agentReview={agentReview} focusKey={focusKey}
         findings={fileFindings.filter(finding => !placedFindings.has(finding.id) && findingShown(finding))}
-        label="Review findings outside the visible lines" />}
+        place="file" label="Review findings outside the visible lines" />}
       {open && review !== undefined && <PendingReviewCards items={review.reviewDraft?.items.filter(item =>
         item.path === file.filename && item.replyToCommentId == null && !placedPending.has(item.id)) ?? []}
         repository={review.repo} viewer={viewer} diff={{ files: [file], headSha: headSha ?? null }} onChange={review.onPendingCommentsChange} />}
@@ -1535,10 +1540,10 @@ function DiffFileCard({
   );
 }
 
-function DiffFindingCard({ agentReview, finding, showCode = false, open }: {
+function DiffFindingCard({ agentReview, finding, place = 'inline', open }: {
   agentReview: AgentReviewProjection;
   finding: ReviewFindingDto;
-  showCode?: boolean;
+  place?: FindingPlace;
   open?: boolean;
 }) {
   const { actions, busy, error } = useFindingActions({
@@ -1549,14 +1554,15 @@ function DiffFindingCard({ agentReview, finding, showCode = false, open }: {
   return <>
     <ReviewFindingCard review={agentReview.review} finding={finding}
       viewerLogin={agentReview.viewer?.login ?? ''} viewerAvatarUrl={agentReview.viewer?.avatarUrl ?? null}
-      place={showCode ? 'file' : 'inline'} actions={actions} busy={busy} defaultOpen={open} />
+      place={place} actions={actions} busy={busy} defaultOpen={open} />
     {error !== null && <div className="agr-error" role="alert">{error}</div>}
   </>;
 }
 
-function UnplacedAgentFindings({ agentReview, findings, label, focusKey }: {
+function UnplacedAgentFindings({ agentReview, findings, place, label, focusKey }: {
   agentReview: AgentReviewProjection;
   findings: ReviewFindingDto[];
+  place: FindingPlace;
   label: string;
   focusKey: string | null;
 }) {
@@ -1566,7 +1572,7 @@ function UnplacedAgentFindings({ agentReview, findings, label, focusKey }: {
     <p>{label}</p>
     {findings.map(finding => <div key={finding.id} data-comment-key={findingKey(finding)}
       className={`${draftItemFor(draft, finding.id)?.published === true ? '' : 'is-private-finding'}${findingKey(finding) === focusKey ? ' is-current-comment' : ''}`}>
-      <DiffFindingCard agentReview={agentReview} finding={finding} showCode open={finding.state === 'RESOLVED' || undefined} />
+      <DiffFindingCard agentReview={agentReview} finding={finding} place={place} open={finding.state === 'RESOLVED' || undefined} />
     </div>)}
   </section>;
 }
