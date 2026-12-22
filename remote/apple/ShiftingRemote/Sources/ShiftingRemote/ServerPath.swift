@@ -240,6 +240,7 @@ public final class ServerPath {
     case let .waiting(expiresAt):
       status.state = "waiting"
       status.expiresAt = expiresAt
+      status.devices = link?.currentRequest?.devices
       let compared = link?.currentDigits
       status.digits = compared?.digits
       status.approver = compared?.approver
@@ -255,7 +256,9 @@ public final class ServerPath {
           return HelperServerInvite(email: $0.email, code: $0.code, expiresAt: $0.expiresAt, link: "shifting://join?server=\(settings.host)\(key)&invite=\($0.code)")
         }
       }
-    case let .answered(answer): status.state = answer.rawValue
+    case let .answered(answer):
+      status.state = answer.rawValue
+      status.approver = link?.currentRequest?.declinedBy
     case .wrongKey: status.state = "wrongKey"
     case let .refused(code):
       status.state = "refused"
@@ -281,7 +284,7 @@ public final class ServerPath {
                                  .init(deviceID: $0.deviceID, name: $0.name, kind: $0.kind, joinedAt: $0.joinedAt,
                                        approvedBy: members[$0.deviceID]?.approvedBy.flatMap { names[$0] }, thisDevice: $0.deviceID == link.deviceID,
                                        online: $0.deviceID == link.deviceID || online.contains($0.deviceID))
-                               })
+                               }, mostDevices: account.mostDevices)
   }
 
   /// Pushes each new alert, sealed and signed, to each phone on the server that said it wants its kind, and waits for Apple's

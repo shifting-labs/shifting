@@ -222,7 +222,8 @@ private struct Connected {
   guard case let .key(note) = sockets.all[0].sent[1] else { throw PairingError.invalidData }
   #expect(try SealingKey.open(note, publicKey: mac.publicIdentity.publicKey).deviceID == mac.id)
   // Its account's list leads back to it.
-  #expect(link.currentRoot == .init(id: mac.id, publicKey: macKey))
+  try sockets.all[0].deliver(.account(ServerAccount(email: "jane@example.com", admin: false, rootID: mac.id, waiting: [], devices: [], entries: [], removed: [])))
+  try await eventually { link.currentRoot == .init(id: mac.id, publicKey: macKey) }
 
   // Dropped, it connects again and says hello: the join is done.
   sockets.all[0].end(code: 1006)
@@ -423,6 +424,40 @@ private final class Saved: @unchecked Sendable {
   #expect(await silent.link.deleteAccount() == false)
 }
 
+/// Someone who lost every other device starts their account over on the one that waits: it's the account's first device from then
+/// on, whichever it heard of before.
+@Test func aWaitingDeviceStartsTheAccountOver() async throws {
+  let travel = DeviceIdentity()
+  let travelKey = try travel.publicIdentity.publicKey
+  let sockets = Sockets()
+  let link = try ServerLink(host: host, identity: travel, isMac: true, sealing: [SealingKeyPair(key: .init(), createdAt: .now)],
+                            join: .ask(email: "jane@example.com", name: "Travel Mac", again: true, code: "MN3P-QR4S-TU5V-WX6Y"),
+                            root: .init(id: UUID(), publicKey: DeviceIdentity().publicIdentity.publicKey), socket: { sockets.make($0, $1) })
+  link.start()
+  try await eventually { sockets.all.count == 1 }
+  let socket = sockets.all[0]
+  try socket.deliver(.challenge(nonce: nonce))
+  // One whose person didn't sign in to ask may only wait.
+  try socket.deliver(.request(.init(state: .waiting, expiresAt: 2_000_086_400_000)))
+  try await eventually { link.currentState == .waiting(expiresAt: 2_000_086_400_000) }
+  #expect(await link.startOver() == false && !socket.sent.contains(.startOver))
+
+  let request = ServerFrame.Request(state: .waiting, expiresAt: 2_000_086_400_000, devices: ["Studio Mac", "iPhone"])
+  try socket.deliver(.request(request))
+  try await eventually { link.currentRequest == request }
+  // Without an answer it waits on.
+  #expect(await link.startOver(answerWithin: 0.2) == false)
+  #expect(link.currentState == .waiting(expiresAt: 2_000_086_400_000))
+
+  async let started = link.startOver()
+  try await eventually { socket.sent.filter { $0 == .startOver }.count == 2 }
+  try socket.deliver(.welcome(protocolVersion: 1, features: [], run: UUID(), keys: [], peers: [], admin: false))
+  #expect(await started)
+  try socket.deliver(.account(ServerAccount(email: "jane@example.com", admin: false, rootID: travel.id, waiting: [], devices: [], entries: [], removed: [])))
+  try await eventually { link.currentRoot == .init(id: travel.id, publicKey: travelKey) }
+  #expect(await link.startOver() == false)
+}
+
 @Test func aSuspendedDeviceStaysOutUntilAskedAndAPausedOneComesBackByItself() async throws {
   let suspended = try await Connected()
   suspended.socket.end(code: 4423)
@@ -525,7 +560,6 @@ private func exchanges(_ socket: FakeSocket) -> [Data] {
   let studioSocket = studioSockets.all[0]
   try studioSocket.deliver(.challenge(nonce: nonce))
   try studioSocket.deliver(.welcome(protocolVersion: 1, features: [], run: UUID(), keys: [], peers: [], admin: true))
-  try await eventually { approver.currentRoot?.id == studio.id }
 
   let travel = DeviceIdentity()
   let travelKey = try travel.publicIdentity.publicKey
@@ -544,6 +578,7 @@ private func exchanges(_ socket: FakeSocket) -> [Data] {
                               devices: [.init(deviceID: studio.id, name: "Studio Mac", kind: .mac, joinedAt: 1)], entries: [], removed: [])
   try studioSocket.deliver(.account(account))
   try await eventually { approver.currentAccount == account }
+  #expect(approver.currentRoot?.id == studio.id)
   #expect(!approver.approve(travel.id) && approver.compare(travel.id))
 
   // The server's part: each step goes to the other side, named by who sent it.

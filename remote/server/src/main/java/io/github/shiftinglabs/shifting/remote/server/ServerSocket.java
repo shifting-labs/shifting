@@ -56,6 +56,7 @@ import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Pushed;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Received;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Request;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Revoke;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.StartOver;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Taken;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Wake;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Welcome;
@@ -520,7 +521,7 @@ public class ServerSocket
         settle(connection);
     }
 
-    /** A waiting device may only stop asking, or pass a few documents to devices of the account it asks to join. */
+    /** A waiting device may only stop asking, start the account over, or pass a few documents to devices of the account it asks to join. */
     private void waiting(Connection connection, String text)
     {
         if (text.length() > MAX_EXCHANGE_TEXT) {
@@ -533,6 +534,11 @@ public class ServerSocket
                 close(connection, CloseReason.CloseCodes.NORMAL_CLOSURE);
                 asked.ifPresent(changed::add);
             }
+            // One that may not start it over goes on waiting.
+            case StartOver ignored -> devices.startOver(connection.askingFor).ifPresent(account -> {
+                changed.add(account);
+                settle(connection);
+            });
             case Exchange exchange when connection.exchanges.incrementAndGet() <= MAX_WAITING_EXCHANGES -> {
                 UUID asker = connection.askingFor;
                 Connection to = admitted.get(exchange.deviceId());
@@ -599,6 +605,8 @@ public class ServerSocket
             case Chat chat when connection.chat && !(chat.frame() instanceof ChatFrame.FromServer) -> chat(connection, sender, chat.frame());
             case Exchange exchange -> exchange(sender, exchange);
             case Leave ignored when sender.role() == Role.MAC -> leave(connection, sender);
+            // Another device let it in just before it could start over.
+            case StartOver ignored -> {}
             case DeleteAccount ignored when sender.role() == Role.MAC -> deleteAccount(connection, sender);
             case Asleep ignored when sender.role() == Role.MAC -> asleep(connection, sender);
             case Key key -> key(sender, key);

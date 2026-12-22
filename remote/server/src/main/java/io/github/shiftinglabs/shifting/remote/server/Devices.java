@@ -71,6 +71,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.OptionalLong;
 import java.util.Set;
 import java.util.UUID;
@@ -195,8 +196,7 @@ public class Devices
     {
         /** There's no room for another account. */
         SIGN_UP_FULL,
-        SUSPENDED,
-        TOO_MANY_DEVICES
+        SUSPENDED
     }
 
     /** A device's request to join as it stands, and the key it asked with. */
@@ -246,8 +246,7 @@ public class Devices
     /**
      * A code for someone who just signed in on this server's page, for the device whose key hash opened it: it works once, within
      * {@link #SIGN_IN_LIFETIME}, and only with that key, so another app that catches it can't use it. With it the device makes the
-     * person's account, or asks to join it once it has devices. No code for a suspended account, one with all its devices, or a new
-     * one once sign-up is full.
+     * person's account, or asks to join it once it has devices. No code for a suspended account, or for a new one once sign-up is full.
      */
     @Transactional(readOnly = true)
     public SignInAnswer signIn(String email, String keyHash)
@@ -260,12 +259,8 @@ public class Devices
         if (account.filter(AccountEntity::isSuspended).isPresent()) {
             return NoCode.SUSPENDED;
         }
-        long now = clock.millis();
-        if (account.filter(found -> isFull(found, now)).isPresent()) {
-            return NoCode.TOO_MANY_DEVICES;
-        }
         String code = code();
-        signIns.put(hash(code), new SignIn(person, keyHash, now + SIGN_IN_LIFETIME));
+        signIns.put(hash(code), new SignIn(person, keyHash, clock.millis() + SIGN_IN_LIFETIME));
         return new Code(code);
     }
 
@@ -378,7 +373,8 @@ public class Devices
             return Optional.empty();
         }
         pairingKey(publicKey);
-        return Optional.of(request(joins.save(JoinRequestEntity.waiting(deviceId, publicKey, email, name, kind, now, now + REQUEST_LIFETIME, address)), now));
+        return Optional.of(request(joins.save(JoinRequestEntity.waiting(deviceId, publicKey, email, name, kind, now, now + REQUEST_LIFETIME, address,
+                properties.anyoneMaySignUp())), now));
     }
 
     /** How a device's request stands, with the key it asked with; empty when it has none. */
@@ -433,8 +429,40 @@ public class Devices
     {
         Optional<AccountEntity> account = accounts.findById(decider.accountId());
         Optional<JoinRequestEntity> waiting = waiting(deviceId).filter(join -> account.map(found -> found.getEmail().equals(join.getEmail())).orElse(false));
-        waiting.ifPresent(JoinRequestEntity::decline);
+        waiting.ifPresent(join -> join.decline(name(decider.id())));
         return waiting.isPresent();
+    }
+
+    /**
+     * Starts the account a waiting device asks to join again with that device alone, for a person who lost every other: the others
+     * leave it, their Macs hearing so when they come back. Its account, or empty when it may not; then nothing changes.
+     */
+    @Transactional
+    public Optional<String> startOver(UUID deviceId)
+    {
+        Optional<JoinRequestEntity> waiting = waiting(deviceId);
+        Optional<AccountEntity> account = waiting.flatMap(this::signedInto);
+        if (account.isEmpty()) {
+            return Optional.empty();
+        }
+        JoinRequestEntity join = waiting.get();
+        clear(account.get());
+        account.get().restart(deviceId);
+        accounts.save(account.get());
+        joins.deleteById(join.getDeviceId());
+        macs.save(new MacEntity(deviceId, join.getPublicKey(), join.getName(), join.getKind(), account.get().getId(), clock.millis()));
+        return Optional.of(account.get().getId());
+    }
+
+    /**
+     * The account a request asks to join, once its person signed in with the account's email to ask. Never a suspended one, or an
+     * admin's: whoever has an admin's email would be an admin here.
+     */
+    private Optional<AccountEntity> signedInto(JoinRequestEntity join)
+    {
+        return Optional.of(join).filter(JoinRequestEntity::isSignedIn)
+                .flatMap(signedIn -> accounts.findByEmail(signedIn.getEmail()))
+                .filter(account -> !account.isAdmin() && !account.isSuspended());
     }
 
     /**
@@ -514,7 +542,8 @@ public class Devices
                                 entries.findByAccountId(accountId).stream().map(AccountEntryEntity::signed),
                                 notes.stream().map(MemberEntity::signed))
                         .collect(toImmutableList()),
-                removed.build()));
+                removed.build(),
+                properties.anyoneMaySignUp() ? OptionalInt.of(MOST_DEVICES) : OptionalInt.empty()));
     }
 
     /** Everyone with an account here and their devices, and the invites, for the admins. */
@@ -614,10 +643,8 @@ public class Devices
             return false;
         }
         String accountId = account.get().getId();
-        List<String> computers = macs.findByAccountIdOrderByJoinedAt(accountId).stream().map(MacEntity::getId).collect(toImmutableList());
-        // Phones by every note of theirs, run out or not, since their tokens may outlast it.
-        List<String> phones = computers.isEmpty() ? ImmutableList.of() : members.findByMacIdIn(computers).stream().map(MemberEntity::getPhoneId).collect(toImmutableList());
-        Stream.concat(computers.stream(), phones.stream()).distinct().map(UUID::fromString).forEach(this::forget);
+        Stream.concat(macs.findByAccountIdOrderByJoinedAt(accountId).stream().map(MacEntity::getId), phones(accountId).stream()).distinct()
+                .map(UUID::fromString).forEach(this::forget);
         entries.deleteByAccount(accountId);
         joins.deleteByEmail(person);
         invites.deleteByEmail(person);
@@ -689,6 +716,12 @@ public class Devices
             return Optional.of(mac.get().getAccountId());
         }
         return latestNote(deviceId).flatMap(note -> macs.findById(note.getMacId())).map(MacEntity::getAccountId);
+    }
+
+    /** What a Mac, host or phone calls itself. */
+    private Optional<String> name(UUID deviceId)
+    {
+        return macs.findById(deviceId.toString()).map(MacEntity::getName).or(() -> latestNote(deviceId).map(MemberEntity::getPhoneName));
     }
 
     /** The devices one may pass notes and envelopes to: the rest of its account's. */
@@ -886,9 +919,17 @@ public class Devices
         return accounts.findById(accountId).map(AccountEntity::getEmail);
     }
 
-    /** Takes every device off an account, each hearing it was removed, and the account's entries with them. */
+    /** Every phone a Mac of this account noted, its note run out or not: what the server keeps for it may outlast the note. */
+    private List<String> phones(String accountId)
+    {
+        List<String> computers = macs.findByAccountIdOrderByJoinedAt(accountId).stream().map(MacEntity::getId).collect(toImmutableList());
+        return computers.isEmpty() ? ImmutableList.of() : members.findByMacIdIn(computers).stream().map(MemberEntity::getPhoneId).distinct().collect(toImmutableList());
+    }
+
+    /** Takes every device off an account, each Mac hearing it was removed, and the account's entries with them. A phone may come back with another Mac's note. */
     private void clear(AccountEntity account)
     {
+        phones(account.getId()).stream().map(UUID::fromString).forEach(this::forget);
         for (MacEntity mac : macs.findByAccountIdOrderByJoinedAt(account.getId())) {
             remove(UUID.fromString(mac.getId()));
         }
@@ -918,11 +959,13 @@ public class Devices
         return joins.findById(deviceId.toString()).filter(join -> join.getState() == Request.State.WAITING && join.getExpiresAt() > now);
     }
 
-    private static Request request(JoinRequestEntity join, long now)
+    private Request request(JoinRequestEntity join, long now)
     {
         return switch (join.getState()) {
-            case WAITING -> join.getExpiresAt() > now ? Request.waiting(join.getExpiresAt()) : Request.answered(Request.State.EXPIRED);
-            case DECLINED, EXPIRED, REMOVED -> Request.answered(join.getState());
+            case WAITING -> join.getExpiresAt() <= now ? Request.answered(Request.State.EXPIRED) : Request.waiting(join.getExpiresAt(),
+                    signedInto(join).map(account -> devices(account, notes(account, now)).stream().map(Account.Device::name).collect(toImmutableList())));
+            case DECLINED -> Request.declined(join.getDeclinedBy());
+            case EXPIRED, REMOVED -> Request.answered(join.getState());
         };
     }
 

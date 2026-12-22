@@ -21,6 +21,7 @@ import com.google.common.collect.ImmutableList;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.OptionalLong;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -45,6 +46,7 @@ import static java.util.Objects.requireNonNull;
         @JsonSubTypes.Type(value = ServerFrame.Join.class, name = "join"),
         @JsonSubTypes.Type(value = ServerFrame.Ask.class, name = "ask"),
         @JsonSubTypes.Type(value = ServerFrame.Request.class, name = "request"),
+        @JsonSubTypes.Type(value = ServerFrame.StartOver.class, name = "startOver"),
         @JsonSubTypes.Type(value = ServerFrame.Leave.class, name = "leave"),
         @JsonSubTypes.Type(value = ServerFrame.DeleteAccount.class, name = "deleteAccount"),
         @JsonSubTypes.Type(value = ServerFrame.AccountDeleted.class, name = "accountDeleted"),
@@ -177,9 +179,13 @@ public sealed interface ServerFrame
         }
     }
 
-    /** Server to an asking device: its request waits until its expiry, or how it was answered. */
+    /**
+     * Server to an asking device: its request waits until its expiry, or how it was answered. While it waits, where its person signed
+     * in with the account's email to ask, {@code devices} names the account's devices: any of them can let it in, or it may
+     * {@link StartOver} without them. {@code declinedBy} names the one that turned it down.
+     */
     @JsonInclude(JsonInclude.Include.NON_ABSENT)
-    record Request(State state, OptionalLong expiresAt)
+    record Request(State state, OptionalLong expiresAt, Optional<List<String>> devices, Optional<String> declinedBy)
             implements ServerFrame
     {
         public Request
@@ -187,16 +193,26 @@ public sealed interface ServerFrame
             requireNonNull(state, "state is null");
             requireNonNull(expiresAt, "expiresAt is null");
             checkArgument(expiresAt.isPresent() == (state == State.WAITING), "Only a waiting request has an expiry");
+            devices = devices.map(ImmutableList::copyOf);
+            devices.ifPresent(names -> names.forEach(ServerFrame::checkName));
+            checkArgument(devices.isEmpty() || state == State.WAITING, "Only a waiting request names the account's devices");
+            declinedBy.ifPresent(ServerFrame::checkName);
+            checkArgument(declinedBy.isEmpty() || state == State.DECLINED, "Only a declined request names who declined it");
         }
 
-        public static Request waiting(long expiresAt)
+        public static Request waiting(long expiresAt, Optional<List<String>> devices)
         {
-            return new Request(State.WAITING, OptionalLong.of(expiresAt));
+            return new Request(State.WAITING, OptionalLong.of(expiresAt), devices, Optional.empty());
+        }
+
+        public static Request declined(Optional<String> by)
+        {
+            return new Request(State.DECLINED, OptionalLong.empty(), Optional.empty(), by);
         }
 
         public static Request answered(State state)
         {
-            return new Request(state, OptionalLong.empty());
+            return new Request(state, OptionalLong.empty(), Optional.empty(), Optional.empty());
         }
 
         public enum State
@@ -207,6 +223,13 @@ public sealed interface ServerFrame
             @JsonProperty("removed") REMOVED
         }
     }
+
+    /**
+     * Device to server while its request waits and names the account's devices: they all leave the account, which goes on with this
+     * device alone. For someone who lost every device they had.
+     */
+    record StartOver()
+            implements ServerFrame {}
 
     /** Device to server: stop asking, or leave its account. */
     record Leave()
@@ -238,8 +261,8 @@ public sealed interface ServerFrame
     /**
      * Server to each device of an account, on connecting and whenever it changes: the account's email, who an admin said it is on
      * GitHub, and whether it's an admin's, its first device, the devices asking to join it, its devices, the signed entries that let
-     * them in, approvals and the notes that let phones in, and the devices removed from it this past week, so a phone's Mac forgets
-     * one someone else removed.
+     * them in, approvals and the notes that let phones in, the devices removed from it this past week, so a phone's Mac forgets
+     * one someone else removed, and where anyone may sign up, how many devices it can have at most.
      */
     @JsonInclude(JsonInclude.Include.NON_ABSENT)
     record Account(
@@ -250,7 +273,8 @@ public sealed interface ServerFrame
             List<Waiting> waiting,
             List<Device> devices,
             List<SignedPayload> entries,
-            List<UUID> removed)
+            List<UUID> removed,
+            OptionalInt mostDevices)
             implements ServerFrame
     {
         public Account
@@ -262,6 +286,7 @@ public sealed interface ServerFrame
             devices = ImmutableList.copyOf(devices);
             entries = ImmutableList.copyOf(entries);
             removed = ImmutableList.copyOf(removed);
+            requireNonNull(mostDevices, "mostDevices is null");
             checkArgument(waiting.size() <= 16 && devices.size() <= 64 && entries.size() <= 128 && removed.size() <= 64, "Too many devices");
         }
 

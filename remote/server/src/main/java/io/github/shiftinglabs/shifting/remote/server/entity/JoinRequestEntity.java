@@ -76,10 +76,20 @@ public class JoinRequestEntity
     @Getter(AccessLevel.NONE)
     private String address;
 
+    /** Its person signed in with the email to ask, so the account is theirs; null in requests from before the server kept this. */
+    @Getter(AccessLevel.NONE)
+    @Column(name = "signed_in")
+    private Boolean signedIn;
+
+    /** The device that turned it down. */
+    @Getter(AccessLevel.NONE)
+    @Column(name = "declined_by")
+    private String declinedBy;
+
     protected JoinRequestEntity() {}
 
     private JoinRequestEntity(UUID deviceId, byte[] publicKey, String email, String name, Account.Device.Kind kind, long askedAt, long expiresAt, Request.State state,
-            Optional<String> address)
+            Optional<String> address, boolean signedIn)
     {
         this.deviceId = deviceId.toString();
         this.publicKey = requireNonNull(publicKey, "publicKey is null").clone();
@@ -90,12 +100,13 @@ public class JoinRequestEntity
         this.expiresAt = expiresAt;
         this.state = requireNonNull(state, "state is null");
         this.address = address.orElse(null);
+        this.signedIn = signedIn;
     }
 
     public static JoinRequestEntity waiting(UUID deviceId, byte[] publicKey, String email, String name, Account.Device.Kind kind, long askedAt, long expiresAt,
-            Optional<String> address)
+            Optional<String> address, boolean signedIn)
     {
-        return new JoinRequestEntity(deviceId, publicKey, email, name, kind, askedAt, expiresAt, Request.State.WAITING, address);
+        return new JoinRequestEntity(deviceId, publicKey, email, name, kind, askedAt, expiresAt, Request.State.WAITING, address, signedIn);
     }
 
     /** What a removed Mac or host hears when it comes back. */
@@ -107,7 +118,7 @@ public class JoinRequestEntity
     /** A device removed from the account with this email: a Mac or host hears so when it comes back, and a phone's Macs stop noting it. */
     public static JoinRequestEntity removed(UUID deviceId, byte[] publicKey, String email, String name, Account.Device.Kind kind, long now)
     {
-        return new JoinRequestEntity(deviceId, publicKey, email, name, kind, now, now, Request.State.REMOVED, Optional.empty());
+        return new JoinRequestEntity(deviceId, publicKey, email, name, kind, now, now, Request.State.REMOVED, Optional.empty(), false);
     }
 
     /** Where it asked from, when the server sits behind its proxy. */
@@ -116,9 +127,20 @@ public class JoinRequestEntity
         return Optional.ofNullable(address);
     }
 
-    public void decline()
+    public boolean isSignedIn()
+    {
+        return Boolean.TRUE.equals(signedIn);
+    }
+
+    public Optional<String> getDeclinedBy()
+    {
+        return Optional.ofNullable(declinedBy);
+    }
+
+    public void decline(Optional<String> by)
     {
         checkState(state == Request.State.WAITING, "Only a waiting request is declined");
         state = Request.State.DECLINED;
+        declinedBy = by.orElse(null);
     }
 }

@@ -66,6 +66,8 @@ public struct HelperRequest: Decodable, Sendable {
     /// The hash of this Mac's key, which a server with open sign-up gets on its sign-in page: the code the page hands back works only
     /// with that key.
     case serverSignIn
+    /// While asking to join: every other device leaves the account, which goes on with this Mac alone.
+    case serverStartOver
     /// Delete this person's account on the server, with everything it keeps about them, then forget the server.
     case serverDeleteAccount
     /// A task host's phones: the phones of its owner's account, as its list says once checked back to the account's first device.
@@ -97,8 +99,8 @@ public struct HelperRequest: Decodable, Sendable {
     public var isLink: Bool {
       switch self {
       case .linkInbox, .linkReceipts, .linkReadResult, .linkStatus, .activityUpdates, .configureServer, .checkServerCode, .serverStatus, .serverRetry,
-           .serverCompare, .serverConfirm, .serverDecide, .serverManage, .serverSignIn, .serverDeleteAccount, .accountPhones, .linkCalls, .linkAnswer, .callBackend,
-           .backendAnswers, .serverChat, .chatInbox, .chatSend: true
+           .serverCompare, .serverConfirm, .serverDecide, .serverManage, .serverSignIn, .serverStartOver, .serverDeleteAccount, .accountPhones, .linkCalls,
+           .linkAnswer, .callBackend, .backendAnswers, .serverChat, .chatInbox, .chatSend: true
       default: false
       }
     }
@@ -138,8 +140,8 @@ public struct HelperRequest: Decodable, Sendable {
     id = try root.decode(UUID.self, forKey: Field("id"))
     let name = try root.decode(String.self, forKey: Field("operation"))
     if let bare = ["checkConnection": Operation.checkConnection, "serverStatus": .serverStatus, "serverRetry": .serverRetry,
-                   "serverSignIn": .serverSignIn, "serverDeleteAccount": .serverDeleteAccount, "accountPhones": .accountPhones, "linkCalls": .linkCalls, "backendAnswers": .backendAnswers,
-                   "chatInbox": .chatInbox][name]
+                   "serverSignIn": .serverSignIn, "serverStartOver": .serverStartOver, "serverDeleteAccount": .serverDeleteAccount,
+                   "accountPhones": .accountPhones, "linkCalls": .linkCalls, "backendAnswers": .backendAnswers, "chatInbox": .chatInbox][name]
     {
       guard !root.contains(Field("payload")) else { throw HelperError.invalidRequest }
       operation = bare
@@ -549,8 +551,10 @@ public struct HelperServerStatus: Encodable, Equatable, Sendable {
   public var state = "paused"
   public var admin: Bool?
   public var expiresAt: Int64?
+  /// While waiting, where this Mac may start the account over: the account's devices by name, any of which can let it in.
+  public var devices: [String]?
   /// While waiting, once a device of the account compares: the six digits, that device's name, and whether this Mac's person
-  /// said they match.
+  /// said they match. Once declined, `approver` is the device that did so.
   public var digits: String?
   public var approver: String?
   public var confirmed: Bool?
@@ -628,13 +632,15 @@ public struct HelperServerAccount: Encodable, Equatable, Sendable {
   public let admin: Bool
   public let waiting: [Waiting]
   public let devices: [Device]
+  public let mostDevices: Int?
 
-  public init(email: String, github: GitHubUser? = nil, admin: Bool, waiting: [Waiting], devices: [Device]) {
+  public init(email: String, github: GitHubUser? = nil, admin: Bool, waiting: [Waiting], devices: [Device], mostDevices: Int? = nil) {
     self.email = email
     self.github = github
     self.admin = admin
     self.waiting = waiting
     self.devices = devices
+    self.mostDevices = mostDevices
   }
 }
 
@@ -742,9 +748,11 @@ public struct ServerAccount: Codable, Equatable, Sendable {
   public let devices: [Device]
   public let entries: [SignedPayload]
   public let removed: [UUID]
+  /// How many devices it can have at most, where anyone may sign up.
+  public let mostDevices: Int?
 
   public init(email: String, github: GitHubUser? = nil, admin: Bool, rootID: UUID, waiting: [Waiting], devices: [Device], entries: [SignedPayload],
-              removed: [UUID]) {
+              removed: [UUID], mostDevices: Int? = nil) {
     self.email = email
     self.github = github
     self.admin = admin
@@ -753,6 +761,7 @@ public struct ServerAccount: Codable, Equatable, Sendable {
     self.devices = devices
     self.entries = entries
     self.removed = removed
+    self.mostDevices = mostDevices
   }
 }
 

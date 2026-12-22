@@ -194,8 +194,8 @@ actor CompanionTransport {
           presence(&response, authorized: true)
         }
       case .linkInbox, .linkReceipts, .linkReadResult, .linkStatus, .activityUpdates, .configureServer, .checkServerCode, .serverStatus, .serverRetry,
-           .serverCompare, .serverConfirm, .serverDecide, .serverManage, .serverSignIn, .serverDeleteAccount, .accountPhones, .linkCalls, .linkAnswer, .callBackend,
-           .backendAnswers, .serverChat, .chatInbox, .chatSend:
+           .serverCompare, .serverConfirm, .serverDecide, .serverManage, .serverSignIn, .serverStartOver, .serverDeleteAccount, .accountPhones, .linkCalls,
+           .linkAnswer, .callBackend, .backendAnswers, .serverChat, .chatInbox, .chatSend:
         throw HelperError.invalidRequest
       }
     } catch let error as CloudKitConnectionError {
@@ -289,6 +289,12 @@ actor CompanionTransport {
         response.server = server.status()
       case .serverSignIn:
         response.signInKey = try await ServerLink.signInKey(of: identities.loadOrCreate().publicIdentity.publicKey)
+      case .serverStartOver:
+        if await server.link?.startOver() == true {
+          response.server = server.status()
+        } else {
+          response = HelperResponse(id: request.id, status: .unavailable, message: "Your account wasn’t started over: the server didn’t answer. Try again.")
+        }
       // Nothing here changes until the server says the account is gone, so a person can try again.
       case .serverDeleteAccount:
         if await server.link?.deleteAccount() == true {

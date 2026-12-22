@@ -27,18 +27,22 @@ import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Envelope;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Full;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Hello;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Invitation;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Leave;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.PushFailed;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.PushToken;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Request;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.StartOver;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Taken;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Welcome;
 import io.github.shiftinglabs.shifting.remote.server.TestServerSocket.TestClock;
 import io.github.shiftinglabs.shifting.remote.server.chat.Chats;
 import io.github.shiftinglabs.shifting.remote.server.entity.AccountEntity;
 import io.github.shiftinglabs.shifting.remote.server.entity.InviteEntity;
+import io.github.shiftinglabs.shifting.remote.server.entity.JoinRequestEntity;
 import io.github.shiftinglabs.shifting.remote.server.entity.MacEntity;
 import io.github.shiftinglabs.shifting.remote.server.repository.AccountRepository;
 import io.github.shiftinglabs.shifting.remote.server.repository.InviteRepository;
+import io.github.shiftinglabs.shifting.remote.server.repository.JoinRequestRepository;
 import io.github.shiftinglabs.shifting.remote.server.repository.MacRepository;
 import io.github.shiftinglabs.shifting.remote.server.repository.MemberRepository;
 import org.junit.jupiter.api.AfterEach;
@@ -127,6 +131,8 @@ class TestOpenSignUp
     private MemberRepository members;
     @Autowired
     private InviteRepository invites;
+    @Autowired
+    private JoinRequestRepository requests;
 
     @DynamicPropertySource
     static void database(DynamicPropertyRegistry registry)
@@ -250,7 +256,7 @@ class TestOpenSignUp
         TestDevice back = second.twin().connect(port);
         assertThat(((Request) back.ask(JANE, false, TestServerSocket.HOST)).state()).isEqualTo(Request.State.WAITING);
         first.send(new Decide(second.id, Decide.Choice.DECLINE, Optional.empty()));
-        assertThat(back.next()).isEqualTo(Request.answered(Request.State.DECLINED));
+        assertThat(back.next()).isEqualTo(Request.declined(Optional.of("Studio Mac")));
         TestDevice again = second.twin().connect(port);
         again.asks(JANE, code, TestServerSocket.HOST);
         assertThat(again.closeCode()).isEqualTo(4403);
@@ -289,9 +295,90 @@ class TestOpenSignUp
         assertThat(devices.admitted(eleventh.id)).isEmpty();
         assertThat(devices.admitted(latePhone.id)).isEmpty();
 
-        google.picked.set(JANE);
-        HttpResponse<String> full = callBack(start(new TestDevice()));
-        assertThat(full.body()).contains("Your account has 10 devices already").doesNotContain("shifting://");
+        // Each device hears how many there may be, so it says why it can't let the next one in; that one still signs in and asks.
+        assertThat(mac.account(account -> account.devices().size() == Devices.MOST_DEVICES).mostDevices()).hasValue(Devices.MOST_DEVICES);
+        assertThat(signIn(new TestDevice(), JANE)).isNotEmpty();
+    }
+
+    @Test
+    void startingOverLeavesTheAccountWithTheDeviceThatWaited()
+            throws Exception
+    {
+        long now = System.currentTimeMillis();
+        TestDevice mac = signedUp(JANE);
+        String accountId = accounts.findByEmail(JANE).orElseThrow().getId();
+        TestDevice second = asking(JANE);
+        mac.send(mac.approve(second, TestDevice.name(JANE), mac.id, now));
+        assertThat(second.next()).isInstanceOf(Welcome.class);
+        TestDevice phone = phoneOf(mac);
+        phone.connect(port).greet(TestServerSocket.HOST);
+        phone.send(new PushToken(new byte[] {1, 2, 3}, "topic", PushToken.Environment.DEVELOPMENT));
+        phone.send(phone.sealingKey(now));
+        await(() -> rows().keySet().containsAll(ImmutableSet.of("push_token", "sealing_key")));
+
+        // Signed in to ask, it hears which devices can let it in.
+        TestDevice next = new TestDevice();
+        next.connect(port).asks(JANE, code(next, JANE), TestServerSocket.HOST);
+        assertThat(((Request) next.next()).devices()).contains(ImmutableList.of("Studio Mac", TestDevice.name(JANE), "iPhone"));
+
+        next.send(new StartOver());
+        assertThat(next.next()).isInstanceOf(Welcome.class);
+        Account account = next.account(any -> true);
+        assertThat(account.rootId()).isEqualTo(next.id);
+        assertThat(account.devices()).extracting(Account.Device::deviceId).containsExactly(next.id);
+        assertThat(account.entries()).isEmpty();
+        assertThat(accounts.findByEmail(JANE).orElseThrow().getId()).isEqualTo(accountId);
+
+        // The others are cut off at once, and each Mac hears why.
+        for (TestDevice lost : ImmutableList.of(mac, second)) {
+            assertThat(lost.closeCode()).isEqualTo(4403);
+            assertThat(lost.log.getLast()).isEqualTo(Request.answered(Request.State.REMOVED));
+        }
+        assertThat(phone.closeCode()).isEqualTo(4403);
+        assertThat(rows()).doesNotContainKeys("push_token", "sealing_key", "member", "account_entry");
+        // One of their phones that turns up again gets in with the new Mac's note.
+        next.send(next.member(phone, now));
+        await(() -> devices.admitted(phone.id).isPresent());
+        assertThat(phone.twin().connect(port).greet(TestServerSocket.HOST)).isInstanceOf(Welcome.class);
+    }
+
+    @Test
+    void onlyADeviceThatSignedInStartsOverAndNeverAnAdminsOrABlockedAccount()
+            throws Exception
+    {
+        // With an admin's email anyone could become an admin, so theirs needs the setup line.
+        TestDevice admin = new TestDevice();
+        admin.connect(port).join(devices.setupCode(), TestServerSocket.HOST);
+        TestDevice second = new TestDevice();
+        second.connect(port).asks(TestServerSocket.ADMIN, code(second, TestServerSocket.ADMIN), TestServerSocket.HOST);
+        assertThat(((Request) second.next()).devices()).isEmpty();
+        assertStartsNothingOver(second, admin);
+
+        TestDevice jane = signedUp(JANE);
+        // It asked before anyone could sign up here, so nothing says it's Jane's.
+        TestDevice stranger = new TestDevice();
+        long now = System.currentTimeMillis();
+        requests.save(JoinRequestEntity.waiting(stranger.id, stranger.keys.getPublic().getEncoded(), JANE, "Mac", Account.Device.Kind.MAC, now, now + 86_400_000,
+                Optional.empty(), false));
+        assertThat(stranger.connect(port).ask(JANE, false, TestServerSocket.HOST)).isEqualTo(Request.waiting(now + 86_400_000, Optional.empty()));
+        assertStartsNothingOver(stranger, jane);
+
+        TestDevice waiting = asking(JANE);
+        run(0, "suspend", JANE);
+        assertThat(jane.closeCode()).isEqualTo(4423);
+        assertStartsNothingOver(waiting, jane);
+    }
+
+    /** Asking to start over does nothing: this Mac isn't let in, and that one is still in its account. */
+    private void assertStartsNothingOver(TestDevice waiting, TestDevice still)
+            throws Exception
+    {
+        waiting.send(new StartOver());
+        // Read after it, on the same connection.
+        waiting.send(new Leave());
+        assertThat(waiting.closeCode()).isEqualTo(1000);
+        assertThat(waiting.log).noneMatch(Welcome.class::isInstance);
+        assertThat(macs.findById(still.id.toString())).isPresent();
     }
 
     @Test

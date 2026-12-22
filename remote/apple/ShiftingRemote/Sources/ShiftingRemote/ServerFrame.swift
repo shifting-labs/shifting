@@ -36,6 +36,9 @@ public enum ServerFrame: Equatable, Sendable {
   case ask(email: String, name: String, kind: ServerAccount.Device.Kind, publicKey: Data, hello: SignedPayload, again: Bool, code: String? = nil)
   /// Server to an asking device: its request waits until its expiry, or how it was answered.
   case request(Request)
+  /// Device to server while its request waits and names the account's devices: they all leave the account, which goes on with this
+  /// device alone. For someone who lost every device they had.
+  case startOver
   /// Device to server: stop asking, or leave its account.
   case leave
   /// Mac to server: delete its person's account with everything kept about them. Every device of theirs is cut off.
@@ -149,10 +152,16 @@ public enum ServerFrame: Equatable, Sendable {
     public let state: State
     /// Only while waiting.
     public let expiresAt: Int64?
+    /// While waiting, where this device may start the account over: the account's devices by name, any of which can let it in.
+    public let devices: [String]?
+    /// The device that turned it down.
+    public let declinedBy: String?
 
-    public init(state: State, expiresAt: Int64? = nil) {
+    public init(state: State, expiresAt: Int64? = nil, devices: [String]? = nil, declinedBy: String? = nil) {
       self.state = state
       self.expiresAt = expiresAt
+      self.devices = devices
+      self.declinedBy = declinedBy
     }
   }
 
@@ -236,6 +245,7 @@ extension ServerFrame: Codable {
                       hello: values.decode(SignedPayload.self, forKey: .hello), again: values.decode(Bool.self, forKey: .again),
                       code: values.decodeIfPresent(String.self, forKey: .code))
     case "request": self = try .request(Request(from: decoder))
+    case "startOver": self = .startOver
     case "leave": self = .leave
     case "deleteAccount": self = .deleteAccount
     case "accountDeleted": self = .accountDeleted
@@ -310,6 +320,7 @@ extension ServerFrame: Codable {
     case let .request(request):
       try values.encode("request", forKey: .type)
       try request.encode(to: encoder)
+    case .startOver: try values.encode("startOver", forKey: .type)
     case .leave:
       try values.encode("leave", forKey: .type)
     case .deleteAccount: try values.encode("deleteAccount", forKey: .type)

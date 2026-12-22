@@ -33,7 +33,7 @@ private struct Devices: Decodable {
 
 @Test func everyExampleReadsAndWritesBack() throws {
   let names = try FileManager.default.contentsOfDirectory(atPath: examples.path).filter { $0.hasSuffix(".json") && $0 != "devices.json" }
-  #expect(names.count == 34)
+  #expect(names.count == 35)
   for name in names {
     let value = try frame(String(name.dropLast(5)))
     if case .unknown = value {
@@ -62,10 +62,10 @@ private struct Devices: Decodable {
   #expect(code == "ABCD-EFGH-JKLM-NPQR" && name == "Studio Mac" && publicKey == devices.mac.publicKey)
   #expect(try ServerHello.open(macHello, publicKey: publicKey).deviceID == devices.mac.id)
   #expect(try ServerHello.open(askHello, publicKey: askKey).deviceID == devices.travelMac.id && email == "admin@example.com" && askName == "Travel Mac" && askCode == "K7QF-2M9D-XW4H-PT6R")
-  #expect(!again && !admin && request == ServerFrame.Request(state: .waiting, expiresAt: 2_000_086_400_000))
+  #expect(!again && !admin && request == ServerFrame.Request(state: .waiting, expiresAt: 2_000_086_400_000, devices: ["Studio Mac", "iPhone"]))
   // The Studio Mac compares digits with the Travel Mac asking to join its account, then lets it in with an entry it signs.
   #expect(other == devices.travelMac.id && ApprovalStep.read(document) == .start(publicKey: devices.mac.publicKey, name: "Studio Mac"))
-  #expect(account.rootID == devices.mac.id && account.waiting.map(\.deviceID) == [decided] && account.entries == [member] && choice == .approve)
+  #expect(account.rootID == devices.mac.id && account.mostDevices == 10 && account.waiting.map(\.deviceID) == [decided] && account.entries == [member] && choice == .approve)
   let approved = try AccountEntry.open(entry, approverKey: devices.mac.publicKey)
   #expect(approved.deviceID == decided && approved.publicKey == devices.travelMac.publicKey && approved.rootID == devices.mac.id)
   let members = AccountList.verify(rootID: devices.mac.id, rootKey: devices.mac.publicKey, entries: account.entries + [entry], now: 2_000_000_000_000)

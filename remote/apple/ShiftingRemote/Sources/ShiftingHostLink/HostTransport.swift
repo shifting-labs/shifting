@@ -190,7 +190,7 @@ actor HostTransport {
         }
       // A phone pairs with a host through the server, not by an invitation an iCloud record carries; a host answers calls but
       // makes none; and it joins with its owner's code, never on a sign-in page.
-      case .createInvitation, .callBackend, .backendAnswers, .serverSignIn, .serverDeleteAccount, .serverChat, .chatInbox, .chatSend:
+      case .createInvitation, .callBackend, .backendAnswers, .serverSignIn, .serverStartOver, .serverDeleteAccount, .serverChat, .chatInbox, .chatSend:
         throw HelperError.invalidRequest
       }
     } catch HelperError.identityChanged {

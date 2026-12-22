@@ -117,8 +117,6 @@ public class SignInController
                     Optional.of("shifting://join?server=" + properties.host() + "&invite=" + made));
             case NoCode.SIGN_UP_FULL -> page(HttpStatus.OK, "Sign-up is full for now", "More people get in as it grows. Try again in a few days.", Optional.empty());
             case NoCode.SUSPENDED -> page(HttpStatus.OK, "This account is blocked", "Only whoever runs this server can unblock " + email.get() + ".", Optional.empty());
-            case NoCode.TOO_MANY_DEVICES -> page(HttpStatus.OK, "Your account has " + Devices.MOST_DEVICES + " devices already",
-                    "That’s the most it can have. Remove one in Shifting on a device you have, in Settings → Remote server, then sign in again.", Optional.empty());
         };
     }
 

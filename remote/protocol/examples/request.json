@@ -1,4 +1,8 @@
 {
+  "devices" : [
+    "Studio Mac",
+    "iPhone"
+  ],
   "expiresAt" : 2000086400000,
   "state" : "waiting",
   "type" : "request"

@@ -983,12 +983,12 @@ class TestServerSocket
         travel.ask(ADMIN, true, HOST);
         admin.account(account -> !account.waiting().isEmpty());
         admin.send(new Decide(travel.id, Decide.Choice.DECLINE, Optional.empty()));
-        assertThat(travel.next()).isEqualTo(Request.answered(Request.State.DECLINED));
+        assertThat(travel.next()).isEqualTo(Request.declined(Optional.of("Studio Mac")));
         assertThat(travel.closeCode()).isEqualTo(4403);
 
         // Coming back, it hears the answer again; asking again starts a new request.
         TestDevice back = travel.twin().connect(port);
-        assertThat(back.ask(ADMIN, false, HOST)).isEqualTo(Request.answered(Request.State.DECLINED));
+        assertThat(back.ask(ADMIN, false, HOST)).isEqualTo(Request.declined(Optional.of("Studio Mac")));
         assertThat(back.closeCode()).isEqualTo(4403);
         TestDevice again = travel.twin().connect(port);
         assertThat(((Request) again.ask(ADMIN, true, HOST)).state()).isEqualTo(Request.State.WAITING);

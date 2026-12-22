@@ -38,6 +38,7 @@ import java.nio.file.Path;
 import java.security.interfaces.ECPublicKey;
 import java.util.Base64;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Stream;
 
@@ -60,7 +61,7 @@ class TestExamples
         try (Stream<Path> listed = Files.list(EXAMPLES)) {
             files = listed.filter(Files::isRegularFile).filter(path -> !path.getFileName().toString().equals("devices.json")).collect(toImmutableList());
         }
-        assertThat(files).hasSize(34);
+        assertThat(files).hasSize(35);
         for (Path file : files) {
             ServerFrame frame = frame(file);
             JsonNode written = MAPPER.readTree(MAPPER.writerFor(ServerFrame.class).writeValueAsBytes(frame));
@@ -230,10 +231,14 @@ class TestExamples
         // An approval carries the entry that lets the device in, and nothing else does.
         String decide = Files.readString(EXAMPLES.resolve("decide.json"));
         assertThatThrownBy(() -> MAPPER.readValue(decide.replace("\"approve\"", "\"decline\""), ServerFrame.class)).isInstanceOf(IOException.class);
-        // Only a waiting request carries an expiry.
+        // Only a waiting request carries an expiry and the account's devices, and only a declined one says who declined it.
         String request = Files.readString(EXAMPLES.resolve("request.json"));
         assertThatThrownBy(() -> MAPPER.readValue(request.replace("\"waiting\"", "\"declined\""), ServerFrame.class)).isInstanceOf(IOException.class);
+        assertThatThrownBy(() -> MAPPER.readValue(request.replace("\"state\"", "\"declinedBy\" : \"iPhone\", \"state\""), ServerFrame.class)).isInstanceOf(IOException.class);
+        assertThatThrownBy(() -> MAPPER.readValue("{\"type\":\"request\",\"state\":\"removed\",\"devices\":[]}", ServerFrame.class)).isInstanceOf(IOException.class);
         assertThat(MAPPER.readValue("{\"type\":\"request\",\"state\":\"removed\"}", ServerFrame.class)).isEqualTo(Request.answered(Request.State.REMOVED));
+        assertThat(MAPPER.readValue("{\"type\":\"request\",\"state\":\"declined\",\"declinedBy\":\"iPhone\"}", ServerFrame.class))
+                .isEqualTo(Request.declined(Optional.of("iPhone")));
     }
 
     private static ServerFrame frame(Path file)

@@ -130,6 +130,8 @@ public final class ServerLink: @unchecked Sendable {
   /// What the server says of this device's account, and of everyone for an admin's device, while connected.
   private var account: ServerAccount?
   private var people: ServerPeople?
+  /// How this device's request to join stands, as the server said last.
+  private var request: ServerFrame.Request?
   /// The invite this device made last, whose code only this answer held.
   private var invited: (email: String, code: String, expiresAt: Int64)?
   /// While asking to join: the comparison a device of the account started. While in: the comparisons this device started, by the
@@ -153,8 +155,8 @@ public final class ServerLink: @unchecked Sendable {
   private var kept: [ServerFrame.Envelope] = []
   /// Who waits to hear whether the server took an envelope.
   private var outcomes: [UUID: @Sendable (Bool) -> Void] = [:]
-  /// The outcome that waits to hear the person's account is gone.
-  private var deleting: UUID?
+  /// The outcome that waits to hear the person's account is gone, or started over.
+  private var changing: UUID?
   /// Where each peer is, as the server says while this device is connected to it.
   private var presence: [UUID: ServerFrame.Presence] = [:]
   private var reachable: Set<UUID> = []
@@ -344,6 +346,11 @@ public final class ServerLink: @unchecked Sendable {
     queue.sync { invited }
   }
 
+  /// How this device's request to join stands: the devices that can let it in, or the one that turned it down.
+  public var currentRequest: ServerFrame.Request? {
+    queue.sync { request }
+  }
+
   /// The account's first device, once this device knows it.
   public var currentRoot: Root? {
     queue.sync { root }
@@ -464,13 +471,25 @@ public final class ServerLink: @unchecked Sendable {
   /// Deletes this person's account on the server with everything it keeps about them, and stops; false, going on as before, when the
   /// server didn't say it's gone.
   public func deleteAccount(answerWithin: TimeInterval = 10) async -> Bool {
+    await change(.deleteAccount, answerWithin: answerWithin) { [self] in isMac && isConnected }
+  }
+
+  /// Starts the account this device waits to join over with this device alone; false, waiting on as before, when the server didn't
+  /// let it in.
+  public func startOver(answerWithin: TimeInterval = 10) async -> Bool {
+    await change(.startOver, answerWithin: answerWithin) { [self] in
+      if case .waiting = state { request?.devices != nil } else { false }
+    }
+  }
+
+  private func change(_ frame: ServerFrame, answerWithin: TimeInterval, if allowed: @escaping () -> Bool) async -> Bool {
     await withCheckedContinuation { continuation in
       queue.async { [self] in
-        guard isMac, isConnected else { return continuation.resume(returning: false) }
+        guard allowed() else { return continuation.resume(returning: false) }
         let id = UUID()
-        deleting = id
+        changing = id
         outcomes[id] = { continuation.resume(returning: $0) }
-        write(.deleteAccount)
+        write(frame)
         queue.asyncAfter(deadline: .now() + answerWithin) { [self] in
           outcomes.removeValue(forKey: id)?(false)
         }
@@ -940,11 +959,12 @@ public final class ServerLink: @unchecked Sendable {
       }
     // A late answer finds nobody waiting: this device isn't let in any more, as the person's others aren't.
     case .accountDeleted:
-      let told = deleting.flatMap { outcomes.removeValue(forKey: $0) }
+      let told = changing.flatMap { outcomes.removeValue(forKey: $0) }
       drop()
       set(told == nil ? .refused(ServerFrame.CloseCode.notAdmitted.rawValue) : .stopped)
       told?(true)
     case let .request(request):
+      self.request = request
       if request.state != .waiting {
         set(.answered(request.state))
       } else if let expiresAt = request.expiresAt {
@@ -958,6 +978,10 @@ public final class ServerLink: @unchecked Sendable {
       }
     case let .account(current):
       account = current
+      // The account's first device, as it joined with a code or started the account over, trusts itself.
+      if current.rootID == identity.id, root?.id != identity.id, let publicKey = try? identity.publicIdentity.publicKey {
+        root = Root(id: identity.id, publicKey: publicKey)
+      }
       // A comparison with a device no longer waiting ends.
       comparing = comparing.filter { pair in current.waiting.contains { $0.deviceID == pair.key } }
       countComputers()
@@ -971,10 +995,6 @@ public final class ServerLink: @unchecked Sendable {
     case let .welcome(_, features, run, keys, peers, admin):
       lostRun = self.run.map { $0 != run } ?? false
       self.run = run
-      // A device that joined with a code is its account's first device.
-      if case .code = join, root == nil, let publicKey = try? identity.publicIdentity.publicKey {
-        learn(Root(id: identity.id, publicKey: publicKey))
-      }
       join = nil
       asked = nil
       attempts = 0
@@ -983,6 +1003,7 @@ public final class ServerLink: @unchecked Sendable {
       chatLines = Data()
       chatRun = UUID()
       set(.connected(admin: admin))
+      changing.flatMap { outcomes.removeValue(forKey: $0) }?(true)
       keys.forEach(take(note:))
       membersSentAt.removeAll()
       sendKey()
