@@ -46,8 +46,8 @@ SERVICE = re.compile(r"(bot|commenter|coveralls|claassistant)$", re.I)  # servic
 STATE_EVENTS = ("ready_for_review", "convert_to_draft", "review_requested", "merged", "closed", "reopened", "head_ref_force_pushed",
                 "copilot_work_started", "copilot_work_finished", "copilot_work_finished_failure")
 CAP = 30  # v3 keeps at most this many comments, reviews, review comments, commits and timeline events of a pull request
-TABLES = {"pull_request": None, "pr_comments": None, "pr_reviews": None, "pr_timeline": ["pr_id", "event", "created_at", "actor"], "related_issue": None,
-          "issue": None, "pr_review_comments": ["id", "pull_request_review_id", "user", "user_type", "path", "body", "created_at"]}
+TABLES = {"pull_request": None, "pr_comments": None, "pr_reviews": None, "pr_timeline": ["pr_id", "event", "created_at", "actor", "message"], "related_issue": None,
+          "issue": None, "pr_review_comments": ["id", "pull_request_review_id", "in_reply_to_id", "user", "user_type", "path", "body", "created_at"]}
 
 
 def when(value):
@@ -191,23 +191,24 @@ def person(pr, login, kind=None):
     return bool(login) and login not in ACCOUNTS.get(pr["agent"], set()) and not bot(login, kind) and not SERVICE.search(login)
 
 
-def acts(pr, tables):
+def acts(pr, tables, but=None):
     """What people did on the pull request, in time order, each (time, kind): a comment, a review, a review comment, a
-    merge or a close."""
-    found = [(when(row["created_at"]), "comment") for row in tables.by_pr["pr_comments"][pr["id"]] if person(pr, row["user"], row["user_type"])]
-    found += [(when(row["submitted_at"]), "review") for row in tables.by_pr["pr_reviews"][pr["id"]] if row["submitted_at"] and person(pr, row["user"], row["user_type"])]
-    found += [(when(row["created_at"]), "review comment") for row in tables.review_comments[pr["id"]] if person(pr, row["user"], row["user_type"])]
+    merge or a close. `but` leaves out what one account did."""
+    counts = lambda login, kind=None: login != but and person(pr, login, kind)
+    found = [(when(row["created_at"]), "comment") for row in tables.by_pr["pr_comments"][pr["id"]] if counts(row["user"], row["user_type"])]
+    found += [(when(row["submitted_at"]), "review") for row in tables.by_pr["pr_reviews"][pr["id"]] if row["submitted_at"] and counts(row["user"], row["user_type"])]
+    found += [(when(row["created_at"]), "review comment") for row in tables.review_comments[pr["id"]] if counts(row["user"], row["user_type"])]
     ended = {row["event"]: row["actor"] for row in tables.by_pr["pr_timeline"][pr["id"]] if row["event"] in ("merged", "closed")}
     # a merged pull request closed by its merge: the merge says who ended it
     for event, stamp in (("merged", pr["merged_at"]), ("closed", None if pr["merged_at"] else pr["closed_at"])):
-        if stamp and (event not in ended or person(pr, ended[event])):  # a capped timeline may hide who did it: counted as a person
+        if stamp and (event not in ended or counts(ended[event])):  # a capped timeline may hide who did it: counted as a person
             found.append((when(stamp), event))
     return sorted(act for act in found if act[0])
 
 
-def first_response(pr, tables, at):
-    """Hours from `at` to the first act by a person, or the hours to the cutoff, unanswered."""
-    later = [stamp for stamp, _ in acts(pr, tables) if at < stamp < CUTOFF]
+def first_response(pr, tables, at, but=None):
+    """Hours from `at` to the first act by a person, `but` left out, or the hours to the cutoff, unanswered."""
+    later = [stamp for stamp, _ in acts(pr, tables, but) if at < stamp < CUTOFF]
     if later:
         return {"hours": (later[0] - at).total_seconds() / 3600, "answered": True}
     return {"hours": (CUTOFF - at).total_seconds() / 3600, "answered": False}

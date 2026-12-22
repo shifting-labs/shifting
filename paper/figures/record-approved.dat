@@ -1,0 +1,8 @@
+% the agreement that the model expects, what was measured, and its interval, in percent
+\point{33.51}{9.09}{0.44}{69.18}%
+\point{45.84}{38.16}{22.36}{56.93}%
+\point{56.55}{50.0}{41.34}{58.66}%
+\point{65.96}{67.07}{63.53}{70.43}%
+\point{74.97}{77.28}{72.48}{81.46}%
+\point{86.06}{89.67}{84.07}{93.45}%
+\point{91.06}{81.63}{59.48}{93.08}%

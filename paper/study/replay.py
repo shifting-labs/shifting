@@ -11,8 +11,9 @@ finish, described in README.md.
     python3 study/replay.py FINISHES --input-only     # print each rebuilt input, no model call
     python3 study/replay.py FINISHES --model MODEL --instructions SHA256 [--effort LEVEL] [--runs N] [--first-run N] > READS
 
---instructions is the hash the app keeps on each read. The replay stops when the instructions in the source
-differ from it, and when any line of the app's code that this file copies has changed (MIRRORED).
+--instructions is the hash the app keeps on each read. The replay sends the text that has it, the source's or the
+paper's (read-instructions.txt), and stops when neither does, or when any line of the app's code that this file copies
+has changed (MIRRORED).
 """
 
 import argparse
@@ -37,6 +38,7 @@ AGENT = "backend/agent-core/src/main/java/io/github/shiftinglabs/shifting/agent/
 FOLLOWING = APP + "assistant/AssistantFollowing.java"
 NOTICES = APP + "notices/AppNoticeService.java"
 CONTEXT = "backend/app-base/src/main/java/io/github/shiftinglabs/shifting/app/utils/ContextText.java"
+PAPER = Path(__file__).with_name("read-instructions.txt")  # the text of every read in the paper, which prints its hash
 
 EVIDENCE_CHARACTERS = 24_000
 PAGE_EVENTS, PAGE_BYTES = 1000, 2 * 1024 * 1024  # the one page of the task's log the read draws on
@@ -460,17 +462,17 @@ def main(argv):
     if gone:
         sys.exit("The app's read changed since this file copied it; update replay.py:\n" + "\n".join(gone))
     instructions, judge = constants((REPOSITORY / FOLLOWING).read_text(encoding="utf-8"))
-    hashed = hashlib.sha256(instructions.encode("utf-8")).hexdigest()
+    known = {sha256(text): text for text in (instructions, PAPER.read_text(encoding="utf-8"))}
     finishes = [json.loads(line) for line in Path(args.finishes).read_text(encoding="utf-8").splitlines() if line.strip()]
     if args.input_only:
         for finish in finishes:
             print(f"=== {finish['id']} ({finish['kind']})\n{read_input(finish, judge)}")
         return 0
-    if not args.model or hashed != args.instructions:
-        sys.exit(f"Name the model, and the frozen instructions' hash: the source's is {hashed}")
+    if not args.model or args.instructions not in known:
+        sys.exit("Name the model, and the frozen instructions' hash: the source's and the paper's are " + " and ".join(known))
     for finish in finishes:
         for run in range(args.first_run, args.first_run + args.runs):
-            print(json.dumps(replay(finish, run, instructions, judge, args.model, args.effort, args.program, hashed), ensure_ascii=False), flush=True)
+            print(json.dumps(replay(finish, run, known[args.instructions], judge, args.model, args.effort, args.program, args.instructions), ensure_ascii=False), flush=True)
     return 0
 
 
@@ -584,6 +586,8 @@ def self_test():
     assert replay({**finish, "kind": "question"}, 1, "", "", "m1", None)["outcome"] == "NOT_READ"
     unread = replay({**finish, "kind": "delivered"}, 1, "", "", "m1", None)
     assert unread["outcome"] == "NOT_READ" and unread["decisions"] == dict.fromkeys(POLICIES, "ANNOUNCE")
+
+    assert sha256(PAPER.read_text(encoding="utf-8")) == "ec468d767aff4b38176007782348a96af45181860762ff576b814ad0d75ba51f"
 
     # The app's code still says what this file copies
     if (REPOSITORY / FOLLOWING).is_file():

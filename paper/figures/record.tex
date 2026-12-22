@@ -1,0 +1,18 @@
+% How often people agreed with the next step, by the agreement that the model expects from the record before it (Figure 2). study/people.py writes the record-*.dat files.
+\begin{tikzpicture}[x=0.034cm, y=0.034cm, font=\footnotesize]
+  \newcommand{\point}[4]{%
+    \draw[measured, line width=0.8pt] (#1,#3) -- (#1,#4);
+    \fill[measured] (#1,#2) circle (1.9pt);}
+  \foreach \name/\title [count=\n from 0] in {quiet/Stay quiet, approved/{Merge, approved}, person/{Merge, a person opened it}, agent/{Merge, the agent opened it}} {
+    \begin{scope}[xshift=\n*4.28cm]
+      \foreach \y in {0,20,...,100} {\draw[black!12] (0,\y) -- (100,\y); \ifnum\n=0 \node[left, inner sep=2pt] at (0,\y) {\y};\fi}
+      \foreach \x in {0,20,...,100} {\draw[black!60] (\x,0) -- ++(0,-2pt); \node[below, inner sep=3pt] at (\x,0) {\x};}
+      \draw[black!60] (0,0) -- (100,0);
+      \draw[predicted, line width=0.8pt] (0,0) -- (100,100);
+      \input{figures/record-\name.dat}
+      \node[above] at (50,102) {\title};
+    \end{scope}}
+  \node[predicted!80!black, rotate=45, above, inner sep=1.5pt, font=\scriptsize] at (18,18) {as expected};
+  \node[rotate=90, above=6mm] at (0,50) {People agreed (\%)};
+  \node[below=4.5mm] at (238,0) {Agreement that the model expects from the record (\%)};
+\end{tikzpicture}

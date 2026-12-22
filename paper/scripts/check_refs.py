@@ -58,7 +58,7 @@ def parse_bib(text):
 
 def norm(text):
     """Letters and digits only: drops markup, LaTeX commands and accents."""
-    text = re.sub(r"<[^>]+>", " ", text)
+    text = re.sub(r"\\([oO])(?![A-Za-z])|[øØ]", "o", re.sub(r"<[^>]+>", " ", text))
     text = re.sub(r"\\[A-Za-z]+", "", text)
     text = re.sub(r"\\.", "", text)
     text = "".join(c for c in unicodedata.normalize("NFKD", text) if not unicodedata.combining(c))
@@ -161,6 +161,7 @@ def self_test():
     assert first_family("Jane Q. Public and Doe, J.") == "Public"
     assert norm(bib["one"]["title"]) == norm("The AI Züger–Test: A, B") == "theaizugertestab"
     assert norm("<i>Ironies</i> of automation") == "ironiesofautomation"
+    assert norm("J{\\o}sang") == norm("Jøsang") == norm("Josang") == "josang"
     print("self-test ok")
     return 0
 

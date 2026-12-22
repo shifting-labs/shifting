@@ -5,7 +5,10 @@ Developers?*, in ACM's `acmart` class (`sigconf`).
 
 - `main.tex`: the paper.
 - `references.bib`: every reference, each with a DOI or an arXiv ID.
-- `figures/`: figures, drawn in TikZ.
+- `figures/`: figures, drawn in TikZ, and the numbers they draw (`*.dat`), which
+  `study/people.py` writes.
+- `results/`: the results behind every number in the text and its tables, for the
+  held-out half of the repositories and for the development half.
 - `scripts/check_refs.py`: checks each reference against Crossref and arXiv.
 - `study/`: the study's tools, in Python ([study/README.md](study/README.md)).
 
@@ -22,7 +25,8 @@ The first build downloads the LaTeX packages the paper uses and caches them.
 Any TeX Live install works too: `latexmk -pdf main.tex`.
 
 arXiv does not run BibTeX, so its upload needs `main.bbl`, which
-`tectonic -X compile --keep-intermediates main.tex` keeps.
+`tectonic -X compile --keep-intermediates main.tex` keeps. It also needs
+`figures/` and `study/read-instructions.txt`, which the appendix prints.
 
 ## Check the references
 

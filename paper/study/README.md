@@ -3,13 +3,14 @@
 The tools behind the paper's study, in Python. They run beside the app and never ship in it. They need Python 3.9 or
 newer and the standard library only, except `aidev.py` and `people.py`, which read AIDev's Parquet tables with pyarrow.
 
-- `app_finishes.py`: reads the finishes of the app's agent tasks from its database, as finish records (set A).
 - `aidev.py`: draws the agent events of public pull requests from AIDev, as finish records (set B).
-- `people.py`: measures what people did on AIDev's pull requests: whether they came when an agent finished, and whether a
-  run of like decisions tells the next one.
+- `people.py`: measures what people did on AIDev's pull requests: whether they came when an agent finished, and whether
+  what they did before tells if they agree with the next step. It computes every number of the paper's results.
 - `replay.py`: replays the app's read of a finish, and each policy's decision on it.
 - `label_kit.py`: makes the labelers' pages, and the page on which they settle their differences.
-- `analyze.py`: draws the sample to label, and computes every number the paper reports.
+- `analyze.py`: draws the sample to label, and computes the numbers of the label study.
+- `app_finishes.py`: reads the finishes of the app's agent tasks from its database, as finish records (set A). The paper
+  uses set B only; with set A, a developer can run the same replay and labels on their own tasks.
 
 Each has a `--self-test` that runs offline. The commands below run from `paper/`. Their output holds the developer's
 own task history and other people's pull requests: write it under `study/data/`, which Git ignores.
@@ -98,29 +99,41 @@ comes from v5 instead, up to the cutoff. A record whose thread is still cut, as 
 ```bash
 study/data/venv/bin/python study/people.py study/data/aidev --half development \
     --exclude study/data/aidev-pool.jsonl study/data/aidev-practice.jsonl > results/development.json
-study/data/venv/bin/python study/people.py study/data/aidev --half held-out --curve results/development.json \
+study/data/venv/bin/python study/people.py study/data/aidev --half held-out --models results/development.json \
     --pool study/data/aidev-pool.jsonl --reads study/data/reads-B.jsonl --figures figures > results/held-out.json
 ```
 
-These numbers need no labels and no model. A hash of each repository's id puts it in one of two halves. The analysis was
+These numbers need no labels and no language model. A hash of each repository's id puts it in one of two halves. The analysis was
 written on the development half, without the pull requests the read is replayed on; the paper reports the held-out half.
 Pull requests whose record AIDev cut at 30 items of a kind are left out, since what people did later is missing from them
 and would look like silence. Devin's stock notices, such as "Closing due to inactivity", end no work and are no finishes
 here, and services that post from an ordinary account are no people. Each report holds:
 
-- `came`: the share of finishes after which a person came within an hour, a day and a week, by agent and kind of finish;
-- `around`: people's acts per 100 minutes around the end of Copilot's runs, while it works and after it stops;
-- `took`: the share of Copilot's finishes that drew a person within an hour, by how long it had worked;
-- `signs`: how well what is known at one of Copilot's further finishes tells whether a person comes within an hour: the
-  words, by a naive Bayes model taught on the development half; how long it worked; and the streak, how the repository's
-  last finishes went;
-- `quiet`, `merge` and `take`: how often no person came within an hour of a finish, how often people merged what one of
-  them had approved, and how often they took the agent's pull request as it stood, by how many of the repository's last
-  decisions of the kind agreed in a row; what each rule for acting without asking would have done; and the curve
-  `(a + run) / (a + b + run)`, fitted on the development half;
+- `came`: the share of finishes after which a person came within an hour, a day and a week, by agent and kind of finish,
+  and what came first within the hour; `someone other than the author came` gives the same for the pull requests that a
+  person opened, without what that person did;
+- `around`: people's acts per 100 minutes around the end of Copilot's runs, while it works and after it stops; and the
+  same for comments and reviews alone;
+- `signs`: how well what is known at a finish tells whether a person comes within an hour, at Copilot's further finishes
+  and at the first ones of Copilot and of Devin: the words, by a naive Bayes model and a logistic regression taught on
+  the development half; a question mark in them; the hour and the weekday; how long the agent worked; and the record of
+  the repository's finishes;
+- `quiet`, `merge, approved`, `merge, a person opened it` and `merge, the agent opened it`, one for each kind of step that
+  a tool could take without asking:
+  - `all` and `outcomes`: how often people agreed with the step, and what became of the pull request instead;
+  - `model`: the two numbers `a` and `b`, fitted on the development half, which turn the record before a step into the
+    chance that people agree with it, `(a + agreed) / (a + b + seen)`; `fitted_here` holds this half's own;
+  - `expected`: that chance against how often people agreed, in ten bins, and `gap`, how far apart the two are on average;
+  - `rules`: what each rule for acting without asking would have done; and `on its own`, the same for a tool that, once
+    it acts, hears only of the steps on which people did otherwise;
+  - `bars`: how many agreements with nothing against them the model asks for before it expects at most one error in five,
+    ten or twenty;
+- `merge, approved, by approver`: the same, with the record of the one approver in place of the repository's;
 - `read`: what people did after the finishes that the replayed read flagged, and after those it left quiet;
-- `checks`: the same numbers by whether a person had acted since the finish before, by who opened the pull request, with
-  one commit only, and without the five repositories with the most decisions.
+- `checks`: the same numbers cut other ways: by whether a person had acted since the finish before, or shortly before it;
+  after a run that failed; without the five repositories with the most steps; with seven days to merge; and for Copilot
+  and for Devin alone. `timelines` says how well the order of the timelines' entries, by which a commit is placed before
+  or after a step, agrees with the times of those that have one.
 
 ## Replay
 
@@ -146,8 +159,9 @@ A question and delivered work are not read, since no policy's call on them depen
 
 ## How the replay stays the app's read
 
-- It takes the read's instructions and the inbox request from the app's source. It runs only when the
-  instructions' SHA-256 equals the hash given, which the app keeps on each read.
+- It takes the read's instructions and the inbox request from the app's source, or the instructions of the paper's reads
+  from `read-instructions.txt`. It sends the text whose SHA-256 is the hash given, which the app keeps on each read, and
+  stops when neither has it.
 - It reads the answer as the app's Jackson reads it into its record: text where text is due, and numbers or
   true/false as text; an enum by its name, trimmed, or by its index; lists of text; anything else unreadable.
 - It copies the app's input, its checks of the answer and its decision rule. `MIRRORED` lists the lines of the
@@ -214,8 +228,8 @@ python3 study/analyze.py report study/data/sample-A.jsonl study/data/reads-A.jso
 python3 study/analyze.py behavior study/data/responses-B.jsonl study/data/aidev-pool.jsonl study/data/reads-B.jsonl > study/data/behavior-B.json
 ```
 
-`sample` puts each finish in its group by the replay's first run, and draws the items to label as the Method's
-Sample says: half from the two quiet groups, split equally, and half from the others, a group with too few giving its
+`sample` puts each finish in its group by the replay's first run, and draws the items to label as the paper
+says: half from the two quiet groups, split equally, and half from the others, a group with too few giving its
 share to the rest. Each item is the whole record, with its group and weight. `report` gives, for one set:
 
 - how many finishes of each group needed the developer now, and how many with and without a question mark in the agent's
