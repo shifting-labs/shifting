@@ -5,12 +5,15 @@ event's first response by a person for the behavior check.
     python3 study/aidev.py --self-test
     study/data/venv/bin/python study/aidev.py study/data/aidev --per-agent 60 --out study/data/aidev-pool.jsonl \
         --responses study/data/responses-B.jsonl
+    study/data/venv/bin/python study/aidev.py study/data/aidev --later 400 --out study/data/aidev-later.jsonl \
+        --exclude study/data/aidev-pool.jsonl study/data/aidev-practice.jsonl
 
 DATA holds AIDev's v3 tables in v3/ and v5's timeline table in v5/ (aidev.sha256 lists them with their hashes);
 reading them needs pyarrow, which the study's environment has (README). v3 keeps at most CAP events of a pull
 request's timeline; where it cut one, v5's whole timeline, up to the cutoff, takes its place. The pool takes the same
 number of pull requests from each of the five agents, at random with a fixed seed, leaving out those of --exclude,
-such as the test pool when drawing practice items.
+such as the test pool when drawing practice items. With --later, it takes that many of Copilot's later finishes instead,
+spread over the repositories of the half that people.py holds out.
 
 An agent event is a point where the agent finished a piece of work on a pull request. Opening the pull request
 delivered it. Copilot opens its pull request when it starts, so there its first "work finished" event delivered it,
@@ -23,6 +26,7 @@ timeline events that change its state.
 """
 
 import argparse
+import hashlib
 import json
 import random
 import re
@@ -54,6 +58,11 @@ def when(value):
     if isinstance(value, datetime):
         return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
     return app_finishes.when(value)
+
+
+def half(pr):
+    """The half of the repositories that a pull request's is in: the analysis was written on one, and the other is held out."""
+    return "development" if hashlib.sha256(str(pr["repo_id"]).encode()).digest()[0] % 2 == 0 else "held-out"
 
 
 def bot(login, kind=None):
@@ -255,6 +264,23 @@ def pool(tables, per_agent, seed, exclude=()):
     return chosen
 
 
+def later_finishes(tables, size, seed, exclude=()):
+    """`size` of Copilot's later finishes in the held-out half, each (pull request, its number there), on pull requests still open
+    then whose record is whole and goes on for an hour. The repositories take turns in a random order, each giving one of its
+    finishes at random and at most two of a pull request, so that as many as there are take part. A longer draw begins with a
+    shorter one."""
+    draw, groups, turns = random.Random(f"{seed}:later"), defaultdict(list), []
+    for pr_id, pr in sorted(tables.prs.items()):
+        if pr["agent"] == "Copilot" and pr_id not in exclude and half(pr) == "held-out" and not tables.capped(pr_id):
+            closed = when(pr["closed_at"])
+            some = [(pr_id, n) for n, (at, kind) in enumerate(agent_events(pr, tables)) if kind == "other" and not (closed and closed <= at) and at + timedelta(hours=1) <= CUTOFF]
+            groups[pr["repo_id"]] += draw.sample(some, min(2, len(some)))
+    for group in groups.values():
+        draw.shuffle(group)
+        turns += [(turn, draw.random(), one) for turn, one in enumerate(group)]
+    return [one for _, _, one in sorted(turns)[:size]]
+
+
 def read_tables(folder):
     """v3's tables, with v5's whole timeline of each pull request whose timeline v3 cut; and those pull requests."""
     import pyarrow.parquet as pq  # only here: the self-test needs no pyarrow
@@ -270,28 +296,30 @@ def main(argv):
     parser.add_argument("data", nargs="?", help="the folder holding AIDev's v3 tables in v3/ and v5's timeline table in v5/")
     parser.add_argument("--per-agent", type=int, default=60, help="pull requests to draw from each agent")
     parser.add_argument("--seed", type=int, default=1)
-    parser.add_argument("--exclude", help="finish records whose pull requests to leave out")
+    parser.add_argument("--later", type=int, help="draw this many of Copilot's later finishes from the held-out half instead")
+    parser.add_argument("--exclude", nargs="*", default=[], help="finish records whose pull requests to leave out")
     parser.add_argument("--out", help="where to write the finish records")
     parser.add_argument("--responses", help="where to write each event's first response by a person")
     parser.add_argument("--self-test", action="store_true")
     args = parser.parse_args(argv)
     if args.self_test:
         return self_test()
-    if not (args.data and args.out and args.responses):
-        parser.error("name the data folder, --out and --responses")
+    if not (args.data and args.out):
+        parser.error("name the data folder and --out")
     rows, whole = read_tables(args.data)
     tables = Tables(rows, whole)
     print(f"timelines made whole from v5: {len(whole)}, still cut: {len(cut(rows['pr_timeline']) - whole)}", file=sys.stderr)
-    exclude = {one["pr_id"] for one in map(json.loads, Path(args.exclude).read_text(encoding="utf-8").splitlines()) if one.get("pr_id")} if args.exclude else set()
-    found, answered = [], []
-    for pr_id in pool(tables, args.per_agent, args.seed, exclude):
-        out, responses = records(tables.prs[pr_id], tables)
-        found += out
-        answered += responses
+    exclude = {one["pr_id"] for path in args.exclude for one in map(json.loads, Path(path).read_text(encoding="utf-8").splitlines()) if one.get("pr_id")}
+    if args.later:
+        drawn = [[each[n] for each in records(tables.prs[pr_id], tables)] for pr_id, n in later_finishes(tables, args.later, args.seed, exclude)]
+    else:
+        drawn = [one for pr_id in pool(tables, args.per_agent, args.seed, exclude) for one in zip(*records(tables.prs[pr_id], tables))]
+    found, answered = zip(*drawn)
     Path(args.out).write_text("".join(json.dumps(one, ensure_ascii=False) + "\n" for one in found), encoding="utf-8")
-    Path(args.responses).write_text("".join(json.dumps(one) + "\n" for one in answered), encoding="utf-8")
+    if args.responses:
+        Path(args.responses).write_text("".join(json.dumps(one) + "\n" for one in answered), encoding="utf-8")
     kinds = Counter((one["agent"], one["kind"]) for one in found)
-    print(f"{len({one['pr_id'] for one in found})} pull requests, {len(found)} events; capped threads: "
+    print(f"{len({one['pr_id'] for one in found})} pull requests in {len({one['repo'] for one in found})} repositories, {len(found)} events; capped threads: "
           f"{len({one['pr_id'] for one in found if one['capped']})}; events on pull requests renamed later: {sum(one['renamed_later'] for one in found)}",
           file=sys.stderr)
     for agent in AGENTS:
@@ -376,6 +404,15 @@ def self_test():
     many = types.SimpleNamespace(prs={n: {"agent": "Copilot" if n % 2 else "Devin"} for n in range(100, 140)})
     small, large = pool(many, 5, 1), pool(many, 15, 1)
     assert len(large) == 30 and small == [one for one in large if one in set(small)] and len(small) == 10  # a larger pool holds a smaller one
+    here, there = ([n for n in range(50) if half({"repo_id": n}) == name] for name in ("held-out", "development"))
+    ends = lambda n, *stamps: [{"pr_id": n, "event": "copilot_work_finished", "created_at": at, "actor": "maint"} for at in stamps]
+    clocks = [stamp(f"1T{hour:02}:00:00") for hour in range(9, 15)]
+    wide = Tables({**{name: [] for name in rows}, "pull_request": [{**wip, "id": n, "repo_id": repo, "closed_at": closed} for n, repo, closed in (
+                       (1, here[0], None), (2, here[0], None), (3, here[1], None), (4, there[0], None), (5, here[2], clocks[1]), (6, here[3], None), (7, here[4], None), (8, here[5], None))],
+                   "pr_timeline": [*ends(1, *clocks), *(row for n in (2, 3, 4, 5, 6) for row in ends(n, *clocks[:2])), *ends(7, *clocks[:2]) * CAP, *ends(8, clocks[0], "2025-07-29T23:30:00Z")]})
+    drawn = later_finishes(wide, 10, 1, exclude={6})  # not the other half's 4, nor 5, closed by then, nor 7, whose record is cut, nor 8, whose record ends too soon
+    assert Counter(pr_id for pr_id, _ in drawn) == {1: 2, 2: 1, 3: 1} and all(n for _, n in drawn) and len(set(drawn)) == 4
+    assert later_finishes(wide, 2, 1, exclude={6}) == drawn[:2] and {wide.prs[pr_id]["repo_id"] for pr_id, _ in drawn[:2]} == {here[0], here[1]}  # each repository gives one first
     cut_off = [{"pr_id": 3, "event": "labeled", "created_at": stamp("1T10:00:00"), "actor": "maint"}] * CAP
     later = cut_off + [{"pr_id": 3, "event": "merged", "created_at": stamp("5T10:00:00"), "actor": "maint"},
                        {"pr_id": 3, "event": "closed", "created_at": "2025-09-01T00:00:00Z", "actor": "maint"},

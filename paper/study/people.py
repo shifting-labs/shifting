@@ -48,7 +48,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import aidev  # noqa: E402
-from aidev import CUTOFF, when  # noqa: E402
+from aidev import CUTOFF, half, when  # noqa: E402
 
 HOURS = (1, 24, 168)
 LATELY = 30  # minutes: a person who acted this shortly before a finish was at work on the pull request as it came
@@ -68,10 +68,6 @@ ERRORS = (0.2, 0.1, 0.05)
 RULES = [(f"{n} in a row", lambda one, error, n=n: one["run"] >= n) for n in (3, 5, 10, 20)]
 RULES += [("4 in 5 of at least 5", lambda one, error: one["seen"] >= 5 and 5 * one["agreed"] >= 4 * one["seen"])]
 RULES += [(f"error of at most {most:.0%}", lambda one, error, most=most: error <= most + 1e-9) for most in ERRORS]
-
-
-def half(pr):
-    return "development" if hashlib.sha256(str(pr["repo_id"]).encode()).digest()[0] % 2 == 0 else "held-out"
 
 
 def reach(clusters):

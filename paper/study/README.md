@@ -94,6 +94,20 @@ v3 keeps at most 30 items of each kind per pull request. Where it cut a timeline
 comes from v5 instead, up to the cutoff. A record whose thread is still cut, as when v5 lacks the pull request, says
 `capped`.
 
+A second pool is for the read alone: 400 of Copilot's later finishes in the half of the repositories that `people.py`
+holds out.
+
+```bash
+study/data/venv/bin/python study/aidev.py study/data/aidev --later 400 --out study/data/aidev-later.jsonl \
+    --exclude study/data/aidev-pool.jsonl study/data/aidev-practice.jsonl
+```
+
+They are on pull requests that were still open and whose record is whole and goes on for at least an hour. The
+repositories take turns in a random order that the seed fixes, each giving one finish at random and at most two of a
+pull request, so all 261 that have one take part and none gives more than two. The draw was fixed before any of these
+finishes was read, and it writes nothing of what people did next. The file's SHA-256 is
+`e2e0039396130075967e0e862a9ed6c7be718c7423ada959a0b1da1aa4934cda`.
+
 ## What people did
 
 ```bash
