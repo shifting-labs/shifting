@@ -345,6 +345,24 @@ class TestDevelopmentGitInspector
     }
 
     @Test
+    void waitsForThePullRequestToShowAPushedCommit()
+            throws IOException
+    {
+        PullRequestIdentity before = assignPullRequest(false);
+        DevelopmentPublicationRoute route = inspector.capture(task).route();
+        String pushed = commit("update assigned PR");
+        run(worktree.canonicalWorktree(), "push", "--", bareRemote.toString(), pushed + ":refs/heads/" + before.headBranch());
+        PullRequestIdentity after = new PullRequestIdentity(before.pullRequest(), before.url(), before.headRepository(), before.headBranch(), pushed,
+                before.baseRepository(), before.baseBranch(), before.baseSha(), before.state(), before.draft(), before.author());
+        when(pullRequests.identity(any(), eq(before.pullRequest().number()))).thenReturn(before, after);
+
+        DevelopmentPublicationFacts facts = inspector.inspectPublication(worktree, route);
+
+        assertThat(facts.remoteHeadSha()).contains(pushed);
+        assertThat(facts.matchingPullRequests()).containsExactly(after);
+    }
+
+    @Test
     void assignedMergedPullRequestIsReadableAfterItsBranchIsDeleted()
     {
         PullRequestIdentity assigned = assignPullRequest(false);

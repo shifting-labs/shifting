@@ -50,6 +50,7 @@ import java.util.function.Consumer;
 
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.base.Preconditions.checkState;
+import static com.google.common.util.concurrent.Uninterruptibles.sleepUninterruptibly;
 import static io.github.shiftinglabs.shifting.app.utils.PullRequestRefUtil.parseRef;
 import static io.github.shiftinglabs.shifting.core.domain.Checks.checkSha;
 import static java.util.Objects.requireNonNull;
@@ -65,6 +66,8 @@ public class DevelopmentGitInspector
             "rebase-merge", "rebase",
             "rebase-apply", "rebase",
             "BISECT_LOG", "bisect");
+    private static final int HEAD_READS = 10;
+    private static final Duration HEAD_REST = Duration.ofSeconds(1);
 
     private final WorktreeService worktrees;
     private final WorkspaceStore workspaces;
@@ -174,12 +177,26 @@ public class DevelopmentGitInspector
                 snapshot.gitOperationInProgress() || after.gitOperationInProgress() || counts.unmerged());
     }
 
+    /**
+     * What the task's remote branch and its pull requests show now. The provider moves an open pull request to a pushed commit a moment
+     * after it takes the push, so one that still shows another commit is read again for a while before the two count as different.
+     */
     public DevelopmentPublicationFacts inspectPublication(TaskWorktree worktree, DevelopmentPublicationRoute route)
     {
         verify(worktree, route);
         DevelopmentPublicationFacts facts = readPublication(worktree, route);
+        for (int read = 1; read < HEAD_READS && headsDiffer(facts); read++) {
+            sleepUninterruptibly(HEAD_REST);
+            facts = readPublication(worktree, route);
+        }
         verify(worktree, route);
         return facts;
+    }
+
+    private static boolean headsDiffer(DevelopmentPublicationFacts facts)
+    {
+        return facts.remoteHeadSha().filter(head -> facts.matchingPullRequests().stream()
+                .anyMatch(pr -> pr.state() == PullRequestIdentity.State.OPEN && !pr.headSha().equals(head))).isPresent();
     }
 
     /** Inspects a proposed replacement branch while retaining the task's current publication route as the authority. */
