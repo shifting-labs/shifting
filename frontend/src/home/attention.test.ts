@@ -433,6 +433,15 @@ describe('handled rows', () => {
     expect(stillHandled(legacy, attentionCandidates([pr({ ciStatus: 'FAILING' })])[0], now)).toBe(false);
   });
 
+  it('keeps issue acknowledgments saved with the description', () => {
+    const [item] = issueAttentionItems(snapshot(), 'workspace-id', 'riley');
+    const [updatedAt, ...rest] = JSON.parse(attentionActivityVersion(item)) as unknown[];
+    const [title, ...others] = rest;
+    const legacy = { ...handledEntry(item, 'ack', null, ''), seenActivityVersion: JSON.stringify([updatedAt, title, 'The long description', ...others]) };
+    expect(stillHandled(legacy, item, now)).toBe(true);
+    expect(stillHandled(legacy, { ...item, commentCount: item.commentCount + 1 }, now)).toBe(false);
+  });
+
   it('drops handled rows from the visible list', () => {
     const candidates = attentionCandidates([pr({ number: 42 }), pr({ id: 2, number: 7, ciStatus: 'FAILING' })]);
 

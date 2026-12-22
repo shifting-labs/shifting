@@ -93,6 +93,9 @@ before starting the backend's 60-second readiness timeout.
 The dev backend runs a temporary copy of its built JAR so later Maven builds
 cannot overwrite classes used by the running JVM. Restart `./dev.sh` to load
 backend changes; the temporary copy is removed when that dev session exits.
+`./dev.sh --light` builds the window once, as a packaged app does, and runs it
+without Vite's server. It uses about 1 GB less memory, for when you use Shifting
+rather than change its frontend: frontend changes show only after a restart.
 The backend writes its ready port into that session's temporary directory;
 `dev.sh` verifies `/hello`, prints the URL, and passes `SHIFTING_BACKEND_PORT`
 to the frontend. When starting the backend and frontend separately, set that

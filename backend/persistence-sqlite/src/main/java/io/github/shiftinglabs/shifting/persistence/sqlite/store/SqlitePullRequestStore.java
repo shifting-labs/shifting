@@ -395,7 +395,7 @@ public class SqlitePullRequestStore
     public Optional<Long> findIdByRepoAndNumber(String repo, int number)
     {
         requireNonNull(repo, "repo is null");
-        return jpaRepository.findByPath(repo, number).stream().findFirst().map(PullRequestEntity::getId);
+        return jpaRepository.findIdByPath(repo, number);
     }
 
     @Override

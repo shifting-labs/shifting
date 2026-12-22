@@ -2,6 +2,9 @@
 # dev.sh — start the Spring Boot backend and the Electron/React frontend together.
 # Ctrl+C stops both.
 #
+# --light builds the window once and runs it without Vite's server: far less
+# memory, but frontend changes show only after a restart.
+#
 # Requirements: a local Maven install (`mvn`) and Node.js (for `npm`).
 # First run: `(cd frontend && npm install)` if you haven't already.
 
@@ -16,10 +19,12 @@ ROOT="$(cd "$(dirname "$0")" && pwd)"
 backend_port=""
 
 reset_data=false
+light=false
 for arg in "$@"; do
   case "$arg" in
     --reset-data) reset_data=true ;;
-    *) echo "[dev] unknown option: $arg (supported: --reset-data)"; exit 1 ;;
+    --light) light=true ;;
+    *) echo "[dev] unknown option: $arg (supported: --light, --reset-data)"; exit 1 ;;
   esac
 done
 
@@ -175,7 +180,7 @@ echo "[dev] starting backend (Spring Boot prefers :9527, then an available OS-as
 # control does; such a child also starts with INT and QUIT ignored, which perl
 # restores. The session makes the JVM a group leader for cleanup().
 JVM_ARGS=(--enable-native-access=ALL-UNNAMED -Xmx2000m -Xms64m -XX:MaxMetaspaceSize=256m -XX:ReservedCodeCacheSize=128m -XX:+ExitOnOutOfMemoryError
-    -XX:G1PeriodicGCInterval=60000 -XX:-G1PeriodicGCInvokesConcurrent -XX:MinHeapFreeRatio=10 -XX:MaxHeapFreeRatio=30 -XX:GCTimeRatio=4 -XX:ParallelGCThreads=4 -XX:ConcGCThreads=1)
+    -XX:G1PeriodicGCInterval=15000 -XX:-G1PeriodicGCInvokesConcurrent -XX:MinHeapFreeRatio=10 -XX:MaxHeapFreeRatio=30 -XX:GCTimeRatio=4 -XX:ParallelGCThreads=4 -XX:ConcGCThreads=1)
 JVM_ARGS+=(-Dshifting.build="$build")
 if [[ "$reset_data" == true ]]; then
   JVM_ARGS+=(-Dshifting.dev.reset-data=true)
@@ -200,7 +205,16 @@ chmod 600 "$SESSION_TOKEN_FILE" || exit 1
 export SHIFTING_BACKEND_PORT="$backend_port"
 echo "[dev] backend ready at http://127.0.0.1:$backend_port"
 
-echo "[dev] starting frontend (Electron + Vite)..."
+start_frontend() {
+  cd "$ROOT/frontend" || return
+  if [[ "$light" == true ]]; then
+    npm run build:plugins && node scripts/build-app.mjs && exec "$(node -p 'require("electron")')" .
+  else
+    npm start
+  fi
+}
+
+echo "[dev] starting frontend ($([[ "$light" == true ]] && echo "Electron, built once" || echo "Electron + Vite"))..."
 # Background the frontend and wait on it explicitly. A bash `wait` is
 # interrupted by a trapped signal right away, so Ctrl+C runs cleanup()
 # on the first press — unlike a *foreground* `npm start`, where bash
@@ -210,7 +224,7 @@ echo "[dev] starting frontend (Electron + Vite)..."
 # backend down via the EXIT trap. Job control is on only for this fork,
 # which gives Electron + Vite a process group of their own.
 set -m
-( cd "$ROOT/frontend" && npm start ) &
+( start_frontend ) &
 frontend_pid=$!
 set +m
 pids+=("$frontend_pid")

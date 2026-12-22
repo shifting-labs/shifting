@@ -132,9 +132,10 @@ export function spawnBackend(): void {
     '-XX:ReservedCodeCacheSize=128m',
     '-XX:+ExitOnOutOfMemoryError',
     // Startup's query parsing and a busy hour can grow the heap far past the ~100 MB the backend keeps live, and G1 left
-    // to itself never returns it while the app idles. A GC after a quiet minute, tighter free-space bounds and a higher GC
-    // time allowance hand that memory back; a few GC threads suffice for a heap this small.
-    '-XX:G1PeriodicGCInterval=60000',
+    // to itself never returns it while the app idles. A GC after 15 quiet seconds, tighter free-space bounds and a higher GC
+    // time allowance hand that memory back; a few GC threads suffice for a heap this small. The app's own timers cause a small
+    // GC about twice a minute, and each one restarts the wait, so a whole quiet minute never comes.
+    '-XX:G1PeriodicGCInterval=15000',
     // A full periodic GC returns free regions; a concurrent cycle settles about 100 MB higher.
     '-XX:-G1PeriodicGCInvokesConcurrent',
     '-XX:MinHeapFreeRatio=10',
