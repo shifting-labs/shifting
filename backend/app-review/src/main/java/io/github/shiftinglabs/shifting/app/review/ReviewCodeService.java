@@ -15,6 +15,8 @@ package io.github.shiftinglabs.shifting.app.review;
 
 import com.google.common.base.Splitter;
 import com.google.common.base.Suppliers;
+import com.google.common.cache.Cache;
+import com.google.common.cache.CacheBuilder;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSortedSet;
 import com.google.common.collect.ListMultimap;
@@ -52,11 +54,13 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -104,6 +108,7 @@ public class ReviewCodeService
     private final PullRequestService pullRequests;
     private final AgentProperties agentProperties;
     private final ClaudeAccounts claudeAccounts;
+    private final Cache<TaskWorktree, Path> provenCheckouts = CacheBuilder.newBuilder().maximumSize(100).expireAfterWrite(Duration.ofSeconds(30)).build();
 
     public ReviewCodeService(
             AgentReviewStore store,
@@ -137,7 +142,18 @@ public class ReviewCodeService
 
     public CodeFiles files(TaskCodeHost host)
     {
-        return files(source(host), host.reviewId().flatMap(this::targetRevision));
+        return files(source(host, this::provenCheckout), host.reviewId().flatMap(this::targetRevision));
+    }
+
+    /** The editor asks for the file list every five seconds, so Git proves who owns its checkout twice a minute; any other use proves it each time. */
+    private Path provenCheckout(TaskWorktree worktree)
+    {
+        Path proven = provenCheckouts.getIfPresent(worktree);
+        if (proven == null) {
+            proven = worktrees.ownedCheckout(worktree);
+            provenCheckouts.put(worktree, proven);
+        }
+        return proven;
     }
 
     /** The pull-request head a review's working copy catches up to; a development review and a replay stay where they are. */
@@ -569,17 +585,12 @@ public class ReviewCodeService
         return new TaskCodeHost(review.workspaceId(), review.taskId(), Optional.of(reviewId));
     }
 
-    private Source source(String reviewId)
-    {
-        return source(reviewId, true);
-    }
-
-    private Source source(String reviewId, boolean live)
+    private Source source(String reviewId, boolean live, Function<TaskWorktree, Path> ownership)
     {
         AgentReview review = store.findReview(reviewId).orElseThrow(() -> new ReviewNotFoundException("Review not found: " + reviewId));
         Optional<ReviewRun> latest = store.findLatestRun(reviewId);
         AgentTask task = reviews.task(reviewId);
-        Optional<Path> checkout = checkout(task);
+        Optional<Path> checkout = liveWorktree(task).map(ownership);
         Optional<String> ended = review.state() == AgentReview.State.OPEN ? Optional.empty() : Optional.of("This review has ended — read-only");
         if (latest.isEmpty()) {
             Path directory = checkout.orElseGet(() -> repository(task));
@@ -626,6 +637,13 @@ public class ReviewCodeService
     /** Resolves workspace ownership on every read; browsing never acquires a worktree mutation claim. */
     public AgentTask task(TaskCodeHost host)
     {
+        AgentTask task = liveTask(host);
+        worktrees.ownedCheckout(task.taskWorktree().orElseThrow());
+        return task;
+    }
+
+    private AgentTask liveTask(TaskCodeHost host)
+    {
         AgentTask task = tasks.get(TaskId.valueOf(host.taskId()));
         if (!task.workspaceId().equals(Optional.of(host.workspaceId()))) {
             throw new ReviewNotFoundException("Task does not belong to this workspace");
@@ -633,7 +651,6 @@ public class ReviewCodeService
         if (liveWorktree(task).isEmpty()) {
             throw new ReviewConflictException("The task's worktree was removed");
         }
-        worktrees.ownedCheckout(task.taskWorktree().orElseThrow());
         return task;
     }
 
@@ -649,11 +666,16 @@ public class ReviewCodeService
 
     private Source source(TaskCodeHost host)
     {
+        return source(host, worktrees::ownedCheckout);
+    }
+
+    private Source source(TaskCodeHost host, Function<TaskWorktree, Path> ownership)
+    {
         if (host.reviewId().isPresent()) {
-            return source(host.reviewId().orElseThrow());
+            return source(host.reviewId().orElseThrow(), true, ownership);
         }
-        AgentTask task = task(host);
-        Path checkout = worktrees.ownedCheckout(task.taskWorktree().orElseThrow());
+        AgentTask task = liveTask(host);
+        Path checkout = ownership.apply(task.taskWorktree().orElseThrow());
         Supplier<Base> base = Suppliers.memoize(() -> taskBase(task, checkout));
         Supplier<String> head = Suppliers.memoize(() -> head(checkout));
         Optional<String> readOnly = task.state() != TaskState.OPEN ? Optional.of("This task has ended — read-only")
@@ -706,7 +728,7 @@ public class ReviewCodeService
     private Changes reviewChanges(String reviewId, ChangeScope scope, Optional<String> commit, Optional<String> base, Optional<String> head)
     {
         boolean historical = scope == ChangeScope.COMMITTED || head.isPresent();
-        Source source = source(reviewId, !historical);
+        Source source = source(reviewId, !historical, worktrees::ownedCheckout);
         List<ReviewRun> runs = store.listRuns(reviewId);
         if (runs.isEmpty()) {
             Base defaultBase = reviewBase(store.findReview(reviewId).orElseThrow(), Optional.empty(),

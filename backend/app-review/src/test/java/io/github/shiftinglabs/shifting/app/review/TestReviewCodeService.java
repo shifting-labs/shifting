@@ -68,6 +68,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
+import org.mockito.MockMakers;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -98,13 +99,16 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.withSettings;
 
 @Execution(ExecutionMode.CONCURRENT)
 class TestReviewCodeService
@@ -948,6 +952,23 @@ class TestReviewCodeService
         when(store.findReview(REVIEW_ID)).thenReturn(Optional.of(withSource(review, OptionalInt.of(7), OptionalLong.empty(), Optional.of("developer-task"), Optional.empty())));
         assertThat(service.files(service.reviewHost(REVIEW_ID)).targetRevision()).isEmpty();
         assertThat(service.files(taskHost()).targetRevision()).isEmpty();
+    }
+
+    @Test
+    void theFileListProvesItsCheckoutOnceForAWhileAndASaveProvesItAgain()
+            throws IOException
+    {
+        worktrees = mock(ManagedWorktreeService.class, withSettings().mockMaker(MockMakers.INLINE).spiedInstance(worktrees).defaultAnswer(CALLS_REAL_METHODS));
+        service = codeService(new GitCommandRunner());
+
+        CodeFiles first = service.files(taskHost());
+        assertThat(service.files(taskHost())).isEqualTo(first);
+        service.files(service.reviewHost(REVIEW_ID));
+        verify(worktrees).ownedCheckout(worktree);
+
+        String hash = Hashing.sha256().hashBytes(Files.readAllBytes(checkout.resolve(MAIN_PATH))).toString();
+        service.saveBytes(service.reviewHost(REVIEW_ID), MAIN_PATH, "saved\n".getBytes(UTF_8), hash);
+        verify(worktrees, times(2)).ownedCheckout(worktree);
     }
 
     @Test
