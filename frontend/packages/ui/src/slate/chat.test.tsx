@@ -13,7 +13,7 @@
  */
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
-import { Composer, Mention, Message, MessageList, MessageMore, SyncStatus } from './chat';
+import { Composer, ConversationItem, Mention, Message, MessageAction, MessageActions, MessageDivider, MessageList, MessageMore, Reaction, Reactions, SyncStatus } from './chat';
 
 const words = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 
@@ -42,4 +42,22 @@ it('says when mirrored messages were read, with a refresh only when one is given
   expect(words(renderToStaticMarkup(<SyncStatus monitoring synced="3 min ago" onRefresh={() => {}} />))).toBe('Monitoring Synced 3 min ago');
   expect(renderToStaticMarkup(<SyncStatus monitoring synced="3 min ago" onRefresh={() => {}} />)).toContain('aria-label="Refresh now"');
   expect(renderToStaticMarkup(<SyncStatus synced="now" />)).not.toContain('Refresh now');
+});
+
+it('draws a conversation in a list, and a message of the reader’s that didn’t go', () => {
+  const item = renderToStaticMarkup(<ConversationItem href="#/chats/1003" avatar={<i />} name="sam-example" preview="You: Thanks" time="09:41" unread={2} muted active />);
+  expect(words(item)).toBe('sam-example 09:41 You: Thanks 2');
+  expect(item).toContain('aria-current="page"');
+  expect(item).toContain('aria-label="2 unread"');
+  expect(item).toContain('aria-label="Muted"');
+  expect(renderToStaticMarkup(<ConversationItem avatar={<i />} name="sam-example" />)).not.toMatch(/data-unread|aria-current/);
+  const log = renderToStaticMarkup(<MessageList>
+    <MessageDivider tone="new">New</MessageDivider>
+    <Message author="casey" time="18:20" edited status="failed" failure={<button type="button">Try again</button>}
+      actions={<MessageActions><MessageAction icon={<i />} label="Reply" /></MessageActions>}
+      reactions={<Reactions><Reaction emoji="👍" count={1} active label="you" /></Reactions>}><p>On it</p></Message>
+  </MessageList>);
+  expect(words(log)).toBe('New casey 18:20 (edited) On it Not sent. Try again 👍 1');
+  expect(log).toContain('aria-pressed="true"');
+  expect(log).toContain('aria-label="👍, 1 reaction"');
 });
