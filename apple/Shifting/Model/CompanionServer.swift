@@ -51,6 +51,46 @@ final class CompanionServer {
     let confirmed: Bool
   }
 
+  /// The server chat runs on: the first one a paired Mac names, whether chat is on or not. It stays while the app is closed.
+  // ponytail: one server's chat; a choice once someone's Macs use two.
+  private(set) var chatServer: String?
+  @ObservationIgnored private var chat = false
+  /// Where chat stands, with what its server said since the last time.
+  @ObservationIgnored var onChat: ((HelperChat) -> Void)?
+
+  /// Chat on or off: only its server's connection carries it.
+  func update(chat on: Bool) {
+    chat = on
+    placeChat()
+  }
+
+  private func placeChat() {
+    for (key, link) in links {
+      link.update(chat: chat && key == chatServer)
+    }
+    hearChat()
+  }
+
+  private func hearChat() {
+    guard chat else {
+      onChat?(HelperChat(state: .off))
+      return
+    }
+    onChat?(chatServer.flatMap { links[$0] }?.drainChat(bytes: .max).chat ?? HelperChat(state: .connecting))
+  }
+
+  /// Sends one chat frame; false while chat isn't connected.
+  func send(chat line: String) -> Bool {
+    chatServer.flatMap { links[$0] }?.send(chat: line) ?? false
+  }
+
+  var chatHost: String? {
+    chatServer.flatMap { addresses[$0]?.host }
+  }
+
+  /// This phone's account on the server chat runs on, as the server last told it.
+  private(set) var chatAccount: ServerAccount?
+
   /// The devices asking to join this phone's account now.
   private(set) var asking: [Asking] = []
   /// The devices this phone started comparing digits with, by server, once each.
@@ -169,6 +209,12 @@ final class CompanionServer {
         publishPresence()
       }
     }
+    if chatServer != peers.keys.min() {
+      chatServer = peers.keys.min()
+      chatAccount = chatServer.flatMap { links[$0] }?.currentAccount
+      // Another server's people and chats are none of this one's.
+      onChat?(HelperChat(state: .off))
+    }
     let renewed = sealing.first?.createdAt != sealingCreatedAt
     sealingCreatedAt = sealing.first?.createdAt
     // A device asking to join shows it as the one comparing digits: the name this phone paired with, as the account's list has it.
@@ -183,7 +229,7 @@ final class CompanionServer {
         continue
       }
       let link = ServerLink(host: server.address.host, name: name, identity: phone, isMac: false, sealing: sealing, pin: server.address.pin, root: roots[key],
-                            socket: socket,
+                            chat: chat && key == chatServer, socket: socket,
                             onState: { [weak self] state in Self.main { self?.changed(key, state: state) } },
                             onMessage: { [weak self] mac, message in Self.main { self?.received(message, from: mac) } },
                             onReach: { [weak self] macs in Self.main { self?.reached(key, macs) } },
@@ -193,7 +239,14 @@ final class CompanionServer {
                                 Self.main { self?.onLost?() }
                               }
                             },
-                            onGrant: { [weak self] host, signed in Self.main { self?.granted(key, host: host, signed: signed) } })
+                            onGrant: { [weak self] host, signed in Self.main { self?.granted(key, host: host, signed: signed) } },
+                            onChat: { [weak self] in
+                              Self.main {
+                                if self?.chatServer == key {
+                                  self?.hearChat()
+                                }
+                              }
+                            })
       link.trust(server.macs)
       link.update(pushToken: pushToken)
       for following in activities.values where macServers[following.mac] == key {
@@ -203,6 +256,7 @@ final class CompanionServer {
       links[key] = link
       connected[key] = false
     }
+    placeChat()
   }
 
   /// The app left the foreground: every server connection closes until it's back.
@@ -228,6 +282,7 @@ final class CompanionServer {
       publishPresence()
     }
     sealingCreatedAt = nil
+    hearChat()
     for id in answers.keys {
       answer(id, with: nil)
     }
@@ -285,6 +340,9 @@ final class CompanionServer {
     // Once on its server, each Mac there hears which task this phone's activities follow; the server keeps it for one that's away.
     if connected[key] == true {
       tellFollows(Set(macServers.filter { $0.value == key }.keys))
+    }
+    if key == chatServer, let account = links[key]?.currentAccount, account != chatAccount {
+      chatAccount = account
     }
     lookForAsking()
   }

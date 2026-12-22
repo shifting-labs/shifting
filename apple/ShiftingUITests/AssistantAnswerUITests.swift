@@ -150,7 +150,7 @@ final class AssistantAnswerUITests: AssistantTestCase {
                                 ("online", "Own answer", ["--assistant-ui-sends", "fails"])]
     {
       let app = launch(["--assistant-ui-fixture", "question", "--ui-voice", "ready", "-talkDelay", "<integer>3</integer>"] + more)
-      XCTAssertTrue(app.buttons["Chats"].firstMatch.waitForExistence(timeout: 15), name)
+      XCTAssertTrue(app.buttons["Assistant chats"].firstMatch.waitForExistence(timeout: 15), name)
       openChat(app, ready: chatContext(app), name)
       openOwnWords(app, name)
       if name == "dictated" {

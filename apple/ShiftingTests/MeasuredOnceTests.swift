@@ -33,7 +33,7 @@ struct MeasuredOnceTests {
     defer { OnScreen.free() }
     let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
     let window = UIWindow(windowScene: scene)
-    let controller = UIHostingController(rootView: AssistantHome().environment(store).environment(sync).environment(Shell()).environment(Overlays())
+    let controller = UIHostingController(rootView: AssistantHome().environment(store).environment(sync).environment(Chats(server: sync.server)).environment(Shell()).environment(Overlays())
       .environment(memory).environment(Talk()))
     window.rootViewController = controller
     window.isHidden = false

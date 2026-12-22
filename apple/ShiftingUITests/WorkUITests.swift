@@ -14,8 +14,8 @@
 import XCTest
 
 final class WorkUITests: XCTestCase {
-  /// The areas fold into one round button that keeps its place on Assistant, Work and Settings, in light text and in dark at the
-  /// largest size, so switching areas never moves it. A tap unfolds the three areas, and a tap on the page folds them again.
+  /// The areas fold into one round button that keeps its place on Assistant, Chats, Work and Settings, in light text and in dark at
+  /// the largest size, so switching areas never moves it. A tap unfolds the four areas, and a tap on the page folds them again.
   @MainActor
   func testTheAreasButtonKeepsItsPlaceAndUnfolds() {
     for dark in [false, true] {
@@ -27,7 +27,7 @@ final class WorkUITests: XCTestCase {
       app.launch()
       XCTAssertTrue(app.areas.waitForExistence(timeout: 10))
       var frames: [String: CGRect] = [:]
-      for area in ["assistant", "work", "settings"] {
+      for area in ["assistant", "chats", "work", "settings"] {
         app.showArea(area)
         app.areas.waitUntilStill()
         frames[area] = app.areas.frame
@@ -35,6 +35,7 @@ final class WorkUITests: XCTestCase {
         XCTAssertTrue(app.buttons["tab-work"].waitForNonExistence(timeout: 5), "\(area): folded after the pick")
         capture("Areas folded on \(area) · \(dark ? "Dark · Large text" : "Light")")
       }
+      XCTAssertEqual(frames["chats"], frames["assistant"], "Chats")
       XCTAssertEqual(frames["work"], frames["assistant"], "Work")
       XCTAssertEqual(frames["settings"], frames["assistant"], "Settings")
       app.areas.tapWhenStill()

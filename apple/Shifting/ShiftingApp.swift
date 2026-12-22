@@ -32,6 +32,7 @@ struct ShiftingApp: App {
       .environment(delegate.store)
       .environment(delegate.sync)
       .environment(delegate.connection)
+      .environment(delegate.chats)
       .tint(Slate.primary)
       .foregroundStyle(Slate.foreground)
       .onChange(of: appearance) { UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.forEach(appearance.shown.put) }

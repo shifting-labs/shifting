@@ -553,6 +553,7 @@ struct ThreadComment: View {
   let time: String
   /// The lines a suggestion in it replaces.
   var replaced: [PatchView.Line]?
+  var style = MarkdownView.Style.github
 
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
@@ -562,7 +563,7 @@ struct ThreadComment: View {
           .slateText(.muted).foregroundStyle(Slate.mutedForeground).lineLimit(1)
       }
       BotFold(bot: comment.bot == true) {
-        Prose(text: comment.body, repository: repository, replaced: replaced)
+        Prose(text: comment.body, repository: repository, replaced: replaced, style: style)
       }
     }
   }

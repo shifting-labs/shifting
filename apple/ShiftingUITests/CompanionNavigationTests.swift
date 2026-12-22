@@ -19,7 +19,7 @@ final class CompanionNavigationTests: XCTestCase {
     let app = XCUIApplication.scaled()
     app.launchArguments = ["--ui-sample", "--ui-design-capture", "--ui-dark"]
     app.launch()
-    for (tab, title) in [("assistant", "Assistant"), ("work", "Work"), ("settings", "Settings")] {
+    for (tab, title) in [("assistant", "Assistant"), ("chats", "Chats"), ("work", "Work"), ("settings", "Settings")] {
       app.showArea(tab)
       // The areas fold into one button at the bottom, which names the one showing.
       XCTAssertTrue(app.areas.waitForValue(startingWith: title, timeout: 5), title)

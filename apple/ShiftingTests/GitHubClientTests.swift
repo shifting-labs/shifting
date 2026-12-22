@@ -132,6 +132,30 @@ struct GitHubClientTests {
     #expect(detail.assignees == ["author-user"] && detail.milestone == "Next" && detail.linked == [HostingLink(number: 9, title: "Add the date", closed: true)])
   }
 
+  @Test func readsWhatAChatLinksWhicheverKindItIsWithEachCommentsOwnAddress() async throws {
+    let token = HostingStub.route { request in
+      let number = (request.json?["variables"] as? [String: Any])?["number"] as? Int
+      let row = String(Self.row.trimmingCharacters(in: .whitespacesAndNewlines).dropLast())
+      let item = switch number {
+      case 12: """
+        \(row), "__typename": "PullRequest", "additions": 5, "deletions": 2, "reviewThreads": {"nodes": [{"id": "T1", "isResolved": false, "isOutdated": false,
+          "path": "src/a.ts", "line": 3, "originalLine": 3, "originalStartLine": null, "diffSide": "RIGHT", "opening": {"nodes": [{"diffHunk": "@@ -1 +1 @@"}]}, "comments": {"nodes": [
+            {"id": "C1", "url": "https://github.com/example/project/pull/12#discussion_r99", "body": "Cap it?", "createdAt": "2033-05-17T03:33:20Z", "author": {"__typename": "User", "login": "sam-example"}}]}}]}}
+        """
+      case 13: #"{"__typename": "Issue", "title": "Slow start", "issueState": "CLOSED", "updatedAt": "2033-05-17T03:33:20Z", "author": null}"#
+      default: "null"
+      }
+      return StubResponse(json: #"{"data": {"repository": {"issueOrPullRequest": \#(item)}}}"#)
+    }
+    defer { HostingStub.forget(token) }
+    let pull = try await client(token).item(repository: "example/project", number: 12, threads: true)
+    #expect(!pull.isIssue && pull.state == .open && pull.author == "author-user" && pull.additions == 5 && pull.deletions == 2 && pull.checks?.passed == 11)
+    #expect(pull.threads.first?.hunk == "@@ -1 +1 @@" && pull.threads.first?.comments.first?.url?.hasSuffix("#discussion_r99") == true)
+    let issue = try await client(token).item(repository: "example/project", number: 13, threads: false)
+    #expect(issue.isIssue && issue.state == .closed && issue.author == "ghost" && issue.title == "Slow start")
+    await #expect(throws: HostingClientError.notFound) { try await client(token).item(repository: "example/project", number: 14, threads: false) }
+  }
+
   @Test func readsDetailChecksAndWritePermissionFromAnEnterpriseServer() async throws {
     let row = Self.row.dropLast()
     let token = HostingStub.route { _ in

@@ -20,7 +20,7 @@ extension XCUIApplication {
     buttons["areas"]
   }
 
-  /// Switches to an area ("assistant", "work" or "settings") as a tap does: unfolds the areas, then picks one. The areas spring open,
+  /// Switches to an area ("assistant", "chats", "work" or "settings") as a tap does: unfolds the areas, then picks one. The areas spring open,
   /// so the pick waits for its row to settle; a tap while it moves lands beside it and leaves the area as it was.
   func showArea(_ area: String) {
     let tab = buttons["tab-\(area)"]

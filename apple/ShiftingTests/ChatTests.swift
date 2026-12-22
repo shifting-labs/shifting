@@ -1,0 +1,442 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+import CryptoKit
+import Foundation
+import os
+@testable import Shifting
+import ShiftingRemote
+import ShiftingSync
+import Testing
+
+private let jane = GitHubUser(id: 1002, login: "jane-example")
+private let sam = GitHubUser(id: 1003, login: "sam-example")
+private let lee = GitHubUser(id: 1005, login: "lee-example")
+private let talk = id(3310)
+
+private func id(_ number: Int) -> UUID {
+  UUID(uuidString: String(format: "3F2504E0-4F89-41D3-9A0C-%012d", number)) ?? UUID()
+}
+
+private func message(_ number: Int, change: Int? = nil, from: GitHubUser = sam, text: String? = nil, replyTo: UUID? = nil, thread: UUID? = nil, replies: ChatMessage.Replies? = nil, reaches: [Int64] = [],
+                     event: ChatMessage.Event? = nil, sentAt: Date = Date(timeIntervalSince1970: 1), deleted: Bool = false) -> ChatMessage
+{
+  ChatMessage(id: id(number), number: number, change: change ?? number, from: from, text: text ?? "Message \(number)", replyTo: replyTo, thread: thread, replies: replies, reaches: reaches, event: event,
+              sentAt: Int64(sentAt.timeIntervalSince1970 * 1000), deleted: deleted)
+}
+
+private func standing(_ conversation: UUID = talk, with other: GitHubUser = sam, status: ChatStanding.Status = .open, read: Int = 0, unread: Int = 0, mentions: Int = 0, muted: Bool = false,
+                      topic: ChatStanding.Topic? = nil) -> ChatStanding
+{
+  ChatStanding(id: conversation, status: status, members: [.init(github: jane, read: read)] + (topic == nil ? [.init(github: other)] : []), topic: topic, unread: unread, mentions: mentions, muted: muted)
+}
+
+private func page(_ messages: [ChatMessage], in conversation: UUID = talk, thread: UUID? = nil, gap: Bool = false, older: Bool = false) -> ChatFrame {
+  .messages(ChatPage(conversation: conversation, thread: thread, messages: messages, gap: gap, older: older))
+}
+
+private func people(_ notifications: ChatNotifications = ChatNotifications(direct: true, mentions: true, groups: false, showText: true), friends: [ChatPerson] = []) -> ChatPeople {
+  ChatPeople(privacy: ChatPrivacy(messages: .shared, requests: .anyone, findable: true, receipts: true), notifications: notifications, friends: friends, incoming: [], outgoing: [], blocked: [])
+}
+
+private extension ChatState {
+  func after(run: Bool = false, _ frames: ChatFrame...) -> ChatState {
+    var state = self
+    if run {
+      state.startRun()
+    }
+    frames.forEach { state.apply($0) }
+    return state
+  }
+
+  var numbers: [Int] {
+    conversations[talk]?.messages.map(\.number) ?? []
+  }
+}
+
+/// Caught up with messages 11 to 60, of a longer conversation.
+private let started = ChatState().after(run: true, .conversation(standing()), page((11 ... 60).map { message($0) }, gap: true), .caughtUp)
+
+struct ChatFrameTests {
+  private static let examples = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appending(path: "remote/protocol/examples/chat")
+
+  /// The Java tests and the Mac's read the same files.
+  @Test func readsAndWritesEveryExampleOfTheProtocol() throws {
+    func uuid(_ end: String) throws -> UUID {
+      try #require(UUID(uuidString: "3F2504E0-4F89-41D3-9A0C-0305E82C33" + end))
+    }
+    let code = "q3Vf0Zk9TnC-1xUe_LwB7A"
+    let asked: [String: ChatAction] = try [
+      "accept": .accept(uuid("10")), "addPeople": .addPeople(uuid("20"), [1005]), "admin": .admin(uuid("20"), 1003, on: true), "answer": .answer(uuid("01"), accept: true),
+      "ask": .ask(1002, note: "Hi Jane, about example/harbor#482: can we talk it over here?"), "block": .block(1005), "cancel": .cancel(uuid("01")), "catchUp": .catchUp([(uuid("10"), 4)]),
+      "delete": .delete(uuid("12")), "edit": .edit(uuid("12"), "Looks good. Can we ship it in 1.9?"), "find": .find("jane"), "hide": .hide(uuid("10")), "join": .join(code),
+      "link": .link(uuid("20"), days: 7, uses: 10), "look": .look(code), "mute": .mute(uuid("10"), true), "newGroup": .newGroup(uuid("20"), name: "example/harbor", people: [1003, 1005]),
+      "newTopic": .newTopic(uuid("22"), group: uuid("20"), name: "example/harbor#482"), "older": .older(uuid("22"), thread: uuid("11"), before: 51),
+      "posted": .posted(uuid("12"), "https://github.com/example/harbor/pull/482#discussion_r2100000001"), "react": .react(uuid("11"), "👍", on: true), "read": .read(uuid("10"), number: 2),
+      "removePerson": .removePerson(uuid("20"), 1005), "rename": .rename(uuid("20"), "Harbor"), "repositories": .repositories(["example/harbor", "example/lighthouse"]),
+      "send": .send(ChatOutgoing(id: uuid("12"), conversation: uuid("10"), text: "Looks good. Can we ship it in 1.8?", replyTo: uuid("11"))),
+      "settings": .settings(ChatPrivacy(messages: .shared, requests: .anyone, findable: true, receipts: true), ChatNotifications(direct: true, mentions: true, groups: false, showText: false)),
+      "unblock": .unblock(1005), "unfriend": .unfriend(1003), "unlink": .unlink(uuid("20")),
+    ]
+    let said: Set = ["found", "state", "conversation", "messages", "caughtUp", "group", "gone", "linked", "looked"]
+    let names = try FileManager.default.contentsOfDirectory(atPath: Self.examples.path).map { $0.replacing(".json", with: "") }
+    #expect(Set(names) == said.union(asked.keys))
+    for name in names {
+      let example = try Data(contentsOf: Self.examples.appending(path: "\(name).json"))
+      if let action = asked[name] {
+        #expect(try JSONSerialization.jsonObject(with: Data(action.line.utf8)) as? NSDictionary == JSONSerialization.jsonObject(with: example) as? NSDictionary, "\(name)")
+      } else {
+        #expect(ChatFrame.read(example) != nil, "\(name)")
+      }
+    }
+    #expect(ChatFrame.read(Data(#"{"type":"chat","frame":{"kind":"typing"}}"#.utf8)) == nil)
+  }
+}
+
+struct ChatStateTests {
+  @Test func keepsMessagesInOrderEachAsItsLatestChangeLeftIt() {
+    let later = started.after(page([message(62)]), page([message(61)]), page([message(20, change: 64, text: "Edited")]), page([message(20, change: 63, text: "Older words")]))
+    #expect(Array(later.numbers.suffix(3)) == [60, 61, 62])
+    #expect(later.conversations[talk]?.messages.first { $0.number == 20 }?.text == "Edited")
+    #expect(later.conversations[talk]?.change == 64)
+  }
+
+  @Test func putsAnOlderPageFirstAndLeavesOutNewsOfAMessageItDoesNotHold() {
+    var waiting = started
+    waiting.load(talk, thread: nil)
+    waiting = waiting.after(page([message(3, change: 61, text: "Edited")]))
+    #expect(waiting.numbers.first == 11)
+    #expect(waiting.conversations[talk]?.log.loading == true && waiting.conversations[talk]?.change == 61)
+    let answered = waiting.after(page((1 ... 10).map { message($0, change: $0 == 5 ? 70 : $0) }, older: true))
+    #expect(answered.numbers.count == 60)
+    #expect(answered.conversations[talk]?.log.whole == true && answered.conversations[talk]?.log.loading == false && answered.conversations[talk]?.change == 61)
+  }
+
+  @Test func catchesUpFromTheLastChangeItSurelyHolds() {
+    // Message 70 comes before the server got to what was missed, and the connection drops again.
+    let cut = started.after(run: true, .conversation(standing()), page([message(70)]))
+    #expect(cut.conversations[talk]?.change == 60)
+    let caught = cut.after(run: true, .conversation(standing()), page([message(5, change: 66), message(61), message(70)]), .caughtUp)
+    #expect(caught.numbers.first == 11 && Array(caught.numbers.suffix(3)) == [60, 61, 70])
+    #expect(caught.conversations[talk]?.change == 70)
+    // Too much missed: what's held before the newest page goes, since the ones between aren't there.
+    #expect(started.after(run: true, .conversation(standing()), page((101 ... 150).map { message($0) }, gap: true), .caughtUp).numbers.first == 101)
+    // One the server no longer lists is gone, as is one hidden here or on another device.
+    #expect(started.after(run: true, .caughtUp).conversations.isEmpty)
+    #expect(started.after(.conversation(standing(status: .hidden))).conversations.isEmpty)
+  }
+
+  @Test func keepsATopicApartFromItsThreadsAndAGroupUntilItsGone() {
+    let harbor = id(900)
+    func topic(_ last: Int) -> ChatFrame {
+      .conversation(standing(topic: .init(group: harbor, name: "example/harbor#482", last: last)))
+    }
+    let group = ChatFrame.group(ChatGroup(id: harbor, name: "example/harbor", general: id(901), people: [.init(github: jane, admin: true)], muted: false))
+    let caught = ChatState().after(run: true, group, topic(63), page((11 ... 60).map { message($0) }, gap: true), .caughtUp)
+    #expect(caught.conversations[talk]?.latest == 63)
+    // News of a thread nobody opened here only counts as heard; the message it's under says how many replies it has.
+    let replies = ChatMessage.Replies(count: 1, lastNumber: 64, lastAt: 1, people: [sam])
+    let news = caught.after(topic(64), page([message(11, change: 64, replies: replies), message(64, change: 65, thread: id(11))]))
+    #expect(news.numbers.count == 50 && news.conversations[talk]?.threads.isEmpty == true && news.conversations[talk]?.change == 65)
+    #expect(news.conversations[talk]?.messages.first?.replies == replies)
+    // Opened, it's asked for: what comes meanwhile and its page end up in order, and the topic's own page is untouched.
+    var open = news
+    open.load(talk, thread: id(11))
+    // A page that never came is asked for again after the next connection.
+    #expect(open.after(run: true).conversations[talk]?.threads.isEmpty == true)
+    open = open.after(page([message(65, change: 67, thread: id(11))]), page([message(64, change: 65, thread: id(11))], thread: id(11), older: true))
+    #expect(open.conversations[talk]?.threads[id(11)]?.messages.map(\.number) == [64, 65])
+    #expect(open.conversations[talk]?.threads[id(11)]?.whole == true && open.numbers.count == 50 && open.conversations[talk]?.log.whole == false)
+    // A gap may have skipped replies, so the thread is asked for again.
+    #expect(open.after(run: true, group, topic(200), page([message(200)], gap: true), .caughtUp).conversations[talk]?.threads.isEmpty == true)
+    // Left, here or on another device, or while away: the group and its topics go.
+    for left in [open.after(.gone(harbor)), open.after(run: true, .caughtUp)] {
+      #expect(left.groups.isEmpty && left.conversations.isEmpty)
+    }
+  }
+}
+
+struct ChatListTests {
+  private let noon = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 22, hour: 12)) ?? .now
+
+  private func before(_ minutes: Double) -> Date {
+    noon.addingTimeInterval(-60 * minutes)
+  }
+
+  private func state(_ conversations: [(ChatStanding, [ChatMessage])]) -> ChatState {
+    var state = ChatState()
+    state.people = people(friends: [ChatPerson(github: sam, shared: 2), ChatPerson(github: lee, shared: 0)])
+    for (standing, messages) in conversations {
+      state = state.after(.conversation(standing), page(messages, in: standing.id))
+    }
+    return state
+  }
+
+  @Test func listsChatsNewestFirstApartFromRequestsAndFriendsYouHaveNoneWith() {
+    let held = state([
+      (standing(id(1), unread: 2), [message(1, sentAt: before(1))]), (standing(id(2), with: GitHubUser(id: 1007, login: "kim-example"), unread: 5, muted: true), [message(1, sentAt: noon)]),
+      (standing(id(3), with: GitHubUser(id: 1008, login: "ann-example"), status: .request, unread: 1), [message(1, sentAt: noon)]),
+    ])
+    #expect(held.list(.all, typed: "").map(\.name) == ["kim-example", "sam-example"])
+    #expect(held.list(.unread, typed: " SAM").map(\.name) == ["sam-example"])
+    #expect(held.friendsWithoutChat(typed: "").map(\.github.login) == ["lee-example"])
+    // Two unread, and one request; a muted chat adds nothing.
+    #expect(held.waiting == 3)
+    #expect(state([(standing(), [message(1, from: jane, text: "Thanks,\nmerged")])]).conversations[talk]?.preview == "You: Thanks, merged")
+    #expect(state([(standing(), [message(1, text: "", deleted: true)])]).conversations[talk]?.preview == "Message deleted")
+  }
+
+  @Test func listsAGroupOnceForAllItsTopicsAndWhatCallsForYouInIt() {
+    let harbor = id(900), general = id(901), pull = id(902), release = id(903)
+    func held(muted: Bool) -> ChatState {
+      func topic(_ topic: UUID, _ name: String, unread: Int = 0, mentions: Int = 0) -> ChatStanding {
+        standing(topic, unread: unread, mentions: mentions, muted: muted, topic: .init(group: harbor, name: name, last: 1))
+      }
+      return state([
+        (standing(), [message(1, sentAt: before(5))]), (topic(general, "General", unread: 1), [message(1, from: lee, text: "sam-example", event: .joined, sentAt: before(9))]),
+        (topic(pull, "harbor/mirror#482 Cap the wait", unread: 4, mentions: 1), [message(1, text: "Merged", sentAt: before(1))]), (topic(release, "Release 1.8"), []),
+      ]).after(.group(ChatGroup(id: harbor, name: "harbor/mirror", general: general, people: [.init(github: GitHubUser(id: 1009, login: "max-example"), admin: true)], muted: muted)))
+    }
+    let open = held(muted: false)
+    #expect(open.list(.all, typed: "").map { "\($0.name) \($0.unread) \($0.latest.preview)" } == ["harbor/mirror 5 sam-example: Merged", "sam-example 0 Message 1"])
+    #expect(open.list(.people, typed: "").map(\.name) == ["sam-example"] && open.list(.groups, typed: "").map(\.name) == ["harbor/mirror"])
+    #expect(open.list(.all, typed: "release").map(\.name) == ["harbor/mirror"])
+    #expect(open.groups[harbor].map(open.topics)?.map(\.id) == [general, release, pull])
+    // Muted, only what reaches you counts.
+    #expect(held(muted: true).list(.groups, typed: "").first?.unread == 1 && held(muted: true).waiting == 1)
+    #expect(open.conversations[general]?.preview == "lee-example joined with a link from sam-example" && open.conversations[release]?.preview == "No messages yet")
+    // Its topics aren't chats with someone, and the people in it can be written to.
+    #expect(open.conversation(with: jane.id) == nil && open.person(1009)?.github.login == "max-example")
+  }
+
+  @Test func findsPeopleYouKnowHereWhoCannotBeSearchedFor() {
+    var held = state([(standing(with: GitHubUser(id: 1007, login: "kim-example")), [])])
+    held.found = ChatFound(query: "example", people: [ChatMatch(github: sam, shared: 2, askable: false)])
+    #expect(held.peopleHere("example").map(\.github.login) == ["sam-example", "lee-example", "kim-example"])
+    #expect(held.peopleHere("example").first?.askable == false && held.peopleHere("LEE").count == 1)
+  }
+
+  @Test func saysWhenByHowLongAgo() {
+    let day = 24.0 * 60
+    #expect([0, 1, 3].map { ChatTime.day(before($0 * day), now: noon) } == ["Today", "Yesterday", "Saturday"])
+    #expect(ChatTime.day(before(30 * day), now: noon) == "Nov 22")
+    #expect([1, 3, 400].map { ChatTime.listed(before($0 * day), now: noon) } == ["Yesterday", "Sat", "Nov 17, 2025"])
+    #expect(ChatTime.listed(noon, now: noon) == ChatTime.clock(noon))
+  }
+
+  @Test func putsDaysNewMessagesAndOnePersonsRunInTheLogAndWhatsOnItsWayLast() {
+    let rows = ChatRow.rows([
+      message(1, sentAt: before(1440)), message(2, sentAt: before(1439)), message(3, sentAt: before(10)), message(4, sentAt: before(4)), message(5, replyTo: id(1), sentAt: before(3)),
+    ], outbox: [ChatOutgoing(id: id(6), text: "On it", sentAt: noon, unsent: true)], me: jane, readTo: 3, now: noon)
+    #expect(rows.map(\.day) == ["Yesterday", nil, "Today", nil, nil, nil])
+    #expect(rows.map(\.isNew) == [false, false, false, true, false, false] && rows.map(\.continued) == [false, true, false, false, false, false])
+    #expect(rows.last?.from == jane && rows.last?.outgoing?.unsent == true)
+    // A thread's replies start apart from the message they're under.
+    #expect(ChatRow.rows([message(1, sentAt: before(3)), message(2, thread: id(1), sentAt: before(2)), message(3, thread: id(1), sentAt: before(1))], outbox: [], me: jane, readTo: 3, now: noon)
+      .map(\.continued) == [false, false, true])
+    // Your own words are never new to you.
+    #expect(ChatRow.rows([message(9, from: jane, sentAt: noon)], outbox: [], me: jane, readTo: 3, now: noon).first?.isNew == false)
+  }
+
+  @Test func readsAUsernameHoweverItsPastedAndWordsWithoutWhatTheServerTurnsAway() {
+    for typed in ["jane-example", " @jane-example ", "https://github.com/jane-example/", "github.com/jane-example"] {
+      #expect(ChatText.login(typed) == "jane-example", "\(typed)")
+    }
+    for typed in ["", "Jane Example", "https://github.com/example/harbor", "-jane"] {
+      #expect(ChatText.login(typed) == nil, "\(typed)")
+    }
+    #expect(ChatText.cleaned("  \u{1b}[31mred\u{7}\tand\nplain ") == "[31mred\tand\nplain")
+    let code = "AbCdEfGhIjKlMnOpQrStUv"
+    #expect(ChatText.groupLink(code).flatMap { ChatText.joinCode("Come in: \($0.absoluteString).") } == code)
+    for text in ["", code, "shifting://group/\(code)x", "shifting://join?server=example.com"] {
+      #expect(ChatText.joinCode(text) == nil, "\(text)")
+    }
+  }
+}
+
+struct ChatLinkTests {
+  private let repository = "https://github.com/owner/repo"
+
+  private func shown(_ text: String) -> [String] {
+    ChatLink.links(in: text).map { link in
+      switch link.kind {
+      case let .item(item): item.key
+      case let .comment(item, id): "\(id) on \(item.key)"
+      case let .page(title, place): "\(title) in \(place)"
+      }
+    }
+  }
+
+  /// The Mac's `links.test.ts` holds its own rules to the same examples.
+  @Test func findsEachFormOfAGitHubLink() {
+    #expect(shown("\(repository)/pull/12, \(repository)/issues/13#issuecomment-5 and Other-Org/some.repo#14.") == ["owner/repo#12", "owner/repo#13", "other-org/some.repo#14"])
+    #expect(shown("\(repository)/pull/12/files \(repository)/pull/15/checks?check_run_id=1") == ["owner/repo#12", "owner/repo#15"])
+    #expect(shown("\(repository)/pull/12#discussion_r99 \(repository)/pull/12/files#r97 \(repository)/pull/12/changes#r98") == ["99 on owner/repo#12", "97 on owner/repo#12", "98 on owner/repo#12"])
+    let sha = String(repeating: "3f2a91c0", count: 5)
+    #expect(shown("\(repository)/commit/\(sha) \(repository)/pull/12/commits/\(sha)") == ["Commit 3f2a91c in owner/repo", "Commit 3f2a91c in owner/repo"])
+    #expect(shown("\(repository)/blob/\(sha)/src/retry.ts#L40-L48 \(repository)/blob/main/README.md") == ["retry.ts:40–48 in owner/repo", "README.md in owner/repo"])
+  }
+
+  @Test func leavesOutCodeRepeatsAndWhatOnlyLooksLikeALink() {
+    #expect(shown("See [the fix](\(repository)/pull/12), **\(repository)/pull/12** and owner/repo#12") == ["owner/repo#12"])
+    #expect(shown("`owner/repo#1` and ``\(repository)/pull/2``\n```ts\n\(repository)/pull/3\n```\nowner/repo#4") == ["owner/repo#4"])
+    #expect(shown("```\n\(repository)/pull/3").isEmpty)
+    #expect(shown("#12, a/b/c#1, owner/repo#0, owner/repo#12a, https://, https://%").isEmpty)
+    #expect(shown("https://example.com/ https://www.example.com/a/retry?x=1") == ["example.com in example.com", "a/retry in example.com"])
+  }
+
+  @Test func namesATopicByItsPullRequest() {
+    let about = ChatLink.topic("harbor/mirror#482 Cap the wait")
+    #expect(about?.item == ChatItem(repository: "harbor/mirror", number: 482) && about?.short == "#482 Cap the wait")
+    #expect(["Release 1.8", "After harbor/mirror#482", "#482"].allSatisfy { ChatLink.topic($0) == nil })
+  }
+
+  @Test func linksAndNamesStandOutButNotInCodeOrAnAddress() {
+    let text = "👋 @Sam-Example see owner/repo#12, `@sam-example owner/repo#13`, [owner/repo#14](https://example.com), https://example.com/?to=@sam-example and @nobody or me@sam-example"
+    #expect(ChatLink.linked(text, named: ["sam-example"]) { $0.url }
+      == "👋 **@Sam-Example** see [owner/repo#12](https://github.com/owner/repo/issues/12), `@sam-example owner/repo#13`, [owner/repo#14](https://example.com), "
+      + "https://example.com/?to=@sam-example and @nobody or me@sam-example")
+  }
+}
+
+@MainActor
+struct ChatsTests {
+  private let macID = DeviceIdentity(), phone = DeviceIdentity()
+
+  /// Chat over a server the test scripts, turned on as the settings kept it.
+  private func connect(echo: Duration = .seconds(30)) async throws -> (chats: Chats, companion: CompanionServer, servers: Servers) {
+    let defaults = try #require(UserDefaults(suiteName: "chats-\(UUID())"))
+    let servers = Servers()
+    let companion = CompanionServer(socket: { _, _ in servers.make() })
+    let chats = Chats(server: companion, defaults: defaults, echo: echo)
+    chats.turnOn(who: .anyone, repositories: ["Example/Harbor", "example/harbor", "not a name"])
+    let now = Int64(Date.now.timeIntervalSince1970 * 1000)
+    let grant = try PairingGrant(grantID: UUID(), claimID: UUID(), macID: macID.id, accountScope: String(repeating: "a", count: 64), macName: "Test Mac",
+                                 macPublicKey: macID.publicIdentity.publicKey, phoneID: phone.id, phoneName: "Test iPhone",
+                                 phonePublicKey: phone.publicIdentity.publicKey, issuedAt: now - 1000, expiresAt: now + 86_400_000, revision: 1, status: .active)
+    companion.start([macID.id: ServerAddress(macID: macID.id, host: "shifting.example.com", pin: nil, issuedAt: now, expiresAt: now + 86_400_000)], grants: [grant], phone: phone,
+                    sealing: [SealingKeyPair(key: .init(), createdAt: .now)])
+    return (chats, companion, servers)
+  }
+
+  private func welcome(_ server: ScriptedServer) throws {
+    try server.deliver(.challenge(nonce: Data(repeating: 7, count: 32)))
+    try server.deliver(.welcome(protocolVersion: 1, features: ["chat"], run: UUID(), keys: [], peers: [], admin: false))
+  }
+
+  private func asked(_ server: ScriptedServer) -> [String] {
+    server.lines.filter { $0.contains(#""type":"chat""#) }
+  }
+
+  private static let state = #"{"type":"chat","frame":{"kind":"state","privacy":{"messages":"shared","requests":"anyone","findable":true,"receipts":true},"notifications":{"direct":true,"mentions":true,"groups":false,"showText":true},"friends":[],"incoming":[],"outgoing":[],"blocked":[]}}"#
+  private static let caughtUp = #"{"type":"chat","frame":{"kind":"caughtUp"}}"#
+  private static let opened = #"{"type":"chat","frame":{"kind":"conversation","id":"\#(talk)","status":"open","members":[{"github":{"id":1002,"login":"jane-example"},"read":0},{"github":{"id":1003,"login":"sam-example"}}],"unread":1,"mentions":0,"muted":false}}"#
+
+  private func words(_ message: UUID, _ number: Int, from: GitHubUser = sam) -> String {
+    #"{"type":"chat","frame":{"kind":"messages","conversation":"\#(talk)","gap":false,"older":false,"messages":[{"id":"\#(message)","number":\#(number),"change":\#(number),"from":{"id":\#(from.id),"login":"\#(from.login)"},"text":"Message \#(number) 👋","reaches":[],"sentAt":1,"deleted":false,"reactions":[]}]}}"#
+  }
+
+  @Test func saysWhatItChoseOnceThenCatchesUpAndSendsWhatWaited() async throws {
+    let (chats, companion, servers) = try await connect()
+    #expect(chats.state.link == .connecting && chats.host == "shifting.example.com")
+    try await eventually { servers.all.count == 1 }
+    let first = servers.all[0]
+    try welcome(first)
+    try await eventually { asked(first).count == 1 }
+    // Nobody's words were read yet, so what turning it on chose waits for the server to know this person.
+    #expect(asked(first) == [ChatAction.catchUp([]).line])
+    first.deliver(Self.state)
+    try await eventually { asked(first).count == 4 }
+    #expect(Array(asked(first).dropFirst()) == [ChatAction.repositories(["example/harbor"]).line,
+                                                ChatAction.settings(ChatPrivacy(messages: .anyone, requests: .anyone, findable: true, receipts: true),
+                                                                    ChatNotifications(direct: true, mentions: true, groups: false, showText: true)).line, ChatAction.catchUp([]).line])
+    [Self.opened, words(id(1), 1), #"{"type":"chat","frame":{"kind":"later"}}"#, Self.caughtUp].forEach(first.deliver)
+    try await eventually { chats.state.caughtUp }
+    #expect(chats.state.conversations[talk]?.messages.map(\.text) == ["Message 1 👋"] && chats.me == jane)
+
+    // Out of reach: the message waits, and goes once caught up again, under the same ID; anything else says it didn't go.
+    companion.stop()
+    var told: [String] = []
+    chats.say = { told.append($0) }
+    let mine = ChatOutgoing(id: id(2), conversation: talk, text: "Hi")
+    chats.send(mine)
+    #expect(chats.state.outbox == [mine] && !chats.act(.mute(talk, true)) && told.count == 1)
+  }
+
+  @Test func tellsItsPagesOnceTheServerSaysWhoThisPersonIsOnGitHub() async throws {
+    let (chats, _, servers) = try await connect()
+    try await eventually { servers.all.count == 1 }
+    try welcome(servers.all[0])
+    try await eventually { chats.state.link == .connected }
+    #expect(chats.me == nil && !chats.isUnnamed)
+    for github in [nil, jane] {
+      let told = OSAllocatedUnfairLock(initialState: false)
+      withObservationTracking { _ = (chats.isUnnamed, chats.me) } onChange: { told.withLock { $0 = true } }
+      try servers.all[0].deliver(.account(ServerAccount(email: "jane@example.com", github: github, admin: false, rootID: macID.id, waiting: [], devices: [], entries: [], removed: [])))
+      try await eventually { told.withLock(\.self) }
+      #expect(chats.me == github && chats.isUnnamed == (github == nil))
+    }
+  }
+
+  @Test func aMessageTheServerNeverSendsBackDidNotGo() async throws {
+    let (chats, _, servers) = try await connect(echo: .milliseconds(50))
+    try await eventually { servers.all.count == 1 }
+    let server = servers.all[0]
+    try welcome(server)
+    [Self.state, Self.opened, Self.caughtUp].forEach(server.deliver)
+    try await eventually { chats.state.caughtUp }
+    var went = false
+    chats.send(ChatOutgoing(id: id(2), conversation: talk, text: "Hi")) { went = true }
+    #expect(asked(server).last == ChatAction.send(ChatOutgoing(id: id(2), conversation: talk, text: "Hi")).line)
+    try await eventually { chats.state.outbox.first?.unsent == true }
+    #expect(!went)
+    // Late, but it came: the server has it.
+    server.deliver(words(id(2), 2, from: jane))
+    try await eventually { went }
+    #expect(chats.state.outbox.isEmpty)
+  }
+
+  @Test func tellsOfNewMessagesOnlyAsThePersonSetIt() {
+    /// What the frames so far, then this one, tell of.
+    func told(_ frames: ChatFrame..., of page: ChatPage) -> Int? {
+      var before = ChatState().after(run: true, .state(people()), .conversation(standing()), .caughtUp)
+      frames.forEach { before.apply($0) }
+      var after = before
+      after.apply(.messages(page))
+      return Chats.wanted(before, after, page)?.number
+    }
+    func news(_ messages: ChatMessage..., older: Bool = false) -> ChatPage {
+      ChatPage(conversation: talk, messages: messages, gap: false, older: older)
+    }
+    #expect(told(of: news(message(2), message(3))) == 3)
+    #expect(told(of: news(message(2), older: true)) == nil && told(of: news(message(2, from: jane))) == nil && told(of: news(message(2, text: "", deleted: true))) == nil)
+    #expect(told(page([message(2)]), of: news(message(2, change: 3, text: "Edited"))) == nil)
+    #expect(told(.conversation(standing(muted: true)), of: news(message(5))) == nil && told(.conversation(standing(status: .request)), of: news(message(5))) == nil)
+    #expect(told(.conversation(standing(read: 7)), of: news(message(7))) == nil)
+    #expect(told(.state(people(ChatNotifications(direct: false, mentions: true, groups: true, showText: false))), of: news(message(8))) == nil)
+    // In a group: what reaches you, muted or not; of the rest only when asked for, outside its threads.
+    func topic(muted: Bool) -> ChatFrame {
+      .conversation(standing(muted: muted, topic: .init(group: id(900), name: "General", last: 1)))
+    }
+    let everything = ChatFrame.state(people(ChatNotifications(direct: true, mentions: false, groups: true, showText: true)))
+    #expect(told(topic(muted: true), of: news(message(4, thread: id(1), reaches: [jane.id]))) == 4)
+    #expect(told(topic(muted: false), of: news(message(4))) == nil && told(everything, topic(muted: false), of: news(message(4))) == 4)
+    #expect(told(everything, topic(muted: true), of: news(message(4))) == nil && told(everything, topic(muted: false), of: news(message(4, thread: id(1)))) == nil)
+    #expect(told(everything, topic(muted: false), of: news(message(4, reaches: [jane.id]))) == nil && told(everything, topic(muted: false), of: news(message(4, event: .joined))) == nil)
+  }
+
+  @Test func aNotificationNamesItsChat() {
+    #expect(Chats.conversation(fromNotification: ["chat": ["conversation": talk.uuidString.lowercased(), "message": "x"]]) == talk)
+    #expect(Chats.conversation(fromNotification: ["alert": "x"]) == nil)
+  }
+}

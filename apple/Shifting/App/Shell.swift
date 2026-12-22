@@ -15,7 +15,7 @@ import SwiftUI
 import UIKit
 
 enum Area: String, CaseIterable, Hashable {
-  case assistant, work, settings
+  case assistant, chats, work, settings
 }
 
 extension EnvironmentValues {
@@ -90,6 +90,10 @@ final class Shell {
     didSet { pathChanged(assistantPath, from: oldValue, in: .assistant) }
   }
 
+  var chatsPath = NavigationPath() {
+    didSet { pathChanged(chatsPath, from: oldValue, in: .chats) }
+  }
+
   var workPath = NavigationPath() {
     didSet { pathChanged(workPath, from: oldValue, in: .work) }
   }
@@ -144,13 +148,14 @@ final class Shell {
     show(pullRequest)
   }
 
-  /// A task, pull request or issue page on top of the screen showing: Assistant and Work each keep them in their own stack,
+  /// A task, pull request or issue page on top of the screen showing: Assistant, Chats and Work each keep them in their own stack,
   /// so Back returns to where they were opened; Settings hands them to Work.
   func show(_ route: some Hashable) {
     drawerOpen = false
     areasOpen = false
     switch area {
     case .assistant: assistantPath.append(route)
+    case .chats: chatsPath.append(route)
     case .work: workPath.append(route)
     case .settings:
       area = .work
@@ -162,6 +167,7 @@ final class Shell {
   func push(_ route: some Hashable) {
     switch area {
     case .assistant: assistantPath.append(route)
+    case .chats: chatsPath.append(route)
     case .work: workPath.append(route)
     case .settings: settingsPath.append(route)
     }
@@ -177,6 +183,7 @@ final class Shell {
   func back(_ count: Int) {
     switch area {
     case .assistant: assistantPath.removeLast(min(count, assistantPath.count))
+    case .chats: chatsPath.removeLast(min(count, chatsPath.count))
     case .work: workPath.removeLast(min(count, workPath.count))
     case .settings: settingsPath.removeLast(min(count, settingsPath.count))
     }
@@ -191,10 +198,19 @@ final class Shell {
     jump = id.hasPrefix("stopped-") ? nil : id.hasPrefix("result-") ? "result:\(id.dropFirst("result-".count))" : "decision:\(id)"
   }
 
+  /// A tapped chat notification or a group's link: its page over the list of chats.
+  func open(chat route: ChatsRoute) {
+    area = .chats
+    drawerOpen = false
+    areasOpen = false
+    chatsPath = NavigationPath([route])
+  }
+
   func select(_ next: Area) {
     if next == area {
       switch next {
       case .assistant: assistantPath = NavigationPath()
+      case .chats: chatsPath = NavigationPath()
       case .work: workPath = NavigationPath()
       case .settings: settingsPath = NavigationPath()
       }
@@ -345,20 +361,21 @@ private struct AreaBar<Bar: View>: ViewModifier {
   }
 }
 
-/// Assistant · Work · Settings in the bar at the bottom of a home, folded into one button that shows the area's icon. A tap unfolds
-/// them into a menu with their names, the selected one checked; picking one, or a tap on the page, folds them again. Only a tap
-/// changes the area, so a sideways swipe on a home is only ever its own tabs'.
+/// Assistant · Chats · Work · Settings in the bar at the bottom of a home, folded into one button that shows the area's icon. A
+/// tap unfolds them into a menu with their names, the selected one checked; picking one, or a tap on the page, folds them again.
+/// Only a tap changes the area, so a sideways swipe on a home is only ever its own tabs'.
 struct AreaDock: View {
   @Environment(Shell.self) private var shell
   @Environment(AppStore.self) private var store
   @Environment(CompanionSyncService.self) private var sync
+  @Environment(Chats.self) private var chats
   @Environment(\.isShownTab) private var shown
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
   let area: Area
 
   private static let areas: [(area: Area, title: LocalizedStringKey, name: String, icon: String)] = [
-    (.assistant, "Assistant", String(localized: "Assistant"), "sparkles"), (.work, "Work", String(localized: "Work"), "briefcase"),
-    (.settings, "Settings", String(localized: "Settings"), "settings"),
+    (.assistant, "Assistant", String(localized: "Assistant"), "sparkles"), (.chats, "Chats", String(localized: "Chats"), "messages-square"),
+    (.work, "Work", String(localized: "Work"), "briefcase"), (.settings, "Settings", String(localized: "Settings"), "settings"),
   ]
 
   /// A task runs on a Mac, or a request is on its way to one: the Assistant's icon carries a dot, on every area.
@@ -381,13 +398,14 @@ struct AreaDock: View {
   /// One button with this area's icon; the dot shows on it from any area.
   private var folded: some View {
     let here = Self.areas.first { $0.area == area } ?? Self.areas[0]
+    let waiting = chats.state.waiting
     return Button { fold(false) } label: {
-      DesignIcon(here.icon, size: 20).overlay(alignment: .topTrailing) { dot(on: Slate.secondary, shown: busy) }
+      DesignIcon(here.icon, size: 20).overlay(alignment: .topTrailing) { dot(on: Slate.secondary, shown: busy && waiting == 0) }
     }
     .buttonStyle(SlateButtonStyle(kind: .secondary, icon: true))
     .accessibilityLabel("Areas")
-    .accessibilityValue(busy ? String(localized: "\(here.name), something is running") : here.name)
-    .accessibilityHint("Shows Assistant, Work and Settings")
+    .accessibilityValue([here.name, busy ? String(localized: "something is running") : nil, waiting > 0 ? UnreadCount.spoken(waiting) : nil].compactMap(\.self).joined(separator: ", "))
+    .accessibilityHint("Shows Assistant, Chats, Work and Settings")
     .accessibilityIdentifier(shown ? "areas" : "")
     // VoiceOver switches straight from the button, with no need to unfold it first.
     .accessibilityActions {
@@ -395,6 +413,8 @@ struct AreaDock: View {
         Button(entry.title) { shell.select(entry.area) }
       }
     }
+    // The button's value says it. It stays small, so large text doesn't put it over the icon.
+    .overlay(alignment: .topTrailing) { UnreadCount(waiting).dynamicTypeSize(...DynamicTypeSize.xLarge).offset(x: 4, y: -4).allowsHitTesting(false).accessibilityHidden(true) }
   }
 
   private var unfolded: some View {
@@ -420,6 +440,9 @@ struct AreaDock: View {
       HStack(spacing: 12) {
         DesignIcon(icon, size: 16).overlay(alignment: .topTrailing) { dot(on: Slate.popover, shown: tab == .assistant && busy) }
         Text(title).frame(maxWidth: .infinity, alignment: .leading)
+        if tab == .chats {
+          UnreadCount(chats.state.waiting)
+        }
         if selected {
           DesignIcon("check", size: 16)
         }
@@ -429,7 +452,7 @@ struct AreaDock: View {
     }
     .buttonStyle(.plain)
     .accessibilityLabel(title)
-    .accessibilityValue(tab == .assistant && busy ? String(localized: "Something is running") : "")
+    .accessibilityValue(tab == .assistant && busy ? String(localized: "Something is running") : tab == .chats && chats.state.waiting > 0 ? UnreadCount.spoken(chats.state.waiting) : "")
     .accessibilityAddTraits(selected ? [.isSelected, .isButton] : .isButton)
     .accessibilityIdentifier(shown ? "tab-\(tab.rawValue)" : "")
   }

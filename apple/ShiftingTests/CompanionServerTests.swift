@@ -23,9 +23,14 @@ final class ScriptedServer: ServerSocket, @unchecked Sendable {
   private let lock = NSLock()
   private var waiting: (@Sendable (Result<String, any Error>) -> Void)?
   private var queued: [Result<String, any Error>] = []
-  private var written: [ServerFrame] = []
+  private var written: [String] = []
 
   var sent: [ServerFrame] {
+    lines.compactMap { try? JSONDecoder().decode(ServerFrame.self, from: Data($0.utf8)) }
+  }
+
+  /// Every frame as the phone wrote it, chat's too.
+  var lines: [String] {
     lock.withLock { written }
   }
 
@@ -38,8 +43,7 @@ final class ScriptedServer: ServerSocket, @unchecked Sendable {
   }
 
   func send(_ text: String, completion: @escaping @Sendable ((any Error)?) -> Void) {
-    let frame = try? JSONDecoder().decode(ServerFrame.self, from: Data(text.utf8))
-    lock.withLock { frame.map { written.append($0) } }
+    lock.withLock { written.append(text) }
     completion(nil)
   }
 
@@ -61,7 +65,10 @@ final class ScriptedServer: ServerSocket, @unchecked Sendable {
   func close() {}
 
   func deliver(_ frame: ServerFrame) throws {
-    let text = try String(decoding: JSONEncoder().encode(frame), as: UTF8.self)
+    try deliver(String(decoding: JSONEncoder().encode(frame), as: UTF8.self))
+  }
+
+  func deliver(_ text: String) {
     let receiver: (@Sendable (Result<String, any Error>) -> Void)? = lock.withLock {
       guard let receiver = waiting else {
         queued.append(.success(text))

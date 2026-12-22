@@ -34,7 +34,7 @@ struct LaunchAppearanceTests {
     let sync = CompanionSyncService(isEnabled: false)
     sync.enterSample(store: store, board: .answered)
     let window = UIWindow(windowScene: scene)
-    window.rootViewController = UIHostingController(rootView: RootView().environment(store).environment(sync)
+    window.rootViewController = UIHostingController(rootView: RootView().environment(store).environment(sync).environment(Chats(server: sync.server))
       .environment(CloudConnectionService(isEnabled: false, probeID: UUID())))
     defer {
       window.isHidden = true

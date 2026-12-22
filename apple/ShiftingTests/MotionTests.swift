@@ -86,7 +86,7 @@ final class MotionTests: XCTestCase {
     memory.headCard = card
     memory.asking = HomeMemory.Asking(key: card)
     XCTAssertFalse(Feed(store: store, sync: sync).home(memory: memory).rows.isEmpty)
-    let home = AssistantHome().environment(store).environment(sync).environment(Shell()).environment(Overlays()).environment(Talk())
+    let home = AssistantHome().environment(store).environment(sync).environment(Chats(server: sync.server)).environment(Shell()).environment(Overlays()).environment(Talk())
     let measured = try await wakes(home, memory: memory)
     XCTAssertLessThanOrEqual(measured, 40)
   }

@@ -100,6 +100,12 @@ clear controls; desktop viewing history is separate. A repository whose hosting
 account is not signed in on the phone asks for that sign-in. Company servers the
 phone cannot reach are not available on the phone.
 
+Chats works on the phone as it does on the Mac: the same friends, requests,
+groups, topics and threads, on the server the phone's computers use. The phone
+talks to that server itself, so chat works while every Mac sleeps, and it draws
+a link's card with its own GitHub sign-in. A notification for a message or a
+request opens the chat it names.
+
 Remote access is enabled and paired separately for each Mac. Setup presents a
 six-digit code on the Mac for entry on the iPhone. A new verified phone request
 opens a Shifting approval popup even outside Settings, naming the phone and Mac

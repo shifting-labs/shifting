@@ -172,6 +172,15 @@ struct StateBadge: View {
     self.init(icon: state.name, label: state.label, fill: fill, small: small)
   }
 
+  /// A pull request as its host has it.
+  init(state: HostingState, draft: Bool, small: Bool = false) {
+    switch state {
+    case .merged: self.init(icon: "git-merge", label: String(localized: "Merged"), fill: Slate.merged, small: small)
+    case .closed: self.init(icon: "git-pull-request-closed", label: String(localized: "Closed"), fill: Slate.closed, small: small)
+    case .open: self.init(draft: draft, small: small)
+    }
+  }
+
   /// A pull request a task opened, as a chat or task page knows it: Draft or Open.
   init(draft: Bool, small: Bool = false) {
     self.init(icon: draft ? "git-pull-request-draft" : "git-pull-request", label: draft ? String(localized: "Draft") : String(localized: "Open"),
@@ -411,9 +420,11 @@ struct Prose: View {
   let repository: String
   /// The lines a suggestion in it replaces, on a review thread.
   var replaced: [PatchView.Line]?
+  /// A comment inside a chat is as small as the messages around it.
+  var style = MarkdownView.Style.github
 
   var body: some View {
-    MarkdownView(text: text, size: 16, repository: repository, replaced: replaced).foregroundStyle(Slate.foreground).textSelection(.enabled)
+    MarkdownView(text: text, size: 16, repository: repository, style: style, replaced: replaced).foregroundStyle(Slate.foreground).textSelection(.enabled)
   }
 }
 

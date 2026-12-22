@@ -131,7 +131,7 @@ class AssistantTestCase: XCTestCase {
       return openTaskField(field.scenario, field.name == "Guide" ? "Guide" : "Continue this work", delay: delay, voice: voice, more: more)
     }
     let app = launch(["--assistant-ui-fixture", field.scenario, "--ui-voice", voice, "-talkDelay", "<integer>\(delay)</integer>"] + more)
-    XCTAssertTrue(app.buttons["Chats"].firstMatch.waitForExistence(timeout: 15), field.name)
+    XCTAssertTrue(app.buttons["Assistant chats"].firstMatch.waitForExistence(timeout: 15), field.name)
     switch field.name {
     case "New task":
       app.buttons["New task, attach, choose Mac"].firstMatch.tapWhenStill()
@@ -203,7 +203,7 @@ class AssistantTestCase: XCTestCase {
   @MainActor
   func openTaskField(_ scenario: String, _ label: String?, delay: Int, voice: String = "ready", more: [String] = []) -> XCUIApplication {
     let app = launch(["--assistant-ui-fixture", scenario, "--ui-voice", voice, "-talkDelay", "<integer>\(delay)</integer>"] + more)
-    XCTAssertTrue(app.buttons["Chats"].firstMatch.waitForExistence(timeout: 15), scenario)
+    XCTAssertTrue(app.buttons["Assistant chats"].firstMatch.waitForExistence(timeout: 15), scenario)
     // A waiting task's question has no Guide: its card's Context, which opens its own words, says the chat is there.
     let ready = label.map { app.buttons[$0].firstMatch } ?? (scenario == "question" ? chatContext(app) : app.buttons["Guide"].firstMatch)
     openChat(app, ready: ready, label ?? scenario)
@@ -251,7 +251,7 @@ class AssistantTestCase: XCTestCase {
     }
     let scenario = name == "Own words" ? "question" : name == "Task page" ? "continue" : "guide"
     let app = launch(["--assistant-ui-fixture", scenario] + more + (name == "Own words" ? ["--assistant-ui-asleep"] : []))
-    XCTAssertTrue(app.buttons["Chats"].firstMatch.waitForExistence(timeout: 15), name)
+    XCTAssertTrue(app.buttons["Assistant chats"].firstMatch.waitForExistence(timeout: 15), name)
     if name == "Home" {
       return app
     }
@@ -270,7 +270,7 @@ class AssistantTestCase: XCTestCase {
   /// Opens Chats. On a crawling machine a tap can land before the page takes it, which leaves the button there to tap again.
   @MainActor
   func openChats(_ app: XCUIApplication) {
-    let chats = app.buttons["Chats"].firstMatch
+    let chats = app.buttons["Assistant chats"].firstMatch
     let list = app.buttons["New chat"].firstMatch
     chats.tapWhenStill()
     if !list.waitForExistence(timeout: 10), chats.exists, chats.isHittable {

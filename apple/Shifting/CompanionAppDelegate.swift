@@ -22,6 +22,7 @@ final class CompanionAppDelegate: NSObject, UIApplicationDelegate {
   let store: AppStore
   let sync: CompanionSyncService
   let connection: CloudConnectionService
+  let chats: Chats
   #if DEBUG
     let assistantFixture: AssistantUIFixture?
   #endif
@@ -38,6 +39,7 @@ final class CompanionAppDelegate: NSObject, UIApplicationDelegate {
       sync = CompanionSyncService()
       connection = CloudConnectionService()
     #endif
+    chats = Chats(server: sync.server)
     super.init()
     #if DEBUG
       // Screenshots and design comparisons start in "Explore with sample data".
@@ -56,6 +58,7 @@ final class CompanionAppDelegate: NSObject, UIApplicationDelegate {
     self.store = store
     self.sync = sync
     self.connection = connection
+    chats = Chats(server: sync.server)
     super.init()
   }
 
@@ -182,7 +185,8 @@ final class CompanionAppDelegate: NSObject, UIApplicationDelegate {
 
 extension CompanionAppDelegate: UNUserNotificationCenterDelegate {
   nonisolated func userNotificationCenter(_: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
-    PhoneAlerts.macID(fromNotification: notification.request.content.userInfo) == nil ? [] : [.banner, .list, .sound]
+    let userInfo = notification.request.content.userInfo
+    return PhoneAlerts.macID(fromNotification: userInfo) == nil && Chats.conversation(fromNotification: userInfo) == nil ? [] : [.banner, .list, .sound]
   }
 
   /// UIKit aborts when a tap's completion runs off the main thread, which the async form of this method does; so both steps run there.
@@ -191,6 +195,7 @@ extension CompanionAppDelegate: UNUserNotificationCenterDelegate {
   {
     let userInfo = response.notification.request.content.userInfo
     let alert = PhoneAlerts.alert(fromNotification: userInfo)
+    let chat = Chats.conversation(fromNotification: userInfo)
     // The long-press's recommended answer, or a reminder's Snooze, which iOS let through only once the phone was unlocked.
     let content = (userInfo[AlertContent.userInfoKey] as? String).flatMap { Data(base64Encoded: $0) }.flatMap { try? JSONDecoder().decode(AlertContent.self, from: $0) }
     let answer = [AlertContent.answerAction, AlertContent.secondaryAction].contains(response.actionIdentifier) ? content : nil
@@ -201,6 +206,8 @@ extension CompanionAppDelegate: UNUserNotificationCenterDelegate {
         _ = await sync.send(.homeAction(card: answer.card, option: option.id), macID: alert.macID, store: store)
       } else if let alert {
         open(alert: alert.alertID, macID: alert.macID)
+      } else if let chat {
+        chats.open(notified: chat)
       }
       done()
     }

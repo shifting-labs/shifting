@@ -15,10 +15,11 @@ import ShiftingSync
 import SwiftUI
 import UIKit
 
-/// The app: Assistant, Work and Settings, each with the areas as tabs in its header, and the drawer and every overlay above them.
+/// The app: Assistant, Chats, Work and Settings, each with the areas as tabs in its header, and the drawer and every overlay above them.
 struct RootView: View {
   @Environment(AppStore.self) private var store
   @Environment(CompanionSyncService.self) private var sync
+  @Environment(Chats.self) private var chats
   @Environment(\.scenePhase) private var scenePhase
   @State private var shell: Shell
   @State private var overlays = Overlays()
@@ -46,6 +47,11 @@ struct RootView: View {
             NavigationStack(path: $shell.assistantPath) {
               HomeRoot().inTab().navigationDestination(for: ChatRoute.self) { ConversationView(route: $0).inTab() }
                 .modifier(DetailPages())
+            }
+          }
+          tab(.chats) {
+            NavigationStack(path: $shell.chatsPath) {
+              ChatsHome().inTab().modifier(DetailPages())
             }
           }
           tab(.work) {
@@ -118,6 +124,7 @@ struct RootView: View {
       }
     }
     .modifier(FollowsTasks(activities: activities, shell: shell))
+    .modifier(OpensChats(shell: shell, overlays: overlays))
     .onChange(of: store.openAlert, initial: true) { _, alert in
       if let alert {
         shell.open(alert: alert)
@@ -273,6 +280,7 @@ private struct DetailPages: ViewModifier {
       .navigationDestination(for: TurnFileRoute.self) { TurnFilePage(route: $0).inTab() }
       .navigationDestination(for: IssueRoute.self) { IssueScreen(route: $0).inTab() }
       .navigationDestination(for: HostIssueRoute.self) { HostIssueScreen(route: $0).inTab() }
+      .navigationDestination(for: ChatsRoute.self) { ChatsHome.page($0).inTab() }
       // The Connection sheet's Macs and a pull request's Sign in open a Settings page on top, so Back returns to them.
       .navigationDestination(for: SettingsRoute.self) { SettingsHome.page($0).inTab() }
   }
@@ -305,6 +313,8 @@ extension UINavigationController: @retroactive UIGestureRecognizerDelegate {
       }
       switch requested {
       case "drawer": shell.drawerOpen = true
+      case "chats": shell.area = .chats
+      case let screen? where screen.hasPrefix("chats-"): ChatSample.open(screen, in: shell)
       case "chat": shell.assistantPath.append(ChatRoute(macID: SampleData.studio, conversationID: SampleData.id(101)))
       case "work": shell.area = .work
       case let screen? where screen.hasPrefix("alert-"):

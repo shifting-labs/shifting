@@ -137,7 +137,7 @@ final class AssistantUITests: AssistantTestCase {
         var after = name == "Own words" && sends == "slow" ? "closed" : shows()
         if name == "Home", sends == "slow" {
           app.buttons["Back to Home"].firstMatch.tapWhenStill()
-          XCTAssertTrue(app.buttons["Chats"].firstMatch.waitForExistence(timeout: 5), key)
+          XCTAssertTrue(app.buttons["Assistant chats"].firstMatch.waitForExistence(timeout: 5), key)
           // The chat's field has Home's name and is still found for a moment after Back.
           _ = app.buttons["Back to Home"].firstMatch.waitForNonExistence(timeout: 5)
           after += ", Home \(shows())"
@@ -321,7 +321,7 @@ final class AssistantUITests: AssistantTestCase {
   @MainActor
   func testConnectedEmptyHomeShowsNoEmptySections() {
     let app = launch(["--assistant-ui-fixture", "empty"])
-    XCTAssertTrue(app.buttons["Chats"].firstMatch.waitForExistence(timeout: 10))
+    XCTAssertTrue(app.buttons["Assistant chats"].firstMatch.waitForExistence(timeout: 10))
     _ = XCTWaiter.wait(for: [XCTestExpectation(description: "The fixture's empty Mac data arrives")], timeout: 3 * waitScale)
     // One Mac and nothing from it yet: its name and Connected, no headers and no zeros.
     XCTAssertTrue(app.staticTexts["Connected"].waitForExistence(timeout: 5))

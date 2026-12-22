@@ -77,7 +77,7 @@ struct ConversationView: View {
         }
         .slateCaption()
       } more: {
-        overlays.alert(title, actions: [.init(title: String(localized: "Chats"), icon: "messages-square") { shell.drawerOpen = true }])
+        overlays.alert(title, actions: [.init(title: String(localized: "Assistant chats"), icon: "messages-square") { shell.drawerOpen = true }])
       }
       .background(Slate.background)
     }

@@ -16,7 +16,7 @@ import SwiftUI
 
 /// The Settings pages a row opens.
 enum SettingsRoute: Hashable {
-  case mac(UUID), pair, account(HostingAccount.Provider), jira, notifications, appearance, voice, recent, icloud, requests, usage
+  case mac(UUID), pair, account(HostingAccount.Provider), jira, chat, notifications, appearance, voice, recent, icloud, requests, usage
   /// A task host's: what moves to it, on the way to its first repository or from its page; adding a repository; a private one's risk screen.
   case whatMoves(UUID, adding: Bool), addRepository(UUID), addPrivate(UUID, repositoryID: Int64)
 }
@@ -72,6 +72,7 @@ struct SettingsHome: View {
   @Environment(CompanionSyncService.self) private var sync
   @Environment(CloudConnectionService.self) private var connection
   @Environment(Shell.self) private var shell
+  @Environment(Chats.self) private var chats
   @AppStorage(Talk.delayKey) private var delay = 3
   @AppStorage(Appearance.key) private var appearance = Appearance.automatic
   @State private var notificationsOn = true
@@ -165,6 +166,10 @@ struct SettingsHome: View {
               IconTile(icon: "ticket")
             }
           }
+          link(.chat) {
+            GroupedRow(title: String(localized: "Chat"), value: chats.isOn ? String(localized: "On") : String(localized: "Off"), chevron: true) { IconTile(icon: "messages-square") }
+          }
+          .accessibilityIdentifier("settingsChat")
           link(.notifications) {
             GroupedRow(title: String(localized: "Notifications"), value: notificationsOn ? String(localized: "On") : String(localized: "Off"), chevron: true) {
               IconTile(icon: "bell")
@@ -247,6 +252,7 @@ struct SettingsHome: View {
     case .pair: PairPage()
     case let .account(provider): AccountPage(provider: provider)
     case .jira: JiraPage()
+    case .chat: ChatSettingsPage()
     case .notifications: NotificationsPage()
     case .appearance: AppearancePage()
     case .voice: VoiceSettings()

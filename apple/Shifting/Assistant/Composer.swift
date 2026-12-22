@@ -26,6 +26,10 @@ struct Composer: View {
   @Binding var draft: String
   /// "+" and what it does, when there is more to offer.
   var more: (label: LocalizedStringKey, action: () -> Void)?
+  /// Buttons in the place of "+", such as a chat's # and @, after which the field has the caret.
+  var tools: [(icon: String, label: String, action: () -> Void)] = []
+  /// Each change puts the caret in the field, as a tap on Reply does.
+  var focus = 0
   /// The Mac whose "@" task commands show above the pill.
   var commands: UUID?
   /// Whose draft it shows, where one field has several, as Home's does for each Mac.
@@ -70,6 +74,7 @@ struct Composer: View {
         shell.editingField = id
       }
     }
+    .onChange(of: focus) { focused = true }
     .onDisappear { shell.shortcutsOpen = false }
     #if DEBUG
       // `--ui-typed <count>`: that many letters, which would take a UI test minutes to type.
@@ -106,6 +111,16 @@ struct Composer: View {
       }
       .buttonStyle(.plain)
       .accessibilityLabel(more.label)
+    }
+    ForEach(tools, id: \.icon) { tool in
+      Button {
+        tool.action()
+        focused = true
+      } label: {
+        DesignIcon(tool.icon, size: 20).foregroundStyle(Slate.foreground).frame(width: 36, height: 44).contentShape(Rectangle())
+      }
+      .buttonStyle(.plain)
+      .accessibilityLabel(tool.label)
     }
   }
 

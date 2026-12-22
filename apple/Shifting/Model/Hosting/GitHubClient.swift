@@ -121,6 +121,35 @@ struct GitHubClient: HostingClient {
                               linked: (node.closedByPullRequestsReferences?.nodes ?? []).compactMap { $0?.link })
   }
 
+  /// A pull request or issue for a chat's card, whichever the number is, with its review threads when a link names one's comment.
+  func item(repository: String, number: Int, threads: Bool) async throws -> HostingItem {
+    let (owner, name) = try Self.split(repository)
+    let reviewThreads = """
+    reviewThreads(first: 100) { nodes { id isResolved isOutdated path line originalLine originalStartLine diffSide
+      opening: comments(first: 1) { nodes { diffHunk } } comments(first: 50) { nodes { id url body createdAt author { __typename login } } } } }
+    """
+    let query = """
+    query($owner: String!, $name: String!, $number: Int!) {
+      repository(owner: $owner, name: $name) {
+        issueOrPullRequest(number: $number) {
+          __typename
+          ... on Issue { title issueState: state updatedAt author { login } }
+          ... on PullRequest { \(Self.lightRow) additions deletions \(threads ? reviewThreads : "") }
+        }
+      }
+    }
+    """
+    let data: ItemData = try await graphQL(query, ["owner": owner, "name": name, "number": number])
+    guard let item = data.repository?.issueOrPullRequest?.item else { throw HostingClientError.notFound }
+    return item
+  }
+
+  func profile(login: String) async throws -> HostingProfile {
+    let request = URLRequest(url: account.apiBase.appending(path: "users/\(login)"))
+    let (data, _) = try await HostingHTTP.send(request, token: token, session: session)
+    return try HostingHTTP.decode(HostingProfile.self, from: data)
+  }
+
   static func terms(_ search: HostingIssueSearch) -> String {
     let who = switch search.involvement {
     case .assigned: ["assignee:@me"]
@@ -436,8 +465,14 @@ struct GitHubClient: HostingClient {
   }
 
   func reply(repository _: String, thread: String, body: String) async throws {
-    _ = try await mutate("mutation($thread: ID!, $body: String!) { addPullRequestReviewThreadReply(input: { pullRequestReviewThreadId: $thread, body: $body }) { comment { id } } }",
-                         ["thread": thread, "body": body])
+    _ = try await reply(thread: thread, body: body)
+  }
+
+  /// Replies in a review thread, and says where the new comment is.
+  func reply(thread: String, body: String) async throws -> String? {
+    let done = try await mutate("mutation($thread: ID!, $body: String!) { addPullRequestReviewThreadReply(input: { pullRequestReviewThreadId: $thread, body: $body }) { comment { id url } } }",
+                                ["thread": thread, "body": body])
+    return ((done["addPullRequestReviewThreadReply"] as? [String: Any])?["comment"] as? [String: Any])?["url"] as? String
   }
 
   /// The contents API answers with the file in base64; one over 1 MB comes back empty.
@@ -859,9 +894,36 @@ struct GitHubClient: HostingClient {
     let repository: Repository?
   }
 
+  private struct ItemData: Decodable {
+    struct Node: Decodable {
+      private enum Key: CodingKey { case issueState, title, updatedAt, author, additions, deletions, reviewThreads }
+
+      let item: HostingItem?
+
+      init(from decoder: any Decoder) throws {
+        let values = try decoder.container(keyedBy: Key.self)
+        if let state = try values.decodeIfPresent(String.self, forKey: .issueState) {
+          item = try HostingItem(title: values.decode(String.self, forKey: .title), author: values.decodeIfPresent(Login.self, forKey: .author)?.login ?? "ghost",
+                                 state: state == "OPEN" ? .open : .closed, updatedAt: values.decode(Date.self, forKey: .updatedAt), isIssue: true)
+          return
+        }
+        let threads = try values.decodeIfPresent(Connection<TimelineData.Thread>.self, forKey: .reviewThreads)
+        let additions = try values.decodeIfPresent(Int.self, forKey: .additions)
+        let deletions = try values.decodeIfPresent(Int.self, forKey: .deletions)
+        item = try Row(from: decoder).pullRequest(viewer: "").map { pull in
+          HostingItem(title: pull.title, author: pull.author, state: pull.state, updatedAt: pull.updatedAt, draft: pull.draft, additions: additions, deletions: deletions,
+                      checks: pull.checkCounts, reviewDecision: pull.reviewDecision, threads: (threads?.nodes ?? []).compactMap { $0?.thread })
+        }
+      }
+    }
+
+    struct Repository: Decodable { let issueOrPullRequest: Node? }
+    let repository: Repository?
+  }
+
   private struct TimelineData: Decodable {
     struct Thread: Decodable {
-      struct Comment: Decodable { let id: String; let body: String?; let createdAt: Date?; let author: Item.Author? }
+      struct Comment: Decodable { let id: String; let url: String?; let body: String?; let createdAt: Date?; let author: Item.Author? }
       struct Opening: Decodable { let diffHunk: String? }
       let id: String?
       let isResolved: Bool
@@ -891,7 +953,7 @@ struct GitHubClient: HostingClient {
         guard let path else { return nil }
         return HostingThread(path: path, line: line, resolved: isResolved, outdated: isOutdated ?? false,
                              comments: comments.nodes.compactMap(\.self).map {
-                               HostingComment(actor: $0.author?.login ?? "ghost", body: $0.body ?? "", at: $0.createdAt, bot: $0.author?.__typename == "Bot")
+                               HostingComment(actor: $0.author?.login ?? "ghost", body: $0.body ?? "", at: $0.createdAt, bot: $0.author?.__typename == "Bot", url: $0.url)
                              },
                              side: diffSide, hunk: hunk, id: id, canResolve: canResolve, originalLine: originalLine,
                              originalStartLine: originalStartLine)

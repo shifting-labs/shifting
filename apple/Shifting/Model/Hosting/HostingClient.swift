@@ -215,6 +215,32 @@ struct HostingComment: Equatable, Sendable {
   var at: Date?
   /// Written by an app's account.
   var bot = false
+  /// The comment's own page, which a link to it names; read only for a chat's card.
+  var url: String?
+}
+
+/// What a chat's card shows of a pull request or an issue, in one read. `threads` are its review threads, when a link names a comment.
+struct HostingItem: Equatable, Sendable {
+  let title: String
+  let author: String
+  let state: HostingState
+  let updatedAt: Date
+  var isIssue = false
+  var draft = false
+  var additions: Int?
+  var deletions: Int?
+  var checks: CheckCounts?
+  /// GitHub's REVIEW_REQUIRED, CHANGES_REQUESTED or APPROVED.
+  var reviewDecision: String?
+  var threads: [HostingThread] = []
+}
+
+/// Someone's public profile.
+struct HostingProfile: Decodable, Equatable, Sendable {
+  let id: Int64
+  let login: String
+  var name: String?
+  var bio: String?
 }
 
 struct HostingThread: Equatable, Sendable {

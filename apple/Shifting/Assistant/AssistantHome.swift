@@ -77,7 +77,7 @@ struct AssistantHome: View {
       .foldsAreas(shell)
       .areaBar(background: Slate.background) {
         TopBar(middleHeight: 57) {
-          SlateIconButton(icon: "messages-square", label: String(localized: "Chats")) { shell.drawerOpen = true }
+          SlateIconButton(icon: "messages-square", label: String(localized: "Assistant chats")) { shell.drawerOpen = true }
         } middle: {
           VStack(spacing: -4) {
             // Where it sits on every home, level with the buttons; over the line, so a tap at its edge stays its own.
