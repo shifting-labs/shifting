@@ -321,7 +321,8 @@ final class CompanionSyncService {
   /// Someone tapped: this phone follows at once, and each of its Macs on a server hears it by whatever path reaches it now, iCloud too
   /// when the server is down.
   func chooseFlow(server: Bool, store: AppStore) async {
-    adoptFlow(AccountFlow(server: server, chosenAt: Self.now))
+    // Later than the choice before, even within its millisecond or when that one's phone has a clock ahead of this one's.
+    adoptFlow(AccountFlow(server: server, chosenAt: max(Self.now, (flow?.chosenAt ?? 0) + 1)))
     await tellMacs(store: store)
   }
 

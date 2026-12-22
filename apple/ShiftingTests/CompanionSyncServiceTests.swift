@@ -179,6 +179,12 @@ struct CompanionSyncServiceTests {
     try await note(chosen)
     await service.refresh(store: store)
     #expect(service.flow == later)
+    // A tap here comes after the last choice, though the phone that made that one has a clock a minute ahead.
+    let ahead = AccountFlow(server: false, chosenAt: chosen.chosenAt + 60000)
+    try await note(ahead)
+    await service.refresh(store: store)
+    await service.chooseFlow(server: true, store: store)
+    #expect(service.flow == AccountFlow(server: true, chosenAt: ahead.chosenAt + 1))
   }
 
   /// The app may start its connections before any refresh names a server, and its loop then waits a minute. A server a later
