@@ -14,7 +14,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Ellipsis, EyeOff, Hash, LogOut, MessageSquare, PanelRight, Pencil, Plus, UsersRound, X } from 'lucide-react';
 import type { ChatConversation, ChatGroup, ChatMessage } from '@shifting/remote/contracts';
-import { plural } from '@shifting/ui/displayText';
+import { badgeCount, plural } from '@shifting/ui/displayText';
 import { Button, ChannelAvatar } from '@shifting/ui/slate';
 import type { GitHubReference } from '../githubReference';
 import { PullRequestStateIcon } from '../pulls/PullRequestStateIcon';
@@ -114,7 +114,7 @@ function TopicTab({ topic, active }: { topic: ChatConversation; active: boolean 
   return <a ref={tab} className="chat-topic" href={routeOf(topic)} aria-current={active ? 'page' : undefined} title={name}>
     {about === null ? <Hash size={14} aria-hidden="true" /> : <TopicIcon reference={about.reference} />}
     <span className="chat-cut">{about?.short ?? name}</span>
-    {waits > 0 && <span className="slate-convo-unread" aria-label={`${waits} unread`}>{waits}</span>}
+    {waits > 0 && <span className="slate-convo-unread" aria-label={`${waits} unread`}>{badgeCount(waits)}</span>}
   </a>;
 }
 

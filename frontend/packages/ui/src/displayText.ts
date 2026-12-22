@@ -13,6 +13,8 @@
  */
 export const shortSha = (sha: string) => sha.slice(0, 7);
 export const plural = (count: number, one: string, many = one + 's') => `${count} ${count === 1 ? one : many}`;
+/** A count in a small badge, which more digits would push over what it sits on. */
+export const badgeCount = (count: number) => count > 99 ? '99+' : String(count);
 /** Whole seconds as a stopwatch reads them, such as 4:05. */
 export const stopwatch = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 

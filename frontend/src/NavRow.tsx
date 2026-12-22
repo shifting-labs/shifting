@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { badgeCount } from '@shifting/ui/displayText';
 import type { ReactNode } from 'react';
 
 /** A working name: its words say what runs, so it carries no decoration of its own. */
@@ -45,7 +46,7 @@ export function NavRow({ label, icon, active, disabled, title, badge, meta, onCl
       <span aria-hidden="true">{icon}</span>
       <span className="app-sidebar__label">{label}</span>
       {meta !== undefined && <span className="app-sidebar__meta" aria-hidden="true">{meta}</span>}
-      {badge !== undefined && <span className="app-sidebar__badge" aria-hidden="true">{badge.count}</span>}
+      {badge !== undefined && <span className="app-sidebar__badge" aria-hidden="true">{badgeCount(badge.count)}</span>}
     </button>
   );
 }

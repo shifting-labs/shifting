@@ -14,7 +14,7 @@
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { ArrowDown, Check, Copy, Ellipsis, MessagesSquare, Pencil, Pin, PinOff, Reply, SmilePlus, Trash2, UserMinus, UserPlus, X } from 'lucide-react';
 import { CHAT_PAGE, MOST_PINS, MOST_TEXT, NEWEST, type ChatAction, type ChatConversation, type ChatMessage, type ChatPin, type RemoteGitHubUser } from '@shifting/remote/contracts';
-import { clock, plural } from '@shifting/ui/displayText';
+import { badgeCount, clock, plural } from '@shifting/ui/displayText';
 import { Button, Message, MessageAction, MessageActions, MessageDivider, MessageList, Reaction, Reactions, SystemMessage, ThreadSummary } from '@shifting/ui/slate';
 import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
 import Avatar from '../Avatar';
@@ -279,7 +279,7 @@ export function Talk({ name, conversation, githubID, under, empty, instead, peop
       </MessageList>
     </div>
     {under === undefined && (past !== null || away) && <div className="chat-latest"><Button type="button" variant="outline" size="sm" onClick={toLatest}>
-      <ArrowDown size={16} aria-hidden="true" />Latest messages{unread > 0 && <span className="slate-convo-unread" aria-label={`${unread} unread`}>{unread}</span>}</Button></div>}
+      <ArrowDown size={16} aria-hidden="true" />Latest messages{unread > 0 && <span className="slate-convo-unread" aria-label={`${unread} unread`}>{badgeCount(unread)}</span>}</Button></div>}
     <div className="chat-foot">
       {error !== null && <p className="chat-error" role="alert">{error}</p>}
       {instead ?? <Composer variant="thin" inputRef={input} aria-label={placeholder} placeholder={placeholder}
