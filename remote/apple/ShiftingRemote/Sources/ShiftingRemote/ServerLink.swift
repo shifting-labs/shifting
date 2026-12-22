@@ -500,7 +500,7 @@ public final class ServerLink: @unchecked Sendable {
     }
   }
 
-  private func change(_ frame: ServerFrame, answerWithin: TimeInterval, if allowed: @escaping () -> Bool) async -> Bool {
+  private func change(_ frame: ServerFrame, answerWithin: TimeInterval, if allowed: @escaping @Sendable () -> Bool) async -> Bool {
     await withCheckedContinuation { continuation in
       queue.async { [self] in
         guard allowed() else { return continuation.resume(returning: false) }
