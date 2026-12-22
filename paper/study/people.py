@@ -6,7 +6,8 @@ whether the record of like steps before one tells if people agree with it.
     study/data/venv/bin/python study/people.py study/data/aidev --half development \
         --exclude study/data/aidev-pool.jsonl study/data/aidev-practice.jsonl > results/development.json
     study/data/venv/bin/python study/people.py study/data/aidev --half held-out --models results/development.json \
-        --pool study/data/aidev-pool.jsonl --reads study/data/reads-B.jsonl --figures figures > results/held-out.json
+        --pool study/data/aidev-pool.jsonl study/data/aidev-later.jsonl --reads study/data/reads-B.jsonl study/data/reads-later.jsonl \
+        --figures figures > results/held-out.json
 
 Half of the repositories, by a hash of their id, is the development half, on which the analysis was written; the other is
 held out. Pull requests whose record AIDev cut at 30 items of a kind are left out: what people did later is missing from
@@ -548,15 +549,15 @@ def main(argv):
     parser.add_argument("--half", choices=("development", "held-out"), default="development")
     parser.add_argument("--exclude", nargs="*", default=[], help="finish records whose pull requests to leave out")
     parser.add_argument("--models", help="an earlier report whose models to judge, in place of fitting them here")
-    parser.add_argument("--pool", help="the finish records the read was replayed on")
-    parser.add_argument("--reads", help="the replayed reads of them")
+    parser.add_argument("--pool", nargs="*", default=[], help="files of finish records that the read was replayed on, each reported apart")
+    parser.add_argument("--reads", nargs="*", default=[], help="the replayed reads of each of them, in the same order")
     parser.add_argument("--figures", help="a folder to write the figures' numbers into")
     parser.add_argument("--self-test", action="store_true")
     args = parser.parse_args(argv)
     if args.self_test:
         return self_test()
-    if not args.data:
-        parser.error("name the data folder")
+    if not args.data or len(args.pool) != len(args.reads):
+        parser.error("name the data folder, and one file of --reads for each --pool")
     records = lambda path: [json.loads(line) for line in Path(path).read_text(encoding="utf-8").splitlines() if line]
     tables = aidev.Tables(*aidev.read_tables(args.data))
     left_out = {one["pr_id"] for path in args.exclude for one in records(path)}
@@ -569,8 +570,8 @@ def main(argv):
     taught = [pr for pr in tables.prs.values() if half(pr) == "development" and not tables.capped(pr["id"])]
     out["signs"] = signs(prs, tables, models["quiet"], taught if args.half == "held-out" else None)
     out["checks"] = checks(prs, tables, models)
-    if args.pool and args.reads:
-        out["read"] = read_calls(records(args.pool), records(args.reads), tables)
+    if args.pool:
+        out["read"] = {Path(pool).stem: read_calls(records(pool), records(reads), tables) for pool, reads in zip(args.pool, args.reads)}
     if args.figures:
         write_figures(args.figures, out)
     json.dump(out, sys.stdout, indent=1)

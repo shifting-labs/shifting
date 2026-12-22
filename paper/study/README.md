@@ -114,7 +114,8 @@ finishes was read, and it writes nothing of what people did next. The file's SHA
 study/data/venv/bin/python study/people.py study/data/aidev --half development \
     --exclude study/data/aidev-pool.jsonl study/data/aidev-practice.jsonl > results/development.json
 study/data/venv/bin/python study/people.py study/data/aidev --half held-out --models results/development.json \
-    --pool study/data/aidev-pool.jsonl --reads study/data/reads-B.jsonl --figures figures > results/held-out.json
+    --pool study/data/aidev-pool.jsonl study/data/aidev-later.jsonl --reads study/data/reads-B.jsonl study/data/reads-later.jsonl \
+    --figures figures > results/held-out.json
 ```
 
 These numbers need no labels and no language model. A hash of each repository's id puts it in one of two halves. The analysis was
@@ -143,7 +144,7 @@ here, and services that post from an ordinary account are no people. Each report
   - `bars`: how many agreements with nothing against them the model asks for before it expects at most one error in five,
     ten or twenty;
 - `merge, approved, by approver`: the same, with the record of the one approver in place of the repository's;
-- `read`: what people did after the finishes that the replayed read flagged, and after those it left quiet;
+- `read`, for each pool apart: what people did after the finishes that the replayed read flagged, and after those it left quiet;
 - `checks`: the same numbers cut other ways: by whether a person had acted since the finish before, or shortly before it;
   after a run that failed; without the five repositories with the most steps; with seven days to merge; and for Copilot
   and for Devin alone. `timelines` says how well the order of the timelines' entries, by which a commit is placed before
@@ -156,6 +157,9 @@ python3 study/replay.py study/data/app-finishes.jsonl --input-only
 python3 study/replay.py study/data/app-finishes.jsonl --model MODEL --instructions SHA256 > study/data/reads-A.jsonl
 python3 study/replay.py study/data/sample-A.jsonl --model MODEL --instructions SHA256 --runs 2 --first-run 2 >> study/data/reads-A.jsonl
 ```
+
+The paper's reads of public finishes, `reads-B.jsonl` of `aidev-pool.jsonl` and `reads-later.jsonl` of `aidev-later.jsonl`, are
+one run each with `--model claude-opus-5-5 --effort Extra` and the instructions that the paper prints.
 
 `--input-only` prints the input each read would get and calls no model. The first run reads every finish and sets the
 groups; once the sample is drawn, two more runs read the sampled finishes again, for the read's stability (the sample
