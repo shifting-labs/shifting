@@ -28,6 +28,8 @@ import sys
 from collections import Counter, defaultdict
 from pathlib import Path
 
+import people
+
 GROUPS = ("delivered", "question", "flagged", "quiet_read", "quiet_no_read")
 QUIET = ("quiet_read", "quiet_no_read")
 POLICIES = ("every", "no_model", "full")
@@ -222,6 +224,12 @@ def report(drawn, reads, first, second, settled, finishes=(), resamples=RESAMPLE
     present = [name for name in GROUPS if any(item["group"] == name for item in items)]
     out["share_by_group"] = bootstrap(items, lambda chosen: {name: estimates([item for item in chosen if item["group"] == name])["share"] for name in present},
                                       resamples, seed)
+    # How many needed the developer now, with intervals that hold when none did and that take one pull request's items together
+    needed = lambda some: people.share([(item.get("pr_id", item["id"]), item["label"] == "now") for item in some])
+    asks = lambda item: "?" in next((event["text"] for event in reversed(item.get("events", ())) if event["type"] == "agent"), "")
+    routed = [item for item in items if item["group"] not in ("delivered", "question")]
+    out["now"] = {**{name: needed([item for item in items if item["group"] == name]) for name in present},
+                  "question mark": needed([item for item in routed if asks(item)]), "no question mark": needed([item for item in routed if not asks(item)])}
     out["table"] = {policy: {label: dict(Counter(item["calls"][policy] for item in items if item["label"] == label)) for label in LABELS} for policy in POLICIES}
     pairs = [{**item, "pair": (first[item["id"]], second[item["id"]])} for item in drawn if item["id"] in first and item["id"] in second]
     out["agreement"] = bootstrap(pairs, lambda chosen: agreement([item["pair"] for item in chosen]), resamples, seed)
@@ -365,7 +373,8 @@ def self_test():
     assert quantile([1, 2, 3, 4], 0.5) == 2.5 and quantile([None, 5], 0.975) == 5
 
     # The report, end to end: the labelers agree on a, c, d and q and settle b; the question q is read once, the rest three times
-    drawn = [{"id": item, "set": "A", "group": name, "weight": weight, "agent": agent} for item, name, weight, agent in
+    drawn = [{"id": item, "set": "A", "group": name, "weight": weight, "agent": agent, "events": [{"type": "agent", "text": "Which?" if item == "c" else "Done."}]}
+             for item, name, weight, agent in
              (("a", "flagged", 1, "claude"), ("b", "flagged", 1, "claude"), ("c", "quiet_read", 3, "codex"), ("d", "quiet_read", 3, "codex"),
               ("q", "question", 1, "claude"))]
     decisions = {"a": calls("INTERRUPT", "PASSIVE", "INTERRUPT"), "b": calls("INTERRUPT", "PASSIVE", "INTERRUPT"), "c": calls("ANNOUNCE", "PASSIVE", "PASSIVE"),
@@ -385,6 +394,8 @@ def self_test():
     out = report(drawn, reads, first, second, {"b": "later"}, finishes, 200, 7, "h")
     assert out["items"] == 5 and out["unlabeled"] == 0 and out["by_agent"] == {"claude": 3, "codex": 2}
     assert close(out["estimates"]["full"]["recall"]["value"], 2 / 5) and out["estimates"]["full"]["recall"]["low"] <= 2 / 5
+    assert {name: (one["n"], one["share"]) for name, one in out["now"].items()} == {
+        "question": (1, 1.0), "flagged": (2, 0.5), "quiet_read": (2, 0.5), "question mark": (1, 1.0), "no question mark": (3, 1 / 3)}
     assert out["table"]["full"]["now"] == {"INTERRUPT": 2, "PASSIVE": 1} and close(out["share_by_group"]["question"]["now"]["value"], 1)
     assert close(out["agreement"]["kappa_three"]["value"], kappa([("now", "now"), ("now", "later"), ("now", "now"), ("later", "later"), ("now", "now")]))
     assert out["stability"]["runs"] == 3 and close(out["stability"]["same_call_share"], 3 / 4) and out["stability"]["recall_range"] == [0.2, 0.4]

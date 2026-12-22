@@ -218,10 +218,12 @@ python3 study/analyze.py behavior study/data/responses-B.jsonl study/data/aidev-
 Sample says: half from the two quiet groups, split equally, and half from the others, a group with too few giving its
 share to the rest. Each item is the whole record, with its group and weight. `report` gives, for one set:
 
-- the weighted share of each answer, overall and by group, each with its interval (RQ1);
-- each policy's weighted precision and recall, and the full rule against the rule without the read (RQ2);
+- how many finishes of each group needed the developer now, and how many with and without a question mark in the agent's
+  last words, each with an interval that takes one pull request's items together and holds when none did;
+- the weighted share of each answer, overall and by group, each with its interval;
+- each policy's weighted precision and recall, and the full rule against the rule without the read;
 - alerts, and finishes that need the developer kept quiet, per 100 finishes, and the full rule against alerting on
-  every finish (RQ3);
+  every finish;
 - the answers against each policy's calls, as a table;
 - the labelers' agreement before they settle: kappa on "now", kappa on all three answers, and positive and negative
   agreement;
