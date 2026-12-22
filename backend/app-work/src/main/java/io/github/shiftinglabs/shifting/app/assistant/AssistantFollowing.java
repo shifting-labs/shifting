@@ -41,9 +41,10 @@ import io.github.shiftinglabs.shifting.app.agent.runtime.LaneAgents;
 import io.github.shiftinglabs.shifting.app.config.WriteVersion;
 import io.github.shiftinglabs.shifting.app.notices.AppNotice;
 import io.github.shiftinglabs.shifting.app.notices.AppNoticeService;
+import io.github.shiftinglabs.shifting.app.notices.PullFacts;
+import io.github.shiftinglabs.shifting.app.notices.WaitingCards;
 import io.github.shiftinglabs.shifting.app.service.ai.TextOnlyHelper;
 import io.github.shiftinglabs.shifting.app.service.settings.SetupSettingsService;
-import io.github.shiftinglabs.shifting.app.workspace.TaskPullRequestOwnership;
 import io.github.shiftinglabs.shifting.core.domain.AgendaTarget;
 import io.github.shiftinglabs.shifting.core.domain.AssistantAssessment;
 import io.github.shiftinglabs.shifting.core.domain.AssistantFollow;
@@ -99,6 +100,7 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.Comparator.comparing;
 import static java.util.Objects.requireNonNull;
 import static java.util.Objects.requireNonNullElse;
+import static java.util.stream.Collectors.joining;
 
 /** Durable task following and bounded interpretation, independent of every foreground provider session. */
 @Component
@@ -129,6 +131,11 @@ class AssistantFollowing
             and waits only on other people's reviews or on running checks, a rebase or another update that adds no change of its own and
             did not publish leaves nothing to the user either: use NONE with no handBack.
             A recorded answer settles that question, even if an earlier report still asks it. Do not ask it again or offer its choices.
+            "Since this turn ended" lists what people did on the pull request afterwards; "you" there is the user. A step already done there
+            is settled: never ask for it or offer it.
+            When the prompt gives an "Already asked" question, say whether it still waits on the user. If it does, return the same summary and
+            options word for word, changing only what the facts changed. If it does not, use NONE with no handBack, and let reason say in at
+            most 15 plain words what settled it, such as "you requested reviews from alex and sam".
             Use DECISION when the user should see this now: the turn stopped for their choice or go-ahead, is blocked on something only
             they can do, or answers a question they asked. Use RISK only for a serious unresolved problem or an uncertain external
             outcome that the Pull request facts do not settle.
@@ -147,6 +154,14 @@ class AssistantFollowing
 
     /** The request an inbox read answers, for a finished turn no chat follows; it also marks that read as the inbox's own. */
     static final String JUDGE = "Say what this finished turn delivered or why it stopped, whether the user needs to see it now, and what they could send it next.";
+    /** What a waiting card's read answers, once its pull request moved after the card was asked. */
+    static final String RECHECK = "The pull request changed after the user was asked. Say whether the question still needs them, and what they could send the task next.";
+    /** What a waiting card is checked on; a change to one can settle it. */
+    private static final List<String> WAITING_TABLES = ImmutableList.<String>builder().addAll(PullFacts.TABLES)
+            .add("agent_turn", "agent_task", "assistant_assessment", "ci_autofix_run", "app_settings").build();
+    /** How long a pull request stays quiet before a card is read again, so several steps in a row cause one read. */
+    private static final Duration SETTLE = Duration.ofSeconds(30);
+    private static final int CHANGES = 12;
     /** The recently updated tasks each pass looks at, after a turn, a task or a pull request changed, for a finished turn to read. */
     private static final int JUDGED_TASKS = 20;
     /** A finished turn's line names its pull request's standing, such as checks running, so a pull request's change can call for a read. */
@@ -175,18 +190,20 @@ class AssistantFollowing
     private final Clock clock;
     private final WriteVersion writes;
     private final ExecutorService executor;
-    private final TaskPullRequestOwnership ownership;
+    private final PullFacts facts;
+    private final WaitingCards cards;
     private final Optional<String> build;
     private final Semaphore capacity = new Semaphore(2);
     private final Set<String> assessing = ConcurrentHashMap.newKeySet();
     private final Set<String> completing = ConcurrentHashMap.newKeySet();
     private volatile String judged = "";
+    private volatile String checked = "";
 
     AssistantFollowing(AssistantFollowStore follows, AssistantStore conversations, AgentTaskStore tasks, AgentTurnStore turns, TaskLogStore logs,
             WorkItemStore workItems, AgentApprovalStore approvals, AgentReviewStore reviews, AssistantContinuation continuation, ObjectMapper mapper,
             AppNoticeService notices, SetupSettingsService setup, LaneAgents lanes, TextOnlyHelper textOnly,
             ObjectProvider<TaskPublicationService> publications, Clock clock, WriteVersion writes, @Qualifier(IO_EXECUTOR) ExecutorService executor,
-            TaskPullRequestOwnership ownership, @Value("${shifting.build:}") String build)
+            PullFacts facts, WaitingCards cards, @Value("${shifting.build:}") String build)
     {
         this.follows = requireNonNull(follows, "follows is null");
         this.conversations = requireNonNull(conversations, "conversations is null");
@@ -206,7 +223,8 @@ class AssistantFollowing
         this.clock = requireNonNull(clock, "clock is null");
         this.writes = requireNonNull(writes, "writes is null");
         this.executor = requireNonNull(executor, "executor is null");
-        this.ownership = requireNonNull(ownership, "ownership is null");
+        this.facts = requireNonNull(facts, "facts is null");
+        this.cards = requireNonNull(cards, "cards is null");
         // dev.sh names the commit it built, so each kept read says which code made it.
         this.build = Optional.of(requireNonNull(build, "build is null")).filter(name -> !name.isBlank());
     }
@@ -258,6 +276,12 @@ class AssistantFollowing
         catch (RuntimeException failure) {
             log.warn("Could not read recently finished turns", failure);
         }
+        try {
+            checkWaiting();
+        }
+        catch (RuntimeException failure) {
+            log.warn("Could not check the cards that wait on the user", failure);
+        }
         dispatch(publish);
     }
 
@@ -287,11 +311,89 @@ class AssistantFollowing
         judged = version;
     }
 
+    /**
+     * Checks every card that waits on the user against where its pull request stands now: one that a stored fact settles leaves, and a
+     * question whose pull request moved is read again. It looks only after one of the tables a card is made of changed.
+     */
+    private void checkWaiting()
+    {
+        boolean enabled = setup.preferences().assistantEnabled();
+        String version = writes.current(WAITING_TABLES) + enabled;
+        if (version.equals(checked)) {
+            return;
+        }
+        for (AppNotice card : cards.waiting()) {
+            Optional<AgentTask> task = tasks.find(TaskId.valueOf(card.taskId()));
+            if (task.isEmpty()) {
+                continue;
+            }
+            Optional<PullFacts.Standing> now = facts.standing(task.orElseThrow());
+            List<AssistantAssessment> jobs = follows.assessments(card.taskId());
+            Optional<AssistantAssessment> asked = WaitingCards.basis(jobs, card);
+            Optional<String> settled = now.flatMap(standing -> cards.settled(card, task.orElseThrow(), standing, asked.flatMap(AssistantAssessment::facts)));
+            if (settled.isPresent()) {
+                cards.leave(card, settled.orElseThrow());
+            }
+            else if (asked.isEmpty()) {
+                // Nothing read this card before it was shown, so where its pull request stands now is what it was asked on.
+                follows.save(new AssistantAssessment(id("asked:" + card.id()), Optional.empty(), card.taskId(), "asked:" + card.id(), clock.instant(), card.summaryLine(),
+                        card.report().orElseGet(() -> new AssistantReport(AppNotice.state(card.kind()), card.id(), target(task.orElseThrow()), card.turnId(), Optional.empty(),
+                                ImmutableList.of("task:" + card.taskId()), ImmutableList.of(), Optional.empty())),
+                        JUDGE, false, false, AssistantAssessment.State.QUIET).askedOn(now.map(PullFacts.Standing::facts)));
+            }
+            else if (enabled && card.id().startsWith(WaitingCards.QUESTION)
+                    && PullFacts.moved(asked.flatMap(AssistantAssessment::facts), now.map(PullFacts.Standing::facts), asked.orElseThrow().at())) {
+                recheck(asked.orElseThrow(), jobs, now.orElseThrow().facts());
+            }
+        }
+        checked = version;
+    }
+
+    /** Reads a waiting card again; each further change before the read starts puts it off, so it starts once the pull request is quiet. */
+    private void recheck(AssistantAssessment asked, List<AssistantAssessment> jobs, String standing)
+    {
+        // A finish whose line changed too is read for that, on the same facts.
+        if (jobs.stream().anyMatch(job -> job.state() == AssistantAssessment.State.QUEUED && job.interpret() && !job.requested() && !job.context().equals(RECHECK)
+                && job.report().noticeId().equals(asked.report().noticeId()))) {
+            return;
+        }
+        String id = id("recheck:" + asked.id());
+        Optional<AssistantAssessment> before = jobs.stream().filter(job -> job.id().equals(id)).findFirst();
+        boolean known = before.flatMap(AssistantAssessment::facts).filter(standing::equals).isPresent();
+        if (before.filter(job -> switch (job.state()) {
+            case QUEUED -> known || assessing.contains(job.taskId());
+            // A read that failed on these facts is not tried again until they move.
+            case SUPERSEDED -> known && job.read().isPresent();
+            case PUBLISHED, QUIET -> true;
+        }).isPresent()) {
+            return;
+        }
+        current(asked.taskId()).ifPresent(snapshot -> follows.save(new AssistantAssessment(id, Optional.empty(), snapshot.taskId(), snapshot.fingerprint(), clock.instant(),
+                snapshot.line(), snapshot.report(), RECHECK, true, false, AssistantAssessment.State.QUEUED).askedOn(Optional.of(standing))));
+    }
+
+    private static String id(String key)
+    {
+        return UUID.nameUUIDFromBytes(key.getBytes(UTF_8)).toString();
+    }
+
     /** Whether the card shows the Assistant's read of an earlier line of this finish, so its current line waits for a read of its own. */
     private boolean readBefore(AppNotice notice)
     {
         String line = notice.summaryLine();
         return follows.result(notice.taskId(), notice.id(), line).filter(read -> !read.sourceLine().equals(line)).isPresent();
+    }
+
+    /** See {@link WaitingCards#moved}. */
+    Optional<String> moved(String asked)
+    {
+        return cards.moved(asked);
+    }
+
+    /** See {@link WaitingCards#askAnyway}. */
+    boolean askAnyway(String card)
+    {
+        return cards.askAnyway(card);
     }
 
     /** The result tool schedules interpretation and returns immediately. The ordinary result facts remain readable meanwhile. */
@@ -435,8 +537,11 @@ class AssistantFollowing
 
     private synchronized void enqueue(Optional<String> conversationId, Snapshot snapshot, String context, boolean requested)
     {
-        String key = conversationId.orElse("inbox") + ":" + snapshot.taskId() + ":" + snapshot.fingerprint() + ":" + requested + (requested ? ":" + context : "");
-        String id = UUID.nameUUIDFromBytes(key.getBytes(UTF_8)).toString();
+        // The user asked for this turn's question after a check took it back, so nothing reads it away again.
+        if (snapshot.interpret() && !requested && snapshot.report().sourceTurnId().filter(cards::wanted).isPresent()) {
+            return;
+        }
+        String id = id(conversationId.orElse("inbox") + ":" + snapshot.taskId() + ":" + snapshot.fingerprint() + ":" + requested + (requested ? ":" + context : ""));
         if (follows.assessment(id).filter(job -> job.state() != AssistantAssessment.State.SUPERSEDED).isPresent()) {
             return;
         }
@@ -449,8 +554,11 @@ class AssistantFollowing
     private void dispatch(Consumer<AssistantItem> publish)
     {
         for (AssistantAssessment job : follows.queued()) {
+            if (job.context().equals(RECHECK) && job.at().isAfter(clock.instant().minus(SETTLE))) {
+                continue;
+            }
             if (!job.interpret()) {
-                complete(job, Optional.empty(), publish);
+                complete(standing(job), Optional.empty(), publish);
                 continue;
             }
             if (!setup.preferences().assistantEnabled()) {
@@ -467,11 +575,12 @@ class AssistantFollowing
             try {
                 executor.execute(() -> {
                     try {
+                        AssistantAssessment asked = standing(job);
                         Optional<Reading> reading = Optional.empty();
-                        if (fresh(job)) {
-                            reading = Optional.of(read(job));
+                        if (fresh(asked)) {
+                            reading = Optional.of(read(asked));
                         }
-                        complete(job, reading, publish);
+                        complete(asked, reading, publish);
                     }
                     catch (RuntimeException failure) {
                         log.warn("Could not interpret assistant result {}", job.id(), failure);
@@ -490,6 +599,26 @@ class AssistantFollowing
                 throw failure;
             }
         }
+    }
+
+    /** The job, asked on where its task's pull request stands now. */
+    private AssistantAssessment standing(AssistantAssessment job)
+    {
+        return job.askedOn(standing(job.taskId()).map(PullFacts.Standing::facts));
+    }
+
+    private Optional<PullFacts.Standing> standing(String taskId)
+    {
+        return tasks.find(TaskId.valueOf(taskId)).flatMap(facts::standing);
+    }
+
+    /** The question the user was already asked about what this job reads, while it still waits on Home. */
+    private Optional<AssistantAssessment> alreadyAsked(AssistantAssessment job)
+    {
+        if (job.requested() || !job.interpret()) {
+            return Optional.empty();
+        }
+        return job.report().sourceTurnId().flatMap(cards::waiting).flatMap(card -> WaitingCards.basis(follows.assessments(job.taskId()), card));
     }
 
     /** A read that fails before it reaches the model is kept as failed too, apart from a finish the Assistant was off for. */
@@ -517,10 +646,12 @@ class AssistantFollowing
         lanes.checkWorkspaceAccess(lane, task.workspaceId());
         Evidence evidence = review.map(run -> new Evidence(reviewEvidence(run), OptionalLong.empty())).orElseGet(() -> evidence(TaskId.valueOf(job.taskId())));
         // A review's pull request waits on the user's own review, so only a development task's pull request settles what its turn left.
-        String pullRequest = review.isPresent() ? "" : ownership.linkedPullRequest(task).map(pr -> "\nPull request facts (as last synced): " + pullRequestFacts(pr))
-                .orElse("");
+        String pullRequest = review.isPresent() ? "" : facts.standing(task).map(PullFacts.Standing::pull)
+                .map(pr -> "\nPull request facts (as last synced): " + pullRequestFacts(pr) + since(job, pr)).orElse("");
+        String asked = alreadyAsked(job).map(earlier -> "\nAlready asked, and still waiting on the user: " + clip(earlier.report().assessment().orElse(earlier.sourceLine()), 4000)
+                + "\nOptions it offered: " + earlier.report().options()).orElse("");
         String prompt = "User request or activated rule: " + clip(job.context(), 4000) + "\nApp facts: " + job.sourceLine() + "\nCard state: " + job.report().state()
-                + pullRequest
+                + pullRequest + asked
                 + "\nRule actions already recorded (bounded): " + clip(resultReport(job).ruleActions().toString(), 8000)
                 + "\nRetained evidence (bounded, not a complete transcript):\n" + evidence.text();
         AssistantRead.Input input = new AssistantRead.Input(sha256(prompt), sha256(evidence.text()), evidence.lastEvent());
@@ -547,6 +678,15 @@ class AssistantFollowing
         }
     }
 
+    /** What people did on the pull request once the turn ended, which its transcript cannot know. */
+    private String since(AssistantAssessment job, PullRequest pull)
+    {
+        Instant ended = job.report().sourceTurnId().map(TurnId::valueOf).flatMap(turns::find).flatMap(AgentTurn::endedAt).orElse(job.at());
+        List<PullFacts.Change> changes = facts.changes(pull, ended);
+        return changes.isEmpty() ? "" : "\nSince this turn ended:" + changes.stream().skip(Math.max(0, changes.size() - CHANGES))
+                .map(change -> "\n- " + change.at() + " " + change.text() + change.words().map(words -> ": " + clip(words, 300)).orElse("")).collect(joining());
+    }
+
     private static String sha256(String text)
     {
         return Hashing.sha256().hashString(text, UTF_8).toString();
@@ -569,7 +709,8 @@ class AssistantFollowing
         String review = "changes_requested".equalsIgnoreCase(pr.reviewDecision()) ? "changes requested"
                 : "approved".equalsIgnoreCase(pr.reviewDecision()) ? "approved"
                 : pr.requestedReviewers().isEmpty() ? "no review requested"
-                : "waiting on " + pr.requestedReviewers().size() + (pr.requestedReviewers().size() == 1 ? " requested reviewer" : " requested reviewers");
+                : "waiting on " + pr.requestedReviewers().size() + (pr.requestedReviewers().size() == 1 ? " requested reviewer: " : " requested reviewers: ")
+                        + String.join(", ", pr.requestedReviewers());
         return pr.repo() + "#" + pr.number() + ": " + String.join(", ", state, merges, checks, review);
     }
 
@@ -663,7 +804,7 @@ class AssistantFollowing
     private boolean fresh(AssistantAssessment job)
     {
         boolean destinationExists = job.conversationId().isPresent() ? job.conversationId().flatMap(conversations::find).isPresent()
-                : job.context().equals(JUDGE) || follows.follow(job.taskId()).isPresent();
+                : job.context().equals(JUDGE) || job.context().equals(RECHECK) || follows.follow(job.taskId()).isPresent();
         return destinationExists && (job.fingerprint().startsWith("event:")
                 || current(job.taskId()).filter(snapshot -> snapshot.fingerprint().equals(job.fingerprint())).isPresent());
     }
@@ -692,6 +833,19 @@ class AssistantFollowing
         // A newer turn makes the answer stale for the card, but it is still what the read found about this finish, so it is kept.
         if (!fresh(job)) {
             follows.save(job.assessed(job.report(), AssistantAssessment.State.SUPERSEDED, read));
+            return;
+        }
+        // What moved on the pull request while the model read is not in its answer, so the job is read again.
+        if (reading.isPresent() && !job.requested() && PullFacts.moved(job.facts(), standing(job).facts(), job.at())) {
+            follows.save(standing(job));
+            return;
+        }
+        Optional<AssistantAssessment> asked = alreadyAsked(job);
+        if (assessment.isEmpty() && asked.isPresent()) {
+            // A check that failed settles nothing: the question stays on what it was asked on, so an answer is still told what moved since.
+            AssistantAssessment earlier = asked.orElseThrow();
+            follows.save(job.context().equals(RECHECK) ? job.assessed(job.report(), AssistantAssessment.State.SUPERSEDED, read)
+                    : job.askedOn(earlier.facts()).assessed(earlier.report(), AssistantAssessment.State.PUBLISHED, read));
             return;
         }
         AssistantReport report = resultReport(job);
@@ -727,7 +881,7 @@ class AssistantFollowing
             // suggested: such suggestions ask for steps nothing calls for, such as marking ready a pull request that already is.
             boolean nothingLeft = !job.requested() && answer.attention() == Attention.NONE && handBack == HandBack.NONE;
             report = report.assessed(answer.summary()).suggesting(nothingLeft ? ImmutableList.of() : answer.options()).checking(answer.checked(), answer.notChecked());
-            if (report.delivery() != AssistantReport.Delivery.INTERRUPT) {
+            if (report.delivery() != AssistantReport.Delivery.INTERRUPT || job.context().equals(RECHECK)) {
                 boolean interrupt = !job.requested() && (answer.attention() == Attention.DECISION || answer.attention() == Attention.RISK || handBack != HandBack.NONE
                         || job.conversationId().isEmpty() && answer.attention() == Attention.REQUESTED_NOTIFICATION);
                 report = report.delivered(interrupt ? AssistantReport.Delivery.INTERRUPT : AssistantReport.Delivery.PASSIVE, answer.reason());
@@ -752,7 +906,14 @@ class AssistantFollowing
         if (completed.conversationId().isPresent()) {
             publish.accept(completed.item());
         }
+        Optional<AppNotice> card = asked.flatMap(_ -> job.report().sourceTurnId()).flatMap(cards::waiting);
         follows.save(completed);
+        if (completed.state() == AssistantAssessment.State.QUIET) {
+            card.ifPresent(settled -> cards.leave(settled, completed.report().deliveryReason()));
+        }
+        else if (job.interpret() && !job.requested() && report.delivery() == AssistantReport.Delivery.INTERRUPT) {
+            job.report().sourceTurnId().ifPresent(cards::neededAgain);
+        }
         log.info("Assistant result {} delivered {} for task {}", job.id(), report.delivery(), job.taskId());
         closeFollowIfEnded(job);
     }

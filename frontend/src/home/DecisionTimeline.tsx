@@ -38,7 +38,7 @@ const CHANGED = 'shifting:decision-history';
 
 /** Only settled actions belong in the timeline. Undo removes a hold before it can leave a receipt. */
 export function receiptEvent(held: Held): DecisionEventDto[] {
-  if (held.event === undefined || held.doneAt === null || (held.phase !== 'done' && held.phase !== 'failed')) return [];
+  if (held.event === undefined || held.doneAt === null || held.stopped === true || (held.phase !== 'done' && held.phase !== 'failed')) return [];
   const answer = held.chosen === undefined ? undefined : held.options?.[held.chosen];
   const label = held.phase === 'failed' ? 'Action failed' : answer !== undefined ? 'You answered' : held.done;
   const choice = answer !== undefined && held.event.id.startsWith(QUESTION_NOTICE) ? `${held.verdict} ${answer}` : answer;

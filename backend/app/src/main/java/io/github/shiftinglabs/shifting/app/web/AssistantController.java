@@ -240,14 +240,29 @@ public class AssistantController
         return new Accepted(assistant.reply(request.conversationId(), request.itemId(), request.text(), request.key()));
     }
 
-    /** The user's own words to the task a result card names, from its button or reply box; the card keeps the receipt. */
+    /**
+     * The user's own words to the task a result card names, from its button or reply box; the card keeps the receipt. Words that answer a
+     * question whose pull request moved since are not sent: the answer says what moved, and the card sends them again without naming it.
+     */
     @PostMapping("/assistant/task-words")
     public TaskWordsSent sendToTask(@RequestBody TaskWordsRequest request)
     {
         checkText(request.taskId(), "taskId", REF);
         checkText(request.text(), "text", AssistantService.MAXIMUM_TEXT);
         checkText(request.key(), "key", REF);
-        return new TaskWordsSent(assistant.sendToTask(request.taskId(), request.text(), request.key()));
+        Optional<String> moved = request.asked().flatMap(assistant::moved);
+        if (moved.isPresent()) {
+            return new TaskWordsSent(false, moved);
+        }
+        return new TaskWordsSent(assistant.sendToTask(request.taskId(), request.text(), request.key()), Optional.empty());
+    }
+
+    /** Brings back a card a check took off Home, once the user asks for it anyway. */
+    @PostMapping("/assistant/cards/ask-anyway")
+    public CardAskedAnyway askAnyway(@RequestBody CardRequest request)
+    {
+        checkText(request.card(), "card", 512);
+        return new CardAskedAnyway(assistant.askAnyway(request.card()));
     }
 
     /** A draft the user created with its own button in the panel; the conversation keeps its receipt. */
@@ -473,7 +488,20 @@ public class AssistantController
      */
     public record ReplyRequest(String conversationId, String itemId, String text, String key) {}
 
-    public record TaskWordsRequest(String taskId, String text, String key) {}
+    /**
+     * @param asked the read behind the question these words answer; empty when they answer none, or go anyway
+     */
+    public record TaskWordsRequest(String taskId, String text, String key, Optional<String> asked) {}
 
-    public record TaskWordsSent(boolean queued) {}
+    /**
+     * @param moved why the words were not sent: what changed since the question was asked
+     */
+    public record TaskWordsSent(boolean queued, Optional<String> moved) {}
+
+    public record CardRequest(String card) {}
+
+    /**
+     * @param shown whether the card is on Home again; its task may have moved on since
+     */
+    public record CardAskedAnyway(boolean shown) {}
 }

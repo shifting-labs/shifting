@@ -52,6 +52,13 @@ public class SqliteHomeDecisionStore
 
     @Override
     @Transactional
+    public void delete(String id)
+    {
+        decisions.deleteById(id);
+    }
+
+    @Override
+    @Transactional
     public void deleteBefore(Instant before)
     {
         decisions.deleteByDecidedAtBefore(before);

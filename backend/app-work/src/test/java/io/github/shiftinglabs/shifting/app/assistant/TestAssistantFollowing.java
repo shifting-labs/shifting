@@ -46,8 +46,14 @@ import io.github.shiftinglabs.shifting.agent.spi.ProviderApprovalRequest;
 import io.github.shiftinglabs.shifting.app.agent.TaskPublicationService;
 import io.github.shiftinglabs.shifting.app.agent.runtime.LaneAgents;
 import io.github.shiftinglabs.shifting.app.config.WriteVersion;
+import io.github.shiftinglabs.shifting.app.git.command.GitCommandRunner;
+import io.github.shiftinglabs.shifting.app.home.HomeDecisions;
 import io.github.shiftinglabs.shifting.app.notices.AppNotice;
 import io.github.shiftinglabs.shifting.app.notices.AppNoticeService;
+import io.github.shiftinglabs.shifting.app.notices.HomeNotices;
+import io.github.shiftinglabs.shifting.app.notices.PullFacts;
+import io.github.shiftinglabs.shifting.app.notices.WaitingCards;
+import io.github.shiftinglabs.shifting.app.service.InMemoryAppSettingsStore;
 import io.github.shiftinglabs.shifting.app.service.ai.TextOnlyHelper;
 import io.github.shiftinglabs.shifting.app.service.settings.SetupPreferences;
 import io.github.shiftinglabs.shifting.app.service.settings.SetupSettingsService;
@@ -57,16 +63,24 @@ import io.github.shiftinglabs.shifting.core.domain.AssistantConversation;
 import io.github.shiftinglabs.shifting.core.domain.AssistantFollow;
 import io.github.shiftinglabs.shifting.core.domain.AssistantRead;
 import io.github.shiftinglabs.shifting.core.domain.AssistantReport;
+import io.github.shiftinglabs.shifting.core.domain.HomeDecision;
+import io.github.shiftinglabs.shifting.core.domain.PrTimelineEvent;
+import io.github.shiftinglabs.shifting.core.domain.PrTimelinePayload;
 import io.github.shiftinglabs.shifting.core.domain.PullRequest;
 import io.github.shiftinglabs.shifting.core.domain.PullRequestDetail;
 import io.github.shiftinglabs.shifting.core.domain.RuleAuthorization;
 import io.github.shiftinglabs.shifting.core.domain.RuleRun;
+import io.github.shiftinglabs.shifting.core.domain.StoredPrDetail;
 import io.github.shiftinglabs.shifting.core.domain.WorkItem;
 import io.github.shiftinglabs.shifting.core.review.AgentReview;
 import io.github.shiftinglabs.shifting.core.review.AgentReviewStore;
 import io.github.shiftinglabs.shifting.core.review.ReviewFinding;
 import io.github.shiftinglabs.shifting.core.review.ReviewRun;
 import io.github.shiftinglabs.shifting.core.store.AssistantFollowStore;
+import io.github.shiftinglabs.shifting.core.store.DecisionEventStore;
+import io.github.shiftinglabs.shifting.core.store.HomeDecisionStore;
+import io.github.shiftinglabs.shifting.core.store.PrDetailStore;
+import io.github.shiftinglabs.shifting.core.store.PullRequestStore;
 import io.github.shiftinglabs.shifting.core.store.WorkItemStore;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -78,6 +92,7 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -134,6 +149,14 @@ class TestAssistantFollowing
     private final TaskPublicationService publication = mock(TaskPublicationService.class);
     private final ExecutorService executor = mock(ExecutorService.class);
     private final WriteVersion writes = new WriteVersion();
+    private final PullRequestStore pullRequests = mock(PullRequestStore.class);
+    private final PrDetailStore details = mock(PrDetailStore.class);
+    private final PullFacts facts = new PullFacts(ownership, pullRequests, details, writes);
+    private final TickingClock clock = new TickingClock();
+    private final HomeNotices home = new HomeNotices(notices, new InMemoryAppSettingsStore(), clock);
+    private final MemoryDecisions decided = new MemoryDecisions();
+    private final WaitingCards cards = new WaitingCards(home, follows, tasks, turns, facts, mock(GitCommandRunner.class), new HomeDecisions(decided, clock),
+            mock(DecisionEventStore.class), clock);
     private final List<Runnable> queued = new ArrayList<>();
     private final AgentTask task = mock(AgentTask.class, withSettings().mockMaker(INLINE));
     private final AgentTurn turn = mock(AgentTurn.class, withSettings().mockMaker(INLINE));
@@ -174,7 +197,7 @@ class TestAssistantFollowing
     private AssistantFollowing create()
     {
         return new AssistantFollowing(follows, conversations, tasks, turns, logs, workItems, approvals, reviews, continuation, new ObjectMapper(), notices, setup,
-                lanes, textOnly, publications, Clock.fixed(NOW, ZoneOffset.UTC), writes, executor, ownership, BUILD);
+                lanes, textOnly, publications, clock, writes, executor, facts, cards, BUILD);
     }
 
     /** What the one read so far was given, as the follower keeps it: hashes of the prompt and of its evidence, here an empty log's. */
@@ -269,7 +292,7 @@ class TestAssistantFollowing
         assertThat(AssistantFollowing.pullRequestFacts(pullRequest(null, null, "APPROVED", ImmutableList.of("riley"))))
                 .isEqualTo("owner/repo#4021: open, mergeability unknown, checks unknown, approved");
         assertThat(AssistantFollowing.pullRequestFacts(pullRequest(true, PullRequestDetail.CiStatus.PENDING, null, ImmutableList.of("riley"))))
-                .isEqualTo("owner/repo#4021: open, merges cleanly, checks running, waiting on 1 requested reviewer");
+                .isEqualTo("owner/repo#4021: open, merges cleanly, checks running, waiting on 1 requested reviewer: riley");
     }
 
     @Test
@@ -988,6 +1011,260 @@ class TestAssistantFollowing
         assertThat(conversations.items(CONVERSATION)).hasSize(1);
     }
 
+    @Test
+    void aWaitingQuestionIsReadOnceMoreWhenItsPullRequestMovedAndLeavesWithTheReason()
+    {
+        asked(NOW);
+        // Three requests in three seconds are one step of the user's, so they cause one read, and a label causes none.
+        List<String> all = ImmutableList.of("alex", "sam", "riley");
+        for (int count = 0; count <= all.size(); count++) {
+            List<String> reviewers = all.subList(0, count);
+            clock.now = clock.now.plusSeconds(1);
+            pull(reviewers, reviewers.stream().map(reviewer -> requested(reviewer, clock.now)).collect(toImmutableList()));
+            following.poll(conversations::add);
+        }
+        assertThat(queued).isEmpty();
+        assertThat(follows.queued()).singleElement().satisfies(job -> assertThat(job.context()).isEqualTo(AssistantFollowing.RECHECK));
+
+        clock.now = clock.now.plusSeconds(31);
+        answering(interpretation("Nothing is left.", "NONE", "NONE").replace("Delivery reflects the observed outcome.", "you requested reviews from alex, sam and riley."));
+        following.poll(conversations::add);
+        queued.removeFirst().run();
+        ArgumentCaptor<String> prompt = ArgumentCaptor.forClass(String.class);
+        verify(textOnly, times(2)).answer(any(), any(), any(), prompt.capture(), any(), any(), any());
+        assertThat(prompt.getValue()).contains("waiting on 3 requested reviewers: alex, sam, riley", "Since this turn ended:", "you requested a review from sam",
+                "Already asked, and still waiting on the user: Who should review it?", "Options it offered: [Ask alex, Ask sam]");
+        assertThat(home.listed()).isEmpty();
+        assertThat(decided.saved.values()).singleElement().satisfies(left -> {
+            assertThat(left.outcome()).isEqualTo("No longer needed: you requested reviews from alex, sam and riley");
+            assertThat(left.verdict()).isEqualTo("Who should review it?");
+            assertThat(left.source()).isEqualTo(HomeDecision.Source.APP);
+        });
+
+        // The user can have it back, and nothing takes it away again.
+        assertThat(cards.askAnyway("question:" + TURN)).isTrue();
+        assertThat(decided.saved).isEmpty();
+        clock.now = clock.now.plusSeconds(60);
+        pull(ImmutableList.of(), ImmutableList.of());
+        following.poll(conversations::add);
+        assertThat(follows.queued()).isEmpty();
+        assertThat(home.listed()).hasSize(1);
+    }
+
+    @Test
+    void aPullRequestThatMovesDuringTheReadIsReadAgain()
+    {
+        unfollowed();
+        pull(ImmutableList.of(), ImmutableList.of());
+        answering(interpretation("Who should review it?", "DECISION", "NONE"));
+        following.poll(conversations::add);
+        clock.now = clock.now.plusSeconds(20);
+        when(textOnly.answer(any(), any(), any(), any(), any(), any(), any())).thenAnswer(_ -> {
+            pull(ImmutableList.of("alex"), ImmutableList.of(requested("alex", clock.now)));
+            return interpretation("Who should review it?", "DECISION", "NONE");
+        });
+        queued.removeFirst().run();
+        assertThat(follows.queued()).hasSize(1);
+
+        answering(interpretation("It waits on alex.", "NONE", "NONE"));
+        following.poll(conversations::add);
+        queued.removeFirst().run();
+        assertThat(follows.jobs.values()).singleElement().satisfies(job -> {
+            assertThat(job.state()).isEqualTo(AssistantAssessment.State.QUIET);
+            assertThat(job.report().assessment()).contains("It waits on alex.");
+        });
+    }
+
+    @Test
+    void aCheckThatFailsKeepsTheQuestionAndIsNotTriedAgainUntilThePullRequestMovesAgain()
+    {
+        asked(NOW);
+        String read = follows.jobs.keySet().iterator().next();
+        clock.now = clock.now.plusSeconds(1);
+        pull(ImmutableList.of("alex"), ImmutableList.of(requested("alex", clock.now)));
+        following.poll(conversations::add);
+        clock.now = clock.now.plusSeconds(31);
+        answering("The model is busy");
+        following.poll(conversations::add);
+        queued.removeFirst().run();
+        assertThat(home.listed()).hasSize(1);
+        assertThat(decided.saved).isEmpty();
+        assertThat(follows.result(TASK.toString(), "finished:" + TURN, finished("PR #4021", NOW).summaryLine()).orElseThrow().report().options())
+                .containsExactly("Ask alex", "Ask sam");
+        // Nothing checked the question, so an answer to it is still told what moved.
+        assertThat(cards.moved(read)).contains("Since this was asked, you requested a review from alex");
+        clock.now = clock.now.plusSeconds(31);
+        writes.written("pull_requests");
+        following.poll(conversations::add);
+        assertThat(follows.queued()).isEmpty();
+
+        pull(ImmutableList.of("alex", "sam"), ImmutableList.of(requested("alex", clock.now), requested("sam", clock.now)));
+        following.poll(conversations::add);
+        assertThat(follows.queued()).hasSize(1);
+    }
+
+    @Test
+    void aMergeSettlesTheQuestionWithoutAModelEvenWhenTheAssistantIsOff()
+    {
+        asked(NOW);
+        when(setup.preferences().assistantEnabled()).thenReturn(false);
+        when(ownership.linkedPullRequest(task)).thenReturn(Optional.of(merged(NOW.plusSeconds(5))));
+        writes.written("pull_requests");
+        following.poll(conversations::add);
+        assertThat(home.listed()).isEmpty();
+        assertThat(decided.saved.values()).extracting(HomeDecision::outcome).containsExactly("No longer needed: the pull request was merged");
+        verify(textOnly, times(1)).answer(any(), any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void theAgentsOwnQuestionIsCheckedTooAndKeepsItsWordsWhileItStands()
+    {
+        AppNotice question = new AppNotice("question:" + TURN, AppNotice.Kind.QUESTION, TASK.toString(), "workspace", Optional.of(TURN.toString()), Optional.empty(),
+                "Fix the test", Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), "Who should review it?", "owner/repository", "claude", Optional.empty(),
+                NOW, Optional.empty());
+        unfollowed();
+        when(notices.current(anyCollection())).thenReturn(ImmutableList.of(question));
+        when(notices.alerts()).thenReturn(ImmutableList.of(question));
+        pull(ImmutableList.of(), ImmutableList.of());
+        following.poll(conversations::add);
+        assertThat(follows.queued()).isEmpty();
+
+        clock.now = clock.now.plusSeconds(60);
+        pull(ImmutableList.of("alex"), ImmutableList.of(requested("alex", clock.now)));
+        answering(interpretation("It still asks who else to add.", "DECISION", "NONE"));
+        following.poll(conversations::add);
+        clock.now = clock.now.plusSeconds(31);
+        following.poll(conversations::add);
+        queued.removeFirst().run();
+        assertThat(home.listed()).containsExactly(question);
+
+        clock.now = clock.now.plusSeconds(60);
+        pull(ImmutableList.of("alex", "sam"), ImmutableList.of(requested("alex", NOW), requested("sam", clock.now)));
+        answering(interpretation("Nothing is left.", "NONE", "NONE"));
+        following.poll(conversations::add);
+        clock.now = clock.now.plusSeconds(31);
+        following.poll(conversations::add);
+        queued.removeFirst().run();
+        assertThat(home.listed()).isEmpty();
+        assertThat(decided.saved).hasSize(1);
+    }
+
+    @Test
+    void anAnswerToAQuestionThatMovedIsHeldBackWithWhatMoved()
+    {
+        asked(NOW);
+        String read = follows.jobs.keySet().iterator().next();
+        assertThat(cards.moved(read)).isEmpty();
+        clock.now = clock.now.plusSeconds(60);
+        pull(ImmutableList.of("alex", "sam"), ImmutableList.of(requested("alex", clock.now), requested("sam", clock.now)));
+        assertThat(cards.moved(read)).contains("Since this was asked, you requested reviews from alex and sam");
+        // The words of a card the user asked for anyway go through.
+        home.want("question:" + TURN);
+        assertThat(cards.moved(read)).isEmpty();
+    }
+
+    /** A finish the inbox read as a question that offers two answers, on Home since {@code at}. */
+    private void asked(Instant at)
+    {
+        unfollowed();
+        AppNotice result = finished("PR #4021", at);
+        when(notices.current(anyCollection())).thenReturn(ImmutableList.of(result));
+        pull(ImmutableList.of(), ImmutableList.of());
+        answering("{\"summary\":\"Who should review it?\",\"options\":[\"Ask alex\",\"Ask sam\"],\"attention\":\"DECISION\",\"reason\":\"It waits for a choice.\","
+                + "\"nextStep\":\"NONE\"}");
+        following.poll(conversations::add);
+        queued.removeFirst().run();
+        AssistantReport read = follows.jobs.values().iterator().next().report();
+        when(notices.alerts()).thenReturn(ImmutableList.of(new AppNotice("question:" + TURN, AppNotice.Kind.QUESTION, TASK.toString(), "workspace", Optional.of(TURN.toString()),
+                Optional.empty(), "Fix the test", Optional.of("owner/repo#4021"), Optional.empty(), Optional.empty(), Optional.empty(), "Who should review it?", "owner/repo",
+                "claude", Optional.empty(), at, Optional.empty()).withReport(read)));
+    }
+
+    private void unfollowed()
+    {
+        follows.remove(CONVERSATION, TASK.toString());
+        when(task.interactive()).thenReturn(true);
+        when(task.archivedAt()).thenReturn(Optional.empty());
+        when(tasks.listRecent(20)).thenReturn(ImmutableList.of(task));
+        when(turn.taskId()).thenReturn(TASK);
+        when(turn.endedAt()).thenReturn(Optional.of(NOW));
+        when(turns.find(TURN)).thenReturn(Optional.of(turn));
+        when(notices.current(anyCollection())).thenReturn(ImmutableList.of(finished("PR #4021", NOW)));
+    }
+
+    /** The synced pull request and its stored history. */
+    private void pull(List<String> reviewers, List<PrTimelineEvent> timeline)
+    {
+        when(ownership.linkedPullRequest(task)).thenReturn(Optional.of(pullRequest(true, PullRequestDetail.CiStatus.PASSING, null, reviewers)));
+        StoredPrDetail detail = mock(StoredPrDetail.class, withSettings().mockMaker(INLINE));
+        when(detail.timeline()).thenReturn(timeline);
+        when(details.find(4021)).thenReturn(Optional.of(detail));
+        writes.written("pull_requests");
+    }
+
+    private static PullRequest merged(Instant at)
+    {
+        return new PullRequest(4021, "owner/repo", 4021, "Fix the test", "viewer", "https://github.com/owner/repo/pull/4021", NOW, NOW, PullRequest.Origin.AUTHORED,
+                ImmutableList.of(), ImmutableMap.of(), false, null, null, null, ImmutableList.of(), PullRequestDetail.CiStatus.PASSING, 1, 0, 0, "merged", at, at, null, null,
+                NOW, "feature", null, null, null, null);
+    }
+
+    private static PrTimelineEvent requested(String reviewer, Instant at)
+    {
+        return new PrTimelineEvent(null, "review_requested", "viewer", at, null, PrTimelinePayload.builder().requestedReviewer(reviewer).build(), Optional.empty());
+    }
+
+    private static final class TickingClock
+            extends Clock
+    {
+        private Instant now = NOW;
+
+        @Override
+        public ZoneId getZone()
+        {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(ZoneId zone)
+        {
+            return this;
+        }
+
+        @Override
+        public Instant instant()
+        {
+            return now;
+        }
+    }
+
+    private static final class MemoryDecisions
+            implements HomeDecisionStore
+    {
+        private final Map<String, HomeDecision> saved = new LinkedHashMap<>();
+
+        @Override
+        public void save(HomeDecision decision)
+        {
+            saved.put(decision.id(), decision);
+        }
+
+        @Override
+        public List<HomeDecision> listAfter(Instant since)
+        {
+            return ImmutableList.copyOf(saved.values());
+        }
+
+        @Override
+        public void delete(String id)
+        {
+            saved.remove(id);
+        }
+
+        @Override
+        public void deleteBefore(Instant before) {}
+    }
+
     /** The task's own open pull request #4021, as synced. */
     private static PullRequest pullRequest(Boolean mergeable, PullRequestDetail.CiStatus ci, String decision, List<String> reviewers)
     {
@@ -1113,6 +1390,12 @@ class TestAssistantFollowing
                             && job.state() != AssistantAssessment.State.SUPERSEDED && (job.sourceLine().equals(sourceLine) || job.state() != AssistantAssessment.State.QUEUED))
                     .max(comparing((AssistantAssessment job) -> job.state() != AssistantAssessment.State.QUEUED).thenComparing(job -> job.sourceLine().equals(sourceLine))
                             .thenComparing(job -> job.state() == AssistantAssessment.State.PUBLISHED).thenComparing(AssistantAssessment::at));
+        }
+
+        @Override
+        public List<AssistantAssessment> assessments(String taskId)
+        {
+            return jobs.values().stream().filter(job -> job.taskId().equals(taskId)).collect(toImmutableList());
         }
 
         @Override

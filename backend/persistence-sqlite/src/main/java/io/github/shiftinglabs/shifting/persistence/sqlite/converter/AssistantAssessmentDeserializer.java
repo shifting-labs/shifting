@@ -43,10 +43,10 @@ final class AssistantAssessmentDeserializer
                         stored.context(), stored.interpret(), stored.requested(), stored.state()))
                 .orElseGet(() -> new AssistantAssessment(stored.id(), stored.conversationId(), stored.taskId(), stored.fingerprint(), stored.at().orElseThrow(),
                         stored.sourceLine().orElseThrow(), stored.report().orElseThrow(), stored.context(), stored.interpret(), stored.requested(), stored.state(),
-                        stored.read()));
+                        stored.read(), stored.facts()));
     }
 
     private record Stored(String id, Optional<String> conversationId, String taskId, String fingerprint, Optional<AssistantItem> item, Optional<Instant> at,
             Optional<String> sourceLine, Optional<AssistantReport> report, String context, boolean interpret, boolean requested, AssistantAssessment.State state,
-            Optional<AssistantRead> read) {}
+            Optional<AssistantRead> read, Optional<String> facts) {}
 }

@@ -391,11 +391,13 @@ class TestSqliteAssistantStore
                 Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
                 Optional.empty(), Optional.empty());
         AssistantAssessment job = new AssistantAssessment(item.id(), CONVERSATION, "task-1", "source-version", item, "Explain the result", true, false,
-                AssistantAssessment.State.QUEUED);
+                AssistantAssessment.State.QUEUED).askedOn(Optional.of("open|failing"));
         follows.save(job);
         entities.flush();
         entities.clear();
 
+        assertThat(follows.assessments("task-1")).containsExactly(job);
+        assertThat(follows.assessments("other-task")).isEmpty();
         assertThat(follows.follows()).containsExactly(follow);
         assertThat(follows.followsTask("task-1")).isTrue();
         assertThat(follows.followsTask("other-task")).isFalse();

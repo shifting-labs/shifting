@@ -56,9 +56,14 @@ export type Held = HoldWords & HoldSubject & {
   phase: 'held' | 'running' | 'done' | 'failed';
   doneAt: number | null;
   error: string | null;
+  /** The action stopped itself before it did anything, so nothing was decided and `error` says all of it. */
+  stopped?: boolean;
   /** The row is open, so it stays until folded again. */
   open: boolean;
 };
+
+/** What an action throws when it stops itself before it does anything, with the whole of what to tell the user. */
+export class Stopped extends Error {}
 
 /** Where a held action stands at `now`: still undoable, lingering in the past tense, or gone from the window. */
 export function holdState(held: Held, now: number): 'held' | 'running' | 'lingering' | 'gone' {
@@ -126,7 +131,8 @@ export function useHolds(): {
       patch(key, held => ({ ...held, phase: 'running' }));
       void run().then(
         () => { forgetKept(key); patch(key, held => ({ ...held, phase: 'done', doneAt: Date.now() })); },
-        (cause: unknown) => patch(key, held => ({ ...held, phase: 'failed', doneAt: Date.now(), error: cause instanceof Error ? cause.message : String(cause) })));
+        (cause: unknown) => patch(key, held => ({ ...held, phase: 'failed', doneAt: Date.now(), error: cause instanceof Error ? cause.message : String(cause),
+          stopped: cause instanceof Stopped })));
     }, at + HOLD_MS - Date.now()));
     return () => timers.forEach(timer => clearTimeout(timer));
   }, [holds, patch]);

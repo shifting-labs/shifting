@@ -152,6 +152,25 @@ same transaction while preserving the delivery hold. Home and the task
 queue check resolved answers for repeats within the turn. A new development
 request supersedes the old question. A read-only explanation leaves it open.
 
+A task's card that waits, meaning a question a turn ended with, a CI Autofix
+pause or a stopped task, stays checked against its pull request.
+`AssistantFollowing` keeps the stored facts it was asked on with the
+Assistant's read of it: state, draft, head, conflicts, finished checks, requested
+reviewers, and the newest comment or review. The check runs on the Assistant's
+poll when those tables change and makes no GitHub call. `WaitingCards` first
+settles what a stored fact settles: a merged or closed pull request, checks
+that pass again, or a branch that is already pushed. Otherwise a question whose
+facts moved is read again by the tool-free model once the pull request has been
+quiet for 30 seconds, and the read lists what happened since. Facts that move
+while a read runs send it back to run again. A read that finds nothing left to
+ask takes the card off the list the Mac, the phone and alerts share. It leaves a
+`home_decision` receipt from the app and an event in the card's history, both
+with the reason. A failed or late check leaves the card as it was. An answer from
+the Mac names the read its card showed. When the facts moved since, the backend
+sends nothing and returns what changed, and sending again goes without that
+check. The phone's answer is refused while a check runs. **Ask me anyway**
+restores a card and ends its checks.
+
 When a card starts waiting for the user, the approval service hands it to the
 Assistant's decisions, which run on their own thread and never hold the card.
 With Decide for me on, one tool-free read on the task's own model compares the

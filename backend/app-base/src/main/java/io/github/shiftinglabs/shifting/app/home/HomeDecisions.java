@@ -46,6 +46,12 @@ public class HomeDecisions
         store.save(decision);
     }
 
+    /** Takes back what was kept about a decision, once it no longer stands. */
+    public void forget(String id)
+    {
+        store.delete(id);
+    }
+
     /** The last day's decisions, newest first. */
     public List<HomeDecision> recent()
     {

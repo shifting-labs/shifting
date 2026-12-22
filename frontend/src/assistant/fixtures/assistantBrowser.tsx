@@ -1808,6 +1808,88 @@ async function settlesAPullRequestWithOneClick(): Promise<void> {
   }
 }
 
+/**
+ * A pull request can move after its question was asked: the card says so while Shifting checks it, an answer sent on the old state comes
+ * back with what changed, and the next click sends it anyway.
+ */
+async function checksAnAnswerBeforeItIsSent(): Promise<void> {
+  const clock = Date.now;
+  let now = clock();
+  Date.now = () => now;
+  const timers = controlTimers(HOLD_MS);
+  const view = upFrontFixture({ id: 'question:moved' });
+  const sent: unknown[][] = [];
+  window.bridge = { ...window.bridge, sendWordsToTask: async (...args: unknown[]) => {
+    sent.push(args);
+    return args[3] === undefined ? { queued: false, moved: null } : { queued: false, moved: 'Since this was asked, you requested a review from sam' };
+  } } as unknown as Bridge;
+  const check = (running: boolean) => { view.asked.check = { read: 'read-1', running }; view.redraw(); };
+  const send = async (label: string) => {
+    const button = buttonIn(view.host, label);
+    assert(button !== undefined, `The card offers ${label}: ${[...view.host.querySelectorAll('button')].map(each => each.textContent).join(' | ')}`);
+    button.click();
+    await settle();
+    now += HOLD_MS;
+    assert(timers.tick() > 0, 'The answer goes after its hold');
+  };
+  try {
+    check(true);
+    await settle();
+    await settle();
+    assert(view.host.querySelector('.is-decision')?.textContent?.includes('Checking what changed') === true, 'The card says it is being checked');
+    check(false);
+    await settle();
+    assert(view.host.querySelector('.is-decision')?.textContent?.includes('Checking what changed') === false, 'Checked, it says nothing more');
+    await send('Send answer');
+    await until(() => view.host.querySelector('.home-fail')?.textContent === 'Since this was asked, you requested a review from sam. Nothing was sent.',
+      `The card comes back with what changed: ${view.host.querySelector('.home-fail')?.textContent}`);
+    assert(sent.length === 1 && sent[0][3] === 'read-1', `The answer names what the user saw: ${JSON.stringify(sent)}`);
+    await send('Send anyway');
+    await until(() => sent.length === 2 && sent[1][3] === undefined, `The next click sends it unchecked: ${JSON.stringify(sent)}`);
+    assert(sent[1][1] === sent[0][1], 'With the same answer');
+    // Home opened again no longer says what changed, so the next answer is checked too.
+    view.leave();
+    view.redraw();
+    await settle();
+    assert(buttonIn(view.host, 'Send anyway') === undefined, 'Send anyway never shows without what changed');
+  }
+  finally {
+    view.dispose();
+    timers.restore();
+    Date.now = clock;
+  }
+}
+
+/** What Finished keeps of a card Shifting took back. */
+const TAKEN_BACK = { id: 'left:question:gone', card: 'question:gone', outcome: 'No longer needed: you requested reviews from sam and riley', option: null, tone: 'neutral' as const,
+  verdict: 'Who should review it?', key: 'repository#58', options: ['sam', 'riley'], chosen: null, source: 'APP' as const, failed: null, detail: null };
+
+/** A card Shifting took back is listed in Finished with why, and Ask me anyway brings it back; when its task moved on, the row says so. */
+async function asksAgainFromFinished(): Promise<void> {
+  const view = upFrontFixture({ question: false });
+  const asked: unknown[] = [];
+  let shown = false;
+  const left = { ...TAKEN_BACK, at: new Date().toISOString() };
+  window.bridge = { ...window.bridge, homeDecisions: async () => shown ? [] : [left], askAnyway: async (card: string) => { asked.push(card); return { shown }; } } as unknown as Bridge;
+  try {
+    window.dispatchEvent(new Event('shifting:home-decisions'));
+    await openFinished(view.host);
+    const row = () => view.host.querySelector<HTMLButtonElement>('[aria-label="Decided in the last 24 hours"] .upfront-list__row');
+    await until(() => row()?.textContent?.includes('No longer needed: you requested reviews from sam and riley') === true, `Finished says why the card left: ${row()?.textContent}`);
+    row()?.click();
+    await settle();
+    assert(view.host.querySelector('.upfront-detail')?.textContent?.includes('checked by Shifting') === true, 'Opened, it says who took it back');
+    buttonIn(view.host, 'Ask me anyway')?.click();
+    await until(() => view.host.querySelector('.upfront-detail [role="alert"]')?.textContent === 'Its task has moved on, so there is nothing left to answer.',
+      'A task that moved on has no card to bring back');
+    shown = true;
+    buttonIn(view.host, 'Ask me anyway')?.click();
+    await until(() => row() === null, 'Brought back, its line leaves Finished');
+    assert(JSON.stringify(asked) === '["question:gone","question:gone"]', `It asks for its own card: ${JSON.stringify(asked)}`);
+  }
+  finally { view.dispose(); }
+}
+
 /** An alert's card opens Decide with that card first, over the person who came first, and it stays there as Decide's card on screen. */
 async function opensDecideAtAnAlertsCard(): Promise<void> {
   const view = upFrontFixture({ waiting: [QUEUE_REVIEW] });
@@ -4947,7 +5029,8 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     ['answers an approval on Home', answersAnApprovalOnHome],
     ['talks a thread over', talksAThreadOver], ['asks either agent about a thread', asksEitherAgentAboutAThread], ['sends a reply only over what was seen', sendsAReplyOnlyOverWhatWasSeen], ['replies in a thread of the activity', repliesInAThreadOfTheActivity],
     ['takes actions back newest first', takesActionsBackNewestFirst], ['fills its cards from stored facts', fillsItsCardsFromStoredFacts], ['puts people first in Decide', putsPeopleFirstInDecide], ['opens Decide at an alert’s card', opensDecideAtAnAlertsCard],
-    ['unifies requests and their timeline', unifiesDecisionRequests], ['settles a pull request with one click', settlesAPullRequestWithOneClick], ['holds agent cards in Decide', holdsAgentCardsInDecide],
+    ['unifies requests and their timeline', unifiesDecisionRequests], ['settles a pull request with one click', settlesAPullRequestWithOneClick],
+    ['checks an answer before it is sent', checksAnAnswerBeforeItIsSent], ['asks again from Finished', asksAgainFromFinished], ['holds agent cards in Decide', holdsAgentCardsInDecide],
     ['prepares the step of each queue item', preparesTheStepOfEachQueueItem], ['opens on Decide when the queue loads late', opensOnDecideWhenTheQueueLoadsLate],
     ['names the rule behind each card', namesTheRuleBehindEachCard], ['lists what the Assistant did in Finished', listsWhatTheAssistantDidInFinished]]);
 }
@@ -5046,7 +5129,7 @@ export async function showListPreview(style: AssistantListStyle | 'tasks' | 'dra
   await new Promise(resolve => setTimeout(resolve, 150));
 }
 
-export async function showViewPreview(name: 'files-bar' | 'files-sent' | 'files-card' | 'landing' | 'medal' | 'running' | 'upfront' | 'upfront-today' | 'upfront-approval' | 'upfront-moveup' | 'upfront-delivered' | 'upfront-stuck' | 'upfront-checks' | 'upfront-request' | 'upfront-work' | 'upfront-week' | 'upfront-aside' | 'upfront-ask' | 'upfront-queue' | 'upfront-reply' | 'upfront-history' | 'upfront-timeline' | 'upfront-merged' | 'upfront-chore' | 'upfront-finished' | 'ask-approval' | 'ask-reply' | 'ask-line' | 'code-reply' | 'code-changes' | 'comment-list' | 'comment-open' | 'comment-talk' | 'comment-evidence' | 'comment-narrow' | 'thread-open' | 'thread-narrow' | 'share-note' | 'share-off' | 'share-sent' | 'share-narrow' | 'share-fresh' | 'share-thread' | 'updates' | 'upfront-caught' | 'upfront-changes'): Promise<void> {
+export async function showViewPreview(name: 'files-bar' | 'files-sent' | 'files-card' | 'landing' | 'medal' | 'running' | 'upfront' | 'upfront-today' | 'upfront-approval' | 'upfront-moveup' | 'upfront-delivered' | 'upfront-stuck' | 'upfront-checks' | 'upfront-request' | 'upfront-work' | 'upfront-week' | 'upfront-aside' | 'upfront-ask' | 'upfront-queue' | 'upfront-reply' | 'upfront-history' | 'upfront-timeline' | 'upfront-merged' | 'upfront-chore' | 'upfront-finished' | 'ask-approval' | 'ask-reply' | 'ask-line' | 'code-reply' | 'code-changes' | 'comment-list' | 'comment-open' | 'comment-talk' | 'comment-evidence' | 'comment-narrow' | 'thread-open' | 'thread-narrow' | 'share-note' | 'share-off' | 'share-sent' | 'share-narrow' | 'share-fresh' | 'share-thread' | 'updates' | 'upfront-caught' | 'upfront-changes' | 'upfront-moved'): Promise<void> {
   if (name === 'updates') {
     // Updates with the newest in full, on its own.
     preview?.dispose();
@@ -5240,13 +5323,33 @@ export async function showViewPreview(name: 'files-bar' | 'files-sent' | 'files-
     await settle();
     return;
   }
+  if (name === 'upfront-moved') {
+    // An answer that came back because the pull request moved, while Shifting checks the question again.
+    document.body.style.margin = '0';
+    document.body.style.background = 'var(--background)';
+    const view = upFrontFixture({ id: 'question:moved-preview' });
+    preview = view;
+    window.bridge = { ...window.bridge, sendWordsToTask: async () => ({ queued: false, moved: 'Since this was asked, you requested reviews from sam and riley' }) } as unknown as Bridge;
+    view.asked.check = { read: 'read-1', running: false };
+    view.redraw();
+    await settle();
+    buttonIn(view.host, 'Send answer')?.click();
+    await new Promise(resolve => setTimeout(resolve, HOLD_MS + 500));
+    view.asked.check = { read: 'read-1', running: true };
+    view.redraw();
+    await new Promise(resolve => setTimeout(resolve, 300));
+    return;
+  }
   if (name === 'upfront-finished') {
-    // Finished with what the Assistant did on its own, Decide for me's answer opened to why and Wrong.
+    // Finished with a card Shifting took back, opened, and what the Assistant did on its own, Decide for me's answer opened to why and Wrong.
     document.body.style.margin = '0';
     document.body.style.background = 'var(--background)';
     const view = upFrontFixture({ question: false, done: ASSISTANT_DONE });
     preview = view;
+    window.bridge = { ...window.bridge, homeDecisions: async () => [{ ...TAKEN_BACK, at: new Date(Date.now() - 240_000).toISOString() }] } as unknown as Bridge;
+    window.dispatchEvent(new Event('shifting:home-decisions'));
     await openFinished(view.host);
+    element<HTMLElement>('[aria-label="Decided in the last 24 hours"] .upfront-list__row', view.host, 'Finished lists the card Shifting took back').click();
     element<HTMLElement>('[aria-label="Done by the Assistant in the last 24 hours"] .upfront-list__row', view.host, 'Finished lists the Assistant’s work').click();
     await new Promise(resolve => setTimeout(resolve, 300));
     return;

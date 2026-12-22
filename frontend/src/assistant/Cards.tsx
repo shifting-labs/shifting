@@ -22,7 +22,7 @@ import { ActivitySection, AnswerField, Answers, AskLine, DecisionHead, DecisionN
   type CardKind, type DecisionAsk } from '../home/HomeCard';
 import { MoreMenu, type MoreChoice } from '../home/MoreMenu';
 import { CoversLine, withAlso } from '../home/PullCovers';
-import { HOLD_MS, useHoldScope, useKept, type Acting, type HoldSubject, type HoldWords, type Holding } from '../home/hold';
+import { HOLD_MS, Stopped, useHoldScope, useKept, type Acting, type HoldSubject, type HoldWords, type Holding } from '../home/hold';
 import { clock, plural } from '@shifting/ui/displayText';
 import { ago, relativeTime } from '@shifting/ui/relativeTime';
 import { latestStep, newestSteps, PendingApprovalCard, shellCommand, type ApprovalDecider, type TaskStep } from '../agents/AgentConversation';
@@ -608,12 +608,14 @@ function ViewConversation({ onOpen }: { onOpen: () => void }) {
  * Sends the answer picked on a question card, or the user's own words when they typed some. On Home, the one answer an agent proposes
  * goes ahead with it.
  */
-function SendAnswer({ own, single = false, disabled, onSend }: { own: boolean; single?: boolean; disabled: boolean; onSend: () => void }) {
+function SendAnswer({ own, single = false, anyway = false, disabled, onSend }: {
+  own: boolean; single?: boolean; anyway?: boolean; disabled: boolean; onSend: () => void;
+}) {
   const home = useHoldScope() !== null;
-  const ahead = home && single && !own;
+  const ahead = home && single && !own && !anyway;
   return <Button size="sm" type="button" className="assistant-button is-primary" title={home ? `${ahead ? 'Go ahead as it proposes' : 'Send your answer'} (⌘↵)` : undefined}
     disabled={disabled} onClick={onSend}>
-    {ahead ? <Check size={14} aria-hidden="true" /> : <Send size={14} aria-hidden="true" />}{ahead ? 'Go ahead' : home ? 'Send answer' : own ? 'Send your answer' : 'Send choice'}
+    {ahead ? <Check size={14} aria-hidden="true" /> : <Send size={14} aria-hidden="true" />}{ahead ? 'Go ahead' : anyway ? 'Send anyway' : home ? 'Send answer' : own ? 'Send your answer' : 'Send choice'}
   </Button>;
 }
 
@@ -787,7 +789,29 @@ export function StopButton({ turnId, stop: plain = false }: {
 }
 
 /** Words to the task itself, from a card's button or reply box: one key per send, so a send repeated after its answer was lost arrives once. */
-export const sendToTask = (taskId: string, text: string, key: string): Promise<{ queued: boolean }> => window.bridge.sendWordsToTask(taskId, text, key);
+export async function sendToTask(taskId: string, text: string, key: string, asked?: string): Promise<{ queued: boolean }> {
+  const sent = await window.bridge.sendWordsToTask(taskId, text, key, asked);
+  if (sent.moved != null) throw new Stopped(`${sent.moved}. Nothing was sent.`);
+  return sent;
+}
+
+/**
+ * Sends the answer to a turn's question on the read the user saw. When its pull request moved since, the first send says what changed, and
+ * the next one goes anyway, until the question is read again. `told` is whether the card still says what changed: without it, an answer is
+ * checked again.
+ */
+function useTaskAnswer(notice: AppNotice, told: boolean): { anyway: boolean; send: (text: string, key: string) => Promise<void> } {
+  const read = notice.check?.read;
+  const [seen, setSeen] = useKept<string | null>(notice.id, 'moved', null);
+  const anyway = told && read !== undefined && seen === read;
+  return { anyway, send: async (text, key) => {
+    try { await sendToTask(notice.taskId, text, key, anyway ? undefined : read); }
+    catch (cause) {
+      if (cause instanceof Stopped && read !== undefined) setSeen(read);
+      throw cause;
+    }
+  } };
+}
 
 /** A reply box that goes to the task: Enter sends, Escape puts it away. */
 export function ReplyBox({ onSend, onCancel }: { onSend: (text: string, key: string) => Promise<void>; onCancel: () => void }) {
@@ -1226,6 +1250,7 @@ function TaskNoticeCard({ notice, digest, onOpen, onClear }: NoticeCardProps) {
   const scope = useHoldScope();
   const act = useCardAct();
   const { task, model } = useAgentTask(asked && scope !== null ? notice.taskId : null, notice.workspaceId);
+  const { anyway, send: deliver } = useTaskAnswer(notice, scope === null ? answering.error !== null : scope.failed !== undefined);
   // What the user sent, shown as their decision while it waits with Undo or runs.
   const [sent, setSent] = useKept<Decision['answered'] | null>(notice.id, 'sent', null);
   const open: CardAction = { id: 'open', label: NOTICE_ACTIONS[notice.kind] === 'View task' ? 'Open task' : NOTICE_ACTIONS[notice.kind], icon: stuck ? SquareTerminal
@@ -1242,7 +1267,7 @@ function TaskNoticeCard({ notice, digest, onOpen, onClear }: NoticeCardProps) {
     const picked = Math.min(choice ?? Math.max(suggested, 0), options.length - 1);
     const own = typed.trim();
     const answer = async (text: string, key: string) => {
-      await sendToTask(notice.taskId, withAlso(text, scope?.merged?.also), key);
+      await deliver(withAlso(text, scope?.merged?.also), key);
       settleCard({ noticeId: notice.id, icon: MessageSquareReply, lead: `Answered “${firstSentence(text, 60)}”`, rest: notice.title,
         link: { label: 'Open task', open: onOpen } });
     };
@@ -1284,9 +1309,10 @@ function TaskNoticeCard({ notice, digest, onOpen, onClear }: NoticeCardProps) {
             <EyeOff size={14} aria-hidden="true" />Dismiss</button>
             : <Button variant="ghost" size="sm" type="button" className="assistant-button" title="Hide it without acting"
               onClick={() => void act(DISMISS_WORDS, async () => onClear())}><EyeOff size={14} aria-hidden="true" />Dismiss</Button>}
-          end={(own !== '' || picked >= 0) && <SendAnswer own={own !== ''} single={options.length === 1} disabled={answering.busy}
+          end={(own !== '' || picked >= 0) && <SendAnswer own={own !== ''} single={options.length === 1} anyway={anyway} disabled={answering.busy}
             onSend={() => send(own !== '' ? own : options[picked])} />} />}>
         {scope === null && drawers}
+        {notice.check?.running === true && <div role="status" title="Its pull request changed after this was asked"><StatePill text="Checking what changed" tone="muted" spinning /></div>}
         <Choices options={options.map(label => ({ label }))} label={verdict} value={own === '' ? picked : -1} recommended={Math.max(suggested, 0)} disabled={answering.busy}
           who={who} onChange={index => { setTyped(''); setChoice(index); }} />
         {suggested >= 0 && suggestion !== null && <EvidenceLine icon={Sparkle}>
@@ -1347,6 +1373,7 @@ export function Options({ options, label, busy, onPick }: { options: string[]; l
 export function OfferLine({ notice, offer, commits }: { notice: AppNotice; offer: 'PUSH' | 'CLOSE'; commits: number | null }) {
   const { busy, error, run } = useAsyncAction();
   const [key] = useState(() => crypto.randomUUID());
+  const { anyway, send } = useTaskAnswer(notice, error !== null);
   const { label, words, icon: Icon } = OFFERED[offer];
   const branch = notice.branch ?? 'its branch';
   const text = offer === 'CLOSE' ? 'Its pull request is still open.' : commits !== null && commits > 0 ? `${plural(commits, 'commit')} on ${branch} ${commits === 1 ? 'is' : 'are'} not pushed.`
@@ -1355,10 +1382,10 @@ export function OfferLine({ notice, offer, commits }: { notice: AppNotice; offer
     <GitCommitHorizontal size={14} aria-hidden="true" />
     <span>{text}</span>
     <Button variant="outline" size="sm" type="button" className="assistant-button" disabled={busy} onClick={() => void run(async () => {
-      await sendToTask(notice.taskId, words, key);
+      await send(words, key);
       settleCard({ noticeId: notice.id, icon: Icon, lead: offer === 'PUSH' ? `Asked to push ${branch}` : 'Asked to close the pull request', rest: notice.title,
         link: { label: 'Open task', open: () => void window.bridge.openAppNotice(notice.id) } });
-    })}><Icon size={14} aria-hidden="true" />{label}</Button>
+    })}><Icon size={14} aria-hidden="true" />{anyway ? 'Send anyway' : label}</Button>
     {error !== null && <div className="assistant-card__fail" role="alert">{error}</div>}
   </div>;
 }

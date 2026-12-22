@@ -25,5 +25,7 @@ public interface HomeDecisionStore
     /** The decisions made after {@code since}, newest first. */
     List<HomeDecision> listAfter(Instant since);
 
+    void delete(String id);
+
     void deleteBefore(Instant before);
 }

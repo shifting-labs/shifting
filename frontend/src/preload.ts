@@ -705,6 +705,7 @@ const bridge: Bridge = {
   askAssistantResult: invoke('assistant:result-discussion'),
   replyFromAssistant: invoke('assistant:reply'),
   sendWordsToTask: invoke('assistant:task-words'),
+  askAnyway: invoke('assistant:ask-anyway'),
   readNoticeDigests: invoke('notices:digests'),
   getAssistantPermissions: invoke('settings:assistant'),
   getAssistantDecisions: invoke('assistant:decisions'),

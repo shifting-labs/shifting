@@ -259,6 +259,15 @@ workspace holds a repository’s tasks, PRs, work items, commits, and memory.
   pull request too. If someone comments while a task works, that comment stays
   yours to answer after the task pushes. Answering a question in the task also
   clears it from Decide.
+- A task's question stays up to date while it waits. When its pull request
+  changes, such as when you request the reviewers it asks about, Shifting checks
+  the question again and shows **Checking what changed**. The card then stays,
+  asks something new, or leaves. If you answer before that check, nothing is sent
+  yet: the card says what changed, and **Send anyway** sends your answer. A
+  card also leaves when its pull request merges or its failed checks pass.
+  **Updates → Finished** says why each one left, such as **No longer needed: the
+  pull request was merged**. Open that line and choose **Ask me anyway** to
+  bring the card back.
 - Between requests, go to **Updates → Decision history** and select an open
   pull request or task for its activity. For a task you can also see its plans,
   commands and file changes.

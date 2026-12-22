@@ -2102,7 +2102,7 @@ export type AgendaAction = 'start' | 'review' | 're_review' | 'reply' | 'merge' 
 /** Why a pick is on Today: someone asked, the user's own work is close to done, their busiest area, or a small step next door. */
 export type PickReason = 'asked' | 'unfinished' | 'focus' | 'explore';
 
-/** A decision made on Home, kept a day; `detail` is what this Mac's own row wrote, a phone's has none. */
+/** A decision made on Home, or a card Shifting took back because it was no longer needed, kept a day; `detail` is what this Mac's own row wrote. */
 export type HomeDecisionDto = {
   id: string;
   card: string;
@@ -2113,7 +2113,7 @@ export type HomeDecisionDto = {
   key: string;
   options: string[];
   chosen: number | null;
-  source: 'MAC' | 'PHONE';
+  source: 'MAC' | 'PHONE' | 'APP';
   failed: string | null;
   detail: string | null;
   at: string;
@@ -3569,8 +3569,13 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   /** Sends the user's words straight to the task a report named, with no model between; the conversation keeps the receipt. */
   askAssistantResult: (target: AgendaTargetDto, sourceTurnId: string, question: string) => Promise<TaskDiscussionDto>;
   replyFromAssistant: (conversationId: string, itemId: string, text: string, key: string) => Promise<{ itemId: string }>;
-  /** The user's own words to the task a result card names, from its button or reply box; the card keeps the receipt. */
-  sendWordsToTask: (taskId: string, text: string, key: string) => Promise<{ queued: boolean }>;
+  /**
+   * The user's own words to the task a result card names, from its button or reply box; the card keeps the receipt. `asked` names the read
+   * behind the question they answer: when its pull request moved since, nothing is sent and `moved` says what changed.
+   */
+  sendWordsToTask: (taskId: string, text: string, key: string, asked?: string) => Promise<{ queued: boolean; moved?: string | null }>;
+  /** Brings back a card Shifting took off Home; false when its task has moved on. */
+  askAnyway: (card: string) => Promise<{ shown: boolean }>;
   /** What each result card decides from, read from what Shifting stores; parse it with parseDigests. */
   readNoticeDigests: (notices: DigestRequest[]) => Promise<unknown>;
   getAssistantPermissions: () => Promise<AssistantPermissionsDto>;

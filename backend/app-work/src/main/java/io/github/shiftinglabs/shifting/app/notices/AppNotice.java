@@ -48,14 +48,15 @@ public record AppNotice(
         Optional<RuleRun> ruleRun,
         AssistantReport.Delivery delivery,
         String deliveryReason,
-        Optional<AssistantReport> report)
+        Optional<AssistantReport> report,
+        Optional<Check> check)
 {
     public AppNotice(String id, Kind kind, String taskId, String workspaceId, Optional<String> turnId, Optional<String> reviewId, String title,
             Optional<String> pullRequest, Optional<String> pullRequestTitle, Optional<String> branch, Optional<Changes> changes, String message,
             String repository, String laneId, Optional<String> workItemId, Instant occurredAt, Optional<Instant> expiresAt, Optional<RuleRun> ruleRun)
     {
         this(id, kind, taskId, workspaceId, turnId, reviewId, title, pullRequest, pullRequestTitle, branch, changes, message, repository, laneId, workItemId,
-                occurredAt, expiresAt, ruleRun, AssistantReport.deliveryFor(state(kind)), AssistantReport.reasonFor(state(kind)), Optional.empty());
+                occurredAt, expiresAt, ruleRun, AssistantReport.deliveryFor(state(kind)), AssistantReport.reasonFor(state(kind)), Optional.empty(), Optional.empty());
     }
 
     public AppNotice(String id, Kind kind, String taskId, String workspaceId, Optional<String> turnId, Optional<String> reviewId, String title,
@@ -74,25 +75,31 @@ public record AppNotice(
     public AppNotice withRuleRun(RuleRun run)
     {
         return new AppNotice(id, kind, taskId, workspaceId, turnId, reviewId, title, pullRequest, pullRequestTitle, branch, changes, message, repository, laneId,
-                workItemId, occurredAt, expiresAt, Optional.of(run), delivery, deliveryReason, report);
+                workItemId, occurredAt, expiresAt, Optional.of(run), delivery, deliveryReason, report, check);
     }
 
     public AppNotice withMessage(String summary)
     {
         return new AppNotice(id, kind, taskId, workspaceId, turnId, reviewId, title, pullRequest, pullRequestTitle, branch, changes, summary, repository, laneId,
-                workItemId, occurredAt, expiresAt, ruleRun, delivery, deliveryReason, report);
+                workItemId, occurredAt, expiresAt, ruleRun, delivery, deliveryReason, report, check);
     }
 
     public AppNotice withReport(AssistantReport value)
     {
         return new AppNotice(id, kind, taskId, workspaceId, turnId, reviewId, title, pullRequest, pullRequestTitle, branch, changes, message, repository, laneId,
-                workItemId, occurredAt, expiresAt, ruleRun, value.delivery(), value.deliveryReason(), Optional.of(value));
+                workItemId, occurredAt, expiresAt, ruleRun, value.delivery(), value.deliveryReason(), Optional.of(value), check);
     }
 
     public AppNotice delivered(AssistantReport.Delivery value, String reason)
     {
         return new AppNotice(id, kind, taskId, workspaceId, turnId, reviewId, title, pullRequest, pullRequestTitle, branch, changes, message, repository, laneId,
-                workItemId, occurredAt, expiresAt, ruleRun, value, reason, report.map(item -> item.delivered(value, reason)));
+                workItemId, occurredAt, expiresAt, ruleRun, value, reason, report.map(item -> item.delivered(value, reason)), check);
+    }
+
+    public AppNotice standingOn(Check value)
+    {
+        return new AppNotice(id, kind, taskId, workspaceId, turnId, reviewId, title, pullRequest, pullRequestTitle, branch, changes, message, repository, laneId,
+                workItemId, occurredAt, expiresAt, ruleRun, delivery, deliveryReason, report, Optional.of(value));
     }
 
     public static AssistantReport.State state(Kind kind)
@@ -119,6 +126,14 @@ public record AppNotice(
         CI_ATTENTION,
         NEXT_WORK
     }
+
+    /**
+     * What a waiting question was asked on.
+     *
+     * @param read the read the card stands on; an answer names it, so one given to a question that moved since is not sent unseen
+     * @param running whether the question is being checked again, since its pull request moved
+     */
+    public record Check(String read, boolean running) {}
 
     /** Counts for the latest review run; {@code update} marks a run that covers only changes since the prior review. */
     public record Changes(boolean update, int commits, int files, long additions, long deletions) {}

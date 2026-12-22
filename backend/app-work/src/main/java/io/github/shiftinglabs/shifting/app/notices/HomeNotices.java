@@ -49,6 +49,10 @@ public class HomeNotices
     static final String EARLIER_PHONE_CLEARED = "companion.home.hidden:";
     // Clearing a quiet notice must not hide a later serious one with the same id.
     static final String PASSIVE = "passive:";
+    // A card the user asked for again after a check took it back: nothing takes it back twice.
+    static final String WANTED = "home.wanted:";
+    // Stands where a clear names its phone card, so a card the app took back can be told from one the user cleared.
+    private static final String TAKEN_BACK = "taken-back";
     private static final Duration RECENT = Duration.ofHours(24);
     private static final int RECENT_KEPT = 50;
     // A mark whose notice is gone, or a card mark, goes after this long; a card's source is retained for at most a week.
@@ -137,6 +141,30 @@ public class HomeNotices
             }
         }
         revision.incrementAndGet();
+    }
+
+    /** Takes back a card that a check found the user is no longer needed for. It leaves as a cleared one does. */
+    public void takeBack(String id)
+    {
+        clear(id, Optional.of(TAKEN_BACK));
+    }
+
+    public boolean takenBack(String id)
+    {
+        return settings.get(CLEARED + id).filter(value -> value.lines().skip(1).anyMatch(TAKEN_BACK::equals)).isPresent();
+    }
+
+    /** Brings back a card a check took back, for good. */
+    public void want(String id)
+    {
+        settings.keys(WANTED).stream().filter(key -> at(key) < clock.millis() - KEPT.toMillis()).forEach(settings::delete);
+        settings.put(WANTED + id, Long.toString(clock.millis()));
+        restore(id);
+    }
+
+    public boolean wanted(String id)
+    {
+        return settings.get(WANTED + id).isPresent();
     }
 
     static List<AppNotice> listed(List<AppNotice> alerts, Set<String> cleared, Instant now)

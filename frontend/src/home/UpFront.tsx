@@ -38,6 +38,7 @@ import type {
   WaitingDto,
 } from '../types';
 import { pollVisible } from '../ide/pollVisible';
+import { useAsyncAction } from '../useAsyncAction';
 import { useNow } from '../useNow';
 import { isOwnWork, type WorkItem } from './work';
 import type { AttentionItem } from './attention';
@@ -325,6 +326,8 @@ type FinishedDecision = Pick<Held, 'pending' | 'done' | 'verdict' | 'by' | 'opti
   tone: 'success' | 'muted' | 'link' | 'danger';
   at: number;
   failed: string | null;
+  /** The card Shifting took back by itself, which the user can still ask for. */
+  left?: string;
 };
 
 /** What this Mac's row keeps beside the shared log's fields, so it reads the same when it opens. */
@@ -343,11 +346,14 @@ function rowDetail(value: string | null): RowDetail | null {
 
 const TONES: Record<HomeDecisionDto['tone'], FinishedDecision['tone']> = { success: 'success', danger: 'danger', neutral: 'muted', info: 'link' };
 
+const BY: Record<HomeDecisionDto['source'], string> = { MAC: 'on this Mac', PHONE: 'from iPhone', APP: 'checked by Shifting' };
+
 function finishedOf(row: HomeDecisionDto): FinishedDecision {
   const detail = rowDetail(row.detail);
   return { key: row.id, itemKey: row.key, pending: detail?.pending ?? row.outcome, done: row.outcome, tone: TONES[row.tone], verdict: row.verdict,
-    by: detail?.by ?? (row.source === 'PHONE' ? 'from iPhone' : 'on this Mac'), options: row.options.length > 0 ? row.options : undefined, chosen: row.chosen ?? undefined,
-    recommended: detail?.recommended ?? undefined, refs: detail?.refs, at: Date.parse(row.at), failed: row.failed };
+    by: detail?.by ?? BY[row.source], options: row.options.length > 0 ? row.options : undefined, chosen: row.chosen ?? undefined,
+    recommended: detail?.recommended ?? undefined, refs: detail?.refs, at: Date.parse(row.at), failed: row.failed,
+    left: row.source === 'APP' ? row.card : undefined };
 }
 
 function submittedReviewRows(cards: WaitingCard[], now: number): FinishedDecision[] {
@@ -379,7 +385,7 @@ const DECISIONS_EVENT = 'shifting:home-decisions';
 function useRecordDecisions(holds: Held[]): void {
   const logged = useRef(new Set<string>());
   useEffect(() => {
-    const ran = holds.filter(each => (each.phase === 'done' || each.phase === 'failed') && !logged.current.has(`${each.key}:${each.at}`));
+    const ran = holds.filter(each => (each.phase === 'done' || each.phase === 'failed' && each.stopped !== true) && !logged.current.has(`${each.key}:${each.at}`));
     if (ran.length === 0) return;
     ran.forEach(each => logged.current.add(`${each.key}:${each.at}`));
     void Promise.allSettled(ran.map(each => window.bridge.recordHomeDecision({
@@ -598,7 +604,7 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
   const isPartOf = (card: QueueCard, key: string) => key.startsWith(`${card.key}:`);
   const failedOf = (key: string) => {
     const held = holds.find(each => (each.key === key || each.key.startsWith(`${key}:`)) && each.phase === 'failed');
-    return held === undefined ? undefined : `Couldn’t finish “${held.pending.replace(/…$/, '')}”${held.error === null ? '.' : `: ${held.error}`}`;
+    return held === undefined ? undefined : held.stopped === true && held.error !== null ? held.error : `Couldn’t finish “${held.pending.replace(/…$/, '')}”${held.error === null ? '.' : `: ${held.error}`}`;
   };
   // Unknown until the first reads answer: what waits then is not news. People's asks and the user's own pull requests come with the
   // agenda, which answers after the notices, so the window waits for it too or the app's first open counts them down from Today.
@@ -1055,7 +1061,7 @@ function HeldRow({ held, onToggle }: { held: Held; onToggle: () => void }) {
         title={waiting ? undefined : held.open ? 'Fold' : 'See what you chose and what it links to'}>
         <Icon size={14} className={`upfront-held__icon${failed ? ' is-danger' : waiting ? '' : ` is-${held.tone ?? 'success'}`}`} aria-hidden="true" />
         <span className="upfront-held__outcome" title={failed ? held.error ?? undefined : waiting ? held.pending : held.done}>
-          {failed ? `Couldn’t finish: ${held.pending.replace(/…$/, '')}` : waiting ? held.pending : held.done}
+          {failed ? held.stopped === true ? held.error : `Couldn’t finish: ${held.pending.replace(/…$/, '')}` : waiting ? held.pending : held.done}
         </span>
         <span className="upfront-held__verdict">{held.verdict}</span>
         <span className="upfront-held__key">{held.itemKey}</span>
@@ -1073,8 +1079,8 @@ function HeldRow({ held, onToggle }: { held: Held; onToggle: () => void }) {
 }
 
 /** What an action answered: the question, the options with the one chosen, who asked, and what it links to. */
-function HeldDetail({ verdict, options, chosen, recommended, by, refs }: {
-  verdict: string; options?: string[]; chosen?: number; recommended?: number; by: string; refs: RefItem[];
+function HeldDetail({ verdict, options, chosen, recommended, by, refs, children }: {
+  verdict: string; options?: string[]; chosen?: number; recommended?: number; by: string; refs: RefItem[]; children?: ReactNode;
 }) {
   return (
     <div className="upfront-detail">
@@ -1093,8 +1099,21 @@ function HeldDetail({ verdict, options, chosen, recommended, by, refs }: {
       )}
       <span className="upfront-detail__by">{by}</span>
       <RefChips refs={refs} onOpen={openRef} />
+      {children}
     </div>
   );
+}
+
+/** Brings back a card Shifting took off Home as no longer needed, and stops checking it. */
+function AskAnyway({ card }: { card: string }) {
+  const { busy, error, run } = useAsyncAction();
+  return <div>
+    <Button variant="outline" size="sm" type="button" className="upfront-button" disabled={busy} title="Put this question back in Decide" onClick={() => void run(async () => {
+      if (!(await window.bridge.askAnyway(card)).shown) throw new Error('Its task has moved on, so there is nothing left to answer.');
+      window.dispatchEvent(new Event(DECISIONS_EVENT));
+    })}><RotateCcw size={14} aria-hidden="true" />Ask me anyway</Button>
+    {error !== null && <p className="upfront-detail__by" role="alert">{error}</p>}
+  </div>;
 }
 
 /** A new decision while Today is open: it waits ten seconds before Decide takes over, or the user stays or goes now. */
@@ -1888,7 +1907,7 @@ function Finished({ picks, decisions, assistant, now }: { picks: AgendaItemDto[]
               {open.has(row.key) ? <ChevronUp size={14} aria-hidden="true" /> : <ChevronDown size={14} aria-hidden="true" />}
             </button>
             {open.has(row.key) && <HeldDetail verdict={row.verdict} options={row.options} chosen={row.chosen} recommended={row.recommended} by={[row.failed ?? row.done, row.by].join(' · ')}
-              refs={row.refs ?? []} />}
+              refs={row.refs ?? []}>{row.left !== undefined && <AskAnyway card={row.left} />}</HeldDetail>}
           </div>
         ))}
       </div>

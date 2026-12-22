@@ -47,4 +47,18 @@ class TestSqliteHomeDecisionStore
         store.deleteBefore(MONDAY.plusSeconds(30));
         assertThat(store.listAfter(MONDAY.minusSeconds(1))).containsExactly(mac);
     }
+
+    @Test
+    void forgetsTheReceiptOfACardTheUserAskedForAnyway()
+    {
+        HomeDecision left = new HomeDecision("left:question:t-1", "question:t-1", "No longer needed: the pull request was merged", Optional.empty(), "neutral",
+                "Who should review it?", "repo#41", ImmutableList.of("sam", "riley"), Optional.empty(), HomeDecision.Source.APP, Optional.empty(), Optional.empty(), MONDAY);
+        store.save(left);
+        assertThat(store.listAfter(MONDAY.minusSeconds(1))).containsExactly(left);
+
+        store.delete(left.id());
+        store.delete(left.id());
+
+        assertThat(store.listAfter(MONDAY.minusSeconds(1))).isEmpty();
+    }
 }

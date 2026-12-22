@@ -49,6 +49,9 @@ public interface AssistantFollowStore
      */
     Optional<AssistantAssessment> result(String taskId, String noticeId, String sourceLine);
 
+    /** Every retained job about this task, thrown-away reads included. */
+    List<AssistantAssessment> assessments(String taskId);
+
     /** Quiet automatic permission receipts retained after the event cursor has advanced. */
     List<AssistantAssessment> ruleReceipts(Optional<String> conversationId, String taskId);
 }

@@ -318,6 +318,12 @@ public class CompanionHomeReader
         return shown;
     }
 
+    /** Whether this card's question is being read again, since its pull request moved after it was asked. */
+    boolean checking(String id)
+    {
+        return notices.listed().stream().anyMatch(notice -> id.equals("notice:" + notice.id()) && notice.check().filter(AppNotice.Check::running).isPresent());
+    }
+
     /** Keeps a card off Home, or brings it back; a notice's card is cleared as its notice, so the Mac's window drops it too. */
     void setHidden(String id, boolean hidden)
     {
@@ -1579,7 +1585,7 @@ public class CompanionHomeReader
 
     private static String where(HomeDecision.Source source)
     {
-        return source == HomeDecision.Source.MAC ? "mac" : "phone";
+        return source == HomeDecision.Source.PHONE ? "phone" : "mac";
     }
 
     /** Got it on a pick, as the Mac's own: quiet until something newer happens on it. */

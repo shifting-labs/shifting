@@ -257,7 +257,18 @@ public class AppNoticeService
                     Optional.empty(), Optional.empty(), lineExcerpt("Timed out: " + question(missed.detail()), 280), workspace.monitoredRepository().fullName(),
                     missed.laneId(), Optional.empty(), missed.at(), Optional.empty())));
         }
-        return alerts.build().stream().map(AppNoticeService::reported).collect(ImmutableList.toImmutableList());
+        return alerts.build().stream().map(AppNoticeService::reported).map(this::standing).collect(ImmutableList.toImmutableList());
+    }
+
+    /** A turn's question names the read it stands on, and says when it is being read again. */
+    private AppNotice standing(AppNotice notice)
+    {
+        if (!notice.id().startsWith(WaitingCards.QUESTION)) {
+            return notice;
+        }
+        List<AssistantAssessment> jobs = follows.assessments(notice.taskId());
+        boolean running = jobs.stream().anyMatch(job -> job.state() == AssistantAssessment.State.QUEUED && job.interpret() && !job.requested() && WaitingCards.about(job, notice));
+        return WaitingCards.basis(jobs, notice).map(read -> notice.standingOn(new AppNotice.Check(read.id(), running))).orElse(notice);
     }
 
     /** The task notices as alerts give them, without the rule and Artifacts cards the Mac also lists. */

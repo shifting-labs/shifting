@@ -35,6 +35,8 @@ export type AppNotice = {
   workItemId?: string;
   /** When the agent stops waiting for a pending approval or question card. */
   expiresAt?: string;
+  /** What a turn's question was asked on: the read an answer names, and whether it is being checked again since its pull request moved. */
+  check?: { read: string; running: boolean } | null;
 };
 /** Latest review run counts; `update` marks a run that covers only changes since the prior review. */
 export type NoticeChanges = { update: boolean; commits: number; files: number; additions: number; deletions: number };

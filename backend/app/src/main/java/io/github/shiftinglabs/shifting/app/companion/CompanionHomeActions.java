@@ -212,8 +212,12 @@ public class CompanionHomeActions
                 decide(value, authorize);
                 yield Optional.empty();
             }
-            case Words value -> Optional.of(words.apply(new ContinueTask(value.workspaceId(), value.taskId(),
-                    checked(() -> tasks.find(TaskId.valueOf(value.taskId())).orElseThrow(), "That task is no longer available").version(), value.text().orElseThrow())));
+            case Words value -> {
+                // The phone cannot show what moved, so its answer waits for the check that will say whether the question still stands.
+                require(!home.checking(action.card()), "Shifting is checking what changed. Try again in a moment");
+                yield Optional.of(words.apply(new ContinueTask(value.workspaceId(), value.taskId(),
+                        checked(() -> tasks.find(TaskId.valueOf(value.taskId())).orElseThrow(), "That task is no longer available").version(), value.text().orElseThrow())));
+            }
             case StopTurn value -> {
                 stop(value.taskId(), value.turnId(), authorize);
                 yield Optional.empty();

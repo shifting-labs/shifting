@@ -140,6 +140,13 @@ public class SqliteAssistantFollowStore
 
     @Override
     @Transactional(readOnly = true)
+    public List<AssistantAssessment> assessments(String taskId)
+    {
+        return assessments.findByTaskId(taskId).stream().map(AssistantAssessmentEntity::toDomain).collect(toImmutableList());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<AssistantAssessment> ruleReceipts(Optional<String> conversationId, String taskId)
     {
         return assessments.findByConversationIdAndTaskIdAndRuleReceiptTrue(conversationId.orElse(""), taskId).stream().map(AssistantAssessmentEntity::toDomain)

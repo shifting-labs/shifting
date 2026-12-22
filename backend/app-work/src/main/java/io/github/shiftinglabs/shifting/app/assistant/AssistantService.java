@@ -817,6 +817,22 @@ public class AssistantService
         return actions.send(task, text, key);
     }
 
+    /**
+     * What moved since the question the user's answer is for was read; empty when the answer still meets it.
+     *
+     * @param asked the read the user's card showed
+     */
+    public Optional<String> moved(String asked)
+    {
+        return following.moved(asked);
+    }
+
+    /** Brings back a card a check took off Home, and stops checking it; whether it is there again, as its task may have moved on. */
+    public boolean askAnyway(String card)
+    {
+        return following.askAnyway(card);
+    }
+
     private void checkEnabled()
     {
         if (!setup.preferences().assistantEnabled()) {

@@ -253,6 +253,10 @@ class TestCompanionHomeActions
         assertThat(outcome.result().workspaceId()).contains("workspace");
         run("notice:question:" + TURN, "answer", Optional.of("Rebase after the release"));
         assertThat(sent.get().text()).isEqualTo("Rebase after the release");
+        when(home.checking("notice:question:" + TURN)).thenReturn(true);
+        assertThatThrownBy(() -> run("notice:question:" + TURN, "choice.0", Optional.empty())).isInstanceOf(CompanionCommandExecutor.Refused.class)
+                .hasMessage("Shifting is checking what changed. Try again in a moment");
+        assertThat(sent.get().text()).isEqualTo("Rebase after the release");
     }
 
     @Test

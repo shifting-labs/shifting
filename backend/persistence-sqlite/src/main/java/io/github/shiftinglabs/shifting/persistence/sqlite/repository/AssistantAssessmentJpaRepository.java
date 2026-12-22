@@ -25,6 +25,8 @@ public interface AssistantAssessmentJpaRepository
 
     void deleteByConversationIdIn(List<String> conversationIds);
 
+    List<AssistantAssessmentEntity> findByTaskId(String taskId);
+
     List<AssistantAssessmentEntity> findByTaskIdAndNoticeId(String taskId, String noticeId);
 
     List<AssistantAssessmentEntity> findByConversationIdAndTaskIdAndRuleReceiptTrue(String conversationId, String taskId);

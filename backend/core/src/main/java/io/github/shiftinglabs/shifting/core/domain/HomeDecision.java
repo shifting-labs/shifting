@@ -24,7 +24,8 @@ import static io.github.shiftinglabs.shifting.core.domain.Checks.checkText;
 import static java.util.Objects.requireNonNull;
 
 /**
- * One decision the user made on a Home card, on this Mac or a paired phone, kept a day so both Finished tabs list it.
+ * One decision the user made on a Home card, on this Mac or a paired phone, or a card the app itself took back because it was no longer
+ * needed, kept a day so both Finished tabs list it.
  *
  * @param card the card's key on the device that decided
  * @param outcome what happened, in the past tense, such as "Approved"
@@ -60,6 +61,8 @@ public record HomeDecision(String id, String card, String outcome, Optional<Stri
 
     public enum Source
     {
-        MAC, PHONE
+        MAC, PHONE,
+        /** The app took the card back; the user did not decide it. */
+        APP
     }
 }

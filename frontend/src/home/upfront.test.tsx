@@ -266,6 +266,8 @@ describe('The whole queue', () => {
     const [failure] = receiptEvent({ ...held, phase: 'failed', error: 'Offline', doneAt: held.at + 5000 });
     expect(failure.text).toContain('Offline');
     expect(failure.label).toBe('Action failed');
+    // An answer held back before it was sent decided nothing.
+    expect(receiptEvent({ ...held, phase: 'failed', error: 'It changed', stopped: true, doneAt: held.at + 5000 })).toEqual([]);
   });
 
   it('leaves a review new commits outdated on someone else\'s pull request to the agenda\'s ask', () => {

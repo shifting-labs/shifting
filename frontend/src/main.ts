@@ -2325,8 +2325,10 @@ function registerIpc(): void {
     backendJson(`${backendBase()}/api/assistant/result-discussions`, jsonInit('POST', { target, sourceTurnId, question }, agentHeaders())));
   ipcMain.handle('assistant:reply', (_event, conversationId: unknown, itemId: unknown, text: unknown, key: unknown) =>
     backendJson(`${backendBase()}/api/assistant/replies`, jsonInit('POST', { conversationId, itemId, text, key }, agentHeaders())));
-  ipcMain.handle('assistant:task-words', (_event, taskId: unknown, text: unknown, key: unknown) =>
-    backendJson(`${backendBase()}/api/assistant/task-words`, jsonInit('POST', { taskId, text, key }, agentHeaders())));
+  ipcMain.handle('assistant:task-words', (_event, taskId: unknown, text: unknown, key: unknown, asked: unknown) =>
+    backendJson(`${backendBase()}/api/assistant/task-words`, jsonInit('POST', { taskId, text, key, asked: typeof asked === 'string' ? asked : null }, agentHeaders())));
+  ipcMain.handle('assistant:ask-anyway', (_event, card: unknown) =>
+    backendJson(`${backendBase()}/api/assistant/cards/ask-anyway`, jsonInit('POST', { card }, agentHeaders())));
   ipcMain.handle('notices:digests', (_event, notices: unknown) =>
     backendJson(`${backendBase()}/agent/notices/digests`, jsonInit('POST', Array.isArray(notices) ? notices : [], agentHeaders())));
   ipcMain.handle('settings:assistant', () => backendJson(`${backendBase()}/api/settings/assistant`, { headers: agentHeaders() }));
