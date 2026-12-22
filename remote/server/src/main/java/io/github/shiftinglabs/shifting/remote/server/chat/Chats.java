@@ -27,10 +27,13 @@ import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame.Delete;
 import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame.Edit;
 import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame.Find;
 import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame.Found;
+import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame.FromServer;
 import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame.Hide;
 import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame.Mute;
+import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame.OfGroups;
 import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame.Older;
 import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame.Person;
+import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame.Posted;
 import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame.Privacy;
 import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame.React;
 import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame.Read;
@@ -47,7 +50,6 @@ import io.github.shiftinglabs.shifting.remote.server.chat.entity.ChatFriendEntit
 import io.github.shiftinglabs.shifting.remote.server.chat.entity.ChatMemberEntity;
 import io.github.shiftinglabs.shifting.remote.server.chat.entity.ChatMessageEntity;
 import io.github.shiftinglabs.shifting.remote.server.chat.entity.ChatPersonEntity;
-import io.github.shiftinglabs.shifting.remote.server.chat.entity.ChatReactionEntity;
 import io.github.shiftinglabs.shifting.remote.server.chat.entity.ChatRequestEntity;
 import io.github.shiftinglabs.shifting.remote.server.chat.repository.ChatBlockRepository;
 import io.github.shiftinglabs.shifting.remote.server.chat.repository.ChatConversationRepository;
@@ -65,16 +67,12 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.util.Comparator;
-import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
@@ -89,7 +87,7 @@ import static java.util.Objects.requireNonNull;
 
 /**
  * Chat between the people on this server, by the GitHub users their admins named: friend requests, friends, blocks, each person's
- * settings, and their direct conversations. The server reads and keeps all of it, unlike envelopes. Someone without a GitHub user
+ * settings, their direct conversations, and their {@link ChatGroups groups}. The server reads and keeps all of it, unlike envelopes. Someone without a GitHub user
  * here has no chat.
  *
  * <p>A first message to someone who isn't a friend opens a request: it waits under their Requests, and its sender can't write more
@@ -109,7 +107,6 @@ public class Chats
     private static final long DAY = 24 * 3_600_000L;
     /** What its sender sees as waiting: anything but accepted or cancelled. */
     private static final Set<ChatRequestEntity.State> PENDING = ImmutableSet.of(WAITING, DECLINED, DROPPED);
-    private static final String ONLY_THE_SERVER = "Only the server says this";
 
     private final AccountRepository accounts;
     private final ChatPersonRepository people;
@@ -120,10 +117,13 @@ public class Chats
     private final ChatMemberRepository members;
     private final ChatMessageRepository messages;
     private final ChatReactionRepository reactions;
+    private final ChatMessages talk;
+    private final ChatGroups groups;
     private final Clock clock;
 
     public Chats(AccountRepository accounts, ChatPersonRepository people, ChatFriendRepository friends, ChatRequestRepository requests, ChatBlockRepository blocks,
-            ChatConversationRepository conversations, ChatMemberRepository members, ChatMessageRepository messages, ChatReactionRepository reactions, Clock clock)
+            ChatConversationRepository conversations, ChatMemberRepository members, ChatMessageRepository messages, ChatReactionRepository reactions, ChatMessages talk,
+            ChatGroups groups, Clock clock)
     {
         this.accounts = requireNonNull(accounts, "accounts is null");
         this.people = requireNonNull(people, "people is null");
@@ -134,6 +134,8 @@ public class Chats
         this.members = requireNonNull(members, "members is null");
         this.messages = requireNonNull(messages, "messages is null");
         this.reactions = requireNonNull(reactions, "reactions is null");
+        this.talk = requireNonNull(talk, "talk is null");
+        this.groups = requireNonNull(groups, "groups is null");
         this.clock = requireNonNull(clock, "clock is null");
     }
 
@@ -161,8 +163,8 @@ public class Chats
         }
     }
 
-    /** A new message for a person's phones: who sent it, where, and its text unless they hide it. */
-    public record Alert(String accountId, UUID conversation, UUID message, String from, Optional<String> text)
+    /** A new message for a person's phones: who sent it, where, in which group, and its text unless they hide it. */
+    public record Alert(String accountId, UUID conversation, UUID message, String from, Optional<String> group, Optional<String> text)
     {
         public Alert
         {
@@ -170,6 +172,7 @@ public class Chats
             requireNonNull(conversation, "conversation is null");
             requireNonNull(message, "message is null");
             requireNonNull(from, "from is null");
+            requireNonNull(group, "group is null");
             requireNonNull(text, "text is null");
         }
     }
@@ -183,11 +186,12 @@ public class Chats
         }
     }
 
-    private static final class Out
+    /** What a frame leads to, gathered as it's handled. */
+    static final class Out
     {
-        private final ImmutableList.Builder<ChatFrame> answers = ImmutableList.builder();
-        private final ImmutableList.Builder<Tell> tells = ImmutableList.builder();
-        private final ImmutableList.Builder<Alert> alerts = ImmutableList.builder();
+        final ImmutableList.Builder<ChatFrame> answers = ImmutableList.builder();
+        final ImmutableList.Builder<Tell> tells = ImmutableList.builder();
+        final ImmutableList.Builder<Alert> alerts = ImmutableList.builder();
         private boolean stateChanged;
 
         Handled handled()
@@ -231,6 +235,9 @@ public class Chats
             return out.handled();
         }
         long now = clock.millis();
+        if (frame instanceof Send send && resent(accountId, send, out) || groups.talk(accountId, frame, now, out)) {
+            return out.handled();
+        }
         switch (frame) {
             case Repositories repositories -> {
                 kept(accountId).repositories(repositories.repositories());
@@ -291,10 +298,7 @@ public class Chats
             }
             case Send send -> send(accountId, send, now, out);
             case Edit edit -> own(accountId, edit.id()).ifPresent(message -> change(message, () -> message.edit(edit.text(), now), out));
-            case Delete delete -> own(accountId, delete.id()).ifPresent(message -> change(message, () -> {
-                message.delete();
-                reactions.deleteByMessageId(message.getId());
-            }, out));
+            case Delete delete -> own(accountId, delete.id()).ifPresent(message -> change(message, () -> talk.delete(message), out));
             case React react -> react(accountId, react, now, out);
             case Read read -> seat(read.conversation().toString(), accountId).ifPresent(seat -> {
                 long upTo = Math.min(read.number(), seat.conversation().getMessages());
@@ -316,24 +320,28 @@ public class Chats
                 // Off its list now, so the side that hid it hears so here.
                 out.tells.add(new Tell(accountId, view(seat)));
             });
-            case CatchUp catchUp -> catchUp(accountId, catchUp, out);
+            case CatchUp catchUp -> catchUp(accountId, catchUp, now, out);
             case Older older -> seat(older.conversation().toString(), accountId).filter(seat -> status(seat) != Status.HIDDEN).ifPresent(seat -> {
                 String id = seat.conversation().getId();
-                out.answers.add(page(id, messages.before(id, accountId, older.before(), Limit.of(ChatFrame.MAX_PAGE)).reversed(), false));
+                out.answers.add(talk.page(id, messages.before(id, accountId, older.before(), Limit.of(ChatFrame.MAX_PAGE)).reversed(), false));
             });
-            case Found ignored -> throw new IllegalArgumentException(ONLY_THE_SERVER);
-            case ChatFrame.State ignored -> throw new IllegalArgumentException(ONLY_THE_SERVER);
-            case ChatFrame.Conversation ignored -> throw new IllegalArgumentException(ONLY_THE_SERVER);
-            case ChatFrame.Messages ignored -> throw new IllegalArgumentException(ONLY_THE_SERVER);
-            case ChatFrame.CaughtUp ignored -> throw new IllegalArgumentException(ONLY_THE_SERVER);
+            case OfGroups asked -> groups.handle(accountId, asked, now, out);
+            // Only a group's message has a thread, which talk() took.
+            case Posted ignored -> {}
+            case FromServer ignored -> throw new IllegalArgumentException("Only the server says this");
         }
         return out.handled();
     }
 
-    /** Takes a person off chat with their account: their settings, friendships, requests, blocks and conversations, either way. */
+    /**
+     * Takes a person off chat with their account: their settings, friendships, requests, blocks and direct conversations, either way,
+     * their place in groups, and what they wrote there.
+     */
     @Transactional
     public void forget(String accountId)
     {
+        // Its topics gone, only their direct conversations are left.
+        groups.forget(accountId, clock.millis());
         List<String> conversationIds = members.findByAccountId(accountId).stream().map(ChatMemberEntity::getConversationId).collect(toImmutableList());
         people.findById(accountId).ifPresent(people::delete);
         friends.deleteNaming(accountId);
@@ -417,20 +425,12 @@ public class Chats
     }
 
     /**
-     * A message, kept once by its ID. Writing back accepts a request and brings a hidden conversation back. It's withheld when the
+     * A message to one person. Writing back accepts a request and brings a hidden conversation back. It's withheld when the
      * other blocked the sender, or, before the other accepted, when it isn't the sender's first or the other's privacy turns it
      * away. The other's phones hear it unless it's withheld, a request, muted, or they turned direct messages off.
      */
     private void send(String accountId, Send send, long now, Out out)
     {
-        Optional<ChatMessageEntity> known = messages.findById(send.id().toString());
-        if (known.isPresent()) {
-            // A resend: its sender's devices hear it again as it stands; someone else's ID changes nothing.
-            if (known.get().getFromId().equals(accountId)) {
-                out.tells.add(new Tell(accountId, page(known.get().getConversationId(), ImmutableList.of(known.get()), false)));
-            }
-            return;
-        }
         Optional<Seat> found = send.conversation()
                 .map(conversation -> seat(conversation.toString(), accountId))
                 .orElseGet(() -> direct(accountId, send.githubId().orElseThrow(), now));
@@ -460,9 +460,18 @@ public class Chats
         tellMessage(seat, message, out);
         ChatPersonEntity them = person(otherId);
         if (!withheld && open && !seat.theirs().isMuted() && them.notifications().direct()) {
-            out.alerts.add(new Alert(otherId, UUID.fromString(conversationId), send.id(), login(accountId),
+            out.alerts.add(new Alert(otherId, UUID.fromString(conversationId), send.id(), login(accountId), Optional.empty(),
                     them.notifications().showText() ? Optional.of(preview(send.text())) : Optional.empty()));
         }
+    }
+
+    /** Whether a message is kept already: its sender's devices hear it again as it stands; someone else's ID changes nothing. */
+    private boolean resent(String accountId, Send send, Out out)
+    {
+        Optional<ChatMessageEntity> known = messages.findById(send.id().toString());
+        known.filter(message -> message.getFromId().equals(accountId))
+                .ifPresent(message -> out.tells.add(new Tell(accountId, talk.page(message.getConversationId(), ImmutableList.of(message), false))));
+        return known.isPresent();
     }
 
     /** Two people's direct conversation; the first message from one starts it, at most 30 a day each. */
@@ -473,7 +482,7 @@ public class Chats
             return Optional.empty();
         }
         String otherId = other.get().getId();
-        Optional<ChatConversationEntity> known = conversations.findByPair(ChatConversationEntity.pair(accountId, otherId));
+        Optional<ChatConversationEntity> known = conversations.findByFoundBy(ChatConversationEntity.pair(accountId, otherId));
         if (known.isPresent()) {
             return seat(known.get().getId(), accountId);
         }
@@ -500,21 +509,8 @@ public class Chats
         messages.findById(react.id().toString())
                 .filter(message -> !message.isDeleted() && (!message.isWithheld() || message.getFromId().equals(accountId)))
                 .filter(message -> seat(message.getConversationId(), accountId).filter(seat -> status(seat) == Status.OPEN).isPresent())
-                .ifPresent(message -> {
-                    String id = ChatReactionEntity.id(message.getId(), accountId);
-                    boolean same = reactions.findById(id).filter(kept -> kept.getEmoji().equals(react.emoji())).isPresent();
-                    if (react.on() == same) {
-                        return;
-                    }
-                    change(message, () -> {
-                        if (react.on()) {
-                            reactions.save(new ChatReactionEntity(message.getId(), accountId, react.emoji(), now));
-                        }
-                        else {
-                            reactions.deleteById(id);
-                        }
-                    }, out);
-                });
+                .filter(message -> talk.react(accountId, message, react, now))
+                .ifPresent(message -> change(message, () -> {}, out));
     }
 
     /** A message its sender may still change. */
@@ -535,7 +531,7 @@ public class Chats
     /** Its sender hears a message, and the other too unless it's withheld or the conversation is off their list. */
     private void tellMessage(Seat fromSender, ChatMessageEntity message, Out out)
     {
-        ChatFrame.Messages page = page(message.getConversationId(), ImmutableList.of(message), false);
+        ChatFrame.Messages page = talk.page(message.getConversationId(), ImmutableList.of(message), false);
         out.tells.add(new Tell(message.getFromId(), page));
         if (!message.isWithheld() && status(fromSender.flipped()) != Status.HIDDEN) {
             out.tells.add(new Tell(fromSender.theirs().getAccountId(), page));
@@ -555,7 +551,7 @@ public class Chats
     /** Once a friendship or block between two people changes, each hears how their direct conversation stands, if they have one. */
     private void retell(String accountId, String otherId, Out out)
     {
-        conversations.findByPair(ChatConversationEntity.pair(accountId, otherId))
+        conversations.findByFoundBy(ChatConversationEntity.pair(accountId, otherId))
                 .flatMap(conversation -> seat(conversation.getId(), accountId))
                 .ifPresent(seat -> tellViews(seat, out));
     }
@@ -564,7 +560,7 @@ public class Chats
      * Each conversation on the person's list as it stands, with what changed since the change the device holds, or the newest page
      * of one it doesn't hold or that changed too much, then that it's caught up.
      */
-    private void catchUp(String accountId, CatchUp catchUp, Out out)
+    private void catchUp(String accountId, CatchUp catchUp, long now, Out out)
     {
         Map<String, Long> seen = catchUp.seen().stream().collect(toImmutableMap(held -> held.conversation().toString(), CatchUp.Seen::change, Math::max));
         for (ChatMemberEntity member : members.findByAccountId(accountId)) {
@@ -572,20 +568,10 @@ public class Chats
             if (found.isEmpty()) {
                 continue;
             }
-            String id = member.getConversationId();
             out.answers.add(view(found.get()));
-            Optional<Long> since = Optional.ofNullable(seen.get(id));
-            List<ChatMessageEntity> changed = since.map(change -> messages.changedSince(id, accountId, change, Limit.of(ChatFrame.MAX_PAGE + 1))).orElse(ImmutableList.of());
-            if (since.isEmpty() || changed.size() > ChatFrame.MAX_PAGE) {
-                List<ChatMessageEntity> newest = messages.before(id, accountId, Long.MAX_VALUE, Limit.of(ChatFrame.MAX_PAGE));
-                if (!newest.isEmpty()) {
-                    out.answers.add(page(id, newest.reversed(), true));
-                }
-            }
-            else if (!changed.isEmpty()) {
-                out.answers.add(page(id, changed.stream().sorted(Comparator.comparingLong(ChatMessageEntity::getNumber)).collect(toImmutableList()), false));
-            }
+            talk.since(member.getConversationId(), accountId, Optional.ofNullable(seen.get(member.getConversationId()))).ifPresent(out.answers::add);
         }
+        groups.catchUp(accountId, seen, now, out);
         out.answers.add(new ChatFrame.CaughtUp());
     }
 
@@ -618,39 +604,16 @@ public class Chats
                                 .map(github -> new ChatFrame.Conversation.Member(github,
                                         member == seat.mine() || person(member.getAccountId()).privacy().receipts() ? Optional.of(member.getRead()) : Optional.empty())))
                         .collect(toImmutableList()),
+                Optional.empty(),
                 (int) messages.unread(seat.conversation().getId(), seat.mine().getAccountId(), seat.mine().getRead()),
+                0,
                 seat.mine().isMuted());
     }
 
-    /** Messages of one conversation as devices hear them, in the order given, with who sent each and who reacted how. */
-    private ChatFrame.Messages page(String conversationId, List<ChatMessageEntity> page, boolean gap)
-    {
-        Map<String, Optional<GitHubUser>> known = new HashMap<>();
-        Function<String, Optional<GitHubUser>> github = id -> known.computeIfAbsent(id, unknown -> accounts.findById(unknown).flatMap(AccountEntity::getGitHub));
-        Map<String, List<ChatReactionEntity>> reacted = reactions.findByMessageIdInOrderByAt(page.stream().map(ChatMessageEntity::getId).collect(toImmutableList())).stream()
-                .collect(Collectors.groupingBy(ChatReactionEntity::getMessageId));
-        return new ChatFrame.Messages(UUID.fromString(conversationId), page.stream()
-                .flatMap(message -> github.apply(message.getFromId()).stream().map(from -> new ChatFrame.Message(
-                        UUID.fromString(message.getId()), message.getNumber(), message.getChange(), from, message.getText(), message.getReplyTo(), message.getSentAt(),
-                        message.getEditedAt(), message.isDeleted(), reactions(reacted.getOrDefault(message.getId(), ImmutableList.of()), github))))
-                .collect(toImmutableList()), gap);
-    }
-
-    /** Reactions by emoji, in the order each was first chosen. */
-    private static List<ChatFrame.Message.Reaction> reactions(List<ChatReactionEntity> reacted, Function<String, Optional<GitHubUser>> github)
-    {
-        Map<String, ImmutableList<GitHubUser>> byEmoji = reacted.stream().collect(Collectors.groupingBy(ChatReactionEntity::getEmoji, LinkedHashMap::new,
-                Collectors.flatMapping(reaction -> github.apply(reaction.getAccountId()).stream(), toImmutableList())));
-        return byEmoji.entrySet().stream()
-                .filter(people -> !people.getValue().isEmpty())
-                .map(people -> new ChatFrame.Message.Reaction(people.getKey(), people.getValue()))
-                .collect(toImmutableList());
-    }
-
-    /** One person's side of a conversation they're in. */
+    /** One person's side of a direct conversation they're in. */
     private Optional<Seat> seat(String conversationId, String accountId)
     {
-        return conversations.findById(conversationId).flatMap(conversation -> {
+        return conversations.findById(conversationId).filter(conversation -> conversation.getGroupId().isEmpty()).flatMap(conversation -> {
             List<ChatMemberEntity> both = members.findByConversationId(conversationId);
             Optional<ChatMemberEntity> mine = both.stream().filter(member -> member.getAccountId().equals(accountId)).findFirst();
             Optional<ChatMemberEntity> theirs = both.stream().filter(member -> !member.getAccountId().equals(accountId)).findFirst();
@@ -659,7 +622,7 @@ public class Chats
     }
 
     /** What a push shows of a message: all of it, or its start. */
-    private static String preview(String text)
+    static String preview(String text)
     {
         return text.codePointCount(0, text.length()) <= PUSHED_TEXT ? text : text.substring(0, text.offsetByCodePoints(0, PUSHED_TEXT)) + "…";
     }

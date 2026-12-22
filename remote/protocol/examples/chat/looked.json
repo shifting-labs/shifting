@@ -1,0 +1,30 @@
+{
+  "frame" : {
+    "code" : "q3Vf0Zk9TnC-1xUe_LwB7A",
+    "invite" : {
+      "admins" : [
+        {
+          "id" : 1002,
+          "login" : "jane-example"
+        }
+      ],
+      "expiresAt" : 2000600000000,
+      "friends" : [
+        {
+          "id" : 1003,
+          "login" : "sam-example"
+        }
+      ],
+      "from" : {
+        "id" : 1002,
+        "login" : "jane-example"
+      },
+      "group" : "3F2504E0-4F89-41D3-9A0C-0305E82C3320",
+      "joined" : false,
+      "name" : "example/harbor",
+      "people" : 3
+    },
+    "kind" : "looked"
+  },
+  "type" : "chat"
+}

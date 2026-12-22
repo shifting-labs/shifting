@@ -14,8 +14,11 @@
 package io.github.shiftinglabs.shifting.remote.server.chat.entity;
 
 import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame;
+import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame.Message.Event;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Index;
 import jakarta.persistence.Table;
@@ -34,7 +37,8 @@ import static java.util.Objects.requireNonNull;
 @Entity
 @Table(name = "chat_message", indexes = {
         @Index(name = "ux_chat_message_number", columnList = "conversation_id, number", unique = true),
-        @Index(name = "ix_chat_message_change", columnList = "conversation_id, change_number")})
+        @Index(name = "ix_chat_message_change", columnList = "conversation_id, change_number"),
+        @Index(name = "ix_chat_message_thread", columnList = "thread, number")})
 @Getter
 public class ChatMessageEntity
 {
@@ -59,6 +63,21 @@ public class ChatMessageEntity
     @Getter(AccessLevel.NONE)
     @Column(name = "reply_to")
     private String replyTo;
+
+    /** The message whose thread it's in. */
+    @Getter(AccessLevel.NONE)
+    @Column
+    private String thread;
+
+    /** The review comment on GitHub its sender also posted it as. */
+    @Getter(AccessLevel.NONE)
+    @Column
+    private String posted;
+
+    @Getter(AccessLevel.NONE)
+    @Enumerated(EnumType.STRING)
+    @Column
+    private Event event;
 
     @Column(name = "sent_at", nullable = false)
     private long sentAt;
@@ -88,6 +107,39 @@ public class ChatMessageEntity
         this.withheld = withheld;
     }
 
+    /** What someone did to a group, in its General topic or the topic it's about. */
+    public static ChatMessageEntity event(String conversationId, long number, long change, String fromId, Event event, String text, long now)
+    {
+        ChatMessageEntity message = new ChatMessageEntity(UUID.randomUUID(), conversationId, number, change, fromId, text, Optional.empty(), now, false);
+        message.event = requireNonNull(event, "event is null");
+        return message;
+    }
+
+    public Optional<Event> getEvent()
+    {
+        return Optional.ofNullable(event);
+    }
+
+    public Optional<String> getThread()
+    {
+        return Optional.ofNullable(thread);
+    }
+
+    public void inThread(String thread)
+    {
+        this.thread = requireNonNull(thread, "thread is null");
+    }
+
+    public Optional<String> getPosted()
+    {
+        return Optional.ofNullable(posted);
+    }
+
+    public void posted(String url)
+    {
+        this.posted = requireNonNull(url, "url is null");
+    }
+
     public Optional<UUID> getReplyTo()
     {
         return Optional.ofNullable(replyTo).map(UUID::fromString);
@@ -113,6 +165,7 @@ public class ChatMessageEntity
     public void delete()
     {
         this.text = "";
+        this.posted = null;
         this.deleted = true;
     }
 }

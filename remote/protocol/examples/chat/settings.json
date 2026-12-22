@@ -3,6 +3,8 @@
     "kind" : "settings",
     "notifications" : {
       "direct" : true,
+      "groups" : false,
+      "mentions" : true,
       "showText" : false
     },
     "privacy" : {

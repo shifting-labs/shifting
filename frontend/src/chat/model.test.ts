@@ -21,11 +21,11 @@ const LEE = { id: 1005, login: 'lee-example' };
 const NOON = new Date('2026-12-22T12:00').getTime();
 const MINUTE = 60_000;
 const message = (number: number, sentAt: number, from = SAM, more: Partial<ChatMessage> = {}): ChatMessage =>
-  ({ id: `message-${number}`, number, change: number, from, text: `Message ${number}`, sentAt, deleted: false, reactions: [], ...more });
+  ({ id: `message-${number}`, number, change: number, from, text: `Message ${number}`, sentAt, deleted: false, reaches: [], reactions: [], ...more });
 const talk = (withWhom: typeof SAM, messages: ChatMessage[], more: Partial<ChatConversation> = {}): ChatConversation => ({ id: `with-${withWhom.login}`, status: 'open',
-  members: [{ github: JANE, read: 0 }, { github: withWhom }], unread: 0, muted: false, messages, whole: true, loading: false, change: 0, heard: 0, listed: true, ...more });
+  members: [{ github: JANE, read: 0 }, { github: withWhom }], unread: 0, mentions: 0, muted: false, messages, whole: true, loading: false, threads: {}, latest: 0, change: 0, heard: 0, listed: true, ...more });
 const state = (...conversations: ChatConversation[]): ChatState => ({ ...NO_CHAT, link: 'connected', conversations: Object.fromEntries(conversations.map(each => [each.id, each])),
-  people: { privacy: { messages: 'shared', requests: 'anyone', findable: true, receipts: true }, notifications: { direct: true, showText: false },
+  people: { privacy: { messages: 'shared', requests: 'anyone', findable: true, receipts: true }, notifications: { direct: true, mentions: true, groups: false, showText: false },
     friends: [{ github: SAM, shared: 2 }, { github: LEE, shared: 0 }], incoming: [], outgoing: [], blocked: [] } });
 
 it('lists chats newest first, apart from requests, and friends you have none with', () => {

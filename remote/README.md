@@ -34,7 +34,8 @@ Two parts, used together or apart:
   line open to it, the way a chat app does. Each message is sealed so only the
   device it's for can open it. The server passes it on without reading it.
   People on the same server can also chat with each other, once each turns chat
-  on; the server keeps those messages and can read them.
+  on, one to one or in groups; the server keeps those messages and can read
+  them.
 - **A task host.** The same Shifting backend that runs on your Mac, running on
   a server instead. It shows up as one more place a task can run: "Cloud host"
   beside "Studio Mac".
@@ -83,14 +84,15 @@ second. If you closed the app meanwhile, you get a notification.
 
 Nothing leaves your Mac until you turn a remote feature on. Each one shows what
 it moves before it moves anything, and turning it off deletes what moved. Chat is
-the exception: its messages stay with the people you wrote to, until you delete
-them or an admin removes your account.
+the exception: its messages stay with the people you wrote to, until you, or an
+admin of the group they're in, delete them, or the server's admin removes your
+account.
 
 | What you turn on | Where tasks run | What leaves your Mac | Who can read it |
 | --- | --- | --- | --- |
 | Nothing | your Mac | calls to GitHub and your model providers, and your private iCloud | you, and those services |
 | Messages through a server | your Mac | sealed messages, with device IDs, times and sizes, and which ones are status or notifications; when the Mac goes to sleep; your email, your GitHub username as an admin named it, and the Mac's name; your iPhone's push token, and a token for each Live Activity it shows, with that activity's phase, step count and start time | the server can't read messages; it sees who talks to whom, keeps a message, sealed, on its disk for up to a day until its device takes it, and keeps the push token a week after your iPhone last connects, and a Live Activity's token until it ends, 12 hours at most |
-| Chat with people on the server | your Mac | your chat messages, reactions and read marks; your friends, requests and the people you block; the names of the GitHub repositories you follow in Shifting, from which it counts how many you share with someone | whoever runs the server, which keeps them, not sealed; the people you write to; others on the server see your GitHub username and how many repositories you share, unless you turn that off |
+| Chat with people on the server | your Mac | your chat messages, reactions and read marks; your friends, requests and the people you block; your groups and their topics; the names of the GitHub repositories you follow in Shifting, from which it counts how many you share with someone | whoever runs the server, which keeps them, not sealed; the people you write to, and everyone in a group, also who joins later; others on the server see your GitHub username and how many repositories you share, unless you turn that off |
 | Tasks on a server | the server, for the repositories you pick | those repositories' code; the tasks' prompts, steps and results; agent sign-ins; a GitHub token | whoever runs the server |
 | Work on your Cloud host | the server, for everything | everything the app works on; the computer keeps only its keys and settings | whoever runs the server |
 

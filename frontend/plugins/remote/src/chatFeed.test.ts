@@ -19,11 +19,11 @@ const TALK = '3f2504e0-4f89-41d3-9a0c-0305e82c3310';
 const WORDS = '3f2504e0-4f89-41d3-9a0c-0305e82c3399';
 const JANE = { id: 1002, login: 'jane-example' };
 const SAM = { id: 1003, login: 'sam-example' };
-const people = { kind: 'state', privacy: { messages: 'shared', requests: 'anyone', findable: true, receipts: true }, notifications: { direct: true, showText: true },
+const people = { kind: 'state', privacy: { messages: 'shared', requests: 'anyone', findable: true, receipts: true }, notifications: { direct: true, mentions: true, groups: false, showText: true },
   friends: [], incoming: [], outgoing: [], blocked: [] };
-const talk = (more: object = {}) => ({ kind: 'conversation', id: TALK, status: 'open', members: [{ github: JANE, read: 0 }, { github: SAM, read: 0 }], unread: 1, muted: false, ...more });
+const talk = (more: object = {}) => ({ kind: 'conversation', id: TALK, status: 'open', members: [{ github: JANE, read: 0 }, { github: SAM, read: 0 }], unread: 1, mentions: 0, muted: false, ...more });
 const messages = (number: number, from = SAM, more: object = {}) => ({ kind: 'messages', conversation: TALK, gap: false,
-  messages: [{ id: `3f2504e0-4f89-41d3-9a0c-${String(number).padStart(12, '0')}`, number, change: number, from, text: `Message ${number} 👋`, sentAt: 1, deleted: false, reactions: [], ...more }] });
+  messages: [{ id: `3f2504e0-4f89-41d3-9a0c-${String(number).padStart(12, '0')}`, number, change: number, from, text: `Message ${number} 👋`, reaches: [], sentAt: 1, deleted: false, reactions: [], ...more }] });
 
 /** A helper that hands chat over as the real one does: what waits as bytes, a few at a time, so frames and characters are cut anywhere. */
 function connect() {
@@ -114,13 +114,32 @@ it('notifies of new messages only, and as the person set it', async () => {
   expect(notify.mock.calls).toEqual([[expect.objectContaining({ number: 2 }), expect.objectContaining({ id: TALK }), true]]);
   notify.mockClear();
   await says(messages(2, SAM, { change: 3, text: 'Edited' }), messages(4, JANE), talk({ muted: true }), messages(5), talk({ status: 'request' }), messages(6),
-    talk({ members: [{ github: JANE, read: 7 }, { github: SAM }] }), messages(7), { ...people, notifications: { direct: false, showText: false } }, talk(), messages(8));
+    talk({ members: [{ github: JANE, read: 7 }, { github: SAM }] }), messages(7), { ...people, notifications: { direct: false, mentions: true, groups: true, showText: false } }, talk(), messages(8));
   expect(notify).not.toHaveBeenCalled();
   // Missed while the connection was down, it's new when it comes.
   await says(people);
   await connected('two');
   await says(talk(), messages(9), { kind: 'caughtUp' });
   expect(notify.mock.calls).toEqual([[expect.objectContaining({ number: 9 }), expect.anything(), true]]);
+  feed.close();
+});
+
+it('notifies of what reaches the person in a group, muted or not, and of the rest only when asked', async () => {
+  const { feed, notify, says, connected } = connect();
+  const GROUP = '3f2504e0-4f89-41d3-9a0c-0305e82c3320';
+  const topic = (last: number, muted = true) => talk({ members: [{ github: JANE, read: 0 }], topic: { group: GROUP, name: 'General', last }, muted });
+  await connected('one');
+  await says(people, topic(1), messages(1, SAM, { reaches: [JANE.id] }), { kind: 'caughtUp' });
+  await says(topic(2), messages(2), topic(3), messages(3, SAM, { reaches: [SAM.id] }));
+  expect(notify).not.toHaveBeenCalled();
+  await says(topic(4), messages(4, SAM, { reaches: [JANE.id], thread: WORDS }));
+  expect(notify.mock.calls.map(([message]) => message.number)).toEqual([4]);
+  // A reaction to it later says nothing new.
+  await says(messages(4, SAM, { reaches: [JANE.id], thread: WORDS, change: 5 }));
+  await says({ ...people, notifications: { direct: true, mentions: false, groups: true, showText: true } });
+  await says(topic(5), messages(5), topic(6, false), messages(6), topic(7, false), messages(7, SAM, { thread: WORDS }), topic(8, false), messages(8, SAM, { reaches: [JANE.id] }),
+    topic(9, false), messages(9, SAM, { event: 'joined' }));
+  expect(notify.mock.calls.map(([message]) => message.number)).toEqual([4, 6]);
   feed.close();
 });
 

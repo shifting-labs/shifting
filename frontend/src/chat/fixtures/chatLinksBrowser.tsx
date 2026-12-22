@@ -40,7 +40,7 @@ const PULLS: Record<number, PullRequestDetailDto> = {
           body: 'This waits as long as the server says. A bad mirror can send `Retry-After: 86400` and we hang for a day. Cap it at 30 s?' })] })] }),
 };
 const LINES = '3f2a91c0'.repeat(5);
-const say = (number: number, from: typeof KIM, minutesAgo: number, text: string): ChatMessage => ({ id: `message-${number}`, number, change: number, from, text, sentAt: NOON - minutesAgo * 60_000, deleted: false, reactions: [] });
+const say = (number: number, from: typeof KIM, minutesAgo: number, text: string): ChatMessage => ({ id: `message-${number}`, number, change: number, from, text, sentAt: NOON - minutesAgo * 60_000, deleted: false, reaches: [], reactions: [] });
 const MESSAGES = [
   say(1, KIM, 1000, `Read your retry change. Before I approve, one thing on the backoff:\n\n${REPO}/pull/482#discussion_r77`),
   say(2, DANA, 986, `Good catch. Capped at 30 s in ${REPO}/commit/${LINES}, the change is in harbor/mirror#482.`),
@@ -48,9 +48,9 @@ const MESSAGES = [
   say(4, DANA, 26, 'On it. This write-up on retry budgets is a good read first: https://example.com/posts/retry-budgets'),
   say(5, KIM, 3, `Can you look at ${REPO}/pull/491 when you get a chance? It’s the docs for private/secret#7.`),
 ];
-const STATE: ChatState = { ...NO_CHAT, link: 'connected', conversations: { talk: { id: 'talk', status: 'open', members: [{ github: DANA, read: 5 }, { github: KIM, read: 5 }], unread: 0, muted: false,
-  messages: MESSAGES, whole: true, loading: false, change: 0, heard: 0, listed: true } },
-people: { privacy: { messages: 'shared', requests: 'anyone', findable: true, receipts: true }, notifications: { direct: true, showText: false }, friends: [{ github: KIM, shared: 3 }, { github: LEE, shared: 1 }],
+const STATE: ChatState = { ...NO_CHAT, link: 'connected', conversations: { talk: { id: 'talk', status: 'open', members: [{ github: DANA, read: 5 }, { github: KIM, read: 5 }], unread: 0, mentions: 0, muted: false,
+  messages: MESSAGES, whole: true, loading: false, threads: {}, latest: 5, change: 0, heard: 0, listed: true } },
+people: { privacy: { messages: 'shared', requests: 'anyone', findable: true, receipts: true }, notifications: { direct: true, mentions: true, groups: false, showText: false }, friends: [{ github: KIM, shared: 3 }, { github: LEE, shared: 1 }],
   incoming: [], outgoing: [], blocked: [] } };
 const ITEMS: Record<string, ComposerItemDto[]> = {
   PR: [{ ref: 'pr:harbor/mirror#491', title: 'Document mirror timeouts and retries', number: '#491', where: 'harbor/mirror', at: '2026-12-22T08:00:00Z' },

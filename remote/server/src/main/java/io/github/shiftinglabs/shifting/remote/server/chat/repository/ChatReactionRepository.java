@@ -28,6 +28,8 @@ public interface ChatReactionRepository
 
     void deleteByMessageId(String messageId);
 
+    void deleteByAccountId(String accountId);
+
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("DELETE FROM ChatReactionEntity r WHERE r.messageId IN (SELECT m.id FROM ChatMessageEntity m WHERE m.conversationId IN :conversationIds)")
     int deleteIn(Collection<String> conversationIds);

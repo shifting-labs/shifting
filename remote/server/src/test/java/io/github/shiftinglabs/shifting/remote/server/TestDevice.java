@@ -403,6 +403,9 @@ final class TestDevice
                     case Chat(ChatFrame.Conversation conversation) -> talk.add(conversation);
                     case Chat(ChatFrame.Messages messages) -> talk.add(messages);
                     case Chat(ChatFrame.CaughtUp caughtUp) -> talk.add(caughtUp);
+                    case Chat(ChatFrame.Group group) -> talk.add(group);
+                    case Chat(ChatFrame.Gone gone) -> talk.add(gone);
+                    case Chat(ChatFrame.Linked linked) -> talk.add(linked);
                     case ServerFrame frame -> frames.add(frame);
                 }
             }

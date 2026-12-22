@@ -1,18 +1,34 @@
 {
   "frame" : {
-    "conversation" : "3F2504E0-4F89-41D3-9A0C-0305E82C3310",
+    "conversation" : "3F2504E0-4F89-41D3-9A0C-0305E82C3322",
     "gap" : false,
     "kind" : "messages",
     "messages" : [
       {
-        "change" : 3,
+        "change" : 1,
+        "deleted" : false,
+        "event" : "joined",
+        "from" : {
+          "id" : 1005,
+          "login" : "lee-example"
+        },
+        "id" : "3F2504E0-4F89-41D3-9A0C-0305E82C3330",
+        "number" : 1,
+        "reaches" : [],
+        "reactions" : [],
+        "sentAt" : 2000000000000,
+        "text" : "sam-example"
+      },
+      {
+        "change" : 5,
         "deleted" : false,
         "from" : {
           "id" : 1003,
           "login" : "sam-example"
         },
         "id" : "3F2504E0-4F89-41D3-9A0C-0305E82C3311",
-        "number" : 1,
+        "number" : 2,
+        "reaches" : [],
         "reactions" : [
           {
             "emoji" : "👍",
@@ -24,6 +40,17 @@
             ]
           }
         ],
+        "replies" : {
+          "count" : 1,
+          "lastAt" : 2000000060000,
+          "lastNumber" : 3,
+          "people" : [
+            {
+              "id" : 1002,
+              "login" : "jane-example"
+            }
+          ]
+        },
         "sentAt" : 2000000000000,
         "text" : "Retries are capped at 30 seconds now: example/harbor#482."
       },
@@ -36,11 +63,15 @@
           "login" : "jane-example"
         },
         "id" : "3F2504E0-4F89-41D3-9A0C-0305E82C3312",
-        "number" : 2,
+        "number" : 3,
+        "posted" : "https://github.com/example/harbor/pull/482#discussion_r2100000001",
+        "reaches" : [
+          1003
+        ],
         "reactions" : [],
-        "replyTo" : "3F2504E0-4F89-41D3-9A0C-0305E82C3311",
         "sentAt" : 2000000060000,
-        "text" : "Looks good. Can we ship it in 1.9?"
+        "text" : "Looks good. Can we ship it in 1.9?",
+        "thread" : "3F2504E0-4F89-41D3-9A0C-0305E82C3311"
       }
     ]
   },

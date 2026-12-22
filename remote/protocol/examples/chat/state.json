@@ -35,6 +35,8 @@
     "kind" : "state",
     "notifications" : {
       "direct" : true,
+      "groups" : false,
+      "mentions" : true,
       "showText" : false
     },
     "outgoing" : [],

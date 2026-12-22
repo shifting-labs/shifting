@@ -35,14 +35,15 @@ export function startChat({ helper, workspaces, window, reveal }: {
     const page = window();
     if (page !== null && !page.isDestroyed() && !page.webContents.isDestroyed()) page.webContents.send(channel, payload);
   };
-  return new ChatFeed({
+  const feed = new ChatFeed({
     helper,
     changed: update => send('chat:update', update),
     repositories: () => workspaces().then(chatRepositories),
     notify: (message, conversation, showText) => {
       if (failed || window()?.isFocused() === true || !Notification.isSupported()) return;
       shown.get(conversation.id)?.close();
-      const notification = new Notification({ title: message.from.login, body: showText ? message.text.slice(0, 300) : 'New message' });
+      const group = conversation.topic && feed.snapshot().state.groups[conversation.topic.group];
+      const notification = new Notification({ title: group ? `${message.from.login} in ${group.name}` : message.from.login, body: showText ? message.text.slice(0, 300) : 'New message' });
       shown.set(conversation.id, notification);
       // ponytail: a reopened window's page may not listen yet, so then the click only brings Shifting back.
       notification.on('click', () => void reveal().then(() => send('chat:open', conversation.id)).catch(error => console.warn('Unable to open a chat', error)));
@@ -54,4 +55,5 @@ export function startChat({ helper, workspaces, window, reveal }: {
       notification.show();
     },
   });
+  return feed;
 }

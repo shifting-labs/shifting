@@ -78,7 +78,7 @@ class TestExamples
         try (Stream<Path> listed = Files.list(EXAMPLES.resolve("chat"))) {
             files = listed.collect(toImmutableList());
         }
-        assertThat(files).hasSize(24);
+        assertThat(files).hasSize(39);
         for (Path file : files) {
             ServerFrame frame = frame(file);
             JsonNode written = MAPPER.readTree(MAPPER.writerFor(ServerFrame.class).writeValueAsBytes(frame));
@@ -124,6 +124,18 @@ class TestExamples
         assertThatThrownBy(() -> MAPPER.readValue(messages.replace("\"deleted\" : false", "\"deleted\" : true"), ServerFrame.class)).isInstanceOf(IOException.class);
         String react = Files.readString(EXAMPLES.resolve("chat/react.json"));
         assertThatThrownBy(() -> MAPPER.readValue(react.replace("👍", "thumbs up"), ServerFrame.class)).isInstanceOf(IOException.class);
+        // A name is one line without space at its ends, a link lasts at most 30 days, and what went to GitHub is a review comment there.
+        String rename = Files.readString(EXAMPLES.resolve("chat/rename.json"));
+        for (String name : List.of(" Harbor", "", "Har\\nbor", "x".repeat(ChatFrame.MAX_NAME + 1))) {
+            assertThatThrownBy(() -> MAPPER.readValue(rename.replace("Harbor", name), ServerFrame.class)).isInstanceOf(IOException.class);
+        }
+        String link = Files.readString(EXAMPLES.resolve("chat/link.json"));
+        assertThatThrownBy(() -> MAPPER.readValue(link.replace("\"days\" : 7", "\"days\" : 31"), ServerFrame.class)).isInstanceOf(IOException.class);
+        assertThatThrownBy(() -> MAPPER.readValue(link.replace("\"uses\" : 10", "\"uses\" : 0"), ServerFrame.class)).isInstanceOf(IOException.class);
+        String join = Files.readString(EXAMPLES.resolve("chat/join.json"));
+        assertThatThrownBy(() -> MAPPER.readValue(join.replace("q3Vf0Zk9TnC-1xUe_LwB7A", "q3Vf0Zk9"), ServerFrame.class)).isInstanceOf(IOException.class);
+        String posted = Files.readString(EXAMPLES.resolve("chat/posted.json"));
+        assertThatThrownBy(() -> MAPPER.readValue(posted.replace("https://github.com", "https://example.com"), ServerFrame.class)).isInstanceOf(IOException.class);
     }
 
     @Test

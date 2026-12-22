@@ -22,7 +22,7 @@ import org.springframework.data.jpa.repository.Query;
 import java.util.Collection;
 import java.util.List;
 
-/** A withheld message counts for its sender alone. */
+/** A withheld message counts for its sender alone, and one in a thread only for whom it reaches. */
 public interface ChatMessageRepository
         extends JpaRepository<ChatMessageEntity, String>
 {
@@ -32,15 +32,57 @@ public interface ChatMessageRepository
             "AND m.withheld = false AND m.deleted = false")
     long unread(String conversationId, String viewerId, long read);
 
+    /** The unread messages of a group's topic outside its threads, for each of these people who has any. */
+    @Query("SELECT s.accountId AS accountId, COUNT(m) AS messages FROM ChatMemberEntity s JOIN ChatMessageEntity m ON m.conversationId = s.conversationId " +
+            "WHERE s.conversationId = :conversationId AND s.accountId IN :accountIds AND m.number > s.read AND m.fromId <> s.accountId " +
+            "AND m.thread IS NULL AND m.event IS NULL AND m.deleted = false GROUP BY s.accountId")
+    List<Unread> unread(String conversationId, Collection<String> accountIds);
+
+    /** The unread messages of a group's topic that reach each of these people, in its threads or outside them. */
+    @Query("SELECT s.accountId AS accountId, COUNT(m) AS messages FROM ChatMemberEntity s JOIN ChatMessageEntity m ON m.conversationId = s.conversationId " +
+            "JOIN ChatReachEntity r ON r.messageId = m.id AND r.accountId = s.accountId " +
+            "WHERE s.conversationId = :conversationId AND s.accountId IN :accountIds AND m.number > s.read AND m.deleted = false " +
+            "AND (m.thread IS NOT NULL OR :threadsOnly = false) GROUP BY s.accountId")
+    List<Unread> reached(String conversationId, Collection<String> accountIds, boolean threadsOnly);
+
+    interface Unread
+    {
+        String getAccountId();
+
+        long getMessages();
+    }
+
+    /** What the threads under these messages hold, without its words, the first reply first. */
+    @Query("SELECT m.thread AS thread, m.fromId AS fromId, m.number AS number, m.sentAt AS sentAt FROM ChatMessageEntity m " +
+            "WHERE m.thread IN :threads AND m.deleted = false ORDER BY m.number")
+    List<Reply> replies(Collection<String> threads);
+
+    interface Reply
+    {
+        String getThread();
+
+        String getFromId();
+
+        long getNumber();
+
+        long getSentAt();
+    }
+
+    List<ChatMessageEntity> findByFromIdAndDeletedFalse(String fromId);
+
     /** The latest changes first. */
     @Query("SELECT m FROM ChatMessageEntity m WHERE m.conversationId = :conversationId AND m.change > :since AND (m.withheld = false OR m.fromId = :viewerId) " +
             "ORDER BY m.change DESC")
     List<ChatMessageEntity> changedSince(String conversationId, String viewerId, long since, Limit limit);
 
-    /** The newest first. */
+    /** The newest outside threads first. */
     @Query("SELECT m FROM ChatMessageEntity m WHERE m.conversationId = :conversationId AND m.number < :before AND (m.withheld = false OR m.fromId = :viewerId) " +
-            "ORDER BY m.number DESC")
+            "AND m.thread IS NULL ORDER BY m.number DESC")
     List<ChatMessageEntity> before(String conversationId, String viewerId, long before, Limit limit);
+
+    /** The newest first. */
+    @Query("SELECT m FROM ChatMessageEntity m WHERE m.conversationId = :conversationId AND m.thread = :thread AND m.number < :before ORDER BY m.number DESC")
+    List<ChatMessageEntity> inThread(String conversationId, String thread, long before, Limit limit);
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("DELETE FROM ChatMessageEntity m WHERE m.conversationId IN :conversationIds")

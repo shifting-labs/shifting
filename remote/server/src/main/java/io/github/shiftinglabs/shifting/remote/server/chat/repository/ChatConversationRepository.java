@@ -16,12 +16,16 @@ package io.github.shiftinglabs.shifting.remote.server.chat.repository;
 import io.github.shiftinglabs.shifting.remote.server.chat.entity.ChatConversationEntity;
 import org.springframework.data.jpa.repository.JpaRepository;
 
+import java.util.List;
 import java.util.Optional;
 
 public interface ChatConversationRepository
         extends JpaRepository<ChatConversationEntity, String>
 {
-    Optional<ChatConversationEntity> findByPair(String pair);
+    Optional<ChatConversationEntity> findByFoundBy(String foundBy);
+
+    /** A group's topics, the first one started first. */
+    List<ChatConversationEntity> findByGroupIdOrderByStartedAtAscIdAsc(String groupId);
 
     long countByStartedByAndStartedAtGreaterThan(String startedBy, long after);
 }

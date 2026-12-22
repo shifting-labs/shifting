@@ -21,8 +21,8 @@ const JANE = { id: 1002, login: 'jane-example' };
 const SAM = { id: 1003, login: 'sam-example' };
 const id = (number: number) => `3f2504e0-4f89-41d3-9a0c-${String(number).padStart(12, '0')}`;
 const message = (number: number, change = number, more: Partial<ChatMessage> = {}): ChatMessage =>
-  ({ id: id(number), number, change, from: SAM, text: `Message ${number}`, sentAt: 1_000 + number, deleted: false, reactions: [], ...more });
-const talk = (more: object = {}): ChatEvent => ({ kind: 'conversation', id: TALK, status: 'open', members: [{ github: JANE, read: 0 }, { github: SAM }], unread: 0, muted: false, ...more });
+  ({ id: id(number), number, change, from: SAM, text: `Message ${number}`, reaches: [], sentAt: 1_000 + number, deleted: false, reactions: [], ...more });
+const talk = (more: object = {}): ChatEvent => ({ kind: 'conversation', id: TALK, status: 'open', members: [{ github: JANE, read: 0 }, { github: SAM }], unread: 0, mentions: 0, muted: false, ...more });
 const page = (messages: ChatMessage[], gap = false): ChatEvent => ({ kind: 'messages', conversation: TALK, messages, gap });
 const apply = (state: ChatState, ...events: ChatEvent[]) => events.reduce(applyChat, state);
 const numbers = (state: ChatState) => state.conversations[TALK].messages.map(each => each.number);
@@ -31,7 +31,7 @@ const started = apply(NO_CHAT, { kind: 'link', link: 'connected' }, { kind: 'run
 
 it('reads every example of the protocol, and sends only what the server takes', () => {
   const folder = path.resolve(__dirname, '../../../../remote/protocol/examples/chat');
-  const fromServer = ['found', 'state', 'conversation', 'messages', 'caughtUp'];
+  const fromServer = ['found', 'state', 'conversation', 'messages', 'caughtUp', 'group', 'gone', 'linked', 'looked'];
   const names = readdirSync(folder).map(name => name.replace('.json', ''));
   expect(names).toEqual(expect.arrayContaining([...fromServer, 'send', 'catchUp']));
   for (const name of names) {
@@ -51,7 +51,9 @@ it('reads every example of the protocol, and sends only what the server takes', 
   for (const refused of [{ ...send, githubID: 1003 }, { kind: 'send', id: id(1), text: 'Hi' }, { ...send, text: ' \n' }, { ...send, text: 'a'.repeat(8001) }, { ...send, text: 'be\u0007ep' },
     { ...send, text: '\ud83d' }, { ...send, id: 'one' }, { ...send, later: 1 }, { kind: 'ask', githubID: 0 }, { kind: 'ask', githubID: 1003, note: '' }, { kind: 'read', conversation: TALK, number: 0 },
     { kind: 'find', query: 'a b' }, { kind: 'react', id: id(1), emoji: '👍 ', on: true }, { kind: 'settings', privacy: { messages: 'shared', requests: 'friends', findable: true, receipts: true },
-      notifications: { direct: true, showText: false } }]) {
+      notifications: { direct: true, mentions: true, groups: false, showText: false } },
+    { kind: 'rename', id: TALK, name: ' Harbor' }, { kind: 'rename', id: TALK, name: 'Har\nbor' }, { kind: 'addPeople', group: TALK, githubIDs: [] }, { kind: 'link', group: TALK, days: 31 },
+    { kind: 'join', code: 'short' }, { kind: 'posted', id: id(1), url: 'https://example.com/example/harbor/pull/482#discussion_r1' }]) {
     expect(checkedChatAction(refused), JSON.stringify(refused)).toBeNull();
   }
 });
@@ -101,4 +103,31 @@ it('holds a message until the server sends it back', () => {
   expect(echoed.outbox).toEqual([]);
   expect(numbers(echoed).at(-1)).toBe(61);
   expect(apply(echoed, { kind: 'link', link: 'off' })).toEqual({ ...NO_CHAT, link: 'off' });
+});
+
+it('keeps a topic apart from its threads, and a group until it’s gone', () => {
+  const HARBOR = id(900);
+  const topic = (last: number, more: object = {}): ChatEvent => talk({ members: [{ github: JANE, read: 0 }], topic: { group: HARBOR, name: 'example/harbor#482', last }, ...more });
+  const group: ChatEvent = { kind: 'group', id: HARBOR, name: 'example/harbor', general: id(901), people: [{ github: JANE, admin: true }], muted: false };
+  const under = (number: number, change = number, more: Partial<ChatMessage> = {}) => message(number, change, { thread: id(11), ...more });
+  const caught = apply(NO_CHAT, { kind: 'link', link: 'connected' }, { kind: 'run' }, group, topic(63), page(Array.from({ length: 50 }, (_, index) => message(index + 11)), true), { kind: 'caughtUp' });
+  expect(caught.conversations[TALK]).toMatchObject({ latest: 63, threads: {} });
+  // News of a thread nobody opened here only counts as heard; the message it's under says how many replies it has.
+  const replies = { count: 1, lastNumber: 64, lastAt: 1, people: [SAM] };
+  const news = apply(caught, topic(64), page([message(11, 64, { replies }), under(64, 65)]));
+  expect(numbers(news)).toHaveLength(50);
+  expect(news.conversations[TALK]).toMatchObject({ change: 65, latest: 64, threads: {}, whole: false });
+  expect(news.conversations[TALK].messages[0].replies).toEqual(replies);
+  // Opened, it's asked for: what comes meanwhile and its page end up in order, and the topic's own page is untouched.
+  const open = apply(news, { kind: 'loading', conversation: TALK, thread: id(11) }, page([under(65, 67)]), { kind: 'messages', conversation: TALK, thread: id(11), messages: [under(64, 65)], gap: false });
+  expect(open.conversations[TALK].threads[id(11)]).toMatchObject({ whole: true, loading: false });
+  expect(open.conversations[TALK].threads[id(11)].messages.map(each => each.number)).toEqual([64, 65]);
+  expect(numbers(open)).toHaveLength(50);
+  // A resend of a message in a thread says nothing about the topic's older messages.
+  expect(apply(open, page([under(65, 67)])).conversations[TALK].whole).toBe(false);
+  // A gap may have skipped replies, so the thread is asked for again.
+  expect(apply(open, { kind: 'run' }, group, topic(200), page([message(200)], true), { kind: 'caughtUp' }).conversations[TALK].threads).toEqual({});
+  // Left, here or on another device, or while away: the group and its topics go.
+  expect(apply(open, { kind: 'gone', group: HARBOR })).toMatchObject({ groups: {}, conversations: {} });
+  expect(apply(open, { kind: 'run' }, { kind: 'caughtUp' })).toMatchObject({ groups: {}, conversations: {} });
 });

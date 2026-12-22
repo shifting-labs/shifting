@@ -18,7 +18,7 @@ import { turnOnChat } from './chatStore';
 afterEach(() => { vi.unstubAllGlobals(); });
 
 const people = (messages: 'friends' | 'shared'): ChatEvent => ({ kind: 'state', privacy: { messages, requests: 'anyone', findable: false, receipts: true },
-  notifications: { direct: true, showText: false }, friends: [], incoming: [], outgoing: [], blocked: [] });
+  notifications: { direct: true, mentions: true, groups: false, showText: false }, friends: [], incoming: [], outgoing: [], blocked: [] });
 
 it('starts from what main holds, takes no update twice, and says who may message you as soon as the server answers', async () => {
   let tell: (update: ChatUpdate) => void = () => undefined;
@@ -35,7 +35,7 @@ it('starts from what main holds, takes no update twice, and says who may message
   await new Promise(done => setTimeout(done, 0));
   expect(chat).not.toHaveBeenCalled();
   tell({ number: 6, events: [people('shared')] });
-  expect(chat.mock.calls).toEqual([[{ kind: 'settings', privacy: { messages: 'friends', requests: 'anyone', findable: false, receipts: true }, notifications: { direct: true, showText: false } }]]);
+  expect(chat.mock.calls).toEqual([[{ kind: 'settings', privacy: { messages: 'friends', requests: 'anyone', findable: false, receipts: true }, notifications: { direct: true, mentions: true, groups: false, showText: false } }]]);
   // Once said, a later change is the person's own.
   tell({ number: 7, events: [people('shared')] });
   expect(chat).toHaveBeenCalledOnce();

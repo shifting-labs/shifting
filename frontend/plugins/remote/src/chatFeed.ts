@@ -128,14 +128,21 @@ export class ChatFeed {
     if (changes.length > 0) this.host.changed({ number: ++this.number, events: changes });
   }
 
-  /** The newest message from the other in an open conversation, unless it's muted; the ones that waited before this Mac first caught up only count as unread. */
+  /**
+   * The newest message to tell of: from the other in a direct conversation that isn't muted; in a group, one that reaches this person,
+   * muted or not, or any other outside its threads when they asked for every message. What waited before this Mac first caught up only
+   * counts as unread.
+   */
   private announce(before: ChatState, id: string, messages: ChatMessage[]): void {
     const { people, conversations } = this.state;
     const conversation = conversations[id];
-    if (!this.caughtUp || conversation === undefined || people === null || !people.notifications.direct || conversation.status !== 'open' || conversation.muted) return;
+    if (!this.caughtUp || conversation === undefined || people === null || conversation.status !== 'open') return;
     const [me] = conversation.members;
-    const seen = Math.max(before.conversations[id]?.messages.at(-1)?.number ?? 0, me?.read ?? 0);
-    const message = messages.findLast(each => each.number > seen && !each.deleted && each.from.id !== me?.github.id);
+    const { direct, mentions, groups } = people.notifications;
+    const wanted = (each: ChatMessage) => conversation.topic === undefined ? direct && !conversation.muted
+      : me !== undefined && each.reaches.includes(me.github.id) ? mentions : groups && !conversation.muted && each.thread === undefined && each.event === undefined;
+    const seen = Math.max(before.conversations[id]?.latest ?? 0, me?.read ?? 0);
+    const message = messages.findLast(each => each.number > seen && !each.deleted && each.from.id !== me?.github.id && wanted(each));
     if (message !== undefined) this.host.notify(message, conversation, people.notifications.showText);
   }
 
@@ -160,7 +167,7 @@ export class ChatFeed {
       this.deliver(message);
       return;
     }
-    if (action.kind === 'older') this.apply([{ kind: 'loading', conversation: action.conversation }]);
+    if (action.kind === 'older') this.apply([{ kind: 'loading', conversation: action.conversation, thread: action.thread }]);
     await this.send(action);
   }
 
@@ -169,8 +176,8 @@ export class ChatFeed {
     if (typeof id === 'string') this.apply([{ kind: 'discard', id }]);
   }
 
-  private deliver({ id, conversation, githubID, text, replyTo }: Pick<ChatOutgoing, 'id' | 'conversation' | 'githubID' | 'text' | 'replyTo'>): void {
-    void this.send({ kind: 'send', id, conversation, githubID, text, replyTo }).then(() => {
+  private deliver({ id, conversation, githubID, text, replyTo, thread }: Omit<ChatOutgoing, 'sentAt' | 'unsent'>): void {
+    void this.send({ kind: 'send', id, conversation, githubID, text, replyTo, thread }).then(() => {
       setTimeout(() => {
         if (this.state.link === 'connected' && this.state.outbox.some(waiting => waiting.id === id)) this.apply([{ kind: 'unsent', id }]);
       }, ECHO_MS).unref?.();

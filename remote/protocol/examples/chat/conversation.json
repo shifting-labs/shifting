@@ -1,6 +1,6 @@
 {
   "frame" : {
-    "id" : "3F2504E0-4F89-41D3-9A0C-0305E82C3310",
+    "id" : "3F2504E0-4F89-41D3-9A0C-0305E82C3322",
     "kind" : "conversation",
     "members" : [
       {
@@ -8,18 +8,18 @@
           "id" : 1002,
           "login" : "jane-example"
         },
-        "read" : 2
-      },
-      {
-        "github" : {
-          "id" : 1003,
-          "login" : "sam-example"
-        }
+        "read" : 12
       }
     ],
+    "mentions" : 1,
     "muted" : false,
     "status" : "open",
-    "unread" : 0
+    "topic" : {
+      "group" : "3F2504E0-4F89-41D3-9A0C-0305E82C3320",
+      "last" : 15,
+      "name" : "example/harbor#482"
+    },
+    "unread" : 2
   },
   "type" : "chat"
 }

@@ -29,7 +29,7 @@ import static java.util.Objects.requireNonNull;
 
 /**
  * What a person's devices and the server say about chat, inside a {@link ServerFrame.Chat}, named by {@code kind}: friends, requests
- * and settings, and the messages of each conversation. People are the GitHub users an admin named for them; each app draws a
+ * and settings, groups and their topics, and the messages of each conversation. People are the GitHub users an admin named for them; each app draws a
  * person's name and picture from GitHub itself. A device whose hello lists the {@code chat} feature hears its person's
  * {@link State} on connecting and whenever it changes, and each conversation's changes as they happen; it asks for what it missed
  * with {@link CatchUp}.
@@ -59,7 +59,22 @@ import static java.util.Objects.requireNonNull;
         @JsonSubTypes.Type(value = ChatFrame.Older.class, name = "older"),
         @JsonSubTypes.Type(value = ChatFrame.Conversation.class, name = "conversation"),
         @JsonSubTypes.Type(value = ChatFrame.Messages.class, name = "messages"),
-        @JsonSubTypes.Type(value = ChatFrame.CaughtUp.class, name = "caughtUp")})
+        @JsonSubTypes.Type(value = ChatFrame.CaughtUp.class, name = "caughtUp"),
+        @JsonSubTypes.Type(value = ChatFrame.Posted.class, name = "posted"),
+        @JsonSubTypes.Type(value = ChatFrame.NewGroup.class, name = "newGroup"),
+        @JsonSubTypes.Type(value = ChatFrame.NewTopic.class, name = "newTopic"),
+        @JsonSubTypes.Type(value = ChatFrame.Rename.class, name = "rename"),
+        @JsonSubTypes.Type(value = ChatFrame.AddPeople.class, name = "addPeople"),
+        @JsonSubTypes.Type(value = ChatFrame.RemovePerson.class, name = "removePerson"),
+        @JsonSubTypes.Type(value = ChatFrame.Admin.class, name = "admin"),
+        @JsonSubTypes.Type(value = ChatFrame.Link.class, name = "link"),
+        @JsonSubTypes.Type(value = ChatFrame.Unlink.class, name = "unlink"),
+        @JsonSubTypes.Type(value = ChatFrame.Linked.class, name = "linked"),
+        @JsonSubTypes.Type(value = ChatFrame.Look.class, name = "look"),
+        @JsonSubTypes.Type(value = ChatFrame.Looked.class, name = "looked"),
+        @JsonSubTypes.Type(value = ChatFrame.Join.class, name = "join"),
+        @JsonSubTypes.Type(value = ChatFrame.Group.class, name = "group"),
+        @JsonSubTypes.Type(value = ChatFrame.Gone.class, name = "gone")})
 public sealed interface ChatFrame
 {
     /** What a device's hello and the server's welcome list when they speak chat. */
@@ -76,9 +91,22 @@ public sealed interface ChatFrame
     Pattern QUERY = Pattern.compile("[A-Za-z0-9-]{1,39}");
     /** A reaction: an emoji, or a short word, without spaces. */
     Pattern EMOJI = Pattern.compile("[^\\p{Cc}\\p{Z}]{1,32}");
+    /** The name of a group or a topic. */
+    int MAX_NAME = 100;
+    int MAX_PEOPLE = 200;
+    int MAX_LINK_DAYS = 30;
+    /** What a group's link carries. */
+    Pattern CODE = Pattern.compile("[A-Za-z0-9_-]{22}");
+    /** A review comment on GitHub. */
+    Pattern REVIEW_COMMENT = Pattern.compile("https://github\\.com/[A-Za-z0-9_.-]{1,100}/[A-Za-z0-9_.-]{1,100}/pull/[1-9][0-9]{0,9}#discussion_r[1-9][0-9]{0,18}");
 
     /** What only the server says; a device that says one is closed. */
-    interface FromServer {}
+    sealed interface FromServer
+            extends ChatFrame {}
+
+    /** What a device asks of a group itself, not of its messages. */
+    sealed interface OfGroups
+            extends ChatFrame {}
 
     /**
      * Device to server: the repositories its person works in, as its app watches them, by lowercase owner/name. The server counts the
@@ -137,7 +165,7 @@ public sealed interface ChatFrame
 
     /** Server to the device that searched: who it found, with the repositories they share, and whether they'd take a friend request. */
     record Found(String query, List<Match> people)
-            implements ChatFrame, FromServer
+            implements FromServer
     {
         public Found
         {
@@ -156,10 +184,13 @@ public sealed interface ChatFrame
         }
     }
 
-    /** Whether a person's phones are pushed direct messages while closed, and with their text or only "New message". */
-    record Notifications(boolean direct, boolean showText)
+    /**
+     * What a person's phones are pushed while closed: direct messages; what reaches them in a group by naming or answering them, or in a
+     * thread they're in, muted or not; every other message of the groups they didn't mute; and its text, or only "New message".
+     */
+    record Notifications(boolean direct, boolean mentions, boolean groups, boolean showText)
     {
-        public static final Notifications DEFAULT = new Notifications(true, false);
+        public static final Notifications DEFAULT = new Notifications(true, true, false, false);
     }
 
     /** Device to server: ask this GitHub user to be friends, with a note. */
@@ -237,7 +268,7 @@ public sealed interface ChatFrame
      * waiting to them for a week however it was answered, unless accepted.
      */
     record State(Privacy privacy, Notifications notifications, List<Person> friends, List<Request> incoming, List<Request> outgoing, List<Person> blocked)
-            implements ChatFrame, FromServer
+            implements FromServer
     {
         public State
         {
@@ -276,10 +307,11 @@ public sealed interface ChatFrame
 
     /**
      * Device to server: a message, with the ID its app made, to a conversation, or to a GitHub user, which starts their direct
-     * conversation. The same ID again is kept once. The device hears it back in {@link Messages}, with its number.
+     * conversation. The same ID again is kept once. The device hears it back in {@link Messages}, with its number. In a group's topic it
+     * may go in the {@code thread} under another message.
      */
     @JsonInclude(JsonInclude.Include.NON_ABSENT)
-    record Send(UUID id, Optional<UUID> conversation, @JsonProperty("githubID") Optional<Long> githubId, String text, Optional<UUID> replyTo)
+    record Send(UUID id, Optional<UUID> conversation, @JsonProperty("githubID") Optional<Long> githubId, String text, Optional<UUID> replyTo, Optional<UUID> thread)
             implements ChatFrame
     {
         public Send
@@ -290,6 +322,7 @@ public sealed interface ChatFrame
             checkArgument(githubId.orElse(1L) > 0, "Invalid GitHub user ID");
             checkText(text, MAX_TEXT);
             requireNonNull(replyTo, "replyTo is null");
+            requireNonNull(thread, "thread is null");
         }
     }
 
@@ -304,7 +337,7 @@ public sealed interface ChatFrame
         }
     }
 
-    /** Device to server: take back one of its person's messages, which stays in its place as deleted. */
+    /** Device to server: take back one of its person's messages, or any in a group they're an admin of; it stays in its place as deleted. */
     record Delete(UUID id)
             implements ChatFrame
     {
@@ -339,7 +372,7 @@ public sealed interface ChatFrame
         }
     }
 
-    /** Device to server: push nothing of a conversation to its person's phones, or push it again. */
+    /** Device to server: push nothing of a direct conversation, or of a whole group but what reaches its person, or push it again. */
     record Mute(UUID conversation, boolean muted)
             implements ChatFrame
     {
@@ -392,30 +425,45 @@ public sealed interface ChatFrame
         }
     }
 
-    /** Device to server: the page of messages before this number in a conversation. */
-    record Older(UUID conversation, long before)
+    /** Device to server: the page of messages before this number in a conversation, or in one of its threads. */
+    @JsonInclude(JsonInclude.Include.NON_ABSENT)
+    record Older(UUID conversation, Optional<UUID> thread, long before)
             implements ChatFrame
     {
         public Older
         {
             requireNonNull(conversation, "conversation is null");
+            requireNonNull(thread, "thread is null");
             checkArgument(before >= 1, "Invalid message number");
         }
     }
 
     /**
      * Server to a person's devices: a conversation as it stands for them, whenever that changes. Read marks show for them, and for
-     * others who show read receipts.
+     * the other of a direct one who shows read receipts. A group's {@code topic} names only them as a member; {@link Group} names
+     * everyone. {@code mentions} are the unread messages that reach them, which {@code unread} counts too.
      */
-    record Conversation(UUID id, Status status, List<Member> members, int unread, boolean muted)
-            implements ChatFrame, FromServer
+    @JsonInclude(JsonInclude.Include.NON_ABSENT)
+    record Conversation(UUID id, Status status, List<Member> members, Optional<Topic> topic, int unread, int mentions, boolean muted)
+            implements FromServer
     {
         public Conversation
         {
             requireNonNull(id, "id is null");
             requireNonNull(status, "status is null");
             members = ImmutableList.copyOf(members);
-            checkArgument(unread >= 0, "Invalid unread count");
+            requireNonNull(topic, "topic is null");
+            checkArgument(unread >= 0 && mentions >= 0, "Invalid unread count");
+        }
+
+        /** Whose topic it is, its name, a subject, or a pull request or issue as owner/repo#12, and the number of its last message, in a thread or not. */
+        public record Topic(UUID group, String name, long last)
+        {
+            public Topic
+            {
+                requireNonNull(group, "group is null");
+                checkName(name);
+            }
         }
 
         /** Open; a message request for them to accept; their own request, waiting on the other; or off their list. */
@@ -441,38 +489,71 @@ public sealed interface ChatFrame
     /**
      * Server to a person's devices: messages of one conversation, oldest first: one as it's sent or changed, what changed since a
      * catch-up, or an older page. A device keeps each message's latest change. With {@code gap}, messages just before these may be
-     * missing, so the device drops what it holds older than the first.
+     * missing, so the device drops what it holds older than the first. Messages in threads come as they're sent or changed; the rest of a
+     * {@code thread} comes when a device asks for it.
      */
-    record Messages(UUID conversation, List<Message> messages, boolean gap)
-            implements ChatFrame, FromServer
+    @JsonInclude(JsonInclude.Include.NON_ABSENT)
+    record Messages(UUID conversation, Optional<UUID> thread, List<Message> messages, boolean gap)
+            implements FromServer
     {
         public Messages
         {
             requireNonNull(conversation, "conversation is null");
+            requireNonNull(thread, "thread is null");
             messages = ImmutableList.copyOf(messages);
             checkArgument(messages.size() <= MAX_PAGE, "Too many messages");
         }
     }
 
-    /** A message as it stands: its number in its conversation, the conversation's change that last touched it, and who reacted how. */
+    /**
+     * A message as it stands: its number in its conversation, the conversation's change that last touched it, and who reacted how. In a
+     * group's topic also the message whose {@code thread} it's in, the {@code replies} in its own, the GitHub user IDs of the people it
+     * {@code reaches} by naming or answering them or in a thread they're in, the review comment its sender {@code posted} it as on GitHub,
+     * and the {@code event} it tells of instead of words.
+     */
     @JsonInclude(JsonInclude.Include.NON_ABSENT)
-    record Message(UUID id, long number, long change, GitHubUser from, String text, Optional<UUID> replyTo, long sentAt, Optional<Long> editedAt, boolean deleted,
-            List<Reaction> reactions)
+    record Message(UUID id, long number, long change, GitHubUser from, String text, Optional<UUID> replyTo, Optional<UUID> thread, Optional<Replies> replies,
+            List<Long> reaches, Optional<String> posted, Optional<Event> event, long sentAt, Optional<Long> editedAt, boolean deleted, List<Reaction> reactions)
     {
         public Message
         {
             requireNonNull(id, "id is null");
             checkArgument(number >= 1 && change >= 1, "Invalid message number or change");
             requireNonNull(from, "from is null");
+            requireNonNull(event, "event is null");
             if (deleted) {
                 checkArgument("".equals(text), "A deleted message has no text");
             }
-            else {
+            else if (event.isEmpty() || !"".equals(text)) {
                 checkText(text, MAX_TEXT);
             }
             requireNonNull(replyTo, "replyTo is null");
+            requireNonNull(thread, "thread is null");
+            requireNonNull(replies, "replies is null");
+            reaches = ImmutableList.copyOf(reaches);
+            checkPosted(requireNonNull(posted, "posted is null"));
             requireNonNull(editedAt, "editedAt is null");
             reactions = ImmutableList.copyOf(reactions);
+        }
+
+        /** How many replies a message's thread has, its last one, and the people who wrote the latest, last first. */
+        public record Replies(int count, long lastNumber, long lastAt, List<GitHubUser> people)
+        {
+            public Replies
+            {
+                checkArgument(count >= 1 && lastNumber >= 1, "Invalid replies");
+                people = ImmutableList.copyOf(people);
+            }
+        }
+
+        /** What {@code from} did to the group: joined by a link of the person in {@code text}, added or removed them, left, or renamed it so. */
+        public enum Event
+        {
+            @JsonProperty("joined") JOINED,
+            @JsonProperty("added") ADDED,
+            @JsonProperty("left") LEFT,
+            @JsonProperty("removed") REMOVED,
+            @JsonProperty("renamed") RENAMED
         }
 
         public record Reaction(String emoji, List<GitHubUser> people)
@@ -488,7 +569,237 @@ public sealed interface ChatFrame
 
     /** Server to the device that caught up: everything it missed has come. */
     record CaughtUp()
-            implements ChatFrame, FromServer {}
+            implements FromServer {}
+
+    /** Device to server: its person's message in a thread also went to GitHub, as this review comment. */
+    record Posted(UUID id, String url)
+            implements ChatFrame
+    {
+        public Posted
+        {
+            requireNonNull(id, "id is null");
+            checkPosted(Optional.of(url));
+        }
+    }
+
+    /** Device to server: start a group with its person as admin, a General topic, and these friends of theirs. */
+    record NewGroup(UUID id, String name, @JsonProperty("githubIDs") List<Long> githubIds)
+            implements OfGroups
+    {
+        public NewGroup
+        {
+            requireNonNull(id, "id is null");
+            checkName(name);
+            githubIds = checkPeople(githubIds, 0);
+        }
+    }
+
+    /** Device to server: start a topic in a group its person is in, with this ID, or list the one that has this name again. */
+    record NewTopic(UUID id, UUID group, String name)
+            implements OfGroups
+    {
+        public NewTopic
+        {
+            requireNonNull(id, "id is null");
+            requireNonNull(group, "group is null");
+            checkName(name);
+        }
+    }
+
+    /** An admin's device to server: a new name for a group, or for one of its topics, by either's ID. */
+    record Rename(UUID id, String name)
+            implements OfGroups
+    {
+        public Rename
+        {
+            requireNonNull(id, "id is null");
+            checkName(name);
+        }
+    }
+
+    /** An admin's device to server: these friends of its person are in the group from now on. */
+    record AddPeople(UUID group, @JsonProperty("githubIDs") List<Long> githubIds)
+            implements OfGroups
+    {
+        public AddPeople
+        {
+            requireNonNull(group, "group is null");
+            githubIds = checkPeople(githubIds, 1);
+        }
+    }
+
+    /** Device to server: its person leaves a group, or, from an admin, someone else is out of it, which also stops its link. */
+    record RemovePerson(UUID group, @JsonProperty("githubID") long githubId)
+            implements OfGroups
+    {
+        public RemovePerson
+        {
+            requireNonNull(group, "group is null");
+            checkArgument(githubId > 0, "Invalid GitHub user ID");
+        }
+    }
+
+    /** An admin's device to server: someone in the group is an admin too, or no more. */
+    record Admin(UUID group, @JsonProperty("githubID") long githubId, boolean on)
+            implements OfGroups
+    {
+        public Admin
+        {
+            requireNonNull(group, "group is null");
+            checkArgument(githubId > 0, "Invalid GitHub user ID");
+        }
+    }
+
+    /** An admin's device to server: make the group's link, in place of the one before, for this many days and people. */
+    @JsonInclude(JsonInclude.Include.NON_ABSENT)
+    record Link(UUID group, int days, Optional<Integer> uses)
+            implements OfGroups
+    {
+        public Link
+        {
+            requireNonNull(group, "group is null");
+            checkArgument(days >= 1 && days <= MAX_LINK_DAYS, "Invalid days");
+            checkArgument(uses.orElse(1) >= 1 && uses.orElse(1) <= MAX_PEOPLE, "Invalid uses");
+        }
+    }
+
+    /** An admin's device to server: the group's link works no more. */
+    record Unlink(UUID group)
+            implements OfGroups
+    {
+        public Unlink
+        {
+            requireNonNull(group, "group is null");
+        }
+    }
+
+    /** Server to the device that made a group's link: its code, which the server keeps only the hash of. */
+    record Linked(UUID group, String code)
+            implements FromServer
+    {
+        public Linked
+        {
+            requireNonNull(group, "group is null");
+            checkCode(code);
+        }
+    }
+
+    /** Device to server: what does this link join? */
+    record Look(String code)
+            implements OfGroups
+    {
+        public Look
+        {
+            checkCode(code);
+        }
+    }
+
+    /** Server to the device that looked, or whose join the link no longer allows: the group behind a link, or nothing where it doesn't work. */
+    @JsonInclude(JsonInclude.Include.NON_ABSENT)
+    record Looked(String code, Optional<Invite> invite)
+            implements FromServer
+    {
+        public Looked
+        {
+            checkCode(code);
+            requireNonNull(invite, "invite is null");
+        }
+
+        /** The group, how many people are in it, which of them are the reader's friends, who made the link, and whether the reader is in it already. */
+        public record Invite(UUID group, String name, int people, List<GitHubUser> friends, List<GitHubUser> admins, GitHubUser from, long expiresAt, boolean joined)
+        {
+            public Invite
+            {
+                requireNonNull(group, "group is null");
+                checkName(name);
+                checkArgument(people >= 1, "Invalid people count");
+                friends = ImmutableList.copyOf(friends);
+                admins = ImmutableList.copyOf(admins);
+                requireNonNull(from, "from is null");
+            }
+        }
+    }
+
+    /** Device to server: its person joins the group behind this link. */
+    record Join(String code)
+            implements OfGroups
+    {
+        public Join
+        {
+            checkCode(code);
+        }
+    }
+
+    /**
+     * Server to a person's devices: a group they're in, whenever it changes, with everyone in it, first come first. Admins hear of its
+     * link. Its topics are {@link Conversation}s.
+     */
+    @JsonInclude(JsonInclude.Include.NON_ABSENT)
+    record Group(UUID id, String name, UUID general, List<Member> people, boolean muted, Optional<Link> link)
+            implements FromServer
+    {
+        public Group
+        {
+            requireNonNull(id, "id is null");
+            checkName(name);
+            requireNonNull(general, "general is null");
+            people = ImmutableList.copyOf(people);
+            requireNonNull(link, "link is null");
+        }
+
+        public record Member(GitHubUser github, boolean admin)
+        {
+            public Member
+            {
+                requireNonNull(github, "github is null");
+            }
+        }
+
+        /** Until when a group's link works, and for how many more people. */
+        @JsonInclude(JsonInclude.Include.NON_ABSENT)
+        public record Link(GitHubUser from, long expiresAt, Optional<Integer> uses)
+        {
+            public Link
+            {
+                requireNonNull(from, "from is null");
+                requireNonNull(uses, "uses is null");
+            }
+        }
+    }
+
+    /** Server to a person's devices: they aren't in this group any more. */
+    record Gone(UUID group)
+            implements FromServer
+    {
+        public Gone
+        {
+            requireNonNull(group, "group is null");
+        }
+    }
+
+    private static List<Long> checkPeople(List<Long> githubIds, int least)
+    {
+        List<Long> people = ImmutableList.copyOf(githubIds);
+        checkArgument(people.size() >= least && people.size() <= MAX_PEOPLE && people.stream().allMatch(id -> id > 0), "Invalid people");
+        return people;
+    }
+
+    /** One line, without space at its ends. */
+    private static void checkName(String name)
+    {
+        checkArgument(name != null && !name.isBlank() && name.length() <= MAX_NAME && name.equals(name.strip()) && name.codePoints().noneMatch(Character::isISOControl),
+                "Invalid name");
+    }
+
+    private static void checkCode(String code)
+    {
+        checkArgument(code != null && CODE.matcher(code).matches(), "Invalid code");
+    }
+
+    private static void checkPosted(Optional<String> url)
+    {
+        checkArgument(url.isEmpty() || REVIEW_COMMENT.matcher(url.get()).matches(), "Invalid review comment");
+    }
 
     private static void checkNote(Optional<String> note)
     {

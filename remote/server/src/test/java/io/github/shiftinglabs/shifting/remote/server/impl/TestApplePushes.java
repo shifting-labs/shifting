@@ -193,7 +193,7 @@ class TestApplePushes
         UUID conversation = UUID.randomUUID();
         UUID message = UUID.randomUUID();
         long before = clock.millis() / 1000;
-        assertThat(pushes.chat(phone, TOKEN, new Chats.Alert("account", conversation, message, "jane-example", Optional.of("Ship it in 1.8?"))).get()).isTrue();
+        assertThat(pushes.chat(phone, TOKEN, new Chats.Alert("account", conversation, message, "jane-example", Optional.empty(), Optional.of("Ship it in 1.8?"))).get()).isTrue();
         Asked push = asked.getFirst();
         assertThat(push.headers()).containsEntry("apns-push-type", "alert")
                 .containsEntry("apns-priority", "10")
@@ -204,10 +204,11 @@ class TestApplePushes
                  "chat": {"conversation": "%s", "message": "%s"}}""".formatted(conversation, conversation, message)));
 
         // Without its text, it says only that a message came; a token Apple says is gone is dropped as the phone's.
-        assertThat(pushes.chat(phone, TOKEN, new Chats.Alert("account", conversation, message, "jane-example", Optional.empty())).get()).isTrue();
+        assertThat(pushes.chat(phone, TOKEN, new Chats.Alert("account", conversation, message, "jane-example", Optional.of("example/harbor"), Optional.empty())).get()).isTrue();
         assertThat(asked.get(1).body().at("/aps/alert/body").asText()).isEqualTo("New message");
+        assertThat(asked.get(1).body().at("/aps/alert/title").asText()).isEqualTo("jane-example in example/harbor");
         answer.set(new Answer(410, "{\"reason\":\"Unregistered\"}", Duration.ZERO));
-        assertThat(pushes.chat(phone, TOKEN, new Chats.Alert("account", conversation, message, "jane-example", Optional.empty())).get()).isFalse();
+        assertThat(pushes.chat(phone, TOKEN, new Chats.Alert("account", conversation, message, "jane-example", Optional.empty(), Optional.empty())).get()).isFalse();
         assertThat(dropped).containsExactly(TOKEN);
     }
 

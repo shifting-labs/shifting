@@ -147,7 +147,9 @@ public class ApplePushes
         try {
             payload = MAPPER.writeValueAsBytes(ImmutableMap.of(
                     "aps", ImmutableMap.of(
-                            "alert", ImmutableMap.of("title", alert.from(), "body", alert.text().orElse("New message")),
+                            "alert", ImmutableMap.of(
+                                    "title", alert.group().map(group -> alert.from() + " in " + group).orElse(alert.from()),
+                                    "body", alert.text().orElse("New message")),
                             "sound", "default",
                             "thread-id", alert.conversation().toString()),
                     "chat", ImmutableMap.of("conversation", alert.conversation().toString(), "message", alert.message().toString())));

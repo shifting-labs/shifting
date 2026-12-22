@@ -61,6 +61,12 @@ public class ChatPersonEntity
     @Column(nullable = false)
     private boolean direct;
 
+    @Column(nullable = false)
+    private boolean mentions;
+
+    @Column(name = "every_group_message", nullable = false)
+    private boolean groups;
+
     @Column(name = "show_text", nullable = false)
     private boolean showText;
 
@@ -80,7 +86,7 @@ public class ChatPersonEntity
 
     public Notifications notifications()
     {
-        return new Notifications(direct, showText);
+        return new Notifications(direct, mentions, groups, showText);
     }
 
     public void settings(Privacy privacy, Notifications notifications)
@@ -90,6 +96,8 @@ public class ChatPersonEntity
         this.findable = privacy.findable();
         this.receipts = privacy.receipts();
         this.direct = notifications.direct();
+        this.mentions = notifications.mentions();
+        this.groups = notifications.groups();
         this.showText = notifications.showText();
     }
 
