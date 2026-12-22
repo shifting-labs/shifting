@@ -365,6 +365,23 @@ export async function run() {
       assert(sent.at(0)?.inReplyTo === 'm3' && sent.at(0)?.body.includes('> I folded everyone') === true, 'The reply goes into its thread with the quote');
       assert(text().includes('Just now'), 'The sent reply shows in the thread');
     },
+    async 'grows a new message with its words until it fills the pane'() {
+      await mountGmail();
+      button('Compose').click(); await settle();
+      const message = element<HTMLTextAreaElement>('textarea[aria-label="Message"]');
+      const fields = () => [...document.querySelectorAll<HTMLElement>('.gw-compose-body > .gw-field')].map(item => item.offsetHeight).join();
+      const [empty, before] = [message.offsetHeight, fields()];
+      changeInput(message, 'One line of the message\n'.repeat(12)); await settle();
+      const grown = message.offsetHeight;
+      assert(empty === 188 && grown > empty && message.scrollHeight <= message.clientHeight + 1, `The box grows to show every line: ${empty}→${grown} ${message.scrollHeight}/${message.clientHeight}`);
+      changeInput(message, 'One line of the message\n'.repeat(200)); await settle();
+      const [body, foot] = [element('.gw-compose-body').getBoundingClientRect(), element('.gw-pane-foot').getBoundingClientRect()];
+      assert(message.offsetHeight > grown && message.scrollHeight > message.clientHeight && message.getBoundingClientRect().bottom <= body.bottom && foot.bottom <= innerHeight + 1,
+        `A long message scrolls in its box, above Review: ${message.offsetHeight} ${message.getBoundingClientRect().bottom}/${body.bottom} ${foot.bottom}/${innerHeight}`);
+      assert(fields() === before, `The people and subject keep their height: ${before} → ${fields()}`);
+      changeInput(message, ''); await settle();
+      assert(message.offsetHeight === empty, `It shrinks back once emptied: ${message.offsetHeight}`);
+    },
     async 'searches with Gmail syntax, filters, stars and switches accounts'() {
       await mountGmail();
       const input = element<HTMLInputElement>('[aria-label="Search mail"]');
