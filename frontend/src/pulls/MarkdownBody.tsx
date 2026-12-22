@@ -381,6 +381,9 @@ const INLINE_TOKEN = new RegExp([
   /<(?<tag>strong|sub)>[^]*?<\/\k<tag>>/.source,
 ].join('|'), 'gu');
 
+/** In a chat no repository is the text's own: a link names its repository, and a bare `#12` names nothing. */
+const ANY_REPOSITORY = '*';
+
 export function parseGitHubCodePermalink(value: string, repository?: string): GitHubCodePermalink | null {
   if (!repository) return null;
   let url: URL;
@@ -407,7 +410,7 @@ export function parseGitHubCodePermalink(value: string, repository?: string): Gi
   catch {
     return null;
   }
-  if (`${owner}/${repo}`.toLowerCase() !== repository.toLowerCase() || !path) return null;
+  if (repository !== ANY_REPOSITORY && `${owner}/${repo}`.toLowerCase() !== repository.toLowerCase() || !path) return null;
   const startLine = Number(range[1]);
   const endLine = Number(range[2] ?? range[1]);
   if (!Number.isSafeInteger(startLine) || !Number.isSafeInteger(endLine)
@@ -687,7 +690,7 @@ export function inline(
       if (!href) return <span key={key}>{part}</span>;
       return <a key={key} href={href} onClick={event => {
         event.preventDefault(); void openMarkdownLink(href, resolveWebLink);
-      }}>{part}</a>;
+      }}>{repository === ANY_REPOSITORY ? shortCommit(part) : part}</a>;
     }
     if (part.startsWith('@')) return <span className="md-link" key={key}>{part}</span>;
     if (agent) return <Fragment key={key}>{linkIssueNumbers(part, repository)}</Fragment>;
@@ -697,6 +700,9 @@ export function inline(
     ))}</Fragment>;
   });
 }
+
+/** A commit's address as GitHub shortens it, `owner/repo@3f2a91c`; any other stays whole. */
+const shortCommit = (href: string): string => href.replace(/^https:\/\/github\.com\/([^/]+\/[^/]+)\/commit\/([0-9a-f]{40})$/i, (_href, repo: string, sha: string) => `${repo}@${shortSha(sha)}`);
 
 const codeSnippetRequests = new Map<string, Promise<GitHubCodeSnippetDto | null>>();
 
@@ -788,12 +794,12 @@ const ISSUE_NUMBER = /((?<![\p{L}\p{N}_&/])(?:[a-z0-9][a-z0-9-]*\/[a-z0-9_.-]+)?
  * icon, title and number; a `compact` one, inside a title that is already a heading, stays `#1234`.
  */
 export function linkIssueNumbers(text: string, repository: string | null | undefined, compact = false): ReactNode[] {
-  if (!repository || !repository.includes('/')) return [text];
+  if (!repository || repository !== ANY_REPOSITORY && !repository.includes('/')) return [text];
   return text.split(ISSUE_NUMBER).map((part, index) => {
     if (index % 2 === 0) return part;
     const hash = part.lastIndexOf('#');
     const number = Number(part.slice(hash + 1));
-    if (!Number.isSafeInteger(number)) return part;
+    if (!Number.isSafeInteger(number) || hash === 0 && repository === ANY_REPOSITORY) return part;
     const fullPath = hash === 0 ? repository : part.slice(0, hash);
     const slash = fullPath.lastIndexOf('/');
     const referenceOwner = fullPath.slice(0, slash);
@@ -907,8 +913,10 @@ export function ReferenceLink({ reference, showTitle = false, icon = true, child
   const previewId = useId();
   const hover = useHoverCard();
   const open = hover.anchor !== null;
-  // A reference the reader passed over is never fetched; the hover delay and the shown title are the two reasons to.
-  const preview = useReferencePreview(reference, open || showTitle, open);
+  const fromChat = useContext(FromChat);
+  // A reference the reader passed over is never fetched; the hover delay and the shown title are the two reasons to. In a chat only
+  // whether an issue's number is a pull request's shows.
+  const preview = useReferencePreview(reference, open || showTitle && !(fromChat && reference.kind === 'pull'), open);
 
   const kind = preview?.kind ?? reference.kind;
   const href = referenceHref(reference, kind);
@@ -937,7 +945,7 @@ export function ReferenceLink({ reference, showTitle = false, icon = true, child
       }}
     >
       {icon && <ReferenceIcon pull={kind === 'pull'} />}
-      {showTitle && title ? <>{title} <small>#{reference.number}</small></> : children}
+      {showTitle && title && !fromChat ? <>{title} <small>#{reference.number}</small></> : children}
     </a>
     <ReferencePreviewCard id={previewId} hover={hover} reference={reference} preview={preview}
       actions={<button className="sh-button" type="button" onClick={event => { event.stopPropagation(); openReference(); }}>
@@ -1002,10 +1010,11 @@ function SuggestedChange({ base, text }: { base: SuggestionBase; text: string })
   );
 }
 
-const PicturesAsLinks = createContext(false);
+/** Whether the words come from a chat: a picture is a link, and a reference leaves its title to the card under the message. */
+const FromChat = createContext(false);
 
 function Picture({ src, alt, linked = false }: { src: string; alt: string; linked?: boolean }) {
-  if (!useContext(PicturesAsLinks)) return <img className={linked ? undefined : 'md-image'} src={src} alt={alt} />;
+  if (!useContext(FromChat)) return <img className={linked ? undefined : 'md-image'} src={src} alt={alt} />;
   if (linked) return <>{alt || src}</>;
   return <a href={src} onClick={event => { event.preventDefault(); void openMarkdownLink(src); }}>{alt || src}</a>;
 }
@@ -1020,7 +1029,10 @@ export default function MarkdownBody({ body, className = '', repository, resolve
   suggestion?: SuggestionBase;
   onTaskToggle?: (taskIndex: number, checked: boolean) => void;
   tasksDisabled?: boolean;
-  /** Words from a chat: `List<String>` stays as typed instead of reading as HTML, and a picture is a link, since loading it would tell its server who read them. */
+  /**
+   * Words from a chat: `List<String>` stays as typed instead of reading as HTML, a picture is a link, since loading it would tell its server
+   * who read them, and `owner/repo#12` and code links work for any repository.
+   */
   typed?: boolean;
 }) {
   const { server, repository: workspaceRepository } = useHostingPresentation();
@@ -1031,7 +1043,7 @@ export default function MarkdownBody({ body, className = '', repository, resolve
     }
     catch { return null; }
   }, [repository, server, workspaceRepository]);
-  const referenceRepository = resolveWebLink === undefined ? repository : undefined;
+  const referenceRepository = resolveWebLink === undefined ? repository ?? (typed ? ANY_REPOSITORY : undefined) : undefined;
   resolveWebLink ??= hostingLink;
   const toggleTask = (event: ChangeEvent<HTMLDivElement>) => {
     if (!onTaskToggle || !(event.target instanceof HTMLInputElement)
@@ -1052,7 +1064,7 @@ export default function MarkdownBody({ body, className = '', repository, resolve
   }, [body, typed, referenceRepository, resolveWebLink, suggestionKey, tasksInteractive, tasksDisabled]);
   return (
     <div className={`markdown-body ${className}`.trim()} onChange={toggleTask}>
-      <PicturesAsLinks.Provider value={typed}>{blocks}</PicturesAsLinks.Provider>
+      <FromChat.Provider value={typed}>{blocks}</FromChat.Provider>
     </div>
   );
 }

@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { NO_CHAT } from '@shifting/remote/contracts';
 import { flushSync } from 'react-dom';
 import { createFixtureRoot } from '../../fixtures/reactFixture';
 import { timelineActivity, timelineComment, prDetail } from './pullRequest';
@@ -72,7 +73,8 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     getUserProfile: async () => ({ login: 'alice', name: null, avatarUrl: '', htmlUrl: '', publicRepos: 0,
       followers: 0, following: 0, bio: null, location: null, company: null, email: null }),
     saveRecentDraft: async () => {},
-  } satisfies Pick<Bridge, 'getRepositoryAvatar' | 'listWorkspaces' | 'getUserProfile' | 'getWorkspaceHostingViewer' | 'fetchWorkspaceHostingAttention' | 'saveRecentDraft'>;
+    onChat: () => () => undefined, getChat: async () => ({ number: 0, state: NO_CHAT }),
+  } satisfies Pick<Bridge, 'getRepositoryAvatar' | 'listWorkspaces' | 'getUserProfile' | 'getWorkspaceHostingViewer' | 'fetchWorkspaceHostingAttention' | 'saveRecentDraft' | 'onChat' | 'getChat'>;
   Object.defineProperty(window, 'bridge', { configurable: true, value: new Proxy(bridge, {
     get(target, property) {
       if (property in target) return Reflect.get(target, property);

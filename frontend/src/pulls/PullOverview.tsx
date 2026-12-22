@@ -14,7 +14,8 @@
 import { usePullRequestBridge, useHostingPresentation } from './PullRequestWorkspace';
 import { Button, Prose, Timeline as EventRail, TimelineCode, TimelineCommits, TimelineItem as EventItem, TimelineQuote, TimelineRefs, type TimelineTone } from '@shifting/ui/slate';
 import { Bot, MessageSquare, Check, CircleCheck, CircleDot, Copy, Ellipsis, Eye, FileDiff, GitBranch, GitCommitHorizontal, GitMerge, GitPullRequest, GitPullRequestClosed,
-  Link, ListTree, LoaderCircle, Milestone, Pencil, Quote, Tag, UserRound, type LucideIcon } from 'lucide-react';
+  Link, ListTree, LoaderCircle, MessageSquareShare, Milestone, Pencil, Quote, Tag, UserRound, type LucideIcon } from 'lucide-react';
+import { useShareToChat } from '../chat/ShareToChat';
 import { errorMessage } from '../errorMessage';
 import { useAsyncAction } from '../useAsyncAction';
 import { createContext, Fragment, useContext, useEffect, useRef, useState, type ReactElement, type ReactNode, type RefObject } from 'react';
@@ -1139,6 +1140,7 @@ export function CardHeader({ actor, avatarUrl, bot = false, timestamp, verdict =
 
 function CardActionsMenu({ actions }: { actions: CardActions }) {
   const [open, setOpen] = useState(false);
+  const { share, asking } = useShareToChat();
 
   const root = usePopoverDismiss(() => setOpen(false), false, open);
 
@@ -1158,9 +1160,13 @@ function CardActionsMenu({ actions }: { actions: CardActions }) {
         }}><Pencil size={16} aria-hidden="true" />{actions.editLabel ?? 'Edit'}</button>}
         <button type="button" role="menuitem" onClick={() => { void copy(actions.link); }}><Link size={16} aria-hidden="true" />Copy link</button>
         <button type="button" role="menuitem" onClick={() => { void copy(actions.markdown); }}><Copy size={16} aria-hidden="true" />Copy Markdown</button>
+        {/* A chat draws a review comment with its lines; any other comment would show only its pull request. */}
+        {share !== null && /#discussion_r\d+$/.test(actions.link) && <button type="button" role="menuitem" onClick={() => { setOpen(false); share(actions.link, actions.markdown); }}>
+          <MessageSquareShare size={16} aria-hidden="true" />Share to chat</button>}
         {actions.onQuote && <button type="button" role="menuitem" onClick={() => { actions.onQuote?.(); setOpen(false); }}>
           <Quote size={16} aria-hidden="true" />Quote reply</button>}
       </div>
+      {asking}
     </div>
   );
 }

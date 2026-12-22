@@ -734,4 +734,15 @@ describe('words typed in a chat', () => {
     // Elsewhere pictures still show.
     expect(renderToStaticMarkup(<MarkdownBody body="![Chart](https://example.com/b.png)" />)).toContain('<img');
   });
+
+  it('links a pull request, commit or code lines by the repository they name', () => {
+    const sha = '3f2a91c0'.repeat(5);
+    const html = renderToStaticMarkup(<MarkdownBody typed body={`See owner/repo#12, not #13 or \`owner/repo#14\`: https://github.com/owner/repo/commit/${sha}\n\n`
+      + `https://github.com/other/repo/blob/${sha}/src/retry.ts#L40-L41`} />);
+    expect(html).toContain('href="https://github.com/owner/repo/issues/12"');
+    expect(html.match(/md-reference/g)).toHaveLength(1);
+    expect(html).toContain('>owner/repo@3f2a91c</a>');
+    expect(html).toContain('md-code-reference');
+    expect(renderToStaticMarkup(<MarkdownBody body={`owner/repo#12 https://github.com/owner/repo/commit/${sha}`} />)).toContain(`owner/repo#12 <a href="https://github.com/owner/repo/commit/${sha}">https://`);
+  });
 });

@@ -16,7 +16,7 @@
 // AgentAvatar, ProviderMark, PullRequestSummary and ChoiceGroup, ported from the design system's bundle with the same class names and markup.
 import { createContext, useContext, useLayoutEffect, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode } from 'react';
 import { cn } from 'cn';
-import { Bot, ChevronDown, ChevronUp, CircleCheck, CircleDot, CircleX, CornerDownRight, Eye, FileText, GitCommitHorizontal } from 'lucide-react';
+import { Bot, ChevronDown, ChevronUp, CircleCheck, CircleDashed, CircleDot, CircleX, CornerDownRight, Eye, FileText, GitCommitHorizontal } from 'lucide-react';
 import { Button } from './button';
 import { StateBadge } from './state-badge';
 import './activity.css';
@@ -198,17 +198,18 @@ export function AgentAvatar({ name, provider, providerMark, size, icon, classNam
 /** A pull request at a glance; stats it doesn't have are left out rather than shown as zeros. */
 export function PullRequestSummary({ state = 'open', title, number, repo, author, base, head, additions, deletions, files, commits, checks, reviews, href, onOpen, className, ...props }:
   Omit<ComponentProps<'div'>, 'title'> & { state?: PullState; title: ReactNode; number: number; repo: ReactNode; author?: ReactNode; base: string; head: string;
-    additions?: number; deletions?: number; files?: number; commits?: number; checks?: { passed: number; total: number }; reviews?: ReactNode; href?: string;
+    additions?: number; deletions?: number; files?: number; commits?: number; checks?: { passed: number; total: number; running?: number }; reviews?: ReactNode; href?: string;
     /** Opens it inside the app, in place of following `href`. */
     onOpen?: () => void }) {
-  const passed = checks !== undefined && checks.passed === checks.total;
+  const running = checks?.running ?? 0;
+  const failing = checks === undefined ? 0 : checks.total - checks.passed - running;
   const stats: ReactNode[] = [];
   if (additions !== undefined || deletions !== undefined) stats.push(<li key="diff"><DiffStat additions={additions} deletions={deletions} /></li>);
   if (files !== undefined) stats.push(<li key="files"><FileText aria-hidden="true" /><span><b>{count(files)}</b>{files === 1 ? ' file' : ' files'}</span></li>);
   if (commits !== undefined) stats.push(<li key="commits"><GitCommitHorizontal aria-hidden="true" /><span><b>{count(commits)}</b>{commits === 1 ? ' commit' : ' commits'}</span></li>);
-  if (checks !== undefined) stats.push(<li key="checks" data-tone={passed ? 'success' : 'destructive'}>
-    {passed ? <CircleCheck aria-hidden="true" /> : <CircleX aria-hidden="true" />}
-    <span>{passed ? 'Checks passed' : `${checks.total - checks.passed} failing`}<span className="slate-prs-dim"> {checks.passed}/{checks.total}</span></span>
+  if (checks !== undefined) stats.push(<li key="checks" data-tone={failing > 0 ? 'destructive' : running > 0 ? undefined : 'success'}>
+    {failing > 0 ? <CircleX aria-hidden="true" /> : running > 0 ? <CircleDashed aria-hidden="true" /> : <CircleCheck aria-hidden="true" />}
+    <span>{failing > 0 ? `${failing} failing` : running > 0 ? `${running} running` : 'Checks passed'}<span className="slate-prs-dim"> {checks.passed}/{checks.total}</span></span>
   </li>);
   if (reviews !== undefined && reviews !== null) stats.push(<li key="reviews"><Eye aria-hidden="true" /><span>{reviews}</span></li>);
   return <div data-slot="pull-request-summary" className={cn('slate-prs', className)} {...props}>

@@ -26,11 +26,15 @@ import { REACTION_CHOICES } from '../pulls/PullReactions';
 import UserAvatar from '../UserAvatar';
 import { RowMenu, useAnchoredPopover, type OpenRowMenu, type RowMenuItem } from '../WorkRowMenu';
 import { useChat, useChatAct } from './chatStore';
+import InThisChat from './InThisChat';
+import LinkCards from './LinkCards';
 import { cleaned, conversationWith, inCommon, logRows, person, type LogRow } from './model';
 import { openProfile, useProfile } from './PersonCard';
+import { useItemPicker } from './useItemPicker';
 
 /** Words not sent yet, by who they're for, kept on this Mac. */
 const drafts = keptMap('shifting.chat-drafts', 50, (value): value is string => typeof value === 'string');
+const NO_MESSAGES: ChatMessage[] = [];
 /** This near the newest message counts as reading it. */
 const NEAR = 80;
 
@@ -89,6 +93,15 @@ export default function DirectChat({ githubID }: { githubID: number }) {
 
   useEffect(() => { input.current?.focus(); }, []);
 
+  const keep = (text: string) => {
+    setDraft(text);
+    if (text === '') drafts.delete(String(githubID));
+    else drafts.set(String(githubID), text);
+  };
+  const typed = editing?.text ?? draft;
+  const type = (text: string) => editing === null ? keep(text) : setEditing({ ...editing, text });
+  const picker = useItemPicker(typed, type, input);
+
   if (who === null) return <ChatPane label="Chat">{!state.catching && state.people !== null && <p className="chat-none">This person isn’t on your server.</p>}</ChatPane>;
   const { login } = who.github;
   // Your first message ever has no conversation yet to say who you are.
@@ -101,12 +114,7 @@ export default function DirectChat({ githubID }: { githubID: number }) {
   const friend = state.people?.friends.some(each => each.github.id === githubID) === true;
   const blocked = state.people?.blocked.some(each => each.github.id === githubID) === true;
 
-  const keep = (text: string) => {
-    setDraft(text);
-    if (text === '') drafts.delete(String(githubID));
-    else drafts.set(String(githubID), text);
-  };
-  const text = cleaned(editing?.text ?? draft);
+  const text = cleaned(typed);
   const over = text.length - MOST_TEXT;
   const submit = () => {
     if (editing !== null) {
@@ -143,7 +151,7 @@ export default function DirectChat({ githubID }: { githubID: number }) {
     ] satisfies RowMenuItem[] : []),
   ] });
 
-  return <ChatPane label={`Chat with ${login}`}>
+  return <><ChatPane label={`Chat with ${login}`}>
     <header className="chat-head">
       <BackToChats />
       <Avatar login={login} size={36} />
@@ -169,8 +177,8 @@ export default function DirectChat({ githubID }: { githubID: number }) {
         : conversation?.status === 'request' ? <div className="chat-note chat-note--row"><span>{login} isn’t a friend. They don’t know you’ve seen this until you accept.</span><RequestButtons id={conversation.id} act={act} /></div>
         : conversation?.status === 'waiting' ? <p className="chat-note">You can write more once {login} accepts your message.</p>
         : <Composer variant="thin" inputRef={input} aria-label={`Message ${login}`} placeholder={`Message ${login}`}
-          value={editing?.text ?? draft} onChange={event => editing === null ? keep(event.target.value) : setEditing({ ...editing, text: event.target.value })}
-          onKeyDown={event => { if (event.key === 'Escape' && (editing !== null || replyTo !== null)) { event.preventDefault(); setEditing(null); setReplyTo(null); } }}
+          value={typed} onChange={event => { type(event.target.value); picker.follow(event.target); }} onBlur={picker.close} {...picker.inputProps} notice={picker.list}
+          onKeyDown={event => { if (!picker.keyDown(event) && event.key === 'Escape' && (editing !== null || replyTo !== null)) { event.preventDefault(); setEditing(null); setReplyTo(null); } }}
           onSubmit={submit} submitEnabled={text !== '' && over <= 0} submitLabel={editing === null ? 'Send' : 'Save'} submitTitle={`${editing === null ? 'Send' : 'Save'} (Enter)`}
           header={editing === null && replyTo === null ? undefined : <div className="chat-quote chat-quote--composer">
             <span className="chat-two"><span>{editing === null ? `Reply to ${replyTo?.from.id === you.id ? 'yourself' : replyTo?.from.login}` : 'Edit message'}</span>
@@ -178,13 +186,14 @@ export default function DirectChat({ githubID }: { githubID: number }) {
             <Button type="button" variant="ghost" size="icon-sm" aria-label="Cancel" title="Cancel (Esc)" onClick={() => { setEditing(null); setReplyTo(null); }}><X size={16} aria-hidden="true" /></Button>
           </div>}
           end={over > 0 ? <span className="chat-error chat-small" role="status">Too long by {plural(over, 'character')}</span>
-            : <span className="chat-muted chat-small">Enter to send · Shift+Enter for a new line</span>} />}
+            : <span className="chat-muted chat-small">Enter to send · # links a pull request or issue</span>} />}
     </div>
     <RowMenu menu={menu} onClose={() => setMenu(null)} />
     {reacting !== null && <ReactionMenu anchor={reacting.anchor} mine={reacting.message.reactions.find(each => each.people.some(someone => someone.id === you.id))?.emoji}
       onPick={(emoji, on) => void act({ kind: 'react', id: reacting.message.id, emoji, on })} onClose={() => setReacting(null)} />}
     <AskedDialog asked={asked} act={act} onClose={() => setAsked(null)} />
-  </ChatPane>;
+  </ChatPane>
+  <InThisChat messages={conversation?.messages ?? NO_MESSAGES} /></>;
 }
 
 export const blocking = ({ id, login }: RemoteGitHubUser): Asked => ({ title: `Block ${login}?`, confirm: 'Block', action: { kind: 'block', githubID: id },
@@ -274,7 +283,7 @@ function MessageRowView({ row, you, quoted, read, open, canAct, onAct, onReply, 
       })}</Reactions>}>
       {quoted !== undefined && <div className="chat-quote"><span>{quoted === null ? 'An earlier message' : quoted.from.login}</span>
         {quoted !== null && <span className="chat-cut">{quoted.deleted === true ? 'Message deleted' : quoted.text}</span>}</div>}
-      {message.deleted === true ? <p className="chat-muted">Message deleted</p> : <MarkdownBody typed body={message.text} />}
+      {message.deleted === true ? <p className="chat-muted">Message deleted</p> : <><MarkdownBody typed body={message.text} /><LinkCards text={message.text} /></>}
       {read && <span className="chat-read"><Check size={12} aria-hidden="true" />Read</span>}
     </Message>
   </>;

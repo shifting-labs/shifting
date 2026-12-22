@@ -41,6 +41,21 @@
 .chat-quote > .chat-cut, .chat-quote--composer .chat-cut { color: var(--muted-foreground); }
 .chat-quote--composer { width: 100%; max-width: none; flex-direction: row; align-items: center; gap: var(--space-2); margin: 0; }
 .chat-read { display: flex; align-items: center; gap: var(--space-1); color: var(--muted-foreground); font-size: var(--font-size-sm); line-height: 18px; }
+/* What a message links, under its words */
+.chat-embed { max-width: 560px; }
+.chat-embed:not(:empty) { margin-top: var(--space-1-5); }
+.chat-embed__box { padding: var(--card-pad-y) var(--space-3); border: 1px solid var(--border); border-radius: var(--card-radius, var(--radius-lg)); background: var(--card); }
+/* A card isn't the message's own words, so their list and code styles stop at it. */
+.chat-embed :is(.slate-prs-stats, .slate-prs-stats li) { margin: 0; padding: 0; }
+.chat-embed :is(.lrc__title, .pull-diff-code) code { padding: 0; background: none; }
+.chat-embed > .lrc { margin: 0; }
+.chat-embed .slate-prs-meta { max-width: none; overflow-wrap: anywhere; }
+.chat-embed__code { max-height: 220px; overflow: auto; }
+.chat-embed .lrc-message__body { max-height: 240px; overflow: auto; }
+.chat-issue { flex: none; color: var(--muted-foreground); }
+.chat-issue.is-open { color: var(--success-text); }
+.chat-issue.is-closed { color: var(--merged-text); }
+.slate-prs-head > .chat-issue { margin-top: var(--space-1); }
 .chat-foot { display: flex; flex: none; flex-direction: column; gap: var(--space-2); padding: var(--space-2) var(--space-5) var(--space-4); }
 .chat-note { display: block; padding: var(--space-2-5) var(--space-3); border-radius: var(--radius-md); background: var(--muted); color: inherit; font-size: 13px; line-height: 18px; text-decoration: none; overflow-wrap: anywhere; white-space: pre-wrap; }
 a.chat-note:hover { background: var(--accent); }
@@ -70,6 +85,22 @@ a.chat-note:hover { background: var(--accent); }
 .chat-request__who, .chat-pick { display: flex; align-items: center; gap: var(--space-2-5); min-width: 0; padding: 0; border: 0; border-radius: var(--radius-md); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .chat-request__actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .chat-side { flex: 0 1 340px; min-width: 220px; box-sizing: border-box; overflow: auto; padding: calc(var(--window-row-height) + var(--space-2)) var(--space-4) var(--space-4); border-left: 1px solid var(--border); }
+
+/* What this chat links; it goes before the chat has too little room beside it. */
+.chat-links { display: flex; flex-direction: column; gap: var(--space-2-5); }
+.chat-links__group { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-0-5); }
+.chat-links__group > h2 { padding: 0 var(--space-2) var(--space-1); font-size: 13px; font-weight: var(--font-weight-semibold); line-height: 20px; }
+.chat-links__group > .chat-pick { padding-block: var(--space-1-5); }
+.chat-links__group svg { flex: none; }
+.chat-links__group > .chat-pick > svg:not(.agt-pr-icon, .chat-issue) { color: var(--muted-foreground); }
+.chat-links__group > .sh-button { align-self: flex-start; }
+
+/* Share to chat */
+.chat-share { font-size: var(--ui-font-size); line-height: 20px; }
+.chat-share[open] { display: flex; flex-direction: column; gap: var(--space-3); }
+.chat-share :is(p, h2, .sh-confirm-dialog__actions) { margin: 0; }
+.chat-share > .sh-input { width: 100%; box-sizing: border-box; }
+.chat-share__people { display: flex; height: 200px; flex: none; flex-direction: column; gap: var(--space-0-5); overflow: auto; }
 
 /* Add a friend */
 .sh-confirm-dialog.chat-add { width: 780px; height: 540px; padding: 0; overflow: hidden; }
@@ -111,3 +142,4 @@ a.chat-note:hover { background: var(--accent); }
   .chat-back { display: inline-flex; }
 }
 @container chats (max-width: 900px) { .chat-side { display: none; } }
+@container chats (max-width: 1120px) { .chat-links { display: none; } }

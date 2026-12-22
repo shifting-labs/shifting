@@ -12,11 +12,12 @@
  * limitations under the License.
  */
 import { relativeTime } from '@shifting/ui/relativeTime';
-import { ArrowLeft, Check, ExternalLink, GitMerge, GitPullRequest, GitPullRequestClosed, GitPullRequestDraft, Link, MessagesSquare, Pencil, Pin, PinOff, RefreshCw, Users } from 'lucide-react';
+import { ArrowLeft, Check, ExternalLink, GitMerge, GitPullRequest, GitPullRequestClosed, GitPullRequestDraft, Link, MessageSquareShare, MessagesSquare, Pencil, Pin, PinOff, RefreshCw, Users } from 'lucide-react';
 import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { pullRef } from '../assistant/pointTargets';
 import { errorMessage } from '../errorMessage';
 import { pullRequestAttentionKey } from '../home/attention';
+import { useShareToChat } from '../chat/ShareToChat';
 import type { MoreChoice } from '../home/MoreMenu';
 import { setPinned, usePinnedItems } from '../home/pinned';
 import { recordAttentionAction } from '../home/useAttentionVisit';
@@ -117,9 +118,11 @@ function PullHeader({ pr, detail, workspaceId, threads, refreshing, onRefresh, t
   const base = detail?.baseRef ?? null;
   const branch = detail?.headRef ?? pr.headRef ?? null;
   const reviewers = detail?.reviewers ?? [];
+  const { share, asking } = useShareToChat();
   const menu: WorkChoice[] = [
     { id: 'open', label: `Open on ${provider}`, icon: <ExternalLink aria-hidden="true" />, hint: '', run: () => { void bridge.openInAppBrowser(url, undefined, true); } },
     { id: 'copy', label: 'Copy link', icon: <Link aria-hidden="true" />, hint: '', run: () => { void navigator.clipboard.writeText(url); } },
+    ...share === null || provider !== 'GitHub' ? [] : [{ id: 'share', label: 'Share to chat', icon: <MessageSquareShare aria-hidden="true" />, hint: '', run: () => share(url, `#${pr.number} ${name}`) }],
     { id: 'pin', label: pinned ? 'Unpin' : 'Pin to the work list', icon: pinned ? <PinOff aria-hidden="true" /> : <Pin aria-hidden="true" />, hint: '',
       run: () => setPinned({ key, title: name, reference: `${pr.repo} #${pr.number}`, target: { kind: 'pull', repo: pr.repo, number: pr.number, workspaceId } }, !pinned) },
     ...changes,
@@ -131,7 +134,7 @@ function PullHeader({ pr, detail, workspaceId, threads, refreshing, onRefresh, t
   // Put away, the details leave their two counts in this line.
   const folded = host.details?.shown !== true;
   const mark = <PullRequestStateIcon pullRequest={{ state: state === 'Merged' || state === 'Closed' ? state.toLowerCase() : 'open', draft: state === 'Draft', queued: state === 'Queued' }} size={16} />;
-  return <WorkHeader {...host} star={pullCard(pr, name, workspaceId)}
+  return <>{asking}<WorkHeader {...host} star={pullCard(pr, name, workspaceId)}
     point={{ kind: 'pull', ref: pullRef(pr.repo, pr.number), label: `#${pr.number} ${name}` }}
     title={title}
     menu={[...menu, ...(taskChoices ?? []).map(choice => ({ ...choice, section: 'Task' as const }))]}
@@ -150,7 +153,7 @@ function PullHeader({ pr, detail, workspaceId, threads, refreshing, onRefresh, t
       {folded && detail !== null && detail.checkRuns.length > 0 && <button type="button" className="work-sum" title="Checks" onClick={host.details?.onToggle}><CheckCounts checks={checkTotals(detail.checkRuns)} failedFirst /></button>}
       {folded && reviewers.length > 0 && <button type="button" className="work-sum" title="Reviewers who approved" onClick={host.details?.onToggle}>
         <Users aria-hidden="true" />{reviewers.filter(reviewer => reviewer.state.toUpperCase() === 'APPROVED').length}/{reviewers.length}</button>}
-    </>} />;
+    </>} /></>;
 }
 
 /** How many lines the pull request adds and removes, at the end of its views. */
