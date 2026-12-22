@@ -13,7 +13,7 @@
  */
 import { expect, it } from 'vitest';
 import { NO_CHAT, type ChatConversation, type ChatMessage, type ChatState } from '@shifting/remote/contracts';
-import { CHAT_ROUTE, chatList, cleaned, dayLabel, friendsWithout, listTime, logRows, preview, typedLogin, waitingCount } from './model';
+import { CHAT_ROUTE, chatList, cleaned, dayLabel, friendsWithout, listTime, logRows, peopleHere, preview, typedLogin, waitingCount } from './model';
 
 const JANE = { id: 1002, login: 'jane-example' };
 const SAM = { id: 1003, login: 'sam-example' };
@@ -38,6 +38,13 @@ it('lists chats newest first, apart from requests, and friends you have none wit
   expect(waitingCount(held)).toBe(3);
   expect(preview(talk(SAM, [message(1, NOON, JANE, { text: 'Thanks,\nmerged' })]))).toBe('You: Thanks, merged');
   expect(preview(talk(SAM, [message(1, NOON, SAM, { text: '', deleted: true })]))).toBe('Message deleted');
+});
+
+it('finds people you know here who can’t be searched for, so none of them looks like they aren’t here', () => {
+  const held = state(talk({ id: 1007, login: 'kim-example' }, []));
+  held.found = { query: 'example', people: [{ github: SAM, shared: 2, askable: false }] };
+  expect(peopleHere(held, 'example').map(each => [each.github.login, each.shared])).toEqual([['sam-example', 2], ['lee-example', 0], ['kim-example', undefined]]);
+  expect(peopleHere(held, 'LEE')).toHaveLength(1);
 });
 
 it('says when, by how long ago', () => {

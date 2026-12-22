@@ -80,7 +80,7 @@ it('shows what joining means before anything is sent', () => {
   const invited = review(false);
   expect(invited).toContain('shifting.example.com Studio Mac joins as jane@example.com, jane-example on GitHub, invited by admin@example.com. What goes through it');
   expect(invited).toContain('What the server can see Your email, your GitHub username, your devices’ names, which devices talk, when, and how big each message is. '
-    + 'It can’t read them.');
+    + 'It can’t read them, except your chats with people, if you turn chat on.');
   expect(invited).toContain('Your iPhones join through this Mac. Nothing to type on them. Cancel Join');
   expect(invited).not.toContain('Who gets in');
   const setup = review(true);

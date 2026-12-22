@@ -19,12 +19,12 @@ import Avatar from '../Avatar';
 import { settingsRoute } from '../settings/routes';
 import { useModalDialog } from '../useModalDialog';
 import { useChat, useChatAct } from './chatStore';
-import { chatRoute, cleaned, inCommon, typedLogin } from './model';
+import { chatRoute, cleaned, inCommon, peopleHere, typedLogin } from './model';
 import { PersonCard } from './PersonCard';
 import '../css/confirm-dialog.css';
 
-/** Someone to ask; `shared` and `askable` are left out for a GitHub user who isn't on this server. */
-type Pick = { github: RemoteGitHubUser; shared?: number; askable?: boolean };
+/** Someone to ask, or a GitHub user `outside` this server. */
+type Pick = { github: RemoteGitHubUser; shared?: number; askable?: boolean; outside?: boolean };
 
 /** Finds a person by their GitHub username, and asks to be friends. */
 export default function AddFriend({ onClose }: { onClose: () => void }) {
@@ -45,7 +45,7 @@ export default function AddFriend({ onClose }: { onClose: () => void }) {
     const timer = window.setTimeout(() => void act({ kind: 'find', query: login }), 250);
     return () => window.clearTimeout(timer);
   }, [act, login]);
-  const here: Pick[] = login === null ? [] : (state.found?.people ?? []).filter(match => match.github.login.toLowerCase().includes(name));
+  const here: Pick[] = login === null ? [] : peopleHere(state, login);
   // GitHub knows the rest: whoever the whole username names but this server doesn't.
   const elsewhere = login !== null && state.found?.query === login && !here.some(match => match.github.login.toLowerCase() === name) ? login : null;
   useEffect(() => {
@@ -54,7 +54,7 @@ export default function AddFriend({ onClose }: { onClose: () => void }) {
     void window.bridge.findGitHubUser(elsewhere).then(user => { if (current) setOutside({ login: elsewhere, user }); }, () => undefined);
     return () => { current = false; };
   }, [elsewhere]);
-  const others: Pick[] = elsewhere !== null && outside?.login === elsewhere && outside.user !== null ? [{ github: outside.user }] : [];
+  const others: Pick[] = elsewhere !== null && outside?.login === elsewhere && outside.user !== null ? [{ github: outside.user, outside: true }] : [];
   const people = [...here, ...others];
   const chosen = people.find(match => match.github.id === picked) ?? people[0];
 
@@ -71,7 +71,7 @@ export default function AddFriend({ onClose }: { onClose: () => void }) {
           onClick={() => setPicked(match.github.id)}>
           <Avatar login={match.github.login} size={32} />
           <span className="chat-two"><span className="chat-cut">{match.github.login}</span>
-            <span className="chat-muted chat-small chat-cut">{match.shared === undefined ? 'Not on this server yet' : inCommon(match.shared)}</span></span>
+            <span className="chat-muted chat-small chat-cut">{match.outside ? 'Not on this server yet' : match.shared === undefined ? null : inCommon(match.shared)}</span></span>
         </button>)}</div>
         {login !== null && people.length === 0 && state.found?.query === login && outside?.login === login && <p className="chat-muted chat-small">Nobody on GitHub has this username.</p>}
       </div>
@@ -92,7 +92,7 @@ function Standing({ pick, state, server, act, onClose }: { pick: Pick; state: Ch
   const mine = state.people?.outgoing.find(request => request.person.github.id === id);
   const theirs = state.people?.incoming.find(request => request.person.github.id === id);
   if (server?.account?.github?.id === id) return <p className="chat-muted">This is you.</p>;
-  if (pick.shared === undefined) return <>
+  if (pick.outside) return <>
     <p className="chat-muted">{login} isn’t on {server?.host ?? 'your server'} yet. {server?.admin === true ? 'Invite them, and you can message each other once they join.' : 'An admin of the server can invite them.'}</p>
     {server?.admin === true && <div className="chat-add__foot"><Button type="button" onClick={() => open(settingsRoute('remote-server'))}>Invite in Settings</Button></div>}
   </>;

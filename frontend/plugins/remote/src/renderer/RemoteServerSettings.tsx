@@ -188,7 +188,7 @@ export function JoinReview({ review, macName, busy, onCancel, onJoin }: {
           : `${macName} joins as ${email}${github === undefined ? '' : `, ${github.login} on GitHub`}${invitedBy === undefined ? '' : `, invited by ${invitedBy}`}.`} />
     {admin && <SettingsRow title="Who gets in" subtitle="Only people you or another admin invite. Knowing the address lets nobody in." />}
     <SettingsRow title="What goes through it" subtitle="Messages between your devices, sealed so only the device each is for can open it." />
-    <SettingsRow title="What the server can see" subtitle="Your email, your GitHub username, your devices’ names, which devices talk, when, and how big each message is. It can’t read them." />
+    <SettingsRow title="What the server can see" subtitle="Your email, your GitHub username, your devices’ names, which devices talk, when, and how big each message is. It can’t read them, except your chats with people, if you turn chat on." />
     <SettingsRow title="Where the work runs" subtitle={client ? 'On your Cloud host. This computer keeps only its keys.'
       : 'On this Mac. What the iPhone shows travels through the server sealed, as it travels through iCloud today.'} />
     <SettingsRow title="Stopping" subtitle={client ? 'Any time, with Remove.' : 'Any time, with Remove. iCloud keeps working.'} />

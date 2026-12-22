@@ -62,6 +62,20 @@ export function friendsWithout(state: ChatState, typed: string): ChatPerson[] {
   return (state.people?.friends ?? []).filter(friend => !chats.has(friend.github.id) && friend.github.login.toLowerCase().includes(name));
 }
 
+/**
+ * People here a typed username could mean: the ones the server found, and the ones you know here already, whom it leaves out when they
+ * can't be searched for. ponytail: someone it leaves out counts no shared repositories unless they're a friend or a request.
+ */
+export function peopleHere(state: ChatState, login: string): { github: RemoteGitHubUser; shared?: number; askable?: boolean }[] {
+  const name = login.toLowerCase();
+  const people = new Map<number, { github: RemoteGitHubUser; shared?: number; askable?: boolean }>();
+  const known = [...state.people?.incoming ?? [], ...state.people?.outgoing ?? []].map(request => request.person);
+  for (const each of [...state.found?.people ?? [], ...state.people?.friends ?? [], ...known, ...Object.values(state.conversations).map(conversation => ({ github: other(conversation) }))]) {
+    if (each.github.login.toLowerCase().includes(name) && !people.has(each.github.id)) people.set(each.github.id, each);
+  }
+  return [...people.values()];
+}
+
 /** A chat's last words on one line. */
 export function preview(conversation: ChatConversation): string {
   const last = conversation.messages.at(-1);

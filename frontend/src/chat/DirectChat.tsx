@@ -14,7 +14,7 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Ban, Bell, BellOff, Check, ChevronLeft, Copy, Ellipsis, ExternalLink, EyeOff, Pencil, Reply, SmilePlus, Trash2, UserMinus, X } from 'lucide-react';
 import { MOST_TEXT, type ChatAction, type ChatMessage, type RemoteGitHubUser } from '@shifting/remote/contracts';
-import { clock } from '@shifting/ui/displayText';
+import { clock, plural } from '@shifting/ui/displayText';
 import { Button, Message, MessageAction, MessageActions, MessageDivider, MessageList, Reaction, Reactions } from '@shifting/ui/slate';
 import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
 import Avatar from '../Avatar';
@@ -75,7 +75,7 @@ export default function DirectChat({ githubID }: { githubID: number }) {
   const start = useRef<HTMLDivElement>(null);
   const first = conversation?.messages[0]?.number;
   const older = conversation !== undefined && !conversation.whole && !conversation.loading && !state.catching && state.link === 'connected' && first !== undefined
-    ? { id: conversation.id, before: first } : null;
+    && first > 1 ? { id: conversation.id, before: first } : null;
   const olderID = older?.id;
   const before = older?.before;
   useEffect(() => {
@@ -107,6 +107,7 @@ export default function DirectChat({ githubID }: { githubID: number }) {
     else drafts.set(String(githubID), text);
   };
   const text = cleaned(editing?.text ?? draft);
+  const over = text.length - MOST_TEXT;
   const submit = () => {
     if (editing !== null) {
       if (text !== byID.get(editing.id)?.text) void act({ kind: 'edit', id: editing.id, text });
@@ -167,16 +168,17 @@ export default function DirectChat({ githubID }: { githubID: number }) {
       {blocked ? <div className="chat-note chat-note--row">You blocked {login}.<Button type="button" variant="outline" size="sm" onClick={() => void act({ kind: 'unblock', githubID })}>Unblock</Button></div>
         : conversation?.status === 'request' ? <div className="chat-note chat-note--row"><span>{login} isn’t a friend. They don’t know you’ve seen this until you accept.</span><RequestButtons id={conversation.id} act={act} /></div>
         : conversation?.status === 'waiting' ? <p className="chat-note">You can write more once {login} accepts your message.</p>
-        : <Composer variant="thin" inputRef={input} aria-label={`Message ${login}`} placeholder={`Message ${login}`} maxLength={MOST_TEXT}
+        : <Composer variant="thin" inputRef={input} aria-label={`Message ${login}`} placeholder={`Message ${login}`}
           value={editing?.text ?? draft} onChange={event => editing === null ? keep(event.target.value) : setEditing({ ...editing, text: event.target.value })}
           onKeyDown={event => { if (event.key === 'Escape' && (editing !== null || replyTo !== null)) { event.preventDefault(); setEditing(null); setReplyTo(null); } }}
-          onSubmit={submit} submitEnabled={text !== ''} submitLabel={editing === null ? 'Send' : 'Save'} submitTitle={`${editing === null ? 'Send' : 'Save'} (Enter)`}
+          onSubmit={submit} submitEnabled={text !== '' && over <= 0} submitLabel={editing === null ? 'Send' : 'Save'} submitTitle={`${editing === null ? 'Send' : 'Save'} (Enter)`}
           header={editing === null && replyTo === null ? undefined : <div className="chat-quote chat-quote--composer">
             <span className="chat-two"><span>{editing === null ? `Reply to ${replyTo?.from.id === you.id ? 'yourself' : replyTo?.from.login}` : 'Edit message'}</span>
               <span className="chat-cut">{editing === null ? replyTo?.text : byID.get(editing.id)?.text}</span></span>
             <Button type="button" variant="ghost" size="icon-sm" aria-label="Cancel" title="Cancel (Esc)" onClick={() => { setEditing(null); setReplyTo(null); }}><X size={16} aria-hidden="true" /></Button>
           </div>}
-          end={<span className="chat-muted chat-small">Enter to send · Shift+Enter for a new line</span>} />}
+          end={over > 0 ? <span className="chat-error chat-small" role="status">Too long by {plural(over, 'character')}</span>
+            : <span className="chat-muted chat-small">Enter to send · Shift+Enter for a new line</span>} />}
     </div>
     <RowMenu menu={menu} onClose={() => setMenu(null)} />
     {reacting !== null && <ReactionMenu anchor={reacting.anchor} mine={reacting.message.reactions.find(each => each.people.some(someone => someone.id === you.id))?.emoji}
