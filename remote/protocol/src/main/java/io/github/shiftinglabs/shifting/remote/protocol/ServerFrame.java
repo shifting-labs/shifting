@@ -352,15 +352,17 @@ public sealed interface ServerFrame
         }
     }
 
-    /** Server to an admin's devices, on connecting and whenever it changes: everyone with an account here, and the invites. */
+    /** Server to an admin's devices, on connecting and whenever it changes: those with an account here, and the invites, of each the newest {@link #MOST}. */
     record People(List<Person> people, List<Invite> invites)
             implements ServerFrame
     {
+        public static final int MOST = 256;
+
         public People
         {
             people = ImmutableList.copyOf(people);
             invites = ImmutableList.copyOf(invites);
-            checkArgument(people.size() <= 256 && invites.size() <= 256, "Too many people");
+            checkArgument(people.size() <= MOST && invites.size() <= MOST, "Too many people");
         }
 
         @JsonInclude(JsonInclude.Include.NON_ABSENT)

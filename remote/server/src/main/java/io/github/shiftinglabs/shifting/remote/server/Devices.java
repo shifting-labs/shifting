@@ -55,6 +55,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.nio.charset.StandardCharsets;
+import org.springframework.data.domain.Limit;
+import org.springframework.data.domain.Sort;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
@@ -550,17 +552,17 @@ public class Devices
                 properties.anyoneMaySignUp() ? OptionalInt.of(MOST_DEVICES) : OptionalInt.empty()));
     }
 
-    /** Everyone with an account here and their devices, and the invites, for the admins. */
+    /** Those with an account here and their devices, and the invites, for the admins: of each the newest {@link People#MOST}, oldest first. */
     @Transactional(readOnly = true)
     public People people()
     {
         long now = clock.millis();
         return new People(
-                accounts.findAllByOrderByJoinedAt().stream()
+                accounts.findAllByOrderByJoinedAtDesc(Limit.of(People.MOST)).reversed().stream()
                         .map(account -> new People.Person(account.getEmail(), account.getGitHub(), account.isAdmin(), account.getJoinedAt(),
                                 devices(account, notes(account, now))))
                         .collect(toImmutableList()),
-                invites.findAllByOrderByMadeAt().stream()
+                invites.findAllByOrderByMadeAtDesc(Limit.of(People.MOST)).reversed().stream()
                         .map(invite -> new People.Invite(invite.getEmail(), invite.getGitHub(), invite.getMadeAt(), invite.getExpiresAt(), invite.getUsedAt()))
                         .collect(toImmutableList()));
     }
@@ -891,11 +893,10 @@ public class Devices
     public List<String> describe()
     {
         ImmutableList.Builder<String> lines = ImmutableList.builder();
-        for (People.Person person : people().people()) {
-            lines.add(person.email() + person.github().map(user -> "  github " + user.login()).orElse("") + (person.admin() ? "  admin" : "")
-                    + (accounts.findByEmail(person.email()).filter(AccountEntity::isSuspended).isPresent() ? "  suspended" : "") + "  joined "
-                    + Instant.ofEpochMilli(person.joinedAt()));
-            for (Account.Device device : person.devices()) {
+        for (AccountEntity person : accounts.findAll(Sort.by("joinedAt"))) {
+            lines.add(person.getEmail() + person.getGitHub().map(user -> "  github " + user.login()).orElse("") + (person.isAdmin() ? "  admin" : "")
+                    + (person.isSuspended() ? "  suspended" : "") + "  joined " + Instant.ofEpochMilli(person.getJoinedAt()));
+            for (Account.Device device : devices(person, notes(person, now))) {
                 lines.add("  " + "%-6s".formatted(device.kind().name().toLowerCase(Locale.ROOT)) + device.deviceId() + "  " + device.name());
             }
         }
@@ -946,6 +947,7 @@ public class Devices
     {
         List<String> computers = macs.findByAccountIdOrderByJoinedAt(accountId).stream().map(MacEntity::getId).collect(toImmutableList());
         return computers.isEmpty() ? ImmutableList.of() : members.findByMacIdIn(computers).stream().map(MemberEntity::getPhoneId).distinct().collect(toImmutableList());
+        long now = clock.millis();
     }
 
     /** Takes every device off an account, each Mac hearing it was removed, and the account's entries with them. A phone may come back with another Mac's note. */

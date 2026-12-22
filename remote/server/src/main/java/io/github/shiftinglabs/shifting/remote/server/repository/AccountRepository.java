@@ -14,6 +14,7 @@
 package io.github.shiftinglabs.shifting.remote.server.repository;
 
 import io.github.shiftinglabs.shifting.remote.server.entity.AccountEntity;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 
@@ -33,7 +34,7 @@ public interface AccountRepository
 
     long countByAdminTrue();
 
-    List<AccountEntity> findAllByOrderByJoinedAt();
+    List<AccountEntity> findAllByOrderByJoinedAtDesc(Limit most);
 
     /** SQLite's own number for this connection: it changes when another one, such as a command's, wrote to the database. */
     @Query(value = "PRAGMA data_version", nativeQuery = true)

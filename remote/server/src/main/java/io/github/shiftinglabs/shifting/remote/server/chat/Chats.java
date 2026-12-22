@@ -244,7 +244,7 @@ public class Chats
         }
         switch (frame) {
             case Repositories repositories -> {
-                // ponytail: others see how many they share with this person with the server's next look at everyone, within a minute.
+                // ponytail: others see how many they share with this person with the server's next look at everyone, within ten minutes.
                 kept(accountId).repositories(repositories.repositories());
                 out.changed.add(accountId);
             }
