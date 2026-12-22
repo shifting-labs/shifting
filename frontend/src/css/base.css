@@ -731,10 +731,10 @@ samp {
 }
 
 .app-sidebar__lights:hover svg,
-.app-sidebar__lights:has(:focus-visible) svg { opacity: 1; }
+.app-sidebar__lights:has(:focus-visible) .app-sidebar__light-mark { opacity: 1; }
 
 /* A window in the background greys its buttons until the pointer is over them, as macOS does. */
-.browser-workspace.is-inactive .app-sidebar__lights:not(:hover, :has(:focus-visible)) button { background: var(--input); }
+.browser-workspace.is-inactive .app-sidebar__lights:not(:hover, :has(:focus-visible)) .app-sidebar__light { background: var(--input); }
 
 .window-bar .app-sidebar__lights { margin-right: var(--space-3); }
 

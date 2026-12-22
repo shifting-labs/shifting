@@ -765,7 +765,7 @@ button.decision-card__repo:hover { text-decoration: underline; text-underline-of
 /* The line is a little over the whole edge away until it draws, so none of it shows at its start. */
 .decision-box__edge > rect { width: calc(100% - 1.5px); height: calc(100% - 1.5px); fill: none; stroke: var(--warning); stroke-width: 1.5; stroke-dasharray: 100 102; stroke-dashoffset: 101;
   transition: stroke-dashoffset 1.5s cubic-bezier(.45, .05, .3, 1); }
-.decision-box:has([data-arrived]) .decision-box__edge > rect { stroke-dashoffset: 0; }
+.decision-box:has([data-arrived]) .decision-box__line { stroke-dashoffset: 0; }
 :is(.is-decision, .is-request) .slate-tl-link { font-weight: var(--font-weight-regular); }
 :is(.is-decision, .is-request) button { font-weight: var(--font-weight-regular); }
 

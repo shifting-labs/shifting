@@ -89,7 +89,7 @@ export function WaitingItem({ since, now, children, ...event }: Pick<ComponentPr
   const wait = since === null ? undefined : waited(since, now);
   return (
     <TimelineItem current tone="needs" className="decision-box" aside={wait !== undefined && <span className="decision-waiting">{wait}</span>} {...event}>
-      <svg className="decision-box__edge" aria-hidden="true"><rect x="0.75" y="0.75" rx="13.25" pathLength="100" /></svg>
+      <svg className="decision-box__edge" aria-hidden="true"><rect className="decision-box__line" x="0.75" y="0.75" rx="13.25" pathLength="100" /></svg>
       {children}
     </TimelineItem>
   );

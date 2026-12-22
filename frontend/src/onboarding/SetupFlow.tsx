@@ -139,7 +139,7 @@ export default function SetupFlow({ initial, connected, revisit = false, onSaved
       </li>)}</ol>
       <p>Saved on {keptOn()}.</p>
     </aside>
-    <main className="setup-main">
+    <main className="setup-main has-footer">
       <header><h1 ref={heading} tabIndex={-1}>{current.title}</h1>{current.description && <p>{current.description}</p>}</header>
       {error !== null && <div className="setup-error" role="alert">{error}{!loaded && <button className="sh-button" type="button" onClick={() => { void load(); }}>Try again</button>}</div>}
       {!loaded && error === null && <p className="setup-loading" role="status">Loading your preferences…</p>}
