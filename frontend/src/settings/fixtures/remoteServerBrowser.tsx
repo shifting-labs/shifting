@@ -16,6 +16,7 @@ import type { RemoteAccount, RemoteGitHubUser, RemoteInvitation, RemotePeople, R
 import { createRoot, type Root } from 'react-dom/client';
 import { assert, button, changeInput, element, runScenarios, settle, until } from '../../fixtures/harness';
 import type { Bridge } from '../../types';
+import TurnOnChat from '../../chat/TurnOnChat';
 import RemoteServerPage from '../RemoteServerPage';
 import '../../index.css';
 import '../../css/settings-window.css';
@@ -490,6 +491,18 @@ export async function run() {
       button('Make member', row('sam@example.com')).click();
       await until(() => calls.includes('member sam@example.com') && text().includes('sam@example.com @sam-example · Member') && !text().includes('Step down'),
         'Making the other admin a member leaves you the last admin, who can’t step down');
+    },
+    async 'offers chat on a server of one’s own, and none where anyone may sign up'() {
+      const account: RemoteAccount = { email: 'jane@example.com', admin: false, waiting: [], devices: [] };
+      await mount(connected(account));
+      root?.render(<TurnOnChat />);
+      await until(() => has('Turn on chat') && text().includes('Your own server · Connected'), 'Their own server has chat');
+      await mount(connected({ ...account, mostDevices: 10 }));
+      root?.render(<TurnOnChat />);
+      await until(() => !has('Turn on chat') && text().includes('Has no chat · Connected'), 'One where anyone may sign up has none');
+      assert(text().includes('Chat runs on your team’s or company’s own server.'), 'It says where chat runs');
+      button('Remote server').click();
+      assert(window.location.hash === '#/settings/app/remote', 'Its button opens where they can join one');
     },
     async 'counts down to the next try, opens iPhone access while paused, and fits real-length names'() {
       await mount({ ...server, state: 'connecting', nextTryAt: Date.now() + 5_500 });

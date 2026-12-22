@@ -56,7 +56,7 @@ struct ChatSettingsPage: View {
   private func reach(_ link: ChatState.Link) -> String {
     switch link {
     case .connected: String(localized: "Connected")
-    case .unsupported: String(localized: "Too old for chat")
+    case .unsupported: String(localized: "Has no chat")
     default: chats.host == nil ? String(localized: "Not joined yet") : String(localized: "Connecting…")
     }
   }

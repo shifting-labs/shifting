@@ -384,8 +384,10 @@ struct ChatsTests {
       withObservationTracking { _ = (chats.isUnnamed, chats.me) } onChange: { told.withLock { $0 = true } }
       try servers.all[0].deliver(.account(ServerAccount(email: "jane@example.com", github: github, admin: false, rootID: macID.id, waiting: [], devices: [], entries: [], removed: [])))
       try await eventually { told.withLock(\.self) }
-      #expect(chats.me == github && chats.isUnnamed == (github == nil))
+      #expect(chats.me == github && chats.isUnnamed == (github == nil) && !chats.hasNoChat)
     }
+    try servers.all[0].deliver(.account(ServerAccount(email: "jane@example.com", admin: false, rootID: macID.id, waiting: [], devices: [], entries: [], removed: [], mostDevices: 10)))
+    try await eventually { chats.hasNoChat }
   }
 
   @Test func aMessageTheServerNeverSendsBackDidNotGo() async throws {

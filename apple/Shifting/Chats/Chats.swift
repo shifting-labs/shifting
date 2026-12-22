@@ -79,6 +79,11 @@ final class Chats {
     state.link == .connected && state.people == nil && server.chatAccount.map { $0.github == nil } == true
   }
 
+  /// A server where anyone may sign up has no chat; it's the one that says how many devices an account can have.
+  var hasNoChat: Bool {
+    server.chatAccount?.mostDevices != nil
+  }
+
   func turnOn(who: ChatWho? = nil, repositories: [String] = []) {
     guard !isOn else { return }
     starting = (who, repositories)

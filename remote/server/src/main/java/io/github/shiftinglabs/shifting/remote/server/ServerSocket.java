@@ -152,6 +152,8 @@ public class ServerSocket
     private final DailyCounts counts;
     private final Limits limits;
     private final Clock clock;
+    /** Chat, for the devices that ask for it; not where anyone may sign up, as strangers would meet there. */
+    private final ImmutableList<String> features;
     private final UUID run = UUID.randomUUID();
     private final long startedAt;
     private final SecureRandom random = new SecureRandom();
@@ -196,6 +198,7 @@ public class ServerSocket
         this.counts = requireNonNull(counts, "counts is null");
         this.limits = requireNonNull(limits, "limits is null");
         this.clock = requireNonNull(clock, "clock is null");
+        this.features = properties.anyoneMaySignUp() ? ImmutableList.of() : ImmutableList.of(ChatFrame.FEATURE);
         this.startedAt = clock.millis();
     }
 
@@ -419,7 +422,7 @@ public class ServerSocket
         Connection previous;
         synchronized (presenceLock) {
             List<Presence> where = peers.stream().map(this::presence).collect(toImmutableList());
-            send(connection, new Welcome(PROTOCOL, ImmutableList.of(ChatFrame.FEATURE), run, devices.sealingKeys(peers), where, device.admin()));
+            send(connection, new Welcome(PROTOCOL, features, run, devices.sealingKeys(peers), where, device.admin()));
             // Only now can other threads find it, so nothing, such as its account's changes, reaches it before its Welcome.
             previous = admitted.put(device.id(), connection);
             present(device.id(), Presence.State.CONNECTED);
@@ -579,7 +582,7 @@ public class ServerSocket
         if (hello.protocol() != PROTOCOL) {
             throw new Refused(CloseCode.UPDATE_NEEDED);
         }
-        connection.chat = hello.features().contains(ChatFrame.FEATURE);
+        connection.chat = features.contains(ChatFrame.FEATURE) && hello.features().contains(ChatFrame.FEATURE);
     }
 
     private void frame(Connection connection, String text)

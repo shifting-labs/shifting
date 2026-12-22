@@ -21,6 +21,7 @@ import io.github.shiftinglabs.shifting.remote.protocol.GitHubUser;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Account;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.AccountDeleted;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.ActivityToken;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Chat;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Decide;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.DeleteAccount;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Envelope;
@@ -501,6 +502,16 @@ class TestOpenSignUp
         assertThat(refused.statusCode()).isEqualTo(429);
         assertThat(refused.body()).contains("Too many sign-ins from your network");
         assertThat(get(page, "203.0.113.8").statusCode()).isEqualTo(302);
+    }
+
+    @Test
+    void nobodyChatsWhereStrangersSignUp()
+            throws Exception
+    {
+        TestDevice mac = signedUp(JANE).twin().speaksChat().connect(port);
+        assertThat(mac.greet(TestServerSocket.HOST).features()).isEmpty();
+        mac.send(new Chat(new ChatFrame.Repositories(ImmutableList.of("example/harbor"))));
+        assertThat(mac.closeCode()).isEqualTo(4400);
     }
 
     @Test

@@ -29,7 +29,7 @@ struct ChatsHome: View {
   var body: some View {
     let state = chats.state
     // What the Macs name, known from the app's start; the connection's own address comes seconds later and outlives the last Mac.
-    let hasServer = chats.isSample || !sync.serverAddresses.isEmpty
+    let hasServer = chats.isSample || !sync.serverAddresses.isEmpty && !chats.hasNoChat
     let listed = chats.isOn && hasServer && state.link != .unsupported && !chats.isUnnamed
     ScrollView {
       VStack(alignment: .leading, spacing: 16) {

@@ -19,9 +19,10 @@ import { Button } from '@shifting/ui/slate';
 import { errorMessage } from '../errorMessage';
 import { useUserProfile } from '../settings/ProfilePage';
 import { remoteHost } from '../settings/RemoteServerPage';
+import { settingsRoute } from '../settings/routes';
 import { turnOnChat } from './chatStore';
 import { PersonCard } from './PersonCard';
-import { ServerRow } from './ServerRow';
+import { hasNoChat, ServerRow } from './ServerRow';
 import '../css/settings-window.css';
 
 export const WHO: { value: ChatWho; label: string; sub: string }[] = [
@@ -49,7 +50,8 @@ function TurnOn() {
   const [who, setWho] = useState<ChatWho | null>(null);
   const [turning, setTurning] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
-  const joined = status?.state === 'connected';
+  const connected = status?.state === 'connected';
+  const joined = connected && !hasNoChat(status);
   const login = status?.account?.github?.login ?? signedIn?.login;
   return <div className="chat-on">
     <div className="chat-on__steps">
@@ -58,7 +60,9 @@ function TurnOn() {
         <h2>Server</h2>
         {!joined && <p className="chat-muted">Chat runs on your team’s or company’s own server. You join with an invite from its admin.</p>}
         {(failure ?? error) !== null && <p className="chat-error" role="alert">{failure ?? error}</p>}
-        {status === undefined ? null : joined ? <ServerRow status={status} />
+        {status === undefined ? null
+          : connected ? <ServerRow status={status}>{!joined && <Button type="button" variant="outline" size="sm"
+            onClick={() => { window.location.hash = settingsRoute('remote-server'); }}>Remote server</Button>}</ServerRow>
           : <div className="remote-page"><RemoteServerContents status={status} now={now} macName={name} busy={busy} retrying={retrying} act={act}
             // Signing in names nobody on GitHub yet, so chat starts only from a server of one's own.
             signInServer={status === null ? null : signInServer} /></div>}
