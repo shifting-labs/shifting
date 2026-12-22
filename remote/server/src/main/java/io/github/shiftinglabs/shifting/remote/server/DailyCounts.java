@@ -25,6 +25,7 @@ import java.util.Comparator;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.LongAccumulator;
 import java.util.concurrent.atomic.LongAdder;
 
 import static java.util.Objects.requireNonNull;
@@ -32,7 +33,8 @@ import static java.util.stream.Collectors.joining;
 
 /**
  * Each day's use, logged at midnight UTC so fair limits can be set from real numbers: the accounts, the devices that connected,
- * the messages and pushes that went through, and the busiest accounts' counts by account ID. Numbers only, no emails or names.
+ * the messages and pushes that went through, the busiest accounts' counts by account ID, and the most one device sent in a minute.
+ * Numbers only, no emails or names.
  */
 @Component
 public class DailyCounts
@@ -43,6 +45,8 @@ public class DailyCounts
     private final AccountRepository accounts;
     private final Set<UUID> connected = Sets.newConcurrentHashSet();
     private final Map<String, Use> uses = Maps.newConcurrentMap();
+    private final LongAccumulator mostMessages = new LongAccumulator(Math::max, 0);
+    private final LongAccumulator mostBytes = new LongAccumulator(Math::max, 0);
 
     public DailyCounts(AccountRepository accounts)
     {
@@ -77,6 +81,13 @@ public class DailyCounts
         uses.computeIfAbsent(accountId, ignored -> new Use()).pushes().increment();
     }
 
+    /** What one device has sent in the current minute so far. */
+    void minute(long messages, long bytes)
+    {
+        mostMessages.accumulate(messages);
+        mostBytes.accumulate(bytes);
+    }
+
     /** ponytail: a count that lands while the day turns over may go to either day. */
     @Scheduled(cron = "0 0 0 * * *", zone = "UTC")
     public void log()
@@ -84,6 +95,8 @@ public class DailyCounts
         log.info(today());
         connected.clear();
         uses.clear();
+        mostMessages.reset();
+        mostBytes.reset();
     }
 
     String today()
@@ -93,11 +106,13 @@ public class DailyCounts
                 .limit(BUSIEST)
                 .map(entry -> entry.getKey() + " " + entry.getValue().messages().sum() + "/" + entry.getValue().pushes().sum())
                 .collect(joining(", "));
-        return "Today: %d accounts, %d devices connected, %d messages, %d pushes; busiest, messages/pushes: %s".formatted(
+        return "Today: %d accounts, %d devices connected, %d messages, %d pushes; busiest, messages/pushes: %s; most from one device in a minute: %d messages, %d KB".formatted(
                 accounts.count(),
                 connected.size(),
                 uses.values().stream().mapToLong(use -> use.messages().sum()).sum(),
                 uses.values().stream().mapToLong(use -> use.pushes().sum()).sum(),
-                busiest.isEmpty() ? "none" : busiest);
+                busiest.isEmpty() ? "none" : busiest,
+                mostMessages.get(),
+                mostBytes.get() / 1024);
     }
 }

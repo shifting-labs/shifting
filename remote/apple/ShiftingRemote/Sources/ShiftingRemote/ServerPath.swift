@@ -121,10 +121,11 @@ public final class ServerPath {
     }
   }
 
-  /// A new server, joined with a setup line's or an invite's code, or by asking to join a person's account; or none: this computer
-  /// leaves the old one first. While phone access is off, the new one waits for it, or for chat; while it's on, the owner starts it.
+  /// A new server, joined with a code, or by asking to join the account with an email, with a sign-in's code where anyone may sign
+  /// up; or none: this computer leaves the old one first. While phone access is off, the new one waits for it, or for chat; while
+  /// it's on, the owner starts it.
   public func configure(host: String?, fingerprint: String?, code: String?, email: String?, name: String?) {
-    guard let host, let name, let join = code.map({ ServerLink.Join.code(code: $0, name: name) }) ?? email.map({ .ask(email: $0, name: name, again: true) })
+    guard let host, let name, let join = email.map({ ServerLink.Join.ask(email: $0, name: name, again: true, code: code) }) ?? code.map({ .code(code: $0, name: name) })
     else {
       link?.leave()
       link = nil

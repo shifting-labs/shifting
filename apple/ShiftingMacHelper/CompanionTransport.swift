@@ -194,7 +194,7 @@ actor CompanionTransport {
           presence(&response, authorized: true)
         }
       case .linkInbox, .linkReceipts, .linkReadResult, .linkStatus, .activityUpdates, .configureServer, .checkServerCode, .serverStatus, .serverRetry,
-           .serverCompare, .serverConfirm, .serverDecide, .serverManage, .serverSignIn, .accountPhones, .linkCalls, .linkAnswer, .callBackend,
+           .serverCompare, .serverConfirm, .serverDecide, .serverManage, .serverSignIn, .serverDeleteAccount, .accountPhones, .linkCalls, .linkAnswer, .callBackend,
            .backendAnswers, .serverChat, .chatInbox, .chatSend:
         throw HelperError.invalidRequest
       }
@@ -289,6 +289,14 @@ actor CompanionTransport {
         response.server = server.status()
       case .serverSignIn:
         response.signInKey = try await ServerLink.signInKey(of: identities.loadOrCreate().publicIdentity.publicKey)
+      // Nothing here changes until the server says the account is gone, so a person can try again.
+      case .serverDeleteAccount:
+        if await server.link?.deleteAccount() == true {
+          try await configureServer(host: nil, fingerprint: nil, code: nil, email: nil, name: nil)
+          response.server = server.status()
+        } else {
+          response = HelperResponse(id: request.id, status: .unavailable, message: "Your account wasn’t deleted: the server didn’t answer. Try again.")
+        }
       // Answered once the piece went, so Electron reads a window's request no faster than the host takes it.
       case let .callBackend(call):
         let link = server.link

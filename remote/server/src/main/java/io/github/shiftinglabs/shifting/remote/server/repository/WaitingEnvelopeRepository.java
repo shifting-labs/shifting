@@ -42,6 +42,10 @@ public interface WaitingEnvelopeRepository
     int deleteFor(String recipient, String id);
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("DELETE FROM WaitingEnvelopeEntity e WHERE e.recipient = :deviceId OR e.sender = :deviceId")
+    int deleteNaming(String deviceId);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("DELETE FROM WaitingEnvelopeEntity e WHERE e.expiresAt <= :now OR e.keptAt <= :keptBefore")
     int deleteOver(long now, long keptBefore);
 }

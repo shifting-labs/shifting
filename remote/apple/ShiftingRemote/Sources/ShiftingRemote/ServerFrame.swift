@@ -32,12 +32,16 @@ public enum ServerFrame: Equatable, Sendable {
   case join(code: String, name: String, kind: ServerAccount.Device.Kind, publicKey: Data, hello: SignedPayload)
   /// A person's next device, a Mac, a task host or a client: the email of the account it asks to join, its name and the key that
   /// signed the hello. It waits on the same connection until a device of that account approves it; `again` starts a new request where
-  /// the last one was answered.
-  case ask(email: String, name: String, kind: ServerAccount.Device.Kind, publicKey: Data, hello: SignedPayload, again: Bool)
+  /// the last one was answered. Where anyone may sign up, a new request needs the code of a sign-in with that email.
+  case ask(email: String, name: String, kind: ServerAccount.Device.Kind, publicKey: Data, hello: SignedPayload, again: Bool, code: String? = nil)
   /// Server to an asking device: its request waits until its expiry, or how it was answered.
   case request(Request)
   /// Device to server: stop asking, or leave its account.
   case leave
+  /// Mac to server: delete its person's account with everything kept about them. Every device of theirs is cut off.
+  case deleteAccount
+  /// Server to the Mac that asked, just before it closes: the account is gone.
+  case accountDeleted
   /// Between a device asking to join an account and one of that account's devices, or between two devices of one account: a
   /// document the server passes on as it is. `deviceID` names the other side.
   case exchange(deviceID: UUID, document: Data)
@@ -203,7 +207,7 @@ public enum ServerFrame: Equatable, Sendable {
 
   /// Why the server closed a connection; after any but `badFrame`, a device doesn't reconnect by itself.
   public enum CloseCode: Int, Sendable {
-    case badFrame = 4400, badHello = 4401, notAdmitted = 4403, connectedElsewhere = 4409, updateNeeded = 4426, tooManyRequests = 4429
+    case badFrame = 4400, badHello = 4401, notAdmitted = 4403, connectedElsewhere = 4409, suspended = 4423, updateNeeded = 4426, tooManyRequests = 4429
   }
 }
 
@@ -229,9 +233,12 @@ extension ServerFrame: Codable {
     case "ask":
       self = try .ask(email: values.decode(String.self, forKey: .email), name: values.decode(String.self, forKey: .name),
                       kind: values.decode(ServerAccount.Device.Kind.self, forKey: .kind), publicKey: values.decode(Data.self, forKey: .publicKey),
-                      hello: values.decode(SignedPayload.self, forKey: .hello), again: values.decode(Bool.self, forKey: .again))
+                      hello: values.decode(SignedPayload.self, forKey: .hello), again: values.decode(Bool.self, forKey: .again),
+                      code: values.decodeIfPresent(String.self, forKey: .code))
     case "request": self = try .request(Request(from: decoder))
     case "leave": self = .leave
+    case "deleteAccount": self = .deleteAccount
+    case "accountDeleted": self = .accountDeleted
     case "exchange": self = try .exchange(deviceID: values.decode(UUID.self, forKey: .deviceID), document: values.decode(Data.self, forKey: .document))
     case "account": self = try .account(ServerAccount(from: decoder))
     case "decide":
@@ -291,7 +298,7 @@ extension ServerFrame: Codable {
       try values.encode(kind, forKey: .kind)
       try values.encode(publicKey, forKey: .publicKey)
       try values.encode(hello, forKey: .hello)
-    case let .ask(email, name, kind, publicKey, hello, again):
+    case let .ask(email, name, kind, publicKey, hello, again, code):
       try values.encode("ask", forKey: .type)
       try values.encode(email, forKey: .email)
       try values.encode(name, forKey: .name)
@@ -299,11 +306,14 @@ extension ServerFrame: Codable {
       try values.encode(publicKey, forKey: .publicKey)
       try values.encode(hello, forKey: .hello)
       try values.encode(again, forKey: .again)
+      try values.encodeIfPresent(code, forKey: .code)
     case let .request(request):
       try values.encode("request", forKey: .type)
       try request.encode(to: encoder)
     case .leave:
       try values.encode("leave", forKey: .type)
+    case .deleteAccount: try values.encode("deleteAccount", forKey: .type)
+    case .accountDeleted: try values.encode("accountDeleted", forKey: .type)
     case let .exchange(deviceID, document):
       try values.encode("exchange", forKey: .type)
       try values.encode(deviceID, forKey: .deviceID)

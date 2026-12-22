@@ -33,7 +33,7 @@ private struct Devices: Decodable {
 
 @Test func everyExampleReadsAndWritesBack() throws {
   let names = try FileManager.default.contentsOfDirectory(atPath: examples.path).filter { $0.hasSuffix(".json") && $0 != "devices.json" }
-  #expect(names.count == 32)
+  #expect(names.count == 34)
   for name in names {
     let value = try frame(String(name.dropLast(5)))
     if case .unknown = value {
@@ -47,7 +47,7 @@ private struct Devices: Decodable {
   let devices = try JSONDecoder().decode(Devices.self, from: Data(contentsOf: examples.appendingPathComponent("devices.json")))
   guard case let .challenge(nonce) = try frame("challenge"), case let .hello(signed) = try frame("hello"),
         case let .join(code, name, .mac, publicKey, macHello) = try frame("join"), case let .member(member) = try frame("member"),
-        case let .ask(email, askName, .mac, askKey, askHello, again) = try frame("ask"), case let .key(phoneKey) = try frame("key"),
+        case let .ask(email, askName, .mac, askKey, askHello, again, askCode?) = try frame("ask"), case let .key(phoneKey) = try frame("key"),
         case let .welcome(_, _, _, keys, peers, admin) = try frame("welcome"), case let .request(request) = try frame("request"),
         case let .account(account) = try frame("account"), case let .decide(decided, choice, entry?) = try frame("decide"),
         case let .exchange(other, document) = try frame("exchange"), case let .people(people) = try frame("people"),
@@ -61,7 +61,7 @@ private struct Devices: Decodable {
   #expect(throws: (any Error).self) { try ServerHello.open(signed, publicKey: devices.mac.publicKey) }
   #expect(code == "ABCD-EFGH-JKLM-NPQR" && name == "Studio Mac" && publicKey == devices.mac.publicKey)
   #expect(try ServerHello.open(macHello, publicKey: publicKey).deviceID == devices.mac.id)
-  #expect(try ServerHello.open(askHello, publicKey: askKey).deviceID == devices.travelMac.id && email == "admin@example.com" && askName == "Travel Mac")
+  #expect(try ServerHello.open(askHello, publicKey: askKey).deviceID == devices.travelMac.id && email == "admin@example.com" && askName == "Travel Mac" && askCode == "K7QF-2M9D-XW4H-PT6R")
   #expect(!again && !admin && request == ServerFrame.Request(state: .waiting, expiresAt: 2_000_086_400_000))
   // The Studio Mac compares digits with the Travel Mac asking to join its account, then lets it in with an entry it signs.
   #expect(other == devices.travelMac.id && ApprovalStep.read(document) == .start(publicKey: devices.mac.publicKey, name: "Studio Mac"))

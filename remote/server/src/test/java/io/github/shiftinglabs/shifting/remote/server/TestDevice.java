@@ -69,6 +69,8 @@ final class TestDevice
         implements WebSocket.Listener
 {
     static final ObjectMapper MAPPER = JsonContracts.mapper();
+    /** One for every device: each client of its own would start its own threads. */
+    static final HttpClient CLIENT = HttpClient.newHttpClient();
 
     final UUID id;
     final KeyPair keys;
@@ -123,7 +125,7 @@ final class TestDevice
     TestDevice connect(int port)
             throws Exception
     {
-        socket = HttpClient.newHttpClient().newWebSocketBuilder().buildAsync(URI.create("ws://localhost:" + port + "/v1/connect"), this).get(5, TimeUnit.SECONDS);
+        socket = CLIENT.newWebSocketBuilder().buildAsync(URI.create("ws://localhost:" + port + "/v1/connect"), this).get(5, TimeUnit.SECONDS);
         nonce = ((Challenge) next()).nonce();
         return this;
     }
@@ -132,12 +134,23 @@ final class TestDevice
     TestDevice connect(int port, String address)
             throws Exception
     {
-        socket = HttpClient.newHttpClient().newWebSocketBuilder()
+        socket = CLIENT.newWebSocketBuilder()
                 .header("X-Forwarded-For", address)
                 .buildAsync(URI.create("ws://localhost:" + port + "/v1/connect"), this)
                 .get(5, TimeUnit.SECONDS);
         nonce = ((Challenge) next()).nonce();
         return this;
+    }
+
+    /** A connection the server turns away before its challenge: the code it closes with. */
+    int refused(int port, String address)
+            throws Exception
+    {
+        socket = CLIENT.newWebSocketBuilder()
+                .header("X-Forwarded-For", address)
+                .buildAsync(URI.create("ws://localhost:" + port + "/v1/connect"), this)
+                .get(5, TimeUnit.SECONDS);
+        return closeCode();
     }
 
     void close()
@@ -185,7 +198,14 @@ final class TestDevice
     void asks(String email, boolean again, String server)
             throws Exception
     {
-        send(new Ask(email, name(email), kind, keys.getPublic().getEncoded(), hello(server), again));
+        send(new Ask(email, name(email), kind, keys.getPublic().getEncoded(), hello(server), again, Optional.empty()));
+    }
+
+    /** Asks anew where anyone may sign up, with the code of a sign-in. */
+    void asks(String email, String code, String server)
+            throws Exception
+    {
+        send(new Ask(email, name(email), kind, keys.getPublic().getEncoded(), hello(server), true, Optional.of(code)));
     }
 
     /** It asks to join as a task host. */

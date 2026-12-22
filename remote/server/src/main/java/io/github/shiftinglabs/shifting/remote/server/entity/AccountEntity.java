@@ -29,9 +29,9 @@ import java.util.UUID;
 import static java.util.Objects.requireNonNull;
 
 /**
- * One person on this server, by email: who an admin said they are on GitHub, whether they're an admin, and their account's first
- * device, which every entry in the account's list leads back to. Starting the account again, from an invite or the setup line,
- * makes a new first device.
+ * One person on this server, by email: who an admin said they are on GitHub, whether they're an admin, since when they're suspended,
+ * and their account's first device, which every entry in the account's list leads back to. Starting the account again, from an
+ * invite or the setup line, makes a new first device.
  */
 @Entity
 @Table(name = "account", indexes = {
@@ -60,6 +60,10 @@ public class AccountEntity
 
     @Column(name = "joined_at", nullable = false)
     private long joinedAt;
+
+    @Getter(AccessLevel.NONE)
+    @Column(name = "suspended_at")
+    private Long suspendedAt;
 
     protected AccountEntity() {}
 
@@ -92,6 +96,22 @@ public class AccountEntity
     public void admin(boolean admin)
     {
         this.admin = admin;
+    }
+
+    /** None of its devices are let in, and its email can't sign in. */
+    public boolean isSuspended()
+    {
+        return suspendedAt != null;
+    }
+
+    public void suspend(long now)
+    {
+        this.suspendedAt = now;
+    }
+
+    public void unsuspend()
+    {
+        this.suspendedAt = null;
     }
 
     /** The account starts again with this device first; the caller removes the devices it had. */

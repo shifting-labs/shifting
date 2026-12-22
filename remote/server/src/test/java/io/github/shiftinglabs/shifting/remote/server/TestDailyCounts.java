@@ -42,9 +42,13 @@ class TestDailyCounts
         for (int index = 0; index < 5; index++) {
             counts.push("c");
         }
-        assertThat(counts.today()).isEqualTo("Today: 3 accounts, 2 devices connected, 4 messages, 6 pushes; busiest, messages/pushes: c 0/5, a 3/1, b 1/0");
+        counts.minute(12, 90_000);
+        counts.minute(7, 4_096);
+        assertThat(counts.today()).isEqualTo("Today: 3 accounts, 2 devices connected, 4 messages, 6 pushes; busiest, messages/pushes: c 0/5, a 3/1, b 1/0; " +
+                "most from one device in a minute: 12 messages, 87 KB");
 
         counts.log();
-        assertThat(counts.today()).isEqualTo("Today: 3 accounts, 0 devices connected, 0 messages, 0 pushes; busiest, messages/pushes: none");
+        assertThat(counts.today()).isEqualTo("Today: 3 accounts, 0 devices connected, 0 messages, 0 pushes; busiest, messages/pushes: none; " +
+                "most from one device in a minute: 0 messages, 0 KB");
     }
 }

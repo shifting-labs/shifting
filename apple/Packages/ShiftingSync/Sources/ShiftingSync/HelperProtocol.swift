@@ -66,6 +66,8 @@ public struct HelperRequest: Decodable, Sendable {
     /// The hash of this Mac's key, which a server with open sign-up gets on its sign-in page: the code the page hands back works only
     /// with that key.
     case serverSignIn
+    /// Delete this person's account on the server, with everything it keeps about them, then forget the server.
+    case serverDeleteAccount
     /// A task host's phones: the phones of its owner's account, as its list says once checked back to the account's first device.
     case accountPhones
     /// A task host's backend calls from its account's computers, oldest first, as many as one answer line holds.
@@ -95,7 +97,7 @@ public struct HelperRequest: Decodable, Sendable {
     public var isLink: Bool {
       switch self {
       case .linkInbox, .linkReceipts, .linkReadResult, .linkStatus, .activityUpdates, .configureServer, .checkServerCode, .serverStatus, .serverRetry,
-           .serverCompare, .serverConfirm, .serverDecide, .serverManage, .serverSignIn, .accountPhones, .linkCalls, .linkAnswer, .callBackend,
+           .serverCompare, .serverConfirm, .serverDecide, .serverManage, .serverSignIn, .serverDeleteAccount, .accountPhones, .linkCalls, .linkAnswer, .callBackend,
            .backendAnswers, .serverChat, .chatInbox, .chatSend: true
       default: false
       }
@@ -136,7 +138,7 @@ public struct HelperRequest: Decodable, Sendable {
     id = try root.decode(UUID.self, forKey: Field("id"))
     let name = try root.decode(String.self, forKey: Field("operation"))
     if let bare = ["checkConnection": Operation.checkConnection, "serverStatus": .serverStatus, "serverRetry": .serverRetry,
-                   "serverSignIn": .serverSignIn, "accountPhones": .accountPhones, "linkCalls": .linkCalls, "backendAnswers": .backendAnswers,
+                   "serverSignIn": .serverSignIn, "serverDeleteAccount": .serverDeleteAccount, "accountPhones": .accountPhones, "linkCalls": .linkCalls, "backendAnswers": .backendAnswers,
                    "chatInbox": .chatInbox][name]
     {
       guard !root.contains(Field("payload")) else { throw HelperError.invalidRequest }

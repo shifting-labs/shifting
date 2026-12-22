@@ -30,8 +30,6 @@ import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.web.context.ServletContextAware;
 
-import java.util.List;
-
 import static com.google.common.base.Preconditions.checkState;
 import static java.util.Objects.requireNonNull;
 
@@ -93,11 +91,9 @@ public class SocketConfiguration
                         @Override
                         public void modifyHandshake(ServerEndpointConfig config, HandshakeRequest request, HandshakeResponse response)
                         {
-                            // Behind Caddy, the address asking to join is the last one it forwarded.
-                            List<String> forwarded = request.getHeaders().getOrDefault("X-Forwarded-For", ImmutableList.of());
-                            if (properties.behindProxy() && !forwarded.isEmpty()) {
-                                List<String> hops = ImmutableList.copyOf(forwarded.getLast().split(","));
-                                config.getUserProperties().put(ServerSocket.ADDRESS, hops.getLast().strip());
+                            if (properties.behindProxy()) {
+                                Limits.forwarded(request.getHeaders().getOrDefault("X-Forwarded-For", ImmutableList.of()))
+                                        .ifPresent(address -> config.getUserProperties().put(ServerSocket.ADDRESS, address));
                             }
                         }
                     })

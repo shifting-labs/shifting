@@ -15,9 +15,13 @@ package io.github.shiftinglabs.shifting.remote.server;
 
 import com.google.common.cache.Cache;
 import com.google.common.cache.CacheBuilder;
+import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
+import com.google.common.collect.Iterators;
 import com.google.common.net.HostAndPort;
-import io.github.shiftinglabs.shifting.remote.server.RemoteServerProperties.Signup;
+import io.github.shiftinglabs.shifting.remote.server.Devices.Code;
+import io.github.shiftinglabs.shifting.remote.server.Devices.NoCode;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -55,28 +59,33 @@ public class SignInController
     private final RemoteServerProperties properties;
     private final Devices devices;
     private final GoogleSignIn google;
+    private final Limits limits;
     private final SecureRandom random = new SecureRandom();
     /** Sign-ins while the person picks their Google account, by their state: each comes back once, within 10 minutes. */
     private final Cache<String, Started> started = CacheBuilder.newBuilder().expireAfterWrite(Duration.ofMinutes(10)).maximumSize(10_000).build();
 
-    public SignInController(RemoteServerProperties properties, Devices devices, GoogleSignIn google)
+    public SignInController(RemoteServerProperties properties, Devices devices, GoogleSignIn google, Limits limits)
     {
         this.properties = requireNonNull(properties, "properties is null");
         this.devices = requireNonNull(devices, "devices is null");
         this.google = requireNonNull(google, "google is null");
+        this.limits = requireNonNull(limits, "limits is null");
     }
 
     /** A sign-in under way: the hash of the key it's for, and its PKCE verifier. */
     private record Started(String keyHash, String verifier) {}
 
     @GetMapping("/sign-in")
-    public ResponseEntity<String> start(@RequestParam("key") String keyHash)
+    public ResponseEntity<String> start(@RequestParam("key") String keyHash, HttpServletRequest request)
     {
-        if (properties.signup() != Signup.OPEN) {
+        if (!properties.anyoneMaySignUp()) {
             return ResponseEntity.notFound().build();
         }
         if (!KEY_HASH.matcher(keyHash).matches()) {
             return page(HttpStatus.BAD_REQUEST, "This sign-in link isn’t whole", AGAIN, Optional.empty());
+        }
+        if (!limits.maySignIn(address(request))) {
+            return page(HttpStatus.TOO_MANY_REQUESTS, "Too many sign-ins from your network", "Try again in an hour.", Optional.empty());
         }
         String state = randomText();
         String verifier = randomText();
@@ -87,7 +96,7 @@ public class SignInController
     @GetMapping("/sign-in/google")
     public ResponseEntity<String> google(@RequestParam("state") Optional<String> state, @RequestParam("code") Optional<String> code)
     {
-        if (properties.signup() != Signup.OPEN) {
+        if (!properties.anyoneMaySignUp()) {
             return ResponseEntity.notFound().build();
         }
         Optional<Started> signIn = state.map(started::getIfPresent);
@@ -103,12 +112,23 @@ public class SignInController
         if (email.isEmpty()) {
             return page(HttpStatus.BAD_GATEWAY, "Google didn’t confirm your email", AGAIN, Optional.empty());
         }
-        Optional<String> made = devices.signIn(email.get(), signIn.get().keyHash());
-        if (made.isEmpty()) {
-            return page(HttpStatus.OK, "Sign-up is full for now", "More people get in as it grows. Try again in a few days.", Optional.empty());
+        return switch (devices.signIn(email.get(), signIn.get().keyHash())) {
+            case Code(String made) -> page(HttpStatus.OK, "Signed in as " + email.get(), "Shifting opens to finish. If it doesn’t, choose Open Shifting.",
+                    Optional.of("shifting://join?server=" + properties.host() + "&invite=" + made));
+            case NoCode.SIGN_UP_FULL -> page(HttpStatus.OK, "Sign-up is full for now", "More people get in as it grows. Try again in a few days.", Optional.empty());
+            case NoCode.SUSPENDED -> page(HttpStatus.OK, "This account is blocked", "Only whoever runs this server can unblock " + email.get() + ".", Optional.empty());
+            case NoCode.TOO_MANY_DEVICES -> page(HttpStatus.OK, "Your account has " + Devices.MOST_DEVICES + " devices already",
+                    "That’s the most it can have. Remove one in Shifting on a device you have, in Settings → Remote server, then sign in again.", Optional.empty());
+        };
+    }
+
+    /** Where the request comes from; behind the proxy, the address it forwards. */
+    private Optional<String> address(HttpServletRequest request)
+    {
+        if (!properties.behindProxy()) {
+            return Optional.of(request.getRemoteAddr());
         }
-        String link = "shifting://join?server=" + properties.host() + "&invite=" + made.get();
-        return page(HttpStatus.OK, "Signed in as " + email.get(), "Shifting opens to finish. If it doesn’t, choose Open Shifting.", Optional.of(link));
+        return Limits.forwarded(ImmutableList.copyOf(Iterators.forEnumeration(request.getHeaders("X-Forwarded-For"))));
     }
 
     /** Where Google sends the person back: this server's own address, over HTTPS unless it's this computer's. */

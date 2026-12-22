@@ -63,11 +63,11 @@ public final class ServerLink: @unchecked Sendable {
     }
   }
 
-  /// How a device the server doesn't know yet gets in: with a setup line's or an invite's code as its account's first device, or
-  /// by asking to join a person's account as its next device.
+  /// How a device the server doesn't know yet gets in: with a setup line's, an invite's or a sign-in's code as its account's first
+  /// device, or by asking to join a person's account as its next device, with a sign-in's code where anyone may sign up.
   public enum Join: Codable, Equatable, Sendable {
     case code(code: String, name: String)
-    case ask(email: String, name: String, again: Bool)
+    case ask(email: String, name: String, again: Bool, code: String? = nil)
   }
 
   /// The account's first device, which every entry in its list leads back to, as this device learned it where the server couldn't
@@ -95,8 +95,8 @@ public final class ServerLink: @unchecked Sendable {
   }
 
   public static let pingInterval: TimeInterval = 25
-  /// Bad hello, not let in, connected elsewhere, update needed, asked too often.
-  public static let finalCodes: Set<Int> = [4401, 4403, 4409, 4426, 4429]
+  /// Bad hello, not let in, connected elsewhere, suspended, update needed, asked too often.
+  public static let finalCodes: Set<Int> = [4401, 4403, 4409, 4423, 4426, 4429]
 
   public let host: String
   /// This device's name, as a device asking to join hears it when this one starts comparing digits.
@@ -153,6 +153,8 @@ public final class ServerLink: @unchecked Sendable {
   private var kept: [ServerFrame.Envelope] = []
   /// Who waits to hear whether the server took an envelope.
   private var outcomes: [UUID: @Sendable (Bool) -> Void] = [:]
+  /// The outcome that waits to hear the person's account is gone.
+  private var deleting: UUID?
   /// Where each peer is, as the server says while this device is connected to it.
   private var presence: [UUID: ServerFrame.Presence] = [:]
   private var reachable: Set<UUID> = []
@@ -449,11 +451,30 @@ public final class ServerLink: @unchecked Sendable {
     }
   }
 
-  /// "Try now": connects at once instead of waiting for the next try.
+  /// "Try now": connects at once instead of waiting for the next try, or again after the server turned this device away.
   public func retryNow() {
     queue.async { [self] in
-      guard case .connecting(nextTry: .some) = state else { return }
-      connect()
+      switch state {
+      case .connecting(nextTry: .some), .refused: connect()
+      default: break
+      }
+    }
+  }
+
+  /// Deletes this person's account on the server with everything it keeps about them, and stops; false, going on as before, when the
+  /// server didn't say it's gone.
+  public func deleteAccount(answerWithin: TimeInterval = 10) async -> Bool {
+    await withCheckedContinuation { continuation in
+      queue.async { [self] in
+        guard isMac, isConnected else { return continuation.resume(returning: false) }
+        let id = UUID()
+        deleting = id
+        outcomes[id] = { continuation.resume(returning: $0) }
+        write(.deleteAccount)
+        queue.asyncAfter(deadline: .now() + answerWithin) { [self] in
+          outcomes.removeValue(forKey: id)?(false)
+        }
+      }
     }
   }
 
@@ -911,12 +932,18 @@ public final class ServerLink: @unchecked Sendable {
             let publicKey = try? identity.publicIdentity.publicKey else { return }
       switch join {
       case let .code(code, name): write(.join(code: code, name: name, kind: kind, publicKey: publicKey, hello: hello))
-      case let .ask(email, name, again):
-        write(.ask(email: email, name: name, kind: kind, publicKey: publicKey, hello: hello, again: again))
+      case let .ask(email, name, again, code):
+        write(.ask(email: email, name: name, kind: kind, publicKey: publicKey, hello: hello, again: again, code: code))
         // Only the first ask may start a new request; asking again after a drop waits on the same one.
-        join = .ask(email: email, name: name, again: false)
+        join = .ask(email: email, name: name, again: false, code: code)
       case nil: write(.hello(hello))
       }
+    // A late answer finds nobody waiting: this device isn't let in any more, as the person's others aren't.
+    case .accountDeleted:
+      let told = deleting.flatMap { outcomes.removeValue(forKey: $0) }
+      drop()
+      set(told == nil ? .refused(ServerFrame.CloseCode.notAdmitted.rawValue) : .stopped)
+      told?(true)
     case let .request(request):
       if request.state != .waiting {
         set(.answered(request.state))

@@ -1849,7 +1849,7 @@ class TestServerSocket
         return all.toString();
     }
 
-    private static void await(BooleanSupplier condition)
+    static void await(BooleanSupplier condition)
             throws InterruptedException
     {
         for (int attempt = 0; attempt < 100 && !condition.getAsBoolean(); attempt++) {

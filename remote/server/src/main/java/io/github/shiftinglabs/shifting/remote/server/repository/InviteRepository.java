@@ -29,6 +29,8 @@ public interface InviteRepository
 
     List<InviteEntity> findAllByOrderByMadeAt();
 
+    void deleteByEmail(String email);
+
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("DELETE FROM InviteEntity i WHERE i.expiresAt < :before")
     int deleteExpiredBefore(long before);

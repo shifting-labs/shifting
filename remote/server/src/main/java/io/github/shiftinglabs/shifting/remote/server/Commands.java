@@ -28,14 +28,16 @@ import java.util.UUID;
 import static java.util.Objects.requireNonNull;
 
 /**
- * {@code shifting-server setup [email]}, {@code invite <email>}, {@code invites}, {@code people} and {@code remove <email or id>},
- * run beside the server against the same database. An admin's Mac does the same in its settings.
+ * {@code shifting-server setup [email]}, {@code invite <email>}, {@code invites}, {@code people}, {@code remove <email or id>},
+ * {@code suspend <email>} and {@code unsuspend <email>}, run beside the server against the same database. An admin's Mac does all
+ * but the last two in its settings.
  */
 @Component
 public class Commands
 {
-    public static final Set<String> NAMES = ImmutableSet.of("setup", "invite", "invites", "people", "remove");
-    private static final String USAGE = "Usage: shifting-server [setup [email] | invite <email> | invites | people | remove <email or device id>]";
+    public static final Set<String> NAMES = ImmutableSet.of("setup", "invite", "invites", "people", "remove", "suspend", "unsuspend");
+    private static final String USAGE = "Usage: shifting-server [setup [email] | invite <email> | invites | people | remove <email or device id> | " +
+            "suspend <email> | unsuspend <email>]";
 
     private final Devices devices;
     private final SetupLine setupLine;
@@ -113,6 +115,25 @@ public class Commands
                 }
                 out.println(removed ? "Removed " + target : "Nothing removed: no " + target + " here, or it's the last admin");
                 return removed ? 0 : 1;
+            }
+            case "suspend" -> {
+                if (email.isEmpty()) {
+                    out.println("Usage: shifting-server suspend <email>");
+                    return 2;
+                }
+                boolean suspended = devices.suspend(email.get());
+                out.println(suspended ? "Suspended " + email.get() + ": their devices are cut off, and they can't sign in"
+                        : "Nobody suspended: no " + email.get() + " here, or they're an admin");
+                return suspended ? 0 : 1;
+            }
+            case "unsuspend" -> {
+                if (email.isEmpty()) {
+                    out.println("Usage: shifting-server unsuspend <email>");
+                    return 2;
+                }
+                boolean back = devices.unsuspend(email.get());
+                out.println(back ? "Unsuspended " + email.get() + ": they can sign in, and their devices connect again" : "No " + email.get() + " here");
+                return back ? 0 : 1;
             }
             default -> {
                 out.println(USAGE);

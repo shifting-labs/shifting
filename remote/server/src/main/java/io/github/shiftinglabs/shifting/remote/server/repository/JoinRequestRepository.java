@@ -32,6 +32,8 @@ public interface JoinRequestRepository
 
     long countByAddressAndAskedAtGreaterThan(String address, long since);
 
+    void deleteByEmail(String email);
+
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("DELETE FROM JoinRequestEntity j WHERE j.expiresAt < :before")
     int deleteExpiredBefore(long before);

@@ -46,6 +46,8 @@ import static java.util.Objects.requireNonNull;
         @JsonSubTypes.Type(value = ServerFrame.Ask.class, name = "ask"),
         @JsonSubTypes.Type(value = ServerFrame.Request.class, name = "request"),
         @JsonSubTypes.Type(value = ServerFrame.Leave.class, name = "leave"),
+        @JsonSubTypes.Type(value = ServerFrame.DeleteAccount.class, name = "deleteAccount"),
+        @JsonSubTypes.Type(value = ServerFrame.AccountDeleted.class, name = "accountDeleted"),
         @JsonSubTypes.Type(value = ServerFrame.Exchange.class, name = "exchange"),
         @JsonSubTypes.Type(value = ServerFrame.Account.class, name = "account"),
         @JsonSubTypes.Type(value = ServerFrame.Decide.class, name = "decide"),
@@ -157,9 +159,10 @@ public sealed interface ServerFrame
     /**
      * A person's next device, a Mac, a task host or a client: the email of the account it asks to join, its name and the key that
      * signed the hello. It waits on the same connection until a device of that account approves it; {@code again} starts a new
-     * request where the last one was answered.
+     * request where the last one was answered. Where anyone may sign up, a new request needs the code of a sign-in with that email.
      */
-    record Ask(String email, String name, Account.Device.Kind kind, byte[] publicKey, SignedPayload hello, boolean again)
+    @JsonInclude(JsonInclude.Include.NON_ABSENT)
+    record Ask(String email, String name, Account.Device.Kind kind, byte[] publicKey, SignedPayload hello, boolean again, Optional<String> code)
             implements ServerFrame
     {
         public Ask
@@ -169,6 +172,8 @@ public sealed interface ServerFrame
             checkArgument(requireNonNull(kind, "kind is null") != Account.Device.Kind.PHONE, "A phone joins by its Mac's note");
             pairingKey(requireNonNull(publicKey, "publicKey is null"));
             requireNonNull(hello, "hello is null");
+            requireNonNull(code, "code is null");
+            code.ifPresent(ServerFrame::checkCode);
         }
     }
 
@@ -205,6 +210,14 @@ public sealed interface ServerFrame
 
     /** Device to server: stop asking, or leave its account. */
     record Leave()
+            implements ServerFrame {}
+
+    /** Mac to server: delete its person's account with everything kept about them. Every device of theirs is cut off. */
+    record DeleteAccount()
+            implements ServerFrame {}
+
+    /** Server to the Mac that asked, just before it closes: the account is gone. The last admin's stays, and gets no answer. */
+    record AccountDeleted()
             implements ServerFrame {}
 
     /**
@@ -671,7 +684,7 @@ public sealed interface ServerFrame
     /** Why the server closed a connection; after any but {@code BAD_FRAME}, a device doesn't reconnect by itself. */
     enum CloseCode
     {
-        BAD_FRAME(4400), BAD_HELLO(4401), NOT_ADMITTED(4403), CONNECTED_ELSEWHERE(4409), UPDATE_NEEDED(4426), TOO_MANY_REQUESTS(4429);
+        BAD_FRAME(4400), BAD_HELLO(4401), NOT_ADMITTED(4403), CONNECTED_ELSEWHERE(4409), SUSPENDED(4423), UPDATE_NEEDED(4426), TOO_MANY_REQUESTS(4429);
 
         private final int code;
 

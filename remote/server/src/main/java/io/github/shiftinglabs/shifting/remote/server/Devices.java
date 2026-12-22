@@ -50,6 +50,7 @@ import io.github.shiftinglabs.shifting.remote.server.repository.MemberRepository
 import io.github.shiftinglabs.shifting.remote.server.repository.PushTokenRepository;
 import io.github.shiftinglabs.shifting.remote.server.repository.SealingKeyRepository;
 import io.github.shiftinglabs.shifting.remote.server.repository.SetupCodeRepository;
+import io.github.shiftinglabs.shifting.remote.server.repository.WaitingEnvelopeRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -107,6 +108,8 @@ public class Devices
     static final int MOST_ACTIVITIES = 16;
     /** How long a sign-in's code works: long enough to come back from the browser. */
     static final long SIGN_IN_LIFETIME = 5 * 60_000L;
+    /** Devices one account may have where anyone may sign up; Settings says so on a Mac whose account has them all. */
+    static final int MOST_DEVICES = 10;
     private static final String ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
     /** Sign-ins whose code is still unused, by the code's hash. ponytail: in memory, so a restart means signing in again. */
@@ -122,6 +125,7 @@ public class Devices
     private final SealingKeyRepository sealingKeys;
     private final PushTokenRepository pushTokens;
     private final ActivityTokenRepository activityTokens;
+    private final WaitingEnvelopeRepository envelopes;
     private final Chats chats;
     private final RemoteServerProperties properties;
     private final Clock clock;
@@ -129,7 +133,7 @@ public class Devices
 
     public Devices(AccountRepository accounts, MacRepository macs, SetupCodeRepository setupCodes, InviteRepository invites, AccountEntryRepository entries,
             JoinRequestRepository joins, MemberRepository members, SealingKeyRepository sealingKeys, PushTokenRepository pushTokens,
-            ActivityTokenRepository activityTokens, Chats chats, RemoteServerProperties properties, Clock clock)
+            ActivityTokenRepository activityTokens, WaitingEnvelopeRepository envelopes, Chats chats, RemoteServerProperties properties, Clock clock)
     {
         this.accounts = requireNonNull(accounts, "accounts is null");
         this.macs = requireNonNull(macs, "macs is null");
@@ -141,6 +145,7 @@ public class Devices
         this.sealingKeys = requireNonNull(sealingKeys, "sealingKeys is null");
         this.pushTokens = requireNonNull(pushTokens, "pushTokens is null");
         this.activityTokens = requireNonNull(activityTokens, "activityTokens is null");
+        this.envelopes = requireNonNull(envelopes, "envelopes is null");
         this.chats = requireNonNull(chats, "chats is null");
         this.properties = requireNonNull(properties, "properties is null");
         this.clock = requireNonNull(clock, "clock is null");
@@ -164,7 +169,35 @@ public class Devices
     }
 
     /** Who signed in, for the device whose key has this hash, until when. */
-    private record SignIn(String email, String keyHash, long expiresAt) {}
+    private record SignIn(String email, String keyHash, long expiresAt)
+    {
+        boolean isFor(byte[] publicKey)
+        {
+            return keyHash.equals(Devices.keyHash(publicKey));
+        }
+    }
+
+    /** What signing in leads to: a code for the device that opened the page, or why there's none. */
+    public sealed interface SignInAnswer
+            permits Code, NoCode {}
+
+    public record Code(String code)
+            implements SignInAnswer
+    {
+        public Code
+        {
+            requireNonNull(code, "code is null");
+        }
+    }
+
+    public enum NoCode
+            implements SignInAnswer
+    {
+        /** There's no room for another account. */
+        SIGN_UP_FULL,
+        SUSPENDED,
+        TOO_MANY_DEVICES
+    }
 
     /** A device's request to join as it stands, and the key it asked with. */
     public record Joining(ECPublicKey key, Request request)
@@ -213,18 +246,27 @@ public class Devices
     /**
      * A code for someone who just signed in on this server's page, for the device whose key hash opened it: it works once, within
      * {@link #SIGN_IN_LIFETIME}, and only with that key, so another app that catches it can't use it. With it the device makes the
-     * person's account, or asks to join it once it has devices. Empty when sign-up is full and they have no account.
+     * person's account, or asks to join it once it has devices. No code for a suspended account, one with all its devices, or a new
+     * one once sign-up is full.
      */
     @Transactional(readOnly = true)
-    public Optional<String> signIn(String email, String keyHash)
+    public SignInAnswer signIn(String email, String keyHash)
     {
         String person = normalized(email);
-        if (accounts.findByEmail(person).isEmpty() && accounts.count() >= properties.maxAccounts()) {
-            return Optional.empty();
+        Optional<AccountEntity> account = accounts.findByEmail(person);
+        if (account.isEmpty() && accounts.count() >= properties.maxAccounts()) {
+            return NoCode.SIGN_UP_FULL;
+        }
+        if (account.filter(AccountEntity::isSuspended).isPresent()) {
+            return NoCode.SUSPENDED;
+        }
+        long now = clock.millis();
+        if (account.filter(found -> isFull(found, now)).isPresent()) {
+            return NoCode.TOO_MANY_DEVICES;
         }
         String code = code();
-        signIns.put(hash(code), new SignIn(person, keyHash, clock.millis() + SIGN_IN_LIFETIME));
-        return Optional.of(code);
+        signIns.put(hash(code), new SignIn(person, keyHash, now + SIGN_IN_LIFETIME));
+        return new Code(code);
     }
 
     /** What a setup line's, an open invite's or a sign-in's code is for, without using it up. */
@@ -265,13 +307,16 @@ public class Devices
         Optional<SetupCodeEntity> setup = setupCodes.findById(hash);
         Optional<InviteEntity> invite = setup.isPresent() ? Optional.empty() : invites.findById(hash).filter(found -> found.open(now));
         Optional<SignIn> signIn = setup.isPresent() || invite.isPresent() ? Optional.empty()
-                : signIn(hash, now).filter(found -> found.keyHash().equals(keyHash(publicKey)));
+                : signIn(hash, now).filter(found -> found.isFor(publicKey));
         if (setup.isEmpty() && invite.isEmpty() && signIn.isEmpty()) {
             return Optional.empty();
         }
         String email = setup.map(SetupCodeEntity::getEmail).or(() -> invite.map(InviteEntity::getEmail)).orElseGet(() -> signIn.orElseThrow().email());
         Optional<AccountEntity> account = accounts.findByEmail(email);
         if (setup.isEmpty() && account.isPresent() && !macs.findByAccountIdOrderByJoinedAt(account.get().getId()).isEmpty()) {
+            return Optional.empty();
+        }
+        if (account.filter(AccountEntity::isSuspended).isPresent()) {
             return Optional.empty();
         }
         // Sign-up may have filled up since the code was made.
@@ -301,9 +346,12 @@ public class Devices
      * A person's next device asking to join the account with this email: its waiting request, the one it has or a new one, or how
      * its last one was answered unless it asks again. It waits whether or not that account exists, so asking reveals nothing. Empty
      * when it asks with another key than its request's, or too often: 20 waiting at most, 5 for one account, 5 an hour from one address.
+     * Where anyone may sign up, a new request instead uses up the code of a sign-in with that email, so no stranger's device shows on
+     * a person's screens; it's empty without one.
      */
     @Transactional
-    public Optional<Request> ask(UUID deviceId, byte[] publicKey, String email, String name, Account.Device.Kind kind, boolean again, Optional<String> address)
+    public Optional<Request> ask(UUID deviceId, byte[] publicKey, String email, String name, Account.Device.Kind kind, boolean again, Optional<String> address,
+            Optional<String> code)
     {
         long now = clock.millis();
         Optional<JoinRequestEntity> last = joins.findById(deviceId.toString());
@@ -316,7 +364,15 @@ public class Devices
                 return Optional.of(request);
             }
         }
-        if (joins.countByStateAndExpiresAtGreaterThan(Request.State.WAITING, now) >= MOST_WAITING ||
+        if (properties.anyoneMaySignUp()) {
+            Optional<String> signedIn = code.map(Devices::hash)
+                    .filter(hash -> signIn(hash, now).filter(found -> found.isFor(publicKey) && found.email().equals(normalized(email))).isPresent());
+            if (signedIn.isEmpty()) {
+                return Optional.empty();
+            }
+            signIns.invalidate(signedIn.get());
+        }
+        else if (joins.countByStateAndExpiresAtGreaterThan(Request.State.WAITING, now) >= MOST_WAITING ||
                 joins.countByEmailAndStateAndExpiresAtGreaterThan(normalized(email), Request.State.WAITING, now) >= MOST_WAITING_FOR_ONE ||
                 address.map(value -> joins.countByAddressAndAskedAtGreaterThan(value, now - 3_600_000) >= ASKS_PER_ADDRESS_HOUR).orElse(false)) {
             return Optional.empty();
@@ -342,14 +398,15 @@ public class Devices
 
     /**
      * A device of an account lets in a device waiting to join it, with the entry it signed: for that device, its name and key, by
-     * the approver, under the account's first device. False when it isn't waiting for this account or the entry doesn't check out.
+     * the approver, under the account's first device. False when it isn't waiting for this account, the account has all the devices
+     * it may, or the entry doesn't check out.
      */
     @Transactional
     public boolean approve(Admitted approver, UUID deviceId, SignedPayload signed)
     {
         Optional<AccountEntity> account = accounts.findById(approver.accountId());
         Optional<JoinRequestEntity> waiting = waiting(deviceId).filter(join -> account.map(found -> found.getEmail().equals(join.getEmail())).orElse(false));
-        if (waiting.isEmpty()) {
+        if (waiting.isEmpty() || isFull(account.get(), clock.millis())) {
             return false;
         }
         AccountEntry entry;
@@ -539,7 +596,11 @@ public class Devices
         return true;
     }
 
-    /** Takes a person, their devices, their invites and their chat off the server; the last admin stays. False when there was nothing to take. */
+    /**
+     * Takes a person off the server with everything it keeps about them: their account, their devices with their keys, push tokens and
+     * waiting messages, their requests and invites, and their chat. Their devices aren't let in any more, and nothing here says why.
+     * The last admin stays. False when there was nothing to take.
+     */
     @Transactional
     public boolean removePerson(String email)
     {
@@ -552,11 +613,35 @@ public class Devices
         if (account.get().isAdmin() && accounts.countByAdminTrue() <= 1) {
             return false;
         }
-        clear(account.get());
-        joins.findByEmailAndStateAndExpiresAtGreaterThanOrderByAskedAt(person, Request.State.WAITING, clock.millis()).forEach(joins::delete);
-        chats.forget(account.get().getId());
+        String accountId = account.get().getId();
+        List<String> computers = macs.findByAccountIdOrderByJoinedAt(accountId).stream().map(MacEntity::getId).collect(toImmutableList());
+        // Phones by every note of theirs, run out or not, since their tokens may outlast it.
+        List<String> phones = computers.isEmpty() ? ImmutableList.of() : members.findByMacIdIn(computers).stream().map(MemberEntity::getPhoneId).collect(toImmutableList());
+        Stream.concat(computers.stream(), phones.stream()).distinct().map(UUID::fromString).forEach(this::forget);
+        entries.deleteByAccount(accountId);
+        joins.deleteByEmail(person);
+        invites.deleteByEmail(person);
+        chats.forget(accountId);
         accounts.delete(account.get());
         return true;
+    }
+
+    /** Lets none of a person's devices in, and turns their sign-ins away, until {@link #unsuspend}; false when there's no such person, or they're an admin. */
+    @Transactional
+    public boolean suspend(String email)
+    {
+        Optional<AccountEntity> account = accounts.findByEmail(normalized(email)).filter(found -> !found.isAdmin());
+        account.filter(found -> !found.isSuspended()).ifPresent(found -> found.suspend(clock.millis()));
+        return account.isPresent();
+    }
+
+    /** Lets a suspended person's devices in again; false when there's no such person. */
+    @Transactional
+    public boolean unsuspend(String email)
+    {
+        Optional<AccountEntity> account = accounts.findByEmail(normalized(email));
+        account.ifPresent(AccountEntity::unsuspend);
+        return account.isPresent();
     }
 
     /** Forgets requests a week past their expiry, invites a month past theirs, push tokens no phone renewed, and activities past their time. */
@@ -570,17 +655,29 @@ public class Devices
         activityTokens.deleteExpired(now);
     }
 
-    /** A Mac or host first, else a phone with a current note from a Mac; with its account. */
+    /** A Mac or host first, else a phone with a current note from a Mac; with its account, unless that's suspended. */
     @Transactional(readOnly = true)
     public Optional<Admitted> admitted(UUID deviceId)
     {
+        return find(deviceId, false);
+    }
+
+    /** A device that isn't let in only because its account is suspended. */
+    @Transactional(readOnly = true)
+    public Optional<Admitted> suspended(UUID deviceId)
+    {
+        return find(deviceId, true);
+    }
+
+    private Optional<Admitted> find(UUID deviceId, boolean suspended)
+    {
         Optional<MacEntity> mac = macs.findById(deviceId.toString());
         if (mac.isPresent()) {
-            return accounts.findById(mac.get().getAccountId())
+            return accounts.findById(mac.get().getAccountId()).filter(account -> account.isSuspended() == suspended)
                     .map(account -> new Admitted(deviceId, Role.MAC, pairingKey(mac.get().getPublicKey()), account.getId(), account.isAdmin()));
         }
         return latestNote(deviceId).flatMap(note -> macs.findById(note.getMacId())
-                .flatMap(noting -> accounts.findById(noting.getAccountId()))
+                .flatMap(noting -> accounts.findById(noting.getAccountId())).filter(account -> account.isSuspended() == suspended)
                 .map(account -> new Admitted(deviceId, Role.PHONE, pairingKey(note.getPhonePublicKey()), account.getId(), account.isAdmin())));
     }
 
@@ -608,15 +705,21 @@ public class Devices
                 .collect(toImmutableSet());
     }
 
-    /** A Mac's note for a phone, unless that phone was removed from the Mac's account this past week. False when it's refused. */
+    /**
+     * A Mac's note for a phone, unless that phone was removed from the Mac's account this past week, or it's new to an account with
+     * all the devices it may have. False when it's refused.
+     */
     @Transactional
     public boolean saveMember(ServerMember note, SignedPayload signed)
     {
-        Optional<String> email = macs.findById(note.macId().toString()).flatMap(mac -> email(mac.getAccountId()));
-        boolean removed = email.isPresent() && joins.findById(note.phoneId().toString())
-                .filter(join -> join.getState() == Request.State.REMOVED && join.getEmail().equals(email.get()))
+        Optional<AccountEntity> account = macs.findById(note.macId().toString()).flatMap(mac -> accounts.findById(mac.getAccountId()));
+        if (account.isEmpty()) {
+            return false;
+        }
+        boolean removed = joins.findById(note.phoneId().toString())
+                .filter(join -> join.getState() == Request.State.REMOVED && join.getEmail().equals(account.get().getEmail()))
                 .isPresent();
-        if (email.isEmpty() || removed) {
+        if (removed || latestNote(note.phoneId()).isEmpty() && isFull(account.get(), clock.millis())) {
             return false;
         }
         members.save(new MemberEntity(note, signed));
@@ -728,7 +831,8 @@ public class Devices
     {
         ImmutableList.Builder<String> lines = ImmutableList.builder();
         for (People.Person person : people().people()) {
-            lines.add(person.email() + person.github().map(user -> "  github " + user.login()).orElse("") + (person.admin() ? "  admin" : "") + "  joined "
+            lines.add(person.email() + person.github().map(user -> "  github " + user.login()).orElse("") + (person.admin() ? "  admin" : "")
+                    + (accounts.findByEmail(person.email()).filter(AccountEntity::isSuspended).isPresent() ? "  suspended" : "") + "  joined "
                     + Instant.ofEpochMilli(person.joinedAt()));
             for (Account.Device device : person.devices()) {
                 lines.add("  " + "%-6s".formatted(device.kind().name().toLowerCase(Locale.ROOT)) + device.deviceId() + "  " + device.name());
@@ -749,6 +853,12 @@ public class Devices
             devices.putIfAbsent(phoneId, new Account.Device(phoneId, note.getPhoneName(), Account.Device.Kind.PHONE, note.getIssuedAt()));
         }
         return ImmutableList.copyOf(devices.values());
+    }
+
+    /** Whether an account has all the devices it may, where anyone may sign up. */
+    private boolean isFull(AccountEntity account, long now)
+    {
+        return properties.anyoneMaySignUp() && devices(account, notes(account, now)).size() >= MOST_DEVICES;
     }
 
     private List<MemberEntity> notes(AccountEntity account, long now)
@@ -792,6 +902,7 @@ public class Devices
         }
         pushTokens.deleteById(deviceId.toString());
         activityTokens.deleteByPhone(deviceId.toString());
+        envelopes.deleteNaming(deviceId.toString());
         return mac || notes > 0 || sealing;
     }
 

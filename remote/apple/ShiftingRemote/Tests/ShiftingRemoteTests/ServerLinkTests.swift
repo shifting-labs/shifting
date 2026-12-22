@@ -192,7 +192,7 @@ private struct Connected {
     try sockets.all[0].deliver(.challenge(nonce: nonce))
     try await eventually { !sockets.all[0].sent.isEmpty }
     switch sockets.all[0].sent[0] {
-    case .join(_, "Work laptop", .client, _, _), .ask("jane@example.com", "Work laptop", .client, _, _, true): break
+    case .join(_, "Work laptop", .client, _, _), .ask("jane@example.com", "Work laptop", .client, _, _, true, nil): break
     default: Issue.record("It joined as something else: \(sockets.all[0].sent[0])")
     }
     link.stop()
@@ -365,20 +365,76 @@ private struct Connected {
 
 @Test func anAskStartsANewRequestOnlyTheFirstTime() async throws {
   let sockets = Sockets()
+  let code = "MN3P-QR4S-TU5V-WX6Y"
   let link = ServerLink(host: host, identity: DeviceIdentity(), isMac: true, sealing: [SealingKeyPair(key: .init(), createdAt: .now)],
-                        join: .ask(email: "jane@example.com", name: "Studio Mac", again: true), socket: { sockets.make($0, $1) })
+                        join: .ask(email: "jane@example.com", name: "Studio Mac", again: true, code: code), socket: { sockets.make($0, $1) })
   link.start()
   try await eventually { sockets.all.count == 1 }
   try sockets.all[0].deliver(.challenge(nonce: nonce))
   try await eventually { !sockets.all[0].sent.isEmpty }
-  guard case .ask("jane@example.com", "Studio Mac", .mac, _, _, true) = sockets.all[0].sent[0] else { throw PairingError.invalidData }
+  guard case .ask("jane@example.com", "Studio Mac", .mac, _, _, true, code) = sockets.all[0].sent[0] else { throw PairingError.invalidData }
 
-  // After a drop it waits on the same request.
+  // After a drop it waits on the same request, with its sign-in's code still, in case the first ask never arrived.
   sockets.all[0].end(code: 1006)
   try await eventually { sockets.all.count == 2 }
   try sockets.all[1].deliver(.challenge(nonce: nonce))
   try await eventually { !sockets.all[1].sent.isEmpty }
-  guard case .ask(_, _, _, _, _, false) = sockets.all[1].sent[0] else { throw PairingError.invalidData }
+  guard case .ask(_, _, _, _, _, false, code) = sockets.all[1].sent[0] else { throw PairingError.invalidData }
+
+  // One kept before sign-ins had codes still reads.
+  let kept = Data(#"{"ask":{"email":"jane@example.com","name":"Studio Mac","again":false}}"#.utf8)
+  #expect(try JSONDecoder().decode(ServerLink.Join.self, from: kept) == .ask(email: "jane@example.com", name: "Studio Mac", again: false))
+}
+
+@Test func anAskCarriesTheCodeOfItsSignIn() {
+  let saved = Saved()
+  let path = ServerPath(load: { saved.settings }, save: { saved.settings = $0 }, signed: SignedFiles(folder: FileManager.default.temporaryDirectory),
+                        onInput: {}, onServerLost: {}, onChange: {})
+  path.configure(host: host, fingerprint: nil, code: "MN3P-QR4S-TU5V-WX6Y", email: "jane@example.com", name: "Travel Mac")
+  #expect(saved.settings?.join == .ask(email: "jane@example.com", name: "Travel Mac", again: true, code: "MN3P-QR4S-TU5V-WX6Y"))
+  path.configure(host: host, fingerprint: nil, code: "MN3P-QR4S-TU5V-WX6Y", email: nil, name: "Travel Mac")
+  #expect(saved.settings?.join == .code(code: "MN3P-QR4S-TU5V-WX6Y", name: "Travel Mac"))
+  path.configure(host: nil, fingerprint: nil, code: nil, email: nil, name: nil)
+  #expect(saved.settings == nil)
+}
+
+private final class Saved: @unchecked Sendable {
+  var settings: ServerPath.Settings?
+}
+
+@Test func deletingTheAccountEndsOnlyOnTheServersWord() async throws {
+  let connected = try await Connected()
+  async let deleted = connected.link.deleteAccount()
+  try await eventually { connected.socket.sent.last == .deleteAccount }
+  try connected.socket.deliver(.accountDeleted)
+  #expect(await deleted)
+  #expect(connected.link.currentState == .stopped)
+  // The server closes next, and nothing connects again.
+  connected.socket.end(code: 1000)
+  try await Task.sleep(for: .milliseconds(800))
+  #expect(connected.sockets.all.count == 1)
+
+  // Without an answer nothing changes; one that comes after all means this device isn't let in any more.
+  let silent = try await Connected()
+  #expect(await silent.link.deleteAccount(answerWithin: 0.2) == false)
+  #expect(silent.link.currentState == .connected(admin: false))
+  try silent.socket.deliver(.accountDeleted)
+  try await eventually { silent.link.currentState == .refused(4403) }
+  #expect(await silent.link.deleteAccount() == false)
+}
+
+@Test func aSuspendedDeviceStaysOutUntilAskedAndAPausedOneComesBackByItself() async throws {
+  let suspended = try await Connected()
+  suspended.socket.end(code: 4423)
+  try await eventually { suspended.link.currentState == .refused(4423) }
+  try await Task.sleep(for: .milliseconds(800))
+  #expect(suspended.sockets.all.count == 1)
+  suspended.link.retryNow()
+  try await eventually { suspended.sockets.all.count == 2 }
+
+  let paused = try await Connected()
+  paused.socket.end(code: 1013)
+  try await eventually { paused.sockets.all.count == 2 }
 }
 
 /// A Mac asking with an email, and the server's request frames in reply.
