@@ -38,4 +38,8 @@ public interface AccountRepository
     /** SQLite's own number for this connection: it changes when another one, such as a command's, wrote to the database. */
     @Query(value = "PRAGMA data_version", nativeQuery = true)
     long dataVersion();
+
+    /** Moves SQLite's log into the database file and leaves it empty. Not for inside a transaction. */
+    @Query(value = "PRAGMA wal_checkpoint(TRUNCATE)", nativeQuery = true)
+    List<Object[]> emptyLog();
 }

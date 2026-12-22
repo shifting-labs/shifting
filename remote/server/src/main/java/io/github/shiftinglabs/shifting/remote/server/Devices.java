@@ -686,6 +686,12 @@ public class Devices
         activityTokens.deleteExpired(now);
     }
 
+    /** Makes what was deleted unreadable on the disk too: until the log beside the database is emptied, it still holds it. */
+    public void emptyLog()
+    {
+        accounts.emptyLog();
+    }
+
     /** A Mac or host first, else a phone with a current note from a Mac; with its account, unless that's suspended. */
     @Transactional(readOnly = true)
     public Optional<Admitted> admitted(UUID deviceId)

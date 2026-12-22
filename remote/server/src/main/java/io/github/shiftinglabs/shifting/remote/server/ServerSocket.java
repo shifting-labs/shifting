@@ -377,6 +377,7 @@ public class ServerSocket
             refresh(device -> true);
             devices.tidy();
             mailboxes.tidy(now);
+            devices.emptyLog();
             return;
         }
         Set<String> accounts = ImmutableSet.copyOf(changed);

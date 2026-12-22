@@ -62,6 +62,7 @@ import org.springframework.test.context.DynamicPropertySource;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.PrintStream;
+import java.io.UncheckedIOException;
 import java.net.URI;
 import java.net.URLDecoder;
 import java.net.http.HttpRequest;
@@ -139,7 +140,7 @@ class TestOpenSignUp
     @DynamicPropertySource
     static void database(DynamicPropertyRegistry registry)
     {
-        registry.add("spring.datasource.url", () -> "jdbc:sqlite:" + DATA.resolve("server.db") + "?journal_mode=WAL&busy_timeout=30000");
+        registry.add("SHIFTING_SERVER_DATA", DATA::toString);
     }
 
     /** Google, as far as this server sees it: the account a person picks, and the verifiers the server sends back with codes. */
@@ -580,6 +581,12 @@ class TestOpenSignUp
         assertThat(phone.closeCode()).isEqualTo(4403);
         assertThat(rows()).isEqualTo(before);
 
+        // Nor does it stay readable in the database's files, once the next pass is over.
+        assertThat(files()).contains(JANE);
+        clock.advance(Duration.ofMinutes(1));
+        await(() -> !files().contains(JANE) && !files().contains(TestDevice.name(JANE)));
+        assertThat(files()).contains(SAM);
+
         // Coming back, a device of theirs isn't let in and hears nothing about whose it was; the person may sign up again.
         TestDevice back = second.twin().connect(port);
         back.send(new Hello(back.hello(TestServerSocket.HOST)));
@@ -792,6 +799,17 @@ class TestOpenSignUp
                 .map(table -> Map.entry(table, jdbc.queryForList("SELECT * FROM " + table).stream().map(TestOpenSignUp::readable).collect(toImmutableList())))
                 .filter(table -> !table.getValue().isEmpty())
                 .collect(toImmutableMap(Map.Entry::getKey, Map.Entry::getValue));
+    }
+
+    /** All of the database and the log beside it as text, deleted rows that are still in there too. */
+    private static String files()
+    {
+        try {
+            return new String(Files.readAllBytes(DATA.resolve("server.db")), UTF_8) + new String(Files.readAllBytes(DATA.resolve("server.db-wal")), UTF_8);
+        }
+        catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     /** Bytes as text, so equal rows compare equal. */
