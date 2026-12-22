@@ -63,7 +63,8 @@ MIRRORED = {
         "AgentHistoryPage history = logs.readHistory(taskId, OptionalLong.empty(), OptionalLong.empty());",
         "private static final int EVIDENCE_CHARACTERS = 24_000;",
         r'"User request or activated rule: " + clip(job.context(), 4000) + "\nApp facts: " + job.sourceLine() + "\nCard state: " + job.report().state()',
-        r'.map(pr -> "\nPull request facts (as last synced): " + pullRequestFacts(pr))',
+        r'.map(pr -> "\nPull request facts (as last synced): " + pullRequestFacts(pr) + since(job, pr)).orElse("");',
+        "+ pullRequest + asked",
         r'+ "\nRule actions already recorded (bounded): " + clip(resultReport(job).ruleActions().toString(), 8000)',
         r'+ "\nRetained evidence (bounded, not a complete transcript):\n" + evidence.text();',
         "AssistantRead.Input input = new AssistantRead.Input(sha256(prompt), sha256(evidence.text()), evidence.lastEvent());",
@@ -90,7 +91,8 @@ MIRRORED = {
         'String review = "changes_requested".equalsIgnoreCase(pr.reviewDecision()) ? "changes requested"',
         ': "approved".equalsIgnoreCase(pr.reviewDecision()) ? "approved"',
         ': pr.requestedReviewers().isEmpty() ? "no review requested"',
-        ': "waiting on " + pr.requestedReviewers().size() + (pr.requestedReviewers().size() == 1 ? " requested reviewer" : " requested reviewers");',
+        ': "waiting on " + pr.requestedReviewers().size() + (pr.requestedReviewers().size() == 1 ? " requested reviewer: " : " requested reviewers: ")',
+        '+ String.join(", ", pr.requestedReviewers());',
         'return pr.repo() + "#" + pr.number() + ": " + String.join(", ", state, merges, checks, review);',
         "boolean interrupt = !job.requested() && (answer.attention() == Attention.DECISION || answer.attention() == Attention.RISK || handBack != HandBack.NONE",
         "|| job.conversationId().isEmpty() && answer.attention() == Attention.REQUESTED_NOTIFICATION);",
@@ -278,7 +280,7 @@ def pull_request_facts(pr):
     checks = {None: "checks unknown", "PASSING": "checks pass", "FAILING": "checks fail", "PENDING": "checks running", "NONE": "no checks"}[pr.get("checks")]
     decision, asked = (pr.get("review") or "").lower(), pr.get("requested_reviewers")
     review = ("changes requested" if decision == "changes_requested" else "approved" if decision == "approved" else "reviewers unknown" if asked is None
-              else "no review requested" if asked == 0 else f"waiting on {asked} requested reviewer" + ("" if asked == 1 else "s"))
+              else "no review requested" if not asked else f"waiting on {len(asked)} requested reviewer{'' if len(asked) == 1 else 's'}: {', '.join(asked)}")
     return f"{pr['repo']}#{pr['number']}: " + ", ".join((pr["state"], merges, checks, review))
 
 
@@ -295,7 +297,8 @@ def given(finish, judge):
 
 
 def read_input(finish, judge):
-    """AssistantFollowing.assess's prompt for an inbox read of a development turn."""
+    """AssistantFollowing.assess's prompt for an inbox read of a development turn, as the turn ends: no one has acted on its
+    pull request since, and no question about it waits, so the two parts the app adds for those are empty."""
     pr = finish.get("pull_request")
     return ("User request or activated rule: " + clip(finish.get("context") or judge, 4000) + "\nApp facts: " + finish["line"]
             + "\nCard state: " + finish.get("state", "RESULT_READY")
@@ -506,13 +509,15 @@ def self_test():
     assert page([{"seq": 0, "type": "user", "words": "early", "bytes": 10}] + many)[0]["seq"] == 2 and "early" not in evidence([{"seq": 0, "type": "user", "words": "early"}] + many)
 
     # The prompt
-    pr = {"repo": "o/r", "number": 7, "state": "open", "mergeable": None, "checks": None, "review": None, "requested_reviewers": 1}
-    assert pull_request_facts(pr) == "o/r#7: open, mergeability unknown, checks unknown, waiting on 1 requested reviewer"
+    pr = {"repo": "o/r", "number": 7, "state": "open", "mergeable": None, "checks": None, "review": None, "requested_reviewers": ["riley"]}
+    assert pull_request_facts(pr) == "o/r#7: open, mergeability unknown, checks unknown, waiting on 1 requested reviewer: riley"
+    assert pull_request_facts({**pr, "requested_reviewers": ["riley", "sam"]}).endswith("waiting on 2 requested reviewers: riley, sam")
+    assert pull_request_facts({**pr, "requested_reviewers": []}).endswith("no review requested")
     assert pull_request_facts({**pr, "mergeable": True, "checks": "PASSING", "requested_reviewers": None}) == "o/r#7: open, merges cleanly, checks pass, reviewers unknown"
-    assert pull_request_facts({**pr, "review": "APPROVED", "requested_reviewers": 0}).endswith("approved")
+    assert pull_request_facts({**pr, "review": "APPROVED", "requested_reviewers": []}).endswith("approved")
     finish = {"id": "A:t1", "kind": "other", "line": "Finished: parser fix", "events": events[:1], "pull_request": pr}
     assert read_input(finish, "Say it.") == ("User request or activated rule: Say it.\nApp facts: Finished: parser fix\nCard state: RESULT_READY\n"
-                                             "Pull request facts (as last synced): o/r#7: open, mergeability unknown, checks unknown, waiting on 1 requested reviewer\n"
+                                             "Pull request facts (as last synced): o/r#7: open, mergeability unknown, checks unknown, waiting on 1 requested reviewer: riley\n"
                                              "Rule actions already recorded (bounded): []\nRetained evidence (bounded, not a complete transcript):\n"
                                              "[event 1] User: Fix the parser\n")
     assert "Pull request facts" not in read_input({**finish, "pull_request": None}, "Say it.")

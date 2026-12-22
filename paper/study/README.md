@@ -121,7 +121,8 @@ A question and delivered work are not read, since no policy's call on them depen
   true/false as text; an enum by its name, trimmed, or by its index; lists of text; anything else unreadable.
 - It copies the app's input, its checks of the answer and its decision rule. `MIRRORED` lists the lines of the
   app's code it copies, and the replay stops when one of them is gone; `app_finishes.py` does the same for the lines
-  it copies.
+  it copies. A finish is read as it comes, so two parts of the app's input are always empty here: what people did since
+  the turn ended, and the question the app already asked about it.
 - It calls Claude Code with the options the app gives a read: no tools, none of the person's settings or servers,
   no slash commands and no child agents, in an empty folder: one for all of a run's reads, as Claude Code's system
   prompt names the folder and stays cached only while the name does. Unlike the app, it saves no session, has no host
