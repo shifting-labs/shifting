@@ -1,10 +1,12 @@
 # The study's tools
 
-The tools behind the paper's study, in Python. They run beside the app and never ship in it. All but `aidev.py` need
-Python 3.9 or newer and the standard library only; `aidev.py` reads AIDev's Parquet tables with pyarrow.
+The tools behind the paper's study, in Python. They run beside the app and never ship in it. They need Python 3.9 or
+newer and the standard library only, except `aidev.py` and `people.py`, which read AIDev's Parquet tables with pyarrow.
 
 - `app_finishes.py`: reads the finishes of the app's agent tasks from its database, as finish records (set A).
 - `aidev.py`: draws the agent events of public pull requests from AIDev, as finish records (set B).
+- `people.py`: measures what people did on AIDev's pull requests: whether they came when an agent finished, and whether a
+  run of like decisions tells the next one.
 - `replay.py`: replays the app's read of a finish, and each policy's decision on it.
 - `label_kit.py`: makes the labelers' pages, and the page on which they settle their differences.
 - `analyze.py`: draws the sample to label, and computes every number the paper reports.
@@ -90,6 +92,27 @@ tables run a few days longer.
 v3 keeps at most 30 items of each kind per pull request. Where it cut a timeline, the pull request's whole timeline
 comes from v5 instead, up to the cutoff. A record whose thread is still cut, as when v5 lacks the pull request, says
 `capped`.
+
+## What people did
+
+```bash
+study/data/venv/bin/python study/people.py study/data/aidev --half development \
+    --exclude study/data/aidev-pool.jsonl study/data/aidev-practice.jsonl > results/development.json
+study/data/venv/bin/python study/people.py study/data/aidev --half held-out --curve results/development.json \
+    --pool study/data/aidev-pool.jsonl --reads study/data/reads-B.jsonl --figures figures > results/held-out.json
+```
+
+These numbers need no labels and no model. A hash of each repository's id puts it in one of two halves. The analysis was
+written on the development half, without the pull requests the read is replayed on, and the held-out half is read with the
+analysis as it stands: what the paper reports. Pull requests whose record AIDev cut at 30 items of a kind are left out,
+since what people did later is missing from them and would look like silence. Each report holds:
+
+- `came`: the share of finishes after which a person came within an hour, a day and a week, by agent and kind of finish;
+- `around`: people's acts per 100 minutes around the end of Copilot's runs, while it works and after it stops;
+- `merge` and `take`: how often people merged what one of them had approved, and how often they took the agent's pull
+  request as it stood, by how many of the repository's last decisions of the kind agreed in a row; what each rule for
+  acting without asking would have done; and the curve `(a + run) / (a + b + run)`, fitted on the development half;
+- `read`: what people did after the finishes that the replayed read flagged, and after those it left quiet.
 
 ## Replay
 

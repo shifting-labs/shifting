@@ -182,20 +182,28 @@ def state_at(pr, tables, at):
     return {"repo": repo_of(pr), "number": pr["number"], "state": state, "draft": state == "open" and draft, "review": decision}
 
 
-def first_response(pr, tables, at):
-    """Hours from `at` to the first response by a person, not a bot nor the agent: a comment, a review, a review
-    comment, a merge or a close; or the hours to the cutoff, unanswered."""
-    accounts = ACCOUNTS.get(pr["agent"], set())
-    person = lambda login, kind=None: login and login not in accounts and not bot(login, kind)
-    times = [when(row["created_at"]) for row in tables.by_pr["pr_comments"][pr["id"]] if person(row["user"], row["user_type"])]
-    times += [when(row["submitted_at"]) for row in tables.by_pr["pr_reviews"][pr["id"]] if row["submitted_at"] and person(row["user"], row["user_type"])]
-    times += [when(row["created_at"]) for row in tables.review_comments[pr["id"]] if person(row["user"], row["user_type"])]
+def person(pr, login, kind=None):
+    """Whether an account is a person's: not a bot's, nor the pull request's agent's."""
+    return bool(login) and login not in ACCOUNTS.get(pr["agent"], set()) and not bot(login, kind)
+
+
+def acts(pr, tables):
+    """What people did on the pull request, in time order, each (time, kind): a comment, a review, a review comment, a
+    merge or a close."""
+    found = [(when(row["created_at"]), "comment") for row in tables.by_pr["pr_comments"][pr["id"]] if person(pr, row["user"], row["user_type"])]
+    found += [(when(row["submitted_at"]), "review") for row in tables.by_pr["pr_reviews"][pr["id"]] if row["submitted_at"] and person(pr, row["user"], row["user_type"])]
+    found += [(when(row["created_at"]), "review comment") for row in tables.review_comments[pr["id"]] if person(pr, row["user"], row["user_type"])]
     ended = {row["event"]: row["actor"] for row in tables.by_pr["pr_timeline"][pr["id"]] if row["event"] in ("merged", "closed")}
     # a merged pull request closed by its merge: the merge says who ended it
     for event, stamp in (("merged", pr["merged_at"]), ("closed", None if pr["merged_at"] else pr["closed_at"])):
-        if stamp and (event not in ended or person(ended[event])):  # a capped timeline may hide who did it: counted as a person
-            times.append(when(stamp))
-    later = sorted(stamp for stamp in times if stamp and at < stamp < CUTOFF)
+        if stamp and (event not in ended or person(pr, ended[event])):  # a capped timeline may hide who did it: counted as a person
+            found.append((when(stamp), event))
+    return sorted(act for act in found if act[0])
+
+
+def first_response(pr, tables, at):
+    """Hours from `at` to the first act by a person, or the hours to the cutoff, unanswered."""
+    later = [stamp for stamp, _ in acts(pr, tables) if at < stamp < CUTOFF]
     if later:
         return {"hours": (later[0] - at).total_seconds() / 3600, "answered": True}
     return {"hours": (CUTOFF - at).total_seconds() / 3600, "answered": False}
