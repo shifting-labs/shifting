@@ -29,11 +29,19 @@ const CODE = /^ {0,3}(`{3,}|~{3,})[^\n]*(?:\n[^]*?(?:^ {0,3}\1[`~]*[ \t]*$|(?![^
 export function chatLinks(text: string): ChatLink[] {
   const links = new Map<string, ChatLink>();
   for (const [found] of text.replace(CODE, ' ').matchAll(LINK)) {
-    const link = /^https?:/i.test(found) ? pageLink(found) : itemLink(`https://github.com/${found.replace('#', '/issues/')}`);
+    const link = linkOf(found);
     if (link !== null && !links.has(link.key)) links.set(link.key, link);
   }
   return [...links.values()];
 }
+
+const linkOf = (found: string): ChatLink | null => /^https?:/i.test(found) ? pageLink(found) : itemLink(`https://github.com/${found.replace('#', '/issues/')}`);
+
+/** A text with each pull request, issue and comment it links as the number alone, where there's little room. */
+export const withNumbers = (text: string): string => text.replace(LINK, found => {
+  const link = linkOf(found);
+  return link === null || link.kind === 'page' ? found : `#${link.reference.number}`;
+});
 
 /** GitHub answers /issues/{number} for a pull request too, so which one it is shows once it's read. */
 function itemLink(href: string): ChatLink | null {

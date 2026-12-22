@@ -13,6 +13,8 @@
  */
 import type { ChatConversation, ChatGroup, ChatMessage, ChatOutgoing, ChatPerson, ChatState, RemoteGitHubUser } from '@shifting/remote/contracts';
 import { clock, plural, shortDate } from '@shifting/ui/displayText';
+import { topicAbout, withNumbers } from './links';
+import type { ReviewLine } from './reviewLines';
 
 export const CHAT_ROUTE = /^#\/chats(?:\/(requests|[1-9]\d*|topic\/[0-9a-f-]{36}|join\/[A-Za-z0-9_-]{22}))?$/;
 export const REQUESTS_ROUTE = '#/chats/requests';
@@ -64,8 +66,11 @@ const lastAt = (conversation: ChatConversation): number => conversation.messages
 // Two without a message are equal, which Infinity - Infinity doesn't say.
 const newestFirst = (one: ChatConversation, next: ChatConversation): number => lastAt(one) === lastAt(next) ? 0 : lastAt(next) - lastAt(one);
 
-/** A person or a group in the list. A group opens at General, and stands for all its topics: the one written in last, and what's unread in any. */
-export type ListedChat = { conversation: ChatConversation; name: string; group?: ChatGroup; latest: ChatConversation; unread: number };
+/**
+ * A person or a group in the list. A group opens at General, and stands for all its topics: the one written in last, and what's unread
+ * in any. `named` is the topic the name typed is of, when it isn't the group's.
+ */
+export type ListedChat = { conversation: ChatConversation; name: string; group?: ChatGroup; latest: ChatConversation; unread: number; named?: ChatConversation };
 export type ListFilter = 'all' | 'unread' | 'people' | 'groups';
 
 /** The chats a list shows, newest first, by the name typed; a group also goes by its topics' names. */
@@ -78,9 +83,23 @@ export function chatList(state: ChatState, show: ListFilter, typed: string): Lis
     return topics[0]?.id !== group.general ? [] : [{ conversation: topics[0], name: group.name, group, unread: topics.reduce((sum, topic) => sum + calls(topic), 0),
       latest: [...topics].sort((one, next) => Number(one.messages.length === 0) - Number(next.messages.length === 0) || newestFirst(one, next))[0] }];
   });
-  return [...show === 'groups' ? [] : people, ...show === 'people' ? [] : groups].filter(chat => (show !== 'unread' || chat.unread > 0) && (chat.name.toLowerCase().includes(name)
-    || chat.group !== undefined && topicsOf(state, chat.group).some(topic => topic.topic?.name.toLowerCase().includes(name)))).sort((one, next) => newestFirst(one.latest, next.latest));
+  return [...show === 'groups' ? [] : people, ...show === 'people' ? [] : groups].flatMap((chat): ListedChat[] => {
+    if (show === 'unread' && chat.unread === 0) return [];
+    if (chat.name.toLowerCase().includes(name)) return [chat];
+    const named = chat.group && topicsOf(state, chat.group).find(topic => topic.topic?.name.toLowerCase().includes(name));
+    return named === undefined ? [] : [{ ...chat, named }];
+  }).sort((one, next) => newestFirst(one.latest, next.latest));
 }
+
+/** A topic as short as it goes: a pull request's or an issue's number, or its own words. */
+export function topicShort(name: string): string {
+  const about = topicAbout(name);
+  return about === null ? name : `#${about.reference.number}`;
+}
+
+/** The chat a message is in: whom it's with, or the group and the topic. */
+export const placeOf = (state: ChatState, conversation: ChatConversation): string => conversation.topic === undefined ? other(conversation).login
+  : `${state.groups[conversation.topic.group]?.name ?? 'Group'} · ${topicShort(conversation.topic.name)}`;
 
 /** Friends you have no chat with yet, by the name typed. */
 export function friendsWithout(state: ChatState, typed: string): ChatPerson[] {
@@ -109,11 +128,23 @@ export function preview(conversation: ChatConversation): string {
   if (last === undefined) return conversation.topic === undefined ? '' : 'No messages yet';
   const you = conversation.members[0]?.github;
   if (last.event !== undefined) return eventText(last, you?.id);
-  const words = last.deleted ? 'Message deleted' : last.text.replace(/\s+/g, ' ').trim();
+  const words = wordsOf(last);
   return last.from.id === you?.id ? `You: ${words}` : conversation.topic === undefined ? words : `${last.from.login}: ${words}`;
 }
 
-/** What someone did to a group, as a line in it. */
+/**
+ * What a message says on one line, without Markdown's marks. ponytail: the common ones, found by pattern, since the message itself is
+ * drawn in full; a real parse once a line reads wrong.
+ */
+export const wordsOf = ({ text, deleted }: Pick<ChatMessage, 'text'> & Partial<ChatMessage>): string => deleted === true ? 'Message deleted' : withNumbers(text
+  .replace(/^ {0,3}(?:`{3,}|~{3,}).*$/gm, ' ')
+  .replace(/!?\[([^\]\n]+)\]\([^()\s]*\)/g, '$1')
+  .replace(/^\s*(?:#{1,6}|>|[-*+])\s+/gm, '')
+  .replace(/(\*\*|__|~~|`+)(?=\S)([^]*?\S)\1/g, '$2')
+  .replace(/(?<![\p{L}\p{N}*_])([*_])(?=\S)([^*_\n]*\S)\1(?![\p{L}\p{N}*_])/gu, '$2'))
+  .replace(/\s+/g, ' ').trim();
+
+/** What someone did in a chat instead of saying something, as a line in it. */
 export function eventText({ event, from, text }: Pick<ChatMessage, 'event' | 'from' | 'text'>, you: number | undefined): string {
   const who = from.id === you ? 'You' : from.login;
   switch (event) {
@@ -121,6 +152,7 @@ export function eventText({ event, from, text }: Pick<ChatMessage, 'event' | 'fr
     case 'added': return `${who} added ${text}`;
     case 'removed': return `${who} removed ${text}`;
     case 'renamed': return `${who} changed the name to ${text}`;
+    case 'pinned': return `${who} pinned a message`;
     default: return `${who} left`;
   }
 }
@@ -145,7 +177,10 @@ export function listTime(at: number, now: number): string {
   return ago < 7 ? new Date(at).toLocaleDateString('en-US', { weekday: 'short' }) : shortDate(at, new Date(at).getFullYear() !== new Date(now).getFullYear());
 }
 
-/** A message in the order it's drawn, under the dividers that come before it. */
+/** Its day and time, where nothing around it says the day. */
+export const dayAndTime = (at: number, now: number): string => `${dayLabel(at, now)}, ${clock(at)}`;
+
+/** A message, or what happened on GitHub, in the order it's drawn, under the dividers that come before it. */
 export type LogRow = {
   message: Pick<ChatMessage, 'id' | 'from' | 'text' | 'replyTo' | 'sentAt'> & Partial<ChatMessage>;
   /** The day changed since the message before. */
@@ -155,13 +190,22 @@ export type LogRow = {
   /** From the same person soon after their last, so it goes without its head. */
   continued: boolean;
   outgoing?: ChatOutgoing;
+  /** What happened on GitHub at this time, in a message's place. */
+  line?: ReviewLine;
 };
 
 const SAME_BREATH_MS = 5 * 60_000;
 
-export function logRows(messages: ChatMessage[], outbox: ChatOutgoing[], me: RemoteGitHubUser, readTo: number, now: number): LogRow[] {
-  const all: Omit<LogRow, 'day' | 'isNew' | 'continued'>[] = [...messages.map(message => ({ message })), ...outbox.map(outgoing =>
+/** `lines` come in order of time, each before the first message after it. */
+export function logRows(messages: ChatMessage[], outbox: ChatOutgoing[], me: RemoteGitHubUser, readTo: number, now: number, lines: ReviewLine[] = []): LogRow[] {
+  type Row = Omit<LogRow, 'day' | 'isNew' | 'continued'>;
+  const happened = lines.map((line): Row => ({ message: { id: line.id, from: { id: 0, login: line.who }, text: '', sentAt: line.at }, line }));
+  const all: Row[] = [...messages.flatMap((message): Row[] => {
+    const later = happened.findIndex(row => row.message.sentAt >= message.sentAt);
+    return [...happened.splice(0, later < 0 ? happened.length : later), { message }];
+  }), ...happened, ...outbox.map((outgoing): Row =>
     ({ message: { id: outgoing.id, from: me, text: outgoing.text, replyTo: outgoing.replyTo, sentAt: outgoing.sentAt }, outgoing }))];
+  const said = (row: Row | undefined) => row !== undefined && row.line === undefined && row.message.event === undefined;
   let marked = false;
   return all.map((row, index) => {
     const before = all[index - 1]?.message;
@@ -170,8 +214,7 @@ export function logRows(messages: ChatMessage[], outbox: ChatOutgoing[], me: Rem
     const isNew = !marked && message.number !== undefined && message.number > readTo && message.from.id !== me.id && message.event === undefined;
     marked ||= isNew;
     return { ...row, day, isNew, continued: day === undefined && !isNew && before?.from.id === message.from.id && message.replyTo === undefined
-      && message.event === undefined && before.event === undefined
-      && message.sentAt - (before?.sentAt ?? 0) < SAME_BREATH_MS };
+      && said(row) && said(all[index - 1]) && message.sentAt - before.sentAt < SAME_BREATH_MS };
   });
 }
 

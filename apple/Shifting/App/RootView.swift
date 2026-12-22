@@ -133,7 +133,7 @@ struct RootView: View {
     }
     #if DEBUG
     .onAppear {
-      UIScreenState.apply(to: shell, talk: talk)
+      UIScreenState.apply(to: shell, talk: talk, chats: chats)
       HomeFixture.apply(memory: memory, store: store, shell: shell)
       TalkFixture.apply(store: store, sync: sync, shell: shell, memory: memory)
       WiFiLinkFixture.apply(store: store)
@@ -306,7 +306,7 @@ extension UINavigationController: @retroactive UIGestureRecognizerDelegate {
       return arguments.firstIndex(of: "--ui-screen").flatMap { arguments.indices.contains($0 + 1) ? arguments[$0 + 1] : nil }
     }
 
-    @MainActor static func apply(to shell: Shell, talk: Talk) {
+    @MainActor static func apply(to shell: Shell, talk: Talk, chats: Chats) {
       let arguments = ProcessInfo.processInfo.arguments
       if let index = arguments.firstIndex(of: "--ui-talk"), arguments.indices.contains(index + 1) {
         talk.preview(ChatRoute(macID: SampleData.studio, conversationID: SampleData.id(101)).id, arguments[index + 1])
@@ -314,7 +314,7 @@ extension UINavigationController: @retroactive UIGestureRecognizerDelegate {
       switch requested {
       case "drawer": shell.drawerOpen = true
       case "chats": shell.area = .chats
-      case let screen? where screen.hasPrefix("chats-"): ChatSample.open(screen, in: shell)
+      case let screen? where screen.hasPrefix("chats-"): ChatSample.open(screen, in: shell, chats)
       case "chat": shell.assistantPath.append(ChatRoute(macID: SampleData.studio, conversationID: SampleData.id(101)))
       case "work": shell.area = .work
       case let screen? where screen.hasPrefix("alert-"):

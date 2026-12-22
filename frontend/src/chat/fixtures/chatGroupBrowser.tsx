@@ -38,12 +38,12 @@ const pull = (...replies: string[]) => prDetail({ repo: 'harbor/mirror', number:
 const say = (number: number, from: typeof KIM, minutesAgo: number, text: string, more: Partial<ChatMessage> = {}): ChatMessage =>
   ({ id: ID(100 + number), number, change: number, from, text, sentAt: NOON - minutesAgo * 60_000, deleted: false, reaches: [], reactions: [], ...more });
 const topic = (id: string, name: string, messages: ChatMessage[], more: Partial<ChatConversation> = {}): ChatConversation => ({ id, status: 'open', members: [{ github: DANA, read: messages.at(-1)?.number ?? 0 }],
-  topic: { group: GROUP, name, last: messages.at(-1)?.number ?? 0 }, unread: 0, mentions: 0, muted: false, messages, whole: true, loading: false, threads: {}, latest: messages.at(-1)?.number ?? 0, change: 0, heard: 0, listed: true, ...more });
+  topic: { group: GROUP, name, last: messages.at(-1)?.number ?? 0 }, unread: 0, mentions: 0, muted: false, pinned: false, pins: [], messages, whole: true, loading: false, past: null, threads: {}, latest: messages.at(-1)?.number ?? 0, change: 0, heard: 0, listed: true, ...more });
 const REVIEW = say(4, LEE, 11, `Pasting this here so it doesn’t get lost before the cut:\n\n${LINK}`, { replies: { count: 1, lastNumber: 5, lastAt: NOON - 5 * 60_000, people: [KIM] } });
 const EARLIER = say(5, KIM, 5, 'Agree. Per mirror, with 30 s as the default.', { thread: REVIEW.id, reaches: [LEE.id] });
 const STATE: ChatState = { ...NO_CHAT, link: 'connected', people: { privacy: { messages: 'shared', requests: 'anyone', findable: true, receipts: true }, notifications: { direct: true, mentions: true, groups: false, showText: false },
   friends: [{ github: KIM, shared: 3 }, { github: MIRA, shared: 1 }], incoming: [], outgoing: [], blocked: [] },
-groups: { [GROUP]: { id: GROUP, name: 'harbor/mirror maintainers', general: GENERAL, muted: false, listed: true, people: [{ github: DANA, admin: true }, { github: KIM, admin: false }, { github: LEE, admin: false }] } },
+groups: { [GROUP]: { id: GROUP, name: 'harbor/mirror maintainers', general: GENERAL, muted: false, pinned: false, listed: true, people: [{ github: DANA, admin: true }, { github: KIM, admin: false }, { github: LEE, admin: false }] } },
 conversations: Object.fromEntries([
   topic(GENERAL, 'General', [say(1, KIM, 39, 'Release 1.8 is cut tomorrow at 10:00 UTC. Anything still open?', { reactions: [{ emoji: '👀', people: [LEE, DANA] }] }),
     say(2, LEE, 30, 'mira-example', { event: 'removed' }), say(3, DANA, 20, '@lee-example the cap is in harbor/mirror#482, and lee@example.com has the notes for @kim-example.', { reaches: [LEE.id, KIM.id] }), REVIEW,
@@ -76,7 +76,7 @@ async function reply(words: string, sentBack = true): Promise<ChatMessage> {
   const { kind: _kind, ...message } = sent;
   await tell({ kind: 'sending', message: { ...message, sentAt: NOON } });
   const mine = say(++number, DANA, 0, words, { id: sent.id, thread: REVIEW.id });
-  if (sentBack) await tell({ kind: 'messages', conversation: GENERAL, messages: [{ ...REVIEW, change: number, replies: { count: number - 9, lastNumber: number, lastAt: NOON, people: [DANA, KIM] } }, mine], gap: false, older: false });
+  if (sentBack) await tell({ kind: 'messages', conversation: GENERAL, messages: [{ ...REVIEW, change: number, replies: { count: number - 9, lastNumber: number, lastAt: NOON, people: [DANA, KIM] } }, mine], gap: false });
   return mine;
 }
 
@@ -132,7 +132,7 @@ export async function thread(): Promise<void> {
   element<HTMLButtonElement>('.slate-thread').click();
   await until(() => last('older') !== undefined, 'The thread is asked for as it opens');
   assert(last('older')?.thread === REVIEW.id, 'That thread');
-  await tell({ kind: 'loading', conversation: GENERAL, thread: REVIEW.id }, { kind: 'messages', conversation: GENERAL, thread: REVIEW.id, messages: [EARLIER], gap: false, older: true });
+  await tell({ kind: 'loading', conversation: GENERAL, thread: REVIEW.id }, { kind: 'messages', conversation: GENERAL, thread: REVIEW.id, messages: [EARLIER], gap: false, before: Number.MAX_SAFE_INTEGER });
   assert(text('.chat-thread .chat-log').includes('Per mirror, with 30 s as the default.'), 'Its replies');
   assert(!text('.chat-pane .chat-log').includes('Per mirror'), 'Which stay out of the topic');
   await until(() => document.querySelector('.chat-also') !== null, 'A review comment can be answered on GitHub too');
@@ -145,7 +145,7 @@ export async function thread(): Promise<void> {
   await settle();
   const mine = await reply('I’ll add `retry.maxWait` before the cut.', false);
   assert(posted.length === 0, 'Nothing goes to GitHub before the chat has it');
-  await tell({ kind: 'messages', conversation: GENERAL, messages: [mine], gap: false, older: false });
+  await tell({ kind: 'messages', conversation: GENERAL, messages: [mine], gap: false });
   await until(() => last('posted') !== undefined, 'The chat hears where it went');
   assert(JSON.stringify(posted[0]) === JSON.stringify(['harbor/mirror', 482, 77, mine.text]), `The same words, to that thread: ${JSON.stringify(posted[0])}`);
   assert(last('posted')?.id === mine.id && last('posted')?.url === 'https://github.com/harbor/mirror/pull/482#discussion_r91', `The new comment: ${JSON.stringify(last('posted'))}`);
@@ -235,6 +235,6 @@ export async function joined(): Promise<void> {
   textButton('Join group').click();
   assert(last('join') !== undefined, 'Joined on the click');
   const { messages: _messages, whole: _whole, loading: _loading, threads: _threads, latest: _latest, change: _change, heard: _heard, listed: _listed, ...frame } = topic(ASKED, 'General', []);
-  await tell({ kind: 'group', id: INVITE.group, name: INVITE.name, general: ASKED, people: [{ github: MIRA, admin: true }, { github: DANA, admin: false }], muted: false }, { kind: 'conversation', ...frame, topic: { group: INVITE.group, name: 'General', last: 0 } });
+  await tell({ kind: 'group', id: INVITE.group, name: INVITE.name, general: ASKED, people: [{ github: MIRA, admin: true }, { github: DANA, admin: false }], muted: false, pinned: false }, { kind: 'conversation', ...frame, topic: { group: INVITE.group, name: 'General', last: 0 } });
   await until(() => window.location.hash === `#/chats/topic/${ASKED}` && text('.chat-head h2') === 'retry-budgets', 'The group opens');
 }

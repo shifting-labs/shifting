@@ -38,7 +38,8 @@ import static java.util.Objects.requireNonNull;
 @Table(name = "chat_message", indexes = {
         @Index(name = "ux_chat_message_number", columnList = "conversation_id, number", unique = true),
         @Index(name = "ix_chat_message_change", columnList = "conversation_id, change_number"),
-        @Index(name = "ix_chat_message_thread", columnList = "thread, number")})
+        @Index(name = "ix_chat_message_thread", columnList = "thread, number"),
+        @Index(name = "ix_chat_message_pinned", columnList = "conversation_id, pinned_at")})
 @Getter
 public class ChatMessageEntity
 {
@@ -92,6 +93,15 @@ public class ChatMessageEntity
     @Column(nullable = false)
     private boolean withheld;
 
+    /** Who pinned it for everyone in its conversation, and when. */
+    @Getter(AccessLevel.NONE)
+    @Column(name = "pinned_by")
+    private String pinnedBy;
+
+    @Getter(AccessLevel.NONE)
+    @Column(name = "pinned_at")
+    private Long pinnedAt;
+
     protected ChatMessageEntity() {}
 
     public ChatMessageEntity(UUID id, String conversationId, long number, long change, String fromId, String text, Optional<UUID> replyTo, long sentAt, boolean withheld)
@@ -107,10 +117,11 @@ public class ChatMessageEntity
         this.withheld = withheld;
     }
 
-    /** What someone did to a group, in its General topic or the topic it's about. */
-    public static ChatMessageEntity event(String conversationId, long number, long change, String fromId, Event event, String text, long now)
+    /** What someone did to a group, in its General topic or the topic it's about, or to the message it's {@code about}. */
+    public static ChatMessageEntity event(String conversationId, long number, long change, String fromId, Event event, String text, Optional<UUID> about, long now,
+            boolean withheld)
     {
-        ChatMessageEntity message = new ChatMessageEntity(UUID.randomUUID(), conversationId, number, change, fromId, text, Optional.empty(), now, false);
+        ChatMessageEntity message = new ChatMessageEntity(UUID.randomUUID(), conversationId, number, change, fromId, text, about, now, withheld);
         message.event = requireNonNull(event, "event is null");
         return message;
     }
@@ -167,5 +178,25 @@ public class ChatMessageEntity
         this.text = "";
         this.posted = null;
         this.deleted = true;
+        unpin();
+    }
+
+    public record Pin(String byId, long at) {}
+
+    public Optional<Pin> getPin()
+    {
+        return Optional.ofNullable(pinnedAt).map(at -> new Pin(pinnedBy, at));
+    }
+
+    public void pin(String byId, long now)
+    {
+        this.pinnedBy = requireNonNull(byId, "byId is null");
+        this.pinnedAt = now;
+    }
+
+    public void unpin()
+    {
+        this.pinnedBy = null;
+        this.pinnedAt = null;
     }
 }

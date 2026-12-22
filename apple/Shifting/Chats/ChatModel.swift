@@ -27,16 +27,25 @@ struct KnownPerson: Equatable, Identifiable {
 }
 
 /// A person or a group in the list. A group opens at General, and stands for all its topics: the one written in last, and what's
-/// unread in any.
+/// unread in any. `named` is the topic the name typed is of, when it isn't the group's.
 struct ListedChat: Identifiable {
   let conversation: ChatConversation
   let name: String
   var group: ChatGroup?
   let latest: ChatConversation
   let unread: Int
+  var named: ChatConversation?
 
   var id: UUID {
     conversation.id
+  }
+
+  var pinned: Bool {
+    group?.pinned ?? conversation.standing.pinned
+  }
+
+  var muted: Bool {
+    group?.muted ?? conversation.standing.muted
   }
 }
 
@@ -75,13 +84,18 @@ extension ChatConversation {
     if last.event != nil {
       return last.eventText(you: me?.id)
     }
-    let words = last.deleted ? String(localized: "Message deleted") : last.text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    let words = last.words
     return last.from.id == me?.id ? String(localized: "You: \(words)") : topic == nil ? words : "\(last.from.login): \(words)"
   }
 }
 
 extension ChatMessage {
-  /// What someone did to a group, as a line in it.
+  /// What it says on one line, without Markdown's marks.
+  var words: String {
+    deleted ? String(localized: "Message deleted") : ChatText.words(text)
+  }
+
+  /// What someone did in a chat instead of saying something, as a line in it.
   func eventText(you: Int64?) -> String {
     let who = from.id == you ? String(localized: "You") : from.login
     return switch event {
@@ -89,6 +103,7 @@ extension ChatMessage {
     case .added: String(localized: "\(who) added \(text)")
     case .removed: String(localized: "\(who) removed \(text)")
     case .renamed: String(localized: "\(who) changed the name to \(text)")
+    case .pinned: String(localized: "\(who) pinned a message")
     case .left, nil: String(localized: "\(who) left")
     }
   }
@@ -143,12 +158,23 @@ extension ChatState {
       let latest = topics.filter { !$0.messages.isEmpty }.max { $0.lastAt < $1.lastAt }
       return ListedChat(conversation: general, name: group.name, group: group, latest: latest ?? general, unread: topics.reduce(0) { $0 + $1.calls })
     }
-    return (people + grouped).filter { chat in
-      (filter != .unread || chat.unread > 0)
-        && (name.isEmpty || chat.name.localizedCaseInsensitiveContains(name)
-          || chat.group.map { topics(of: $0).contains { $0.topic?.name.localizedCaseInsensitiveContains(name) == true } } ?? false)
+    return (people + grouped).compactMap { chat -> ListedChat? in
+      guard filter != .unread || chat.unread > 0 else { return nil }
+      if name.isEmpty || chat.name.localizedCaseInsensitiveContains(name) {
+        return chat
+      }
+      guard let topic = chat.group.map(topics)?.first(where: { $0.topic?.name.localizedCaseInsensitiveContains(name) == true }) else { return nil }
+      var named = chat
+      named.named = topic
+      return named
     }
     .sorted { ($0.latest.lastAt, $0.name) > ($1.latest.lastAt, $1.name) }
+  }
+
+  /// The chat a message is in: whom it's with, or the group and the topic.
+  func place(of conversation: ChatConversation) -> String {
+    guard let topic = conversation.topic else { return conversation.other?.login ?? "" }
+    return "\(groups[topic.group]?.name ?? String(localized: "Group")) · \(topic.tab)"
   }
 
   /// Friends you have no chat with yet, by the name typed.
@@ -173,7 +199,14 @@ extension ChatState {
   }
 }
 
-/// A message in the order it's drawn, under the dividers that come before it.
+extension ChatStanding.Topic {
+  /// What its tab says: the number of the pull request or issue it's about, so more topics fit, or its own words.
+  var tab: String {
+    ChatLink.topic(name).map { "#\($0.item.number)" } ?? name
+  }
+}
+
+/// A message, or what happened on GitHub, in the order it's drawn, under the dividers that come before it.
 struct ChatRow: Identifiable {
   let id: UUID
   let from: GitHubUser
@@ -184,6 +217,8 @@ struct ChatRow: Identifiable {
   /// As the server has it; nil while it's on its way.
   let message: ChatMessage?
   let outgoing: ChatOutgoing?
+  /// What happened on GitHub at this time, in a message's place.
+  var review: ChatReview?
   /// The day changed since the message before.
   var day: String?
   /// The first one you hadn't read as you opened the chat.
@@ -193,10 +228,31 @@ struct ChatRow: Identifiable {
 
   private static let sameBreath: TimeInterval = 5 * 60
 
-  static func rows(_ messages: [ChatMessage], outbox: [ChatOutgoing], me: GitHubUser, readTo: Int, now: Date = .now) -> [ChatRow] {
-    var rows = messages.map {
-      ChatRow(id: $0.id, from: $0.from, text: $0.text, replyTo: $0.replyTo, thread: $0.thread, sentAt: Date(milliseconds: $0.sentAt), message: $0, outgoing: nil)
-    } + outbox.map { ChatRow(id: $0.id, from: me, text: $0.text, replyTo: $0.replyTo, thread: $0.thread, sentAt: $0.sentAt, message: nil, outgoing: $0) }
+  /// Its place on the page, the same each time it's drawn.
+  var key: String {
+    review?.id ?? id.uuidString
+  }
+
+  private var isSaid: Bool {
+    review == nil && message?.event == nil
+  }
+
+  static func row(_ message: ChatMessage) -> ChatRow {
+    ChatRow(id: message.id, from: message.from, text: message.text, replyTo: message.replyTo, thread: message.thread, sentAt: Date(milliseconds: message.sentAt), message: message, outgoing: nil)
+  }
+
+  /// `reviews` come in order of time, each before the first message after it.
+  static func rows(_ messages: [ChatMessage], reviews: [ChatReview] = [], outbox: [ChatOutgoing], me: GitHubUser, readTo: Int, now: Date = .now) -> [ChatRow] {
+    var happened = reviews.map {
+      ChatRow(id: UUID(), from: GitHubUser(id: 0, login: $0.verdict.actor), text: "", replyTo: nil, thread: nil, sentAt: $0.verdict.at, message: nil, outgoing: nil, review: $0)
+    }[...]
+    var rows: [ChatRow] = []
+    for message in messages.map(row) {
+      let earlier = happened.prefix { $0.sentAt < message.sentAt }
+      happened = happened.dropFirst(earlier.count)
+      rows += earlier + [message]
+    }
+    rows += happened + outbox.map { ChatRow(id: $0.id, from: me, text: $0.text, replyTo: $0.replyTo, thread: $0.thread, sentAt: $0.sentAt, message: nil, outgoing: $0) }
     var marked = false
     for index in rows.indices {
       let row = rows[index]
@@ -209,7 +265,7 @@ struct ChatRow: Identifiable {
         marked = true
       }
       if let before, rows[index].day == nil, !rows[index].isNew {
-        rows[index].continued = before.from.id == row.from.id && before.thread == row.thread && row.replyTo == nil && row.message?.event == nil && before.message?.event == nil
+        rows[index].continued = before.from.id == row.from.id && before.thread == row.thread && row.replyTo == nil && row.isSaid && before.isSaid
           && row.sentAt.timeIntervalSince(before.sentAt) < sameBreath
       }
     }
@@ -254,6 +310,18 @@ enum ChatTime {
 }
 
 enum ChatText {
+  private static let marks = [
+    (#"^ {0,3}(?:`{3,}|~{3,}).*$"#, " "), (#"!?\[([^\]\n]+)\]\([^()\s]*\)"#, "$1"), (#"^\s*(?:#{1,6}|>|[-*+])\s+"#, ""), (#"(\*\*|__|~~|`+)(?=\S)([\s\S]*?\S)\1"#, "$2"),
+    (#"(?<![\p{L}\p{N}*_])([*_])(?=\S)([^*_\n]*\S)\1(?![\p{L}\p{N}*_])"#, "$2"),
+  ].map { (try! NSRegularExpression(pattern: $0, options: .anchorsMatchLines), $1) }
+
+  /// A message on one line without Markdown's marks, in the same rules as the Mac's `wordsOf`.
+  // ponytail: the common marks, found by pattern, since the message itself is drawn in full; a real parse once a line reads wrong.
+  static func words(_ text: String) -> String {
+    let plain = marks.reduce(text) { text, mark in mark.0.stringByReplacingMatches(in: text, range: NSRange(text.startIndex..., in: text), withTemplate: mark.1) }
+    return ChatLink.withNumbers(plain).split(whereSeparator: \.isWhitespace).joined(separator: " ")
+  }
+
   static func inCommon(_ shared: Int) -> String {
     switch shared {
     case 0: String(localized: "No repositories in common")

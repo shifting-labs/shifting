@@ -14,7 +14,8 @@
 import { expect, it } from 'vitest';
 import { NO_CHAT, type ChatConversation, type ChatMessage, type ChatState } from '@shifting/remote/contracts';
 import { topicAbout } from './links';
-import { CHAT_ROUTE, chatList, cleaned, conversationWith, dayLabel, friendsWithout, groupLink, joinCode, listTime, logRows, peopleHere, person, preview, topicsOf, typedLogin, waitingCount, type ListFilter } from './model';
+import { CHAT_ROUTE, chatList, cleaned, conversationWith, dayLabel, friendsWithout, groupLink, joinCode, listTime, logRows, peopleHere, person, placeOf, preview, topicsOf, typedLogin, waitingCount, wordsOf, type ListFilter } from './model';
+import type { ReviewLine } from './reviewLines';
 
 const JANE = { id: 1002, login: 'jane-example' };
 const SAM = { id: 1003, login: 'sam-example' };
@@ -24,7 +25,7 @@ const MINUTE = 60_000;
 const message = (number: number, sentAt: number, from = SAM, more: Partial<ChatMessage> = {}): ChatMessage =>
   ({ id: `message-${number}`, number, change: number, from, text: `Message ${number}`, sentAt, deleted: false, reaches: [], reactions: [], ...more });
 const talk = (withWhom: typeof SAM, messages: ChatMessage[], more: Partial<ChatConversation> = {}): ChatConversation => ({ id: `with-${withWhom.login}`, status: 'open',
-  members: [{ github: JANE, read: 0 }, { github: withWhom }], unread: 0, mentions: 0, muted: false, messages, whole: true, loading: false, threads: {}, latest: 0, change: 0, heard: 0, listed: true, ...more });
+  members: [{ github: JANE, read: 0 }, { github: withWhom }], unread: 0, mentions: 0, muted: false, pinned: false, pins: [], messages, whole: true, loading: false, past: null, threads: {}, latest: 0, change: 0, heard: 0, listed: true, ...more });
 const state = (...conversations: ChatConversation[]): ChatState => ({ ...NO_CHAT, link: 'connected', conversations: Object.fromEntries(conversations.map(each => [each.id, each])),
   people: { privacy: { messages: 'shared', requests: 'anyone', findable: true, receipts: true }, notifications: { direct: true, mentions: true, groups: false, showText: false },
     friends: [{ github: SAM, shared: 2 }, { github: LEE, shared: 0 }], incoming: [], outgoing: [], blocked: [] } });
@@ -46,11 +47,14 @@ it('lists a group once, for all its topics, and what calls for you in it', () =>
     ({ ...talk(JANE, messages, more), id, members: [{ github: JANE, read: 0 }], topic: { group: 'harbor', name, last: messages.length } });
   const held = state(talk(SAM, [message(1, NOON - 5 * MINUTE)]), topic('general', 'General', [message(1, NOON - 9 * MINUTE, LEE, { event: 'joined', text: 'sam-example' })], { unread: 1 }),
     topic('pull', 'harbor/mirror#482 Cap the wait', [message(1, NOON - MINUTE, SAM, { text: 'Merged' })], { unread: 4, mentions: 1 }), topic('new', 'Release 1.8', []));
-  held.groups = { harbor: { id: 'harbor', name: 'harbor/mirror', general: 'general', people: [{ github: { id: 1009, login: 'max-example' }, admin: true }], muted: false, listed: true } };
+  held.groups = { harbor: { id: 'harbor', name: 'harbor/mirror', general: 'general', people: [{ github: { id: 1009, login: 'max-example' }, admin: true }], muted: false, pinned: false, listed: true } };
   const rows = (show: ListFilter, typed = '') => chatList(held, show, typed).map(each => [each.name, each.unread, preview(each.latest)]);
   expect(rows('all')).toEqual([['harbor/mirror', 5, 'sam-example: Merged'], ['sam-example', 0, 'Message 1']]);
   expect([rows('people'), rows('groups'), rows('unread'), rows('all', 'release')].map(each => each.map(([name]) => name))).toEqual([['sam-example'], ['harbor/mirror'], ['harbor/mirror'], ['harbor/mirror']]);
   expect(topicsOf(held, held.groups.harbor).map(each => each.id)).toEqual(['general', 'new', 'pull']);
+  // Found by a topic's name, it's that topic; a message in one says which.
+  expect(chatList(held, 'all', 'cap the')[0].named?.id).toBe('pull');
+  expect(['general', 'pull', 'new'].map(each => placeOf(held, held.conversations[each]))).toEqual(['harbor/mirror · General', 'harbor/mirror · #482', 'harbor/mirror · Release 1.8']);
   // Muted, only what reaches you counts.
   for (const each of Object.values(held.conversations)) each.muted = true;
   expect([rows('groups')[0][1], waitingCount(held)]).toEqual([1, 1]);
@@ -92,6 +96,21 @@ it('puts days, new messages and one person’s run of messages in the log, and w
   expect(rows.at(-1)).toMatchObject({ message: { id: 'mine', from: JANE, text: 'On it' }, outgoing: { unsent: true } });
   // Your own words are never new to you.
   expect(logRows([message(9, NOON, JANE)], [], JANE, 3, NOON)[0].isNew).toBe(false);
+});
+
+it('puts what happened on GitHub between the messages around it', () => {
+  const line = (id: string, at: number): ReviewLine => ({ id, who: 'sam-example', did: 'APPROVED', at, reference: { kind: 'pull', owner: 'harbor', repo: 'mirror', number: 482, href: '' }, pull: { state: 'open', draft: false }, uncounted: false });
+  const rows = logRows([message(1, NOON - 9 * MINUTE), message(2, NOON - 6 * MINUTE), message(3, NOON - 5 * MINUTE)], [{ id: 'mine', text: 'On it', sentAt: NOON, unsent: false }], JANE, 9, NOON,
+    [line('one', NOON - 8 * MINUTE), line('two', NOON - 7 * MINUTE), line('three', NOON - MINUTE)]);
+  expect(rows.map(row => [row.message.id, row.continued])).toEqual([['message-1', false], ['one', false], ['two', false], ['message-2', false], ['message-3', true], ['three', false], ['mine', false]]);
+});
+
+it('says a message in plain words on one line', () => {
+  for (const [text, words] of [['**One** thing on the `backoff`,\nsee [the *docs*](https://example.com/a_b)', 'One thing on the backoff, see the docs'], ['> quoted\n\n- first\n- second', 'quoted first second'],
+    ['Cap `max_wait_ms` in harbor/mirror#482, not https://github.com/harbor/mirror/pull/9', 'Cap max_wait_ms in #482, not #9'], ['Before I approve:\nhttps://github.com/harbor/mirror/pull/482#discussion_r7', 'Before I approve: #482'], ['```ts\nconst a = b * c * d;\n```', 'const a = b * c * d;'], ['2 * 3 * 4 is __not__ a_b_c', '2 * 3 * 4 is not a_b_c'], ['# Plan\n1. ~~Wait~~ go', 'Plan 1. Wait go']]) {
+    expect(wordsOf({ text })).toBe(words);
+  }
+  expect(wordsOf({ text: '', deleted: true })).toBe('Message deleted');
 });
 
 it('reads a username however it’s pasted, and words without what the server turns away', () => {

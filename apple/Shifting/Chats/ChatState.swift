@@ -31,6 +31,22 @@ struct ChatThread: Equatable {
   /// It starts with the first message held.
   var whole = false
   var loading = false
+
+  /// The first number it covers.
+  var start: Int {
+    whole ? 0 : messages.first?.number ?? 0
+  }
+}
+
+/// Messages further back than the newest ones held, around one jumped to: all there are from the first here to the number `end`.
+struct ChatStretch: Equatable {
+  var messages: [ChatMessage]
+  var whole: Bool
+  var end: Int
+
+  var start: Int {
+    whole ? 0 : messages.first?.number ?? 0
+  }
 }
 
 struct ChatConversation: Equatable, Identifiable {
@@ -39,10 +55,13 @@ struct ChatConversation: Equatable, Identifiable {
   var log = ChatThread()
   /// The threads opened here, by the message each is under.
   var threads: [UUID: ChatThread] = [:]
+  var past: ChatStretch?
+  var pins: [ChatPins.Pin] = []
   /// The highest message number heard, in a thread or not.
   var latest = 0
   /// Every change up to here is held, so a catch-up asks for what's after it.
   var change = 0
+
   /// The latest change heard, which may come before earlier ones while catching up.
   var heard = 0
   /// The server listed it since this run started.
@@ -50,6 +69,11 @@ struct ChatConversation: Equatable, Identifiable {
 
   var id: UUID {
     standing.id
+  }
+
+  /// A message by its ID, among the newest or around one jumped to.
+  func message(_ id: UUID) -> ChatMessage? {
+    messages.first { $0.id == id } ?? past?.messages.first { $0.id == id }
   }
 
   var messages: [ChatMessage] {
@@ -88,6 +112,9 @@ struct ChatState: Equatable {
   var found: ChatFound?
   var looked: ChatLooked?
   var linked: ChatLinked?
+  /// The last search of every chat, and the last one within a chat or group.
+  var searched: ChatSearched?
+  var searchedWithin: ChatSearched?
 
   /// Each connection starts a run, after which the server says what was missed. A thread whose page the last one didn't bring is
   /// asked for again.
@@ -118,6 +145,8 @@ struct ChatState: Equatable {
     case let .messages(page):
       outbox.removeAll { waiting in page.messages.contains { $0.id == waiting.id } }
       conversations[page.conversation]?.receive(page, catching: catching)
+    case let .pins(pins): conversations[pins.conversation]?.pins = pins.pins
+    case let .searched(page): take(page)
     case let .group(group):
       groups[group.id] = group
       listedGroups.insert(group.id)
@@ -137,6 +166,20 @@ struct ChatState: Equatable {
     }
   }
 
+  /// A search's first page takes the last one's place, and the next ones join it. A message that came meanwhile moves the rest on, so
+  /// one can come twice.
+  private mutating func take(_ page: ChatSearched) {
+    let place = page.within == nil ? \ChatState.searched : \.searchedWithin
+    guard page.page > 0 else {
+      self[keyPath: place] = page
+      return
+    }
+    guard let held = self[keyPath: place], held.query == page.query, held.within == page.within, held.page + 1 == page.page else { return }
+    let known = Set(held.hits.map(\.message.id))
+    self[keyPath: place] = page
+    self[keyPath: place]?.hits = held.hits + page.hits.filter { !known.contains($0.message.id) }
+  }
+
   /// The page before the first message held is on its way; for a thread not opened yet, its newest.
   mutating func load(_ conversation: UUID, thread: UUID?) {
     if let thread {
@@ -152,11 +195,12 @@ private extension ChatConversation {
   /// never came or is still on its way. News of a message older than the first held is left out, since the ones between aren't held;
   /// its page comes as it stands then.
   mutating func receive(_ page: ChatPage, catching: Bool) {
-    if page.older {
+    if let before = page.before {
+      let whole = page.messages.count < ChatLimits.page
       if let thread = page.thread {
-        threads[thread]?.add(page: page.messages)
+        threads[thread] = threads[thread].map { ChatThread(messages: $0.messages.merged(page.messages), whole: whole) }
       } else {
-        log.add(page: page.messages)
+        add(ChatStretch(messages: page.messages, whole: whole, end: before))
       }
       return
     }
@@ -165,38 +209,56 @@ private extension ChatConversation {
       change = heard
     }
     latest = page.messages.reduce(latest) { max($0, $1.number) }
+    pins = pins.compactMap { pin in
+      guard let now = page.messages.first(where: { $0.id == pin.message.id && $0.change >= pin.message.change }) else { return pin }
+      return now.deleted ? nil : ChatPins.Pin(message: now, by: pin.by, at: pin.at)
+    }
     let news = page.messages.filter { $0.thread == nil }
     guard !page.gap else {
       threads = [:]
+      past = nil
       let first = news.first?.number ?? 0
-      log.messages.removeAll { $0.number < first }
-      log.merge(news)
+      log.messages = log.messages.filter { $0.number >= first }.merged(news)
       log.whole = news.count < ChatLimits.page
       return
     }
-    log.merge(news.filter { [first = log.messages.first?.number ?? 0] in $0.number >= first })
+    log.messages = log.messages.merged(news.filter { [start = log.start] in $0.number >= start })
+    if let held = past {
+      past?.messages = held.messages.merged(news.filter { $0.number >= held.start && $0.number < held.end })
+    }
     // The rest of a thread is asked for as it opens.
     for (id, thread) in threads {
       let first = thread.messages.first?.number ?? 0
-      threads[id]?.merge(page.messages.filter { $0.thread == id && (thread.loading || $0.number >= first) })
+      threads[id]?.messages = thread.messages.merged(page.messages.filter { $0.thread == id && (thread.loading || $0.number >= first) })
+    }
+  }
+
+  /// An older page joins the newest messages where it reaches them, or the ones around a message jumped to, or it takes the place of
+  /// those.
+  mutating func add(_ page: ChatStretch) {
+    var run = page
+    if let past, page.end >= past.start, page.start <= past.end {
+      run = ChatStretch(messages: past.messages.merged(page.messages), whole: past.whole || page.whole, end: max(past.end, page.end))
+    }
+    log.loading = false
+    if run.end < log.start {
+      past = run
+    } else {
+      past = nil
+      log.messages = log.messages.merged(run.messages)
+      log.whole = log.whole || run.whole
     }
   }
 }
 
-private extension ChatThread {
-  mutating func add(page: [ChatMessage]) {
-    merge(page)
-    whole = page.count < ChatLimits.page
-    loading = false
-  }
-
+private extension [ChatMessage] {
   /// Each message once, as its latest change left it, by its number; numbers may skip.
-  mutating func merge(_ news: [ChatMessage]) {
-    guard !news.isEmpty else { return }
-    var held = Dictionary(messages.map { ($0.id, $0) }) { $1 }
+  func merged(_ news: [ChatMessage]) -> [ChatMessage] {
+    guard !news.isEmpty else { return self }
+    var held = Dictionary(map { ($0.id, $0) }) { $1 }
     for message in news where held[message.id]?.change ?? 0 <= message.change {
       held[message.id] = message
     }
-    messages = held.values.sorted { $0.number < $1.number }
+    return held.values.sorted { $0.number < $1.number }
   }
 }

@@ -32,6 +32,8 @@ struct MarkdownView: View {
   /// Only for a chat, which also has the Mac's green links and plain code blocks: what stands in place of a link that reads as one of
   /// these, in small letters.
   var tags: [String: LinkTag]?
+  /// The words of a search that found it, which are marked.
+  var found: String?
 
   /// GitHub's look for pull requests and comments; a conversation's reply sets blocks closer, inline code smaller, and code
   /// blocks under their language with a copy button, scrolling sideways inside themselves.
@@ -163,7 +165,7 @@ struct MarkdownView: View {
         TaggedText(text: styled(block.text), tags: tags).slateText(words)
       case let .heading(level):
         let ruled = level == 2 && style == .github
-        Text(Self.slate(block.text, heading(level))).slateText(heading(level))
+        TaggedText(text: marked(Self.slate(block.text, heading(level))), tags: nil).slateText(heading(level))
           .frame(maxWidth: ruled ? .infinity : nil, alignment: .leading).padding(.bottom, ruled ? 8 : 0)
           .overlay(alignment: .bottom) {
             if ruled {
@@ -171,7 +173,7 @@ struct MarkdownView: View {
             }
           }
       case .code where tags != nil:
-        ScrollView(.horizontal, showsIndicators: false) { Text(block.text).slateText(.diff).fixedSize().padding(.horizontal, 12).padding(.vertical, 10) }
+        ScrollView(.horizontal, showsIndicators: false) { TaggedText(text: marked(block.text), tags: nil).slateText(.diff).fixedSize().padding(.horizontal, 12).padding(.vertical, 10) }
           .background(Slate.muted, in: RoundedRectangle(cornerRadius: Slate.controlRadius))
       case .code where style == .conversation:
         CodeBlock(code: block.text, language: block.language)
@@ -288,7 +290,11 @@ struct MarkdownView: View {
 
   /// A conversation's inline code is set a step smaller than the words around it.
   private func styled(_ text: AttributedString) -> AttributedString {
-    Self.slate(text, words)
+    marked(Self.slate(text, words))
+  }
+
+  private func marked(_ text: AttributedString) -> AttributedString {
+    found.map { ChatFind.marked(text, $0) } ?? text
   }
 
   /// Text with Slate's faces where they differ from the words around them: code, bold, italic, links and small print. Each run

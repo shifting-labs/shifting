@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { useEffect, useSyncExternalStore, type RefObject } from 'react';
+import { useEffect, useRef, useSyncExternalStore, type RefObject } from 'react';
 import type { GitHubReference, GitHubReferencePreview } from '../githubReference';
 import { pollVisible } from '../ide/pollVisible';
 import { loadPreview } from '../pulls/MarkdownBody';
@@ -56,12 +56,19 @@ async function read(reference: GitHubReference, comments: boolean): Promise<void
   hold(key, await loadPreview(reference));
 }
 
+/** Keeps what's linked up to date while `element` is on screen. */
+export function useReads(references: GitHubReference[], element: RefObject<HTMLElement | null>, comments = false): void {
+  const latest = useRef(references);
+  latest.current = references;
+  const keys = references.map(itemKey).join(' ');
+  useEffect(() => element.current === null || keys === '' ? undefined
+    : pollVisible(async () => { await Promise.all(latest.current.map(reference => read(reference, comments).catch(() => undefined))); }, REFRESH_MS / 4, element.current),
+  [keys, comments, element]);
+}
+
 /** A linked pull request or issue, read while `element` is on screen: undefined until then, and null where it can't be. */
 export function usePreview(reference: GitHubReference, element: RefObject<HTMLElement | null>, comments = false): GitHubReferencePreview | null | undefined {
-  const { kind, owner, repo, number, href } = reference;
-  useEffect(() => element.current === null ? undefined
-    : pollVisible(() => read({ kind, owner, repo, number, href }, comments).catch(() => undefined), REFRESH_MS / 4, element.current),
-  [kind, owner, repo, number, href, comments, element]);
+  useReads([reference], element, comments);
   const get = () => held.get(itemKey(reference));
   return useSyncExternalStore(subscribe, get, get);
 }

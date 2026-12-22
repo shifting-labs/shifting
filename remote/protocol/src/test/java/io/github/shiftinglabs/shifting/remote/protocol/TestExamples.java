@@ -79,7 +79,7 @@ class TestExamples
         try (Stream<Path> listed = Files.list(EXAMPLES.resolve("chat"))) {
             files = listed.collect(toImmutableList());
         }
-        assertThat(files).hasSize(39);
+        assertThat(files).hasSize(44);
         for (Path file : files) {
             ServerFrame frame = frame(file);
             JsonNode written = MAPPER.readTree(MAPPER.writerFor(ServerFrame.class).writeValueAsBytes(frame));
@@ -137,6 +137,10 @@ class TestExamples
         assertThatThrownBy(() -> MAPPER.readValue(join.replace("q3Vf0Zk9TnC-1xUe_LwB7A", "q3Vf0Zk9"), ServerFrame.class)).isInstanceOf(IOException.class);
         String posted = Files.readString(EXAMPLES.resolve("chat/posted.json"));
         assertThatThrownBy(() -> MAPPER.readValue(posted.replace("https://github.com", "https://example.com"), ServerFrame.class)).isInstanceOf(IOException.class);
+        // A search has words, at most 100 characters of them.
+        String search = Files.readString(EXAMPLES.resolve("chat/search.json"));
+        assertThatThrownBy(() -> MAPPER.readValue(search.replace("ship 1.9", " "), ServerFrame.class)).isInstanceOf(IOException.class);
+        assertThatThrownBy(() -> MAPPER.readValue(search.replace("ship 1.9", "x".repeat(ChatFrame.MAX_SEARCH + 1)), ServerFrame.class)).isInstanceOf(IOException.class);
     }
 
     @Test

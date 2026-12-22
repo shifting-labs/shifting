@@ -138,7 +138,10 @@ struct GitHubClientTests {
       let row = String(Self.row.trimmingCharacters(in: .whitespacesAndNewlines).dropLast())
       let item = switch number {
       case 12: """
-        \(row), "__typename": "PullRequest", "additions": 5, "deletions": 2, "reviewThreads": {"nodes": [{"id": "T1", "isResolved": false, "isOutdated": false,
+        \(row), "__typename": "PullRequest", "additions": 5, "deletions": 2, "reviews": {"nodes": [
+          {"state": "CHANGES_REQUESTED", "submittedAt": "2033-05-17T03:33:20Z", "authorCanPushToRepository": true, "author": {"login": "sam-example"}},
+          {"state": "APPROVED", "submittedAt": "2033-05-18T03:33:20Z", "authorCanPushToRepository": false, "author": null}]},
+          "reviewThreads": {"nodes": [{"id": "T1", "isResolved": false, "isOutdated": false,
           "path": "src/a.ts", "line": 3, "originalLine": 3, "originalStartLine": null, "diffSide": "RIGHT", "opening": {"nodes": [{"diffHunk": "@@ -1 +1 @@"}]}, "comments": {"nodes": [
             {"id": "C1", "url": "https://github.com/example/project/pull/12#discussion_r99", "body": "Cap it?", "createdAt": "2033-05-17T03:33:20Z", "author": {"__typename": "User", "login": "sam-example"}}]}}]}}
         """
@@ -151,6 +154,8 @@ struct GitHubClientTests {
     let pull = try await client(token).item(repository: "example/project", number: 12, threads: true)
     #expect(!pull.isIssue && pull.state == .open && pull.author == "author-user" && pull.additions == 5 && pull.deletions == 2 && pull.checks?.passed == 11)
     #expect(pull.threads.first?.hunk == "@@ -1 +1 @@" && pull.threads.first?.comments.first?.url?.hasSuffix("#discussion_r99") == true)
+    let day = Date(timeIntervalSince1970: 2_000_000_000 - 24 * 3600)
+    #expect(pull.verdicts == [.init(kind: .changesRequested, actor: "sam-example", at: day), .init(kind: .approved, actor: "ghost", at: day.addingTimeInterval(24 * 3600), counts: false)])
     let issue = try await client(token).item(repository: "example/project", number: 13, threads: false)
     #expect(issue.isIssue && issue.state == .closed && issue.author == "ghost" && issue.title == "Slow start")
     await #expect(throws: HostingClientError.notFound) { try await client(token).item(repository: "example/project", number: 14, threads: false) }

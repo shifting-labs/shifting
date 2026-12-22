@@ -165,9 +165,12 @@ private struct Watched: ViewModifier {
 
 /// A conversation opens at its latest and stays there as it grows; one shorter than the screen starts at the top.
 struct OpensAtTheEnd: ViewModifier {
+  /// What stays in place as the conversation gets longer or shorter.
+  var grows = UnitPoint.bottom
+
   func body(content: Content) -> some View {
     if #available(iOS 18.0, *) {
-      content.defaultScrollAnchor(.bottom, for: .initialOffset).defaultScrollAnchor(.bottom, for: .sizeChanges)
+      content.defaultScrollAnchor(.bottom, for: .initialOffset).defaultScrollAnchor(grows, for: .sizeChanges)
     } else {
       // ponytail: iOS 17 can't tell the first offset from the alignment, so a short conversation sits at the bottom there.
       content.defaultScrollAnchor(.bottom)

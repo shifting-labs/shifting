@@ -45,7 +45,6 @@ import io.github.shiftinglabs.shifting.remote.server.chat.repository.ChatPersonR
 import io.github.shiftinglabs.shifting.remote.server.chat.repository.ChatReachRepository;
 import io.github.shiftinglabs.shifting.remote.server.chat.repository.ChatReactionRepository;
 import io.github.shiftinglabs.shifting.remote.server.repository.AccountRepository;
-import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Component;
 
 import java.nio.charset.StandardCharsets;
@@ -59,6 +58,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -159,17 +159,14 @@ class ChatGroups
         }
     }
 
-    /** Whether a frame is about a topic, or mutes a group, which this then does; one of a topic its person isn't in changes nothing. */
+    /** Whether a frame is about a topic, or mutes or pins a group, which this then does; one of a topic its person isn't in changes nothing. */
     boolean talk(String accountId, ChatFrame frame, long now, Out out)
     {
         if (frame instanceof ChatFrame.Mute(UUID id, boolean muted)) {
-            Optional<ChatGroupEntity> group = group(id, accountId);
-            group.ifPresent(muting -> {
-                member(muting.getId(), accountId).orElseThrow().mute(muted);
-                out.tells.add(new Tell(accountId, view(muting, accountId, now)));
-                topics(muting).forEach(topic -> tellViews(topic, seat(topic, accountId).stream().toList(), out));
-            });
-            return group.isPresent();
+            return keep(accountId, id, member -> member.mute(muted), now, out);
+        }
+        if (frame instanceof ChatFrame.PinChat(UUID id, boolean pinned)) {
+            return keep(accountId, id, member -> member.pin(pinned), now, out);
         }
         Optional<ChatConversationEntity> found = conversationOf(frame).flatMap(conversations::findById).filter(conversation -> conversation.getGroupId().isPresent());
         if (found.isEmpty()) {
@@ -193,6 +190,12 @@ class ChatGroups
                         changed(topic, message, out);
                     });
             case ChatFrame.React react -> message(react.id()).filter(message -> talk.react(accountId, message, react, now)).ifPresent(message -> changed(topic, message, out));
+            case ChatFrame.Pin pin -> message(pin.id()).filter(message -> talk.pin(message, accountId, pin.pinned(), now)).ifPresent(message -> {
+                if (pin.pinned()) {
+                    note(topic.getId(), accountId, Event.PINNED, "", Optional.of(pin.id()), now, out);
+                }
+                tellPins(topic, members.findByConversationId(topic.getId()), out);
+            });
             case ChatFrame.Posted posted -> message(posted.id())
                     .filter(message -> message.getFromId().equals(accountId) && message.getThread().isPresent())
                     .ifPresent(message -> {
@@ -209,12 +212,22 @@ class ChatGroups
                     out.tells.addAll(views(topic, ImmutableList.of(seat.get())));
                 }
             }
-            case ChatFrame.Older older -> out.answers.add(talk.older(topic.getId(), older.thread(), older.thread()
-                    .map(thread -> messages.inThread(topic.getId(), thread.toString(), older.before(), Limit.of(ChatFrame.MAX_PAGE)))
-                    .orElseGet(() -> messages.before(topic.getId(), accountId, older.before(), Limit.of(ChatFrame.MAX_PAGE))).reversed()));
+            case ChatFrame.Older older -> out.answers.add(talk.older(topic.getId(), accountId, older));
             default -> throw new IllegalStateException("Not about a topic: " + frame);
         }
         return true;
+    }
+
+    /** What a person set of a group for themselves; false when it's no group of theirs. */
+    private boolean keep(String accountId, UUID id, Consumer<ChatGroupMemberEntity> set, long now, Out out)
+    {
+        Optional<ChatGroupEntity> found = group(id, accountId);
+        found.ifPresent(group -> {
+            set.accept(member(group.getId(), accountId).orElseThrow());
+            out.tells.add(new Tell(accountId, view(group, accountId, now)));
+            topics(group).forEach(topic -> tellViews(topic, seat(topic, accountId).stream().toList(), out));
+        });
+        return found.isPresent();
     }
 
     /** Each group the person is in, with its topics and what changed in each since the change the device holds. ponytail: a few queries a topic. */
@@ -227,6 +240,7 @@ class ChatGroups
                 seat(topic, accountId).filter(ChatMemberEntity::isListed).ifPresent(seat -> {
                     views(topic, ImmutableList.of(seat)).forEach(view -> out.answers.add(view.frame()));
                     talk.since(topic.getId(), accountId, Optional.ofNullable(seen.get(topic.getId()))).ifPresent(out.answers::add);
+                    out.answers.add(talk.pins(topic.getId(), any -> true));
                 });
             }
         }
@@ -442,6 +456,7 @@ class ChatGroups
         });
         ChatMessageEntity kept = messages.save(message);
         List<ChatMemberEntity> seats = members.findByConversationId(topic.getId());
+        List<ChatMemberEntity> back = seats.stream().filter(seat -> !seat.isListed()).collect(toImmutableList());
         seats.forEach(seat -> seat.list(true));
 
         Map<String, GitHubUser> logins = githubs(seats);
@@ -463,6 +478,7 @@ class ChatGroups
 
         tellViews(topic, seats, out);
         tell(topic, seats, Stream.concat(first.stream(), Stream.of(kept)).toList(), out);
+        tellPins(topic, back, out);
         alert(accountId, kept, topic, logins.keySet(), reached, out);
     }
 
@@ -486,8 +502,13 @@ class ChatGroups
     /** A line about the group in one of its topics, which counts as unread for nobody. */
     private void note(String topicId, String accountId, Event event, String text, long now, Out out)
     {
+        note(topicId, accountId, event, text, Optional.empty(), now, out);
+    }
+
+    private void note(String topicId, String accountId, Event event, String text, Optional<UUID> about, long now, Out out)
+    {
         ChatConversationEntity topic = conversations.findById(topicId).orElseThrow();
-        ChatMessageEntity line = messages.save(ChatMessageEntity.event(topicId, topic.nextNumber(), topic.nextChange(), accountId, event, text, now));
+        ChatMessageEntity line = messages.save(ChatMessageEntity.event(topicId, topic.nextNumber(), topic.nextChange(), accountId, event, text, about, now, false));
         tell(topic, members.findByConversationId(topicId), ImmutableList.of(line), out);
     }
 
@@ -506,6 +527,15 @@ class ChatGroups
         seats.stream().filter(ChatMemberEntity::isListed).forEach(seat -> out.tells.add(new Tell(seat.getAccountId(), page)));
     }
 
+    private void tellPins(ChatConversationEntity topic, Collection<ChatMemberEntity> seats, Out out)
+    {
+        List<ChatMemberEntity> listed = seats.stream().filter(ChatMemberEntity::isListed).collect(toImmutableList());
+        if (!listed.isEmpty()) {
+            ChatFrame.Pins pins = talk.pins(topic.getId(), any -> true);
+            listed.forEach(seat -> out.tells.add(new Tell(seat.getAccountId(), pins)));
+        }
+    }
+
     /** Someone new to a group hears each of its topics, with its newest messages. */
     private void bring(String accountId, ChatGroupEntity group, Out out)
     {
@@ -516,6 +546,7 @@ class ChatGroups
     {
         tellViews(topic, ImmutableList.of(seat), out);
         talk.since(topic.getId(), seat.getAccountId(), Optional.empty()).ifPresent(page -> out.tells.add(new Tell(seat.getAccountId(), page)));
+        tellPins(topic, ImmutableList.of(seat), out);
     }
 
     private void tellGroup(ChatGroupEntity group, long now, Out out)
@@ -532,6 +563,7 @@ class ChatGroups
                         .flatMap(person -> talk.github(person.getAccountId()).stream().map(github -> new ChatFrame.Group.Member(github, person.isAdmin())))
                         .collect(toImmutableList()),
                 me.isMuted(),
+                me.isPinned(),
                 group.getLinkBy(now).filter(by -> me.isAdmin()).flatMap(talk::github).map(from -> new ChatFrame.Group.Link(from, group.getLinkExpiresAt(), group.getLinkUses())));
     }
 
@@ -552,10 +584,11 @@ class ChatGroups
         Optional<ChatFrame.Conversation.Topic> about = Optional.of(new ChatFrame.Conversation.Topic(UUID.fromString(groupId), topic.getName(), topic.getMessages()));
         return seats.stream().filter(seat -> github.containsKey(seat.getAccountId())).map(seat -> {
             String accountId = seat.getAccountId();
+            ChatGroupMemberEntity member = member(groupId, accountId).orElseThrow();
             return new Tell(accountId, new ChatFrame.Conversation(UUID.fromString(id), seat.isListed() ? Status.OPEN : Status.HIDDEN,
                     ImmutableList.of(new ChatFrame.Conversation.Member(github.get(accountId), Optional.of(seat.getRead()))), about,
                     unread.getOrDefault(accountId, 0) + reachedInThreads.getOrDefault(accountId, 0), reached.getOrDefault(accountId, 0),
-                    member(groupId, accountId).orElseThrow().isMuted()));
+                    member.isMuted(), member.isPinned()));
         }).collect(toImmutableList());
     }
 
@@ -581,6 +614,7 @@ class ChatGroups
             case ChatFrame.Edit edit -> ofMessage.apply(edit.id());
             case ChatFrame.Delete delete -> ofMessage.apply(delete.id());
             case ChatFrame.React react -> ofMessage.apply(react.id());
+            case ChatFrame.Pin pin -> ofMessage.apply(pin.id());
             case ChatFrame.Posted posted -> ofMessage.apply(posted.id());
             case ChatFrame.Read read -> Optional.of(read.conversation().toString());
             case ChatFrame.Hide hide -> Optional.of(hide.conversation().toString());

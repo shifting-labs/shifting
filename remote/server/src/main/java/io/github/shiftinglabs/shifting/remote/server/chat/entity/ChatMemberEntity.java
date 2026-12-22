@@ -23,9 +23,9 @@ import lombok.Getter;
 import static java.util.Objects.requireNonNull;
 
 /**
- * One person in a conversation: the last message they read, whether they muted it, whether they accepted it, and whether it's on
- * their list. Its starter accepts it by starting it; the other by accepting the request or writing back. The other's list shows it
- * once a message reaches them. Everyone in a group is in each of its topics, and mutes the group instead.
+ * One person in a conversation: the last message they read, whether they muted or pinned it, whether they accepted it, and whether
+ * it's on their list. Its starter accepts it by starting it; the other by accepting the request or writing back. The other's list shows
+ * it once a message reaches them. Everyone in a group is in each of its topics, and mutes or pins the group instead.
  */
 @Entity
 @Table(name = "chat_member", indexes = {
@@ -48,6 +48,9 @@ public class ChatMemberEntity
 
     @Column(nullable = false)
     private boolean muted;
+
+    @Column(nullable = false)
+    private boolean pinned;
 
     @Column(nullable = false)
     private boolean accepted;
@@ -79,6 +82,11 @@ public class ChatMemberEntity
     public void mute(boolean muted)
     {
         this.muted = muted;
+    }
+
+    public void pin(boolean pinned)
+    {
+        this.pinned = pinned;
     }
 
     public void accept()

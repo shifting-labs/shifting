@@ -54,12 +54,26 @@ struct ChatLink: Equatable, Identifiable {
     let spoken = Self.code.stringByReplacingMatches(in: text, range: code, withTemplate: " ")
     var seen: Set<String> = []
     return found.matches(in: spoken, range: NSRange(spoken.startIndex..., in: spoken)).compactMap { match in
-      guard let range = Range(match.range, in: spoken) else { return nil }
-      let words = String(spoken[range])
-      guard let link = words.lowercased().hasPrefix("http") && words.contains("://") ? page(words) : item(written: words),
-            seen.insert(link.id).inserted else { return nil }
+      guard let range = Range(match.range, in: spoken), let link = link(String(spoken[range])), seen.insert(link.id).inserted else { return nil }
       return link
     }
+  }
+
+  private static func link(_ words: String) -> ChatLink? {
+    words.lowercased().hasPrefix("http") && words.contains("://") ? page(words) : item(written: words)
+  }
+
+  /// A text with each pull request, issue and comment it links as the number alone, where there's little room.
+  static func withNumbers(_ text: String) -> String {
+    let words = NSMutableString(string: text)
+    // From the end, so the places before stay true.
+    for match in found.matches(in: text, range: NSRange(text.startIndex..., in: text)).reversed() {
+      switch link(words.substring(with: match.range))?.kind {
+      case let .item(item)?, let .comment(item, _)?: words.replaceCharacters(in: match.range, with: "#\(item.number)")
+      case .page?, nil: break
+      }
+    }
+    return words as String
   }
 
   /// A topic about a pull request or issue is named `owner/repo#12 Its title`, which reads as `#12 Its title`; any other topic is its

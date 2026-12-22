@@ -40,6 +40,8 @@ enum Slate {
   static let success = color(rgb(0x1F883D), rgb(0x238636))
   static let successText = color(rgb(0x1A7F37), oklch(0.78, 0.14, 145))
   static let warning = color(oklch(0.8, 0.16, 75))
+  /// Behind a word a search found.
+  static let mark = warning.opacity(0.34)
   static let warningText = color(oklch(0.5, 0.12, 60), oklch(0.83, 0.14, 80))
   static let warningSubtle = color(oklch(0.97, 0.04, 85), oklch(0.8, 0.16, 75, 0.1))
   static let info = color(oklch(0.55, 0.19, 258))

@@ -33,6 +33,12 @@ struct ChatMessageRow: View {
   var canAct = false
   /// Opens its thread; nil where there are none.
   var openThread: (() -> Void)?
+  /// The words it was found by, which are marked.
+  var found: String?
+  /// Just jumped to, so it stands out for a moment.
+  var lit = false
+  /// Goes to the message it answers or pinned.
+  var go: (ChatMessage) -> Void = { _ in }
   let hold: () -> Void
 
   /// As wide as the face, which grows with the text.
@@ -46,23 +52,29 @@ struct ChatMessageRow: View {
       if row.isNew {
         ChatDivider(text: String(localized: "New"), new: true)
       }
-      if row.message?.event != nil {
-        event
+      if let review = row.review {
+        ChatReviewRow(review: review, you: you.login)
+      } else if let event = row.message?.event {
+        line(event)
       } else {
         message
       }
     }
   }
 
-  private var event: some View {
-    HStack(alignment: .firstTextBaseline, spacing: 12) {
-      DesignIcon(row.message?.event == .renamed ? "pencil" : [.left, .removed].contains(row.message?.event) ? "user-minus" : "user-plus", size: 14)
-        .frame(width: face).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 2 }
-      Text(row.message?.eventText(you: you.id) ?? "").slateText(.muted).frame(maxWidth: .infinity, alignment: .leading)
-      Text(ChatTime.clock(row.sentAt)).fixedSize()
+  @ViewBuilder private func line(_ event: ChatMessage.Event) -> some View {
+    let icon = switch event {
+    case .joined, .added: "user-plus"
+    case .left, .removed: "user-minus"
+    case .renamed: "pencil"
+    case .pinned: "pin"
     }
-    .slateCaption().padding(.top, 12)
-    .accessibilityElement(children: .combine)
+    let line = ChatLine(icon: icon, at: row.sentAt) { Text(row.message?.eventText(you: you.id) ?? "") }.accessibilityElement(children: .combine)
+    if let pinned = quoted??.message {
+      Button { go(pinned) } label: { line }.buttonStyle(.plain)
+    } else {
+      line
+    }
   }
 
   private var message: some View {
@@ -102,6 +114,7 @@ struct ChatMessageRow: View {
       .fixedSize(horizontal: false, vertical: true)
     }
     .padding(.top, row.continued ? 4 : 12)
+    .background { Slate.muted.padding(.horizontal, -16).padding(.bottom, -8).opacity(lit ? 1 : 0) }
     .contentShape(Rectangle())
     .onLongPressGesture(minimumDuration: 0.4) {
       guard row.message?.deleted == false else { return }
@@ -125,7 +138,7 @@ struct ChatMessageRow: View {
       let cards = ChatCards.links(in: row.text)
       let text = ChatLink.without(commentsShown(cards), in: row.text)
       if !text.isEmpty {
-        MarkdownView(text: ChatLink.linked(text, named: named) { chats.github.url($0, store: store) }, size: 14, style: .conversation, tags: tags(cards)).foregroundStyle(Slate.foreground)
+        MarkdownView(text: ChatLink.linked(text, named: named) { chats.github.url($0, store: store) }, size: 14, style: .conversation, tags: tags(cards), found: found).foregroundStyle(Slate.foreground)
       }
       if row.continued {
         edited
@@ -152,14 +165,20 @@ struct ChatMessageRow: View {
     }
   }
 
-  private func quote(_ quoted: ChatRow?) -> some View {
+  @ViewBuilder private func quote(_ quoted: ChatRow?) -> some View {
+    if let message = quoted?.message {
+      Button { go(message) } label: { quote(message.from.login, message.words) }.buttonStyle(.plain)
+    } else {
+      quote(quoted?.from.login, quoted.map { ChatText.words($0.text) } ?? String(localized: "An earlier message"))
+    }
+  }
+
+  private func quote(_ who: String?, _ words: String) -> some View {
     VStack(alignment: .leading, spacing: 0) {
-      if let quoted {
-        Text(quoted.from.login).slateText(.caption).foregroundStyle(Slate.foreground)
-        Text(quoted.message?.deleted == true ? String(localized: "Message deleted") : quoted.text).lineLimit(1)
-      } else {
-        Text("An earlier message")
+      if let who {
+        Text(who).slateText(.caption).foregroundStyle(Slate.foreground)
       }
+      Text(words).lineLimit(1)
     }
     .slateText(.caption.weight(.regular)).foregroundStyle(Slate.foreground)
     .padding(.horizontal, 10).padding(.vertical, 6).frame(maxWidth: .infinity, alignment: .leading)
@@ -308,6 +327,8 @@ struct ChatMessageSheet: View {
   let admin: Bool
   /// What deleting it does to the others.
   let deleting: String
+  /// Whether it's pinned, and pins or unpins it for everyone; nil where it can't be.
+  var pin: (on: Bool, turn: () -> Void)?
   let reply: () -> Void
   var openThread: (() -> Void)?
   let edit: () -> Void
@@ -334,6 +355,9 @@ struct ChatMessageSheet: View {
         action("corner-up-left", String(localized: "Reply"), reply)
         if let openThread {
           action("messages-square", String(localized: "Reply in thread"), openThread)
+        }
+        if let pin {
+          action(pin.on ? "pin-off" : "pin", pin.on ? String(localized: "Unpin message") : String(localized: "Pin message"), pin.turn)
         }
       }
       action("copy", String(localized: "Copy text")) {

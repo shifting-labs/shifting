@@ -28,7 +28,8 @@
           "login" : "sam-example"
         }
       }
-    ]
+    ],
+    "pinned" : true
   },
   "type" : "chat"
 }

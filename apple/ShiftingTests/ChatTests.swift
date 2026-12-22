@@ -41,8 +41,8 @@ private func standing(_ conversation: UUID = talk, with other: GitHubUser = sam,
   ChatStanding(id: conversation, status: status, members: [.init(github: jane, read: read)] + (topic == nil ? [.init(github: other)] : []), topic: topic, unread: unread, mentions: mentions, muted: muted)
 }
 
-private func page(_ messages: [ChatMessage], in conversation: UUID = talk, thread: UUID? = nil, gap: Bool = false, older: Bool = false) -> ChatFrame {
-  .messages(ChatPage(conversation: conversation, thread: thread, messages: messages, gap: gap, older: older))
+private func page(_ messages: [ChatMessage], in conversation: UUID = talk, thread: UUID? = nil, gap: Bool = false, before: Int? = nil) -> ChatFrame {
+  .messages(ChatPage(conversation: conversation, thread: thread, messages: messages, gap: gap, before: before))
 }
 
 private func people(_ notifications: ChatNotifications = ChatNotifications(direct: true, mentions: true, groups: false, showText: true), friends: [ChatPerson] = []) -> ChatPeople {
@@ -82,13 +82,14 @@ struct ChatFrameTests {
       "delete": .delete(uuid("12")), "edit": .edit(uuid("12"), "Looks good. Can we ship it in 1.9?"), "find": .find("jane"), "hide": .hide(uuid("10")), "join": .join(code),
       "link": .link(uuid("20"), days: 7, uses: 10), "look": .look(code), "mute": .mute(uuid("10"), true), "newGroup": .newGroup(uuid("20"), name: "example/harbor", people: [1003, 1005]),
       "newTopic": .newTopic(uuid("22"), group: uuid("20"), name: "example/harbor#482"), "older": .older(uuid("22"), thread: uuid("11"), before: 51),
+      "pin": .pin(uuid("11"), true), "pinChat": .pinChat(uuid("10"), true), "search": .search("ship 1.9", within: uuid("20"), page: 0),
       "posted": .posted(uuid("12"), "https://github.com/example/harbor/pull/482#discussion_r2100000001"), "react": .react(uuid("11"), "👍", on: true), "read": .read(uuid("10"), number: 2),
       "removePerson": .removePerson(uuid("20"), 1005), "rename": .rename(uuid("20"), "Harbor"), "repositories": .repositories(["example/harbor", "example/lighthouse"]),
       "send": .send(ChatOutgoing(id: uuid("12"), conversation: uuid("10"), text: "Looks good. Can we ship it in 1.8?", replyTo: uuid("11"))),
       "settings": .settings(ChatPrivacy(messages: .shared, requests: .anyone, findable: true, receipts: true), ChatNotifications(direct: true, mentions: true, groups: false, showText: false)),
       "unblock": .unblock(1005), "unfriend": .unfriend(1003), "unlink": .unlink(uuid("20")),
     ]
-    let said: Set = ["found", "state", "conversation", "messages", "caughtUp", "group", "gone", "linked", "looked"]
+    let said: Set = ["found", "state", "conversation", "messages", "caughtUp", "group", "gone", "linked", "looked", "pins", "searched"]
     let names = try FileManager.default.contentsOfDirectory(atPath: Self.examples.path).map { $0.replacing(".json", with: "") }
     #expect(Set(names) == said.union(asked.keys))
     for name in names {
@@ -117,7 +118,7 @@ struct ChatStateTests {
     waiting = waiting.after(page([message(3, change: 61, text: "Edited")]))
     #expect(waiting.numbers.first == 11)
     #expect(waiting.conversations[talk]?.log.loading == true && waiting.conversations[talk]?.change == 61)
-    let answered = waiting.after(page((1 ... 10).map { message($0, change: $0 == 5 ? 70 : $0) }, older: true))
+    let answered = waiting.after(page((1 ... 10).map { message($0, change: $0 == 5 ? 70 : $0) }, before: 11))
     #expect(answered.numbers.count == 60)
     #expect(answered.conversations[talk]?.log.whole == true && answered.conversations[talk]?.log.loading == false && answered.conversations[talk]?.change == 61)
   }
@@ -154,7 +155,7 @@ struct ChatStateTests {
     open.load(talk, thread: id(11))
     // A page that never came is asked for again after the next connection.
     #expect(open.after(run: true).conversations[talk]?.threads.isEmpty == true)
-    open = open.after(page([message(65, change: 67, thread: id(11))]), page([message(64, change: 65, thread: id(11))], thread: id(11), older: true))
+    open = open.after(page([message(65, change: 67, thread: id(11))]), page([message(64, change: 65, thread: id(11))], thread: id(11), before: ChatLimits.newest))
     #expect(open.conversations[talk]?.threads[id(11)]?.messages.map(\.number) == [64, 65])
     #expect(open.conversations[talk]?.threads[id(11)]?.whole == true && open.numbers.count == 50 && open.conversations[talk]?.log.whole == false)
     // A gap may have skipped replies, so the thread is asked for again.
@@ -163,6 +164,115 @@ struct ChatStateTests {
     for left in [open.after(.gone(harbor)), open.after(run: true, .caughtUp)] {
       #expect(left.groups.isEmpty && left.conversations.isEmpty)
     }
+  }
+}
+
+struct ChatFindTests {
+  private func search(_ query: String, in group: UUID? = nil, page: Int = 0, _ hits: [ChatMessage], more: Bool = false) -> ChatFrame {
+    .searched(ChatSearched(query: query, within: group, page: page, hits: hits.map { ChatHit(conversation: talk, message: $0) }, more: more))
+  }
+
+  @Test func readsAroundAMessageFurtherBackUntilThatMeetsTheNewest() {
+    // Messages 200 to 249 of a longer conversation, then the page around message 50.
+    let newest = ChatState().after(run: true, .conversation(standing()), page((200 ... 249).map { message($0) }, gap: true), .caughtUp)
+    let away = newest.after(page((26 ... 75).map { message($0) }, before: 76))
+    #expect(away.numbers.first == 200 && away.conversations[talk]?.past?.start == 26 && away.conversations[talk]?.past?.end == 76)
+    // News changes a message in either, and says nothing of one between them.
+    let news = away.after(page([message(30, change: 250, text: "Edited"), message(90, change: 251), message(252)]))
+    #expect(news.conversations[talk]?.past?.messages.first { $0.number == 30 }?.text == "Edited")
+    #expect(news.conversations[talk]?.past?.messages.count == 50 && news.numbers.last == 252 && news.conversations[talk]?.message(id(90)) == nil)
+    // Pages on either side join it, and the last one the newest.
+    let wider = news.after(page((1 ... 25).map { message($0) }, before: 26), page((76 ... 125).map { message($0) }, before: 126), page((126 ... 175).map { message($0) }, before: 176))
+    #expect(wider.conversations[talk]?.past?.whole == true && wider.conversations[talk]?.past?.messages.count == 175)
+    let met = wider.after(page((176 ... 225).map { message($0) }, before: 226))
+    #expect(met.conversations[talk]?.past == nil && met.numbers == Array(1 ... 249) + [252] && met.conversations[talk]?.log.whole == true)
+    // One somewhere else takes its place, and a gap leaves none.
+    #expect(news.after(page((101 ... 150).map { message($0) }, before: 151)).conversations[talk]?.past?.start == 101)
+    #expect(news.after(run: true, .conversation(standing()), page((400 ... 449).map { message($0) }, gap: true), .caughtUp).conversations[talk]?.past == nil)
+  }
+
+  @Test func keepsWhatsPinnedAsTheMessagesChange() {
+    let pinned = started.after(.pins(ChatPins(conversation: talk, pins: [.init(message: message(3), by: jane, at: 2), .init(message: message(20), by: sam, at: 1)])))
+    let later = pinned.after(page([message(3, change: 61, text: "Edited"), message(20, change: 62, deleted: true)]))
+    #expect(later.conversations[talk]?.pins.map(\.message.text) == ["Edited"])
+  }
+
+  @Test func goesToAMessageHeldFurtherBackOrInAThread() throws {
+    let held = try #require(started.after(page((1 ... 4).map { message($0) }, before: 5)).conversations[talk])
+    func step(_ jump: ChatJump, in conversation: ChatConversation? = nil, under: UUID? = nil) -> ChatJump.Step? {
+      jump.step(in: conversation ?? held, under: under)
+    }
+    #expect(step(ChatJump(conversation: talk, to: message(20))) == .show(id(20), past: false))
+    #expect(step(ChatJump(conversation: talk, to: message(3))) == .show(id(3), past: true))
+    #expect(step(ChatJump(conversation: talk, to: message(8))) == .load(before: 34))
+    #expect(step(ChatJump(conversation: id(1), to: message(20))) == nil)
+    // One in a thread first goes to the message that thread is under.
+    var reply = ChatJump(ChatHit(conversation: talk, message: message(44, thread: id(20)), under: 20), query: "x")
+    #expect(step(reply) == .show(id(20), past: false) && step(reply, under: id(20)) == nil)
+    reply.entered = true
+    var open = held
+    open.threads[id(20)] = ChatThread(messages: [message(44, thread: id(20))])
+    #expect(step(reply) == nil && step(reply, in: open, under: id(20)) == .show(id(44), past: false))
+    open.threads[id(20)] = ChatThread(messages: [message(50, thread: id(20))])
+    #expect(step(reply, in: open, under: id(20)) == .load(before: 50))
+    open.threads[id(20)]?.whole = true
+    #expect(step(reply, in: open, under: id(20)) == .gone)
+  }
+
+  @Test func addsEachPageOfASearchOnceAndKeepsWhatFitsWhileTypingOn() {
+    let found = started.after(search("back", [message(9, text: "Backoff"), message(8, text: "Back off")], more: true))
+    #expect(found.hits("back", within: nil).hits.map(\.message.number) == [9, 8] && found.hits("back", within: nil).next == 1)
+    let more = found.after(search("back", page: 1, [message(8, text: "Back off"), message(2, text: "Back")]), search("other", page: 2, [message(1)]))
+    #expect(more.searched?.hits.map(\.message.number) == [9, 8, 2] && more.hits("back", within: nil).next == nil)
+    let typing = more.hits("BACKOFF", within: nil)
+    #expect(typing.hits.map(\.message.number) == [9] && typing.waiting && typing.next == nil)
+    // One within a chat is kept apart.
+    let within = more.after(search("back", in: talk, [message(2, text: "Back")]))
+    #expect(within.searched?.hits.count == 3 && within.hits("back", within: talk).hits.count == 1 && within.hits("back", within: id(1)).hits.isEmpty)
+    #expect(within.hits("", within: nil).hits.isEmpty && !within.hits("", within: nil).waiting)
+  }
+
+  /// The Mac's `search.test.tsx` and `model.test.ts` hold its own rules to the same examples.
+  @Test func marksEachWordAndStartsALongMessageNearTheFirst() {
+    func marked(_ text: String, _ query: String) -> [String] {
+      let words = ChatFind.marked(AttributedString(text), query)
+      return words.runs.filter { $0.swiftUI.backgroundColor != nil }.map { String(words[$0.range].characters) }
+    }
+    #expect(marked("Backoff, then back off", "back backoff") == ["Backoff", "back"] && marked("a+b (or a*b)", "A+B") == ["a+b"] && marked("as it is", "").isEmpty)
+    let long = message(1, text: "Please put **full jitter** on top of the backoff, not instead")
+    #expect(ChatFind.excerpt(long, "backoff", lead: 20) == "…on top of the backoff, not instead")
+    #expect(ChatFind.excerpt(long, "please", lead: 20) == "Please put full jitter on top of the backoff, not instead")
+    #expect(ChatFind.excerpt(message(1, text: "See [the plan](https://example.com/backoff)"), "backoff", lead: 60) == "See [the plan](https://example.com/backoff)")
+    #expect(ChatFind.excerpt(message(1, text: String(repeating: "x", count: 80) + "backoff"), "backoff", lead: 20) == "…backoff")
+    #expect(ChatFind.query("  ship\n 1.9 ") == "ship 1.9" && ChatFind.query(String(repeating: "a", count: 200)).count == 100)
+  }
+
+  @Test func saysAMessageInPlainWordsOnOneLine() {
+    for (text, words) in [
+      ("**One** thing on the `backoff`,\nsee [the *docs*](https://example.com/a_b)", "One thing on the backoff, see the docs"), ("> quoted\n\n- first\n- second", "quoted first second"),
+      ("Cap `max_wait_ms` in harbor/mirror#482, not https://github.com/harbor/mirror/pull/9", "Cap max_wait_ms in #482, not #9"),
+      ("Before I approve:\nhttps://github.com/harbor/mirror/pull/482#discussion_r7", "Before I approve: #482"), ("```ts\nconst a = b * c * d;\n```", "const a = b * c * d;"),
+      ("2 * 3 * 4 is __not__ a_b_c", "2 * 3 * 4 is not a_b_c"), ("# Plan\n1. ~~Wait~~ go", "Plan 1. Wait go"),
+    ] {
+      #expect(message(1, text: text).words == words)
+    }
+  }
+
+  @Test func tellsWhatHappenedToAPullRequestAfterTheChatFirstMentionedIt() {
+    func at(_ seconds: Int) -> Date {
+      Date(timeIntervalSince1970: Double(seconds))
+    }
+    let messages = [message(10, text: "Morning", sentAt: at(10)), message(20, text: "See harbor/mirror#482", sentAt: at(20)), message(30, text: "And https://github.com/harbor/mirror/pull/482 again", sentAt: at(30))]
+    let verdicts = [(HostingVerdict.Kind.changesRequested, 15), (.changesRequested, 25), (.approved, 40), (.merged, 50)].map { HostingVerdict(kind: $0, actor: "kim-example", at: at($1)) }
+    func lines(topic: String? = nil, until: Date = .distantFuture) -> [ChatReview] {
+      ChatReview.happened(to: ChatReview.mentions(in: messages, topic: topic), until: until) { $0.number == 482 ? verdicts : [] }
+    }
+    #expect(lines().map(\.verdict.at) == [25, 40, 50].map(at))
+    // A topic about it tells everything since it started; a stretch further back only what came before its end.
+    #expect(lines(topic: "harbor/mirror#482 Cap the wait").count == 4 && lines(until: at(41)).count == 2)
+    let rows = ChatRow.rows(messages, reviews: lines(), outbox: [], me: jane, readTo: .max)
+    #expect(rows.map { $0.review == nil ? $0.message?.number ?? 0 : -1 } == [10, 20, -1, 30, -1, -1] && Set(rows.map(\.key)).count == 6)
+    #expect(rows[3].continued == false)
   }
 }
 
@@ -210,7 +320,8 @@ struct ChatListTests {
     let open = held(muted: false)
     #expect(open.list(.all, typed: "").map { "\($0.name) \($0.unread) \($0.latest.preview)" } == ["harbor/mirror 5 sam-example: Merged", "sam-example 0 Message 1"])
     #expect(open.list(.people, typed: "").map(\.name) == ["sam-example"] && open.list(.groups, typed: "").map(\.name) == ["harbor/mirror"])
-    #expect(open.list(.all, typed: "release").map(\.name) == ["harbor/mirror"])
+    #expect(open.list(.all, typed: "release").map { "\($0.name) \($0.named?.topic?.name ?? "")" } == ["harbor/mirror Release 1.8"] && open.list(.all, typed: "harbor").first?.named == nil)
+    #expect([talk, general, pull].compactMap { open.conversations[$0] }.map(open.place) == ["sam-example", "harbor/mirror · General", "harbor/mirror · #482"])
     #expect(open.groups[harbor].map(open.topics)?.map(\.id) == [general, release, pull])
     // Muted, only what reaches you counts.
     #expect(held(muted: true).list(.groups, typed: "").first?.unread == 1 && held(muted: true).waiting == 1)
@@ -365,10 +476,10 @@ struct ChatsTests {
 
   private static let state = #"{"type":"chat","frame":{"kind":"state","privacy":{"messages":"shared","requests":"anyone","findable":true,"receipts":true},"notifications":{"direct":true,"mentions":true,"groups":false,"showText":true},"friends":[],"incoming":[],"outgoing":[],"blocked":[]}}"#
   private static let caughtUp = #"{"type":"chat","frame":{"kind":"caughtUp"}}"#
-  private static let opened = #"{"type":"chat","frame":{"kind":"conversation","id":"\#(talk)","status":"open","members":[{"github":{"id":1002,"login":"jane-example"},"read":0},{"github":{"id":1003,"login":"sam-example"}}],"unread":1,"mentions":0,"muted":false}}"#
+  private static let opened = #"{"type":"chat","frame":{"kind":"conversation","id":"\#(talk)","status":"open","members":[{"github":{"id":1002,"login":"jane-example"},"read":0},{"github":{"id":1003,"login":"sam-example"}}],"unread":1,"mentions":0,"muted":false,"pinned":false}}"#
 
   private func words(_ message: UUID, _ number: Int, from: GitHubUser = sam) -> String {
-    #"{"type":"chat","frame":{"kind":"messages","conversation":"\#(talk)","gap":false,"older":false,"messages":[{"id":"\#(message)","number":\#(number),"change":\#(number),"from":{"id":\#(from.id),"login":"\#(from.login)"},"text":"Message \#(number) 👋","reaches":[],"sentAt":1,"deleted":false,"reactions":[]}]}}"#
+    #"{"type":"chat","frame":{"kind":"messages","conversation":"\#(talk)","gap":false,"messages":[{"id":"\#(message)","number":\#(number),"change":\#(number),"from":{"id":\#(from.id),"login":"\#(from.login)"},"text":"Message \#(number) 👋","reaches":[],"sentAt":1,"deleted":false,"reactions":[]}]}}"#
   }
 
   @Test func saysWhatItChoseOnceThenCatchesUpAndSendsWhatWaited() async throws {
@@ -442,11 +553,11 @@ struct ChatsTests {
       after.apply(.messages(page))
       return Chats.wanted(before, after, page)?.number
     }
-    func news(_ messages: ChatMessage..., older: Bool = false) -> ChatPage {
-      ChatPage(conversation: talk, messages: messages, gap: false, older: older)
+    func news(_ messages: ChatMessage..., before: Int? = nil) -> ChatPage {
+      ChatPage(conversation: talk, messages: messages, gap: false, before: before)
     }
     #expect(told(of: news(message(2), message(3))) == 3)
-    #expect(told(of: news(message(2), older: true)) == nil && told(of: news(message(2, from: jane))) == nil && told(of: news(message(2, text: "", deleted: true))) == nil)
+    #expect(told(of: news(message(2), before: 9)) == nil && told(of: news(message(2, from: jane))) == nil && told(of: news(message(2, text: "", deleted: true))) == nil)
     #expect(told(page([message(2)]), of: news(message(2, change: 3, text: "Edited"))) == nil)
     #expect(told(.conversation(standing(muted: true)), of: news(message(5))) == nil && told(.conversation(standing(status: .request)), of: news(message(5))) == nil)
     #expect(told(.conversation(standing(read: 7)), of: news(message(7))) == nil)
