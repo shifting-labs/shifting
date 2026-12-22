@@ -43,6 +43,8 @@ it.each([
     'runReactionSpacing()', 'an even gap above and below', { width: 1000, height: 800 }],
   ['edits PR titles with cancellation, validation, retry, and selection isolation',
     'runTitleEdit()', 'Inline title edits', { width: 650, height: 700 }],
+  ['keeps a short page where it was scrolled when the header beside a task folds',
+    'runHeaderFold()', 'keeps its place', { width: 650, height: 700 }],
   ['retains staged comments when reselecting a PR and acknowledges it when leaving zoom',
     'runMainScreen()', 'Main PR page', { width: 1000, height: 620 }],
   ['follows the review on Changes when a review opens over the task list',

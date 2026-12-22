@@ -25,6 +25,7 @@ import { SUMMARY_REQUEST, type TaskDiscussionDto } from '../../agents/discussion
 import PullOverview, { requestPullComment } from '../PullOverview';
 import { MoreMenu } from '../../home/MoreMenu';
 import PullRequestHeader from '../PullRequestHeader';
+import { useScrolled } from '../../WorkHeader';
 import { usePullRequestTaskActions } from '../PullRequestTaskActions';
 import AgentReviewTab from '../agent-review/AgentReviewTab';
 import PullDetails from '../PullDetails';
@@ -2160,6 +2161,40 @@ export async function runTitleEdit(): Promise<string> {
     dispose();
     window.bridge = original;
   }
+}
+
+/** A pull request beside its task, on a page `length` px tall. */
+function PageBesideTask({ detail, length }: { detail: PullRequestDetailDto; length: number }) {
+  const { scrolled, onScrollCapture } = useScrolled('overview');
+  return <div className="pull-detail" style={{ height: 500 }} onScrollCapture={onScrollCapture}>
+    <PullRequestHeader pr={remotePullRequest(detail, 'viewer')} beside compact={scrolled} refreshing={false} detail={detail} onRefresh={async () => {}} onDetailUpdate={() => {}} />
+    <div className="pull-detail__body"><div style={{ height: length }} /></div>
+  </div>;
+}
+
+export async function runHeaderFold(): Promise<string> {
+  const { host, root, dispose } = createFixtureRoot();
+  const detail = reviewDetail(reviewFixture());
+  const page = () => fixtureElement<HTMLElement>('.pull-detail__body', host);
+  const folded = () => host.querySelector('.work-head.is-compact') !== null;
+  const scroll = async (top: number) => { page().scrollTop = top; for (let frame = 0; frame < 4; frame++) await settle(); };
+  try {
+    flushSync(() => root.render(<PageBesideTask detail={detail} length={0} />)); await settle();
+    const height = page().clientHeight;
+    const jumped: string[] = [];
+    for (let room = 10; room <= 300; room += 10) {
+      flushSync(() => root.render(<PageBesideTask detail={detail} length={height + room} />));
+      await scroll(room);
+      if (page().scrollTop < Math.min(room, 24)) jumped.push(`${room}px → ${page().scrollTop}`);
+      await scroll(0);
+      assert(!folded(), `The header must unfold at the top of a page with ${room}px to scroll`);
+    }
+    assert(jumped.length === 0, `Folding the header must not send a short page back to its top: ${jumped.join(', ')}`);
+    await scroll(300);
+    assert(folded(), 'A long page must still fold the header');
+    return 'The header folds only where the page keeps its place';
+  }
+  finally { dispose(); }
 }
 
 export async function runDescriptionEdit(mode: 'layout' | 'editing'): Promise<number> {
