@@ -1247,13 +1247,17 @@ approval of the exact change. The connector rechecks the ticket revision and
 workflow before a transition, and records comment attempts to prevent duplicate
 sends. Unlinking preserves the task's saved context and withdraws live access.
 
-An attended development task started without a Jira source can propose a
-comment by ticket key or link. The backend must match one connected account
-and site before looking up the key. A link selects a saved site and never
-sets the request address. Only the root agent gets this tool. It grants no
-ticket details or status changes. The same one-time approval binds the
-account, ticket and full text, and the send rechecks the task, turn and ticket
-revision. A retired Jira task cannot use this path.
+An attended development task started without a Jira source can comment on a
+ticket or change its status when given the ticket's key or link. The backend
+must match one connected account and site before looking up the key. A link
+selects a saved site and never sets the request address. Only the root agent
+gets these tools. They show the ticket's status and available moves, not its
+description, comments or files. A direct request authorizes a status change
+only when the user's own message names the ticket's key and one account and
+site are connected. Other moves and all comments need the same one-time
+approval, which binds the account and ticket to the full text or the exact
+move. Each write rechecks the task, turn, account and ticket revision. A
+retired Jira task cannot use this path.
 
 The backend keeps the user's MCP servers: each one's definition, its repository
 grants, and the secrets an agent cannot hold for itself. SQLite encrypts a

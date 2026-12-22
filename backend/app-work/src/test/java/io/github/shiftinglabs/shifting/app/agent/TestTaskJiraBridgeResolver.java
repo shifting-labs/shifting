@@ -156,7 +156,7 @@ class TestTaskJiraBridgeResolver
         said("Shorten the draft and post it to the Jira ticket first.");
         JiraIssue issue = detail(WORKING).issue();
         when(jira.refreshIssueByKey("connection", "cloud", "DEMO-7")).thenReturn(issue);
-        Prepared comment = named().comment().apply("demo-7", "Ready to test.");
+        Prepared comment = named().ticket().apply("demo-7").comment().apply("Ready to test.");
         assertThat(comment.authorization()).isEmpty();
         assertThat(comment.description()).isEqualTo("DEMO-7 · " + SOURCE.url() + " as Example user\n\nReady to test.");
         verify(jira, never()).comment(any(), any(), any(), any(), any(), any(), any(), any());
@@ -178,17 +178,17 @@ class TestTaskJiraBridgeResolver
         JiraDtos.Site other = new JiraDtos.Site("other", "Other", "https://other.atlassian.net");
         when(connections.list()).thenReturn(ImmutableList.of(connection("second", other), CONNECTION));
         TaskJiraBridge.Named bridge = named();
-        assertThatThrownBy(() -> bridge.comment().apply("DEMO-7", "Update")).hasMessageContaining("Several Jira sites");
-        assertThatThrownBy(() -> bridge.comment().apply("https://unknown.atlassian.net/browse/DEMO-7", "Update")).hasMessageContaining("No connected");
+        assertThatThrownBy(() -> bridge.ticket().apply("DEMO-7").comment().apply("Update")).hasMessageContaining("Several Jira sites");
+        assertThatThrownBy(() -> bridge.ticket().apply("https://unknown.atlassian.net/browse/DEMO-7").comment().apply("Update")).hasMessageContaining("No connected");
         for (String invalid : ImmutableList.of("DEMO-0", "1001", "DEMO-7/other", "https://example.atlassian.net@other.atlassian.net/browse/DEMO-7")) {
-            assertThatThrownBy(() -> bridge.comment().apply(invalid, "Update")).isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> bridge.ticket().apply(invalid).comment().apply("Update")).isInstanceOf(IllegalArgumentException.class);
         }
         verifyNoInteractions(jira);
         when(jira.refreshIssueByKey("connection", "cloud", "DEMO-7")).thenReturn(detail(WORKING).issue());
-        assertThat(bridge.comment().apply(SOURCE.url() + "?source=share#activity", "Update").description()).contains(SOURCE.url()).doesNotContain("source=share");
+        assertThat(bridge.ticket().apply(SOURCE.url() + "?source=share#activity").comment().apply("Update").description()).contains(SOURCE.url()).doesNotContain("source=share");
         verify(jira, never()).refreshIssueByKey(eq("second"), any(), any());
         when(connections.list()).thenReturn(ImmutableList.of(connection("second", SITE), CONNECTION));
-        assertThatThrownBy(() -> bridge.comment().apply(SOURCE.url(), "Update")).hasMessageContaining("Several accounts");
+        assertThatThrownBy(() -> bridge.ticket().apply(SOURCE.url()).comment().apply("Update")).hasMessageContaining("Several accounts");
     }
 
     @Test
@@ -197,9 +197,9 @@ class TestTaskJiraBridgeResolver
         when(sources.findByTaskId(id.toString())).thenReturn(Optional.empty());
         JiraIssue issue = detail(WORKING).issue();
         when(jira.refreshIssueByKey("connection", "cloud", "DEMO-8")).thenReturn(issue);
-        assertThatThrownBy(() -> named().comment().apply("DEMO-8", "Update")).hasMessageContaining("another ticket");
+        assertThatThrownBy(() -> named().ticket().apply("DEMO-8").comment().apply("Update")).hasMessageContaining("another ticket");
         when(jira.refreshIssueByKey("connection", "cloud", "DEMO-7")).thenReturn(issue);
-        Prepared comment = named().comment().apply("DEMO-7", "Update");
+        Prepared comment = named().ticket().apply("DEMO-7").comment().apply("Update");
         when(jira.refreshIssue("connection", "cloud", "1001")).thenReturn(issueAt(EPOCH.plusSeconds(1), WORKING));
         assertThatThrownBy(comment.execute()::get).hasMessageContaining("changed while awaiting approval");
         when(jira.refreshIssue("connection", "cloud", "1001")).thenReturn(issue);
@@ -208,6 +208,64 @@ class TestTaskJiraBridgeResolver
         when(sources.findByTaskId(id.toString())).thenReturn(Optional.of(link));
         assertThatThrownBy(comment.execute()::get).hasMessageContaining("context changed");
         verify(jira, never()).comment(any(), any(), any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void anOrdinaryTaskReadsOnlyTheStatusAndMovesOfANamedTicket()
+            throws Exception
+    {
+        when(sources.findByTaskId(id.toString())).thenReturn(Optional.empty());
+        when(jira.refreshIssueByKey("connection", "cloud", "DEMO-7")).thenReturn(issueAt(EPOCH, WORKING));
+        when(jira.detail("connection", "cloud", "1001", true)).thenReturn(detail(WORKING, FINISH));
+        String answer = named().ticket().apply(SOURCE.url()).workflow().get();
+        JsonNode result = mapper.readTree(answer);
+        assertThat(result.path("status").path("name").asText()).isEqualTo("In Progress");
+        assertThat(result.at("/transitions/0/transitionId").asText()).isEqualTo("31");
+        assertThat(answer).doesNotContain("Current description", "comments", "private@example.com");
+        verifyNoInteractions(reader);
+    }
+
+    @Test
+    void aNamedTicketMovesAtOnceOnlyWhenTheMessageNamesItsKey()
+    {
+        when(sources.findByTaskId(id.toString())).thenReturn(Optional.empty());
+        when(jira.refreshIssueByKey("connection", "cloud", "DEMO-7")).thenReturn(issueAt(EPOCH, WORKING));
+        when(jira.detail("connection", "cloud", "1001", false)).thenReturn(detail(WORKING, FINISH));
+        for (String message : ImmutableList.of("Mark the ticket done", "Mark Jira done", "Move DEMO-8 to Done", "Should we move DEMO-7 to Done?")) {
+            said(message);
+            assertThat(named().ticket().apply("DEMO-7").transition().apply(REQUEST, Optional.of(message)).authorization()).as(message).isEmpty();
+        }
+        String message = "Move DEMO-7 to Done";
+        said(message);
+        Prepared prepared = named().ticket().apply("DEMO-7").transition().apply(REQUEST, Optional.of(message));
+        assertThat(prepared.authorization()).contains(message);
+        assertThat(prepared.description()).contains(SOURCE.url(), "Example user", "In Progress → Done");
+        when(jira.transition(eq("connection"), eq("cloud"), eq("1001"), eq(EPOCH), eq("31"), eq(ImmutableMap.of()), any())).thenAnswer(call -> {
+            call.<Consumer<List<JiraDtos.Transition>>>getArgument(6).accept(ImmutableList.of(FINISH));
+            return detail(DONE);
+        });
+        assertThat(prepared.execute().get()).isEqualTo("DEMO-7 is now Done.");
+        JiraDtos.Site other = new JiraDtos.Site("other", "Other", "https://other.atlassian.net");
+        when(connections.list()).thenReturn(ImmutableList.of(connection("second", other), CONNECTION));
+        assertThat(named().ticket().apply(SOURCE.url()).transition().apply(REQUEST, Optional.of(message)).authorization()).isEmpty();
+    }
+
+    @Test
+    void aNamedMoveStopsWhenTheAccountOrTheTaskChanges()
+    {
+        when(sources.findByTaskId(id.toString())).thenReturn(Optional.empty());
+        when(jira.refreshIssueByKey("connection", "cloud", "DEMO-7")).thenReturn(issueAt(EPOCH, WORKING));
+        when(jira.detail("connection", "cloud", "1001", false)).thenReturn(detail(WORKING, FINISH));
+        Prepared prepared = named().ticket().apply("DEMO-7").transition().apply(REQUEST, Optional.empty());
+        when(jira.transition(any(), any(), any(), any(), any(), any(), any())).thenAnswer(call -> {
+            call.<Consumer<List<JiraDtos.Transition>>>getArgument(6).accept(ImmutableList.of(FINISH));
+            throw new AssertionError("Another account must stop before posting");
+        });
+        when(connections.get("connection")).thenReturn(connection("another-author", SITE));
+        assertThatThrownBy(prepared.execute()::get).hasMessageContaining("account changed");
+        when(sources.findByTaskId(id.toString())).thenReturn(Optional.of(link));
+        assertThatThrownBy(prepared.execute()::get).hasMessageContaining("context changed");
+        verify(jira, times(1)).transition(any(), any(), any(), any(), any(), any(), any());
     }
 
     private TaskJiraBridge.Named named()
@@ -242,7 +300,7 @@ class TestTaskJiraBridgeResolver
             throws Exception
     {
         when(jira.detail("connection", "cloud", "1001", true)).thenReturn(detail(WORKING, FINISH));
-        String answer = bridge().workflow().get();
+        String answer = bridge().ticket().workflow().get();
         JsonNode result = mapper.readTree(answer);
         assertThat(result.path("key").asText()).isEqualTo("DEMO-7");
         assertThat(result.path("status").path("name").asText()).isEqualTo("In Progress");
@@ -258,7 +316,7 @@ class TestTaskJiraBridgeResolver
         when(jira.detail("connection", "cloud", "1001", false)).thenReturn(detail(WORKING, FINISH));
         String message = "Mark the Jira done";
         said(message);
-        Prepared prepared = bridge().transition().apply(REQUEST, Optional.of(message));
+        Prepared prepared = bridge().ticket().transition().apply(REQUEST, Optional.of(message));
         assertThat(prepared.authorization()).contains(message);
         assertThat(prepared.description()).contains(SOURCE.url(), "In Progress → Done", "Finish", "Example user").doesNotContain("private@example.com");
         when(jira.transition(eq("connection"), eq("cloud"), eq("1001"), eq(EPOCH), eq("31"), eq(ImmutableMap.of()), any())).thenAnswer(call -> {
@@ -275,16 +333,16 @@ class TestTaskJiraBridgeResolver
         for (String message : ImmutableList.of("Don't mark Jira done", "Should we mark Jira done?", "If it passed, mark Jira done", "Move DEMO-8 to Done",
                 "Mark Jira in progress", "Reviewer said “mark Jira done”", "Close this task")) {
             said(message);
-            assertThat(bridge().transition().apply(REQUEST, Optional.of("done")).authorization()).as(message).isEmpty();
+            assertThat(bridge().ticket().transition().apply(REQUEST, Optional.of("done")).authorization()).as(message).isEmpty();
         }
         String message = "Move DEMO-7 to Done";
         said(message);
-        assertThat(bridge().transition().apply(REQUEST, Optional.of(message)).authorization()).isPresent();
+        assertThat(bridge().ticket().transition().apply(REQUEST, Optional.of(message)).authorization()).isPresent();
         when(jira.detail("connection", "cloud", "1001", false)).thenReturn(detail(WORKING, FINISH, new JiraDtos.Transition("32", "Cancel", DONE, ImmutableList.of())));
-        assertThat(bridge().transition().apply(REQUEST, Optional.of(message)).authorization()).isEmpty();
+        assertThat(bridge().ticket().transition().apply(REQUEST, Optional.of(message)).authorization()).isEmpty();
         when(jira.detail("connection", "cloud", "1001", false)).thenReturn(detail(WORKING, FINISH));
         when(turns.list(id)).thenReturn(ImmutableList.of(turn));
-        assertThat(bridge().transition().apply(REQUEST, Optional.of(message)).authorization()).isEmpty();
+        assertThat(bridge().ticket().transition().apply(REQUEST, Optional.of(message)).authorization()).isEmpty();
     }
 
     @Test
@@ -295,12 +353,12 @@ class TestTaskJiraBridgeResolver
         when(jira.detail("connection", "cloud", "1001", false)).thenReturn(detail(WORKING, resolve));
         said("Mark Jira done");
         var request = new TaskJiraBridge.Transition("31", EPOCH, ImmutableMap.of("resolution", "1"));
-        Prepared prepared = bridge().transition().apply(request, Optional.of("Mark Jira done"));
+        Prepared prepared = bridge().ticket().transition().apply(request, Optional.of("Mark Jira done"));
         assertThat(prepared.description()).contains("Resolution → Fixed");
         assertThat(prepared.authorization()).isEmpty();
-        assertThatThrownBy(() -> bridge().transition().apply(REQUEST, Optional.empty())).hasMessageContaining("Resolution");
+        assertThatThrownBy(() -> bridge().ticket().transition().apply(REQUEST, Optional.empty())).hasMessageContaining("Resolution");
         var extra = new TaskJiraBridge.Transition("31", EPOCH, ImmutableMap.of("resolution", "1", "summary", "changed"));
-        assertThatThrownBy(() -> bridge().transition().apply(extra, Optional.empty())).hasMessageContaining("Only required");
+        assertThatThrownBy(() -> bridge().ticket().transition().apply(extra, Optional.empty())).hasMessageContaining("Only required");
     }
 
     @Test
@@ -309,11 +367,11 @@ class TestTaskJiraBridgeResolver
         when(jira.detail("connection", "cloud", "1001", false)).thenReturn(detail(WORKING, FINISH));
         TaskJiraBridge.Linked bridge = bridge();
         var stale = new TaskJiraBridge.Transition("31", EPOCH.minusSeconds(1), ImmutableMap.of());
-        assertThatThrownBy(() -> bridge.transition().apply(stale, Optional.empty())).hasMessageContaining("ticket changed");
-        Prepared prepared = bridge.transition().apply(REQUEST, Optional.empty());
+        assertThatThrownBy(() -> bridge.ticket().transition().apply(stale, Optional.empty())).hasMessageContaining("ticket changed");
+        Prepared prepared = bridge.ticket().transition().apply(REQUEST, Optional.empty());
         when(sources.findBySource("cloud", "1001")).thenReturn(Optional.empty());
         assertThatThrownBy(prepared.execute()::get).hasMessageContaining("no longer linked");
-        assertThatThrownBy(bridge.workflow()::get).hasMessageContaining("no longer linked");
+        assertThatThrownBy(bridge.ticket().workflow()::get).hasMessageContaining("no longer linked");
         verify(jira, never()).transition(any(), any(), any(), any(), any(), any(), any());
         when(sources.findBySource("cloud", "1001")).thenReturn(Optional.of(link));
         when(jira.transition(any(), any(), any(), any(), any(), any(), any())).thenAnswer(call -> {
@@ -328,7 +386,7 @@ class TestTaskJiraBridgeResolver
     {
         when(jira.detail("connection", "cloud", "1001", false)).thenReturn(detail(WORKING, FINISH));
         said("Mark Jira done");
-        Prepared prepared = bridge().transition().apply(REQUEST, Optional.of("Mark Jira done"));
+        Prepared prepared = bridge().ticket().transition().apply(REQUEST, Optional.of("Mark Jira done"));
         assertThat(prepared.authorization()).isPresent();
         when(jira.transition(any(), any(), any(), any(), any(), any(), any())).thenAnswer(call -> {
             call.<Consumer<List<JiraDtos.Transition>>>getArgument(6).accept(ImmutableList.of(FINISH, new JiraDtos.Transition("32", "Cancel", DONE, ImmutableList.of())));
@@ -342,7 +400,7 @@ class TestTaskJiraBridgeResolver
     {
         when(jira.detail("connection", "cloud", "1001", false)).thenReturn(detail(WORKING, FINISH));
         when(jira.transition(any(), any(), any(), any(), any(), any(), any())).thenReturn(detail(WORKING));
-        Prepared prepared = bridge().transition().apply(REQUEST, Optional.empty());
+        Prepared prepared = bridge().ticket().transition().apply(REQUEST, Optional.empty());
         assertThatThrownBy(prepared.execute()::get).hasMessageContaining("unconfirmed").hasMessageContaining("Do not retry");
         when(jira.transition(any(), any(), any(), any(), any(), any(), any())).thenThrow(new ResponseStatusException(HttpStatus.BAD_GATEWAY));
         assertThatThrownBy(prepared.execute()::get).hasMessageContaining("Do not retry");
@@ -357,11 +415,11 @@ class TestTaskJiraBridgeResolver
             call.<Runnable>getArgument(7).run();
             return detail(WORKING);
         });
-        Prepared comment = bridge().comment().apply("Merged.");
+        Prepared comment = bridge().ticket().comment().apply("Merged.");
         assertThat(comment.authorization()).isEmpty();
         assertThat(comment.description()).contains(SOURCE.url(), "Example user").endsWith("Merged.");
         assertThat(comment.execute().get()).contains("posted");
-        assertThat(bridge().comment().apply("Merged.").execute().get()).contains("posted");
+        assertThat(bridge().ticket().comment().apply("Merged.").execute().get()).contains("posted");
         ArgumentCaptor<String> operations = ArgumentCaptor.forClass(String.class);
         verify(jira, times(2)).comment(eq("connection"), eq("cloud"), eq("1001"), eq("Merged."), eq(ImmutableMap.of()), operations.capture(), eq(Optional.empty()), any());
         assertThat(operations.getAllValues()).containsOnly(operations.getValue());
