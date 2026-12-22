@@ -1086,24 +1086,29 @@ public class PullRequestService
         return readStored(route, () -> snapshots.getFileContent(storedPullRequestId(route), path, baseSha, headSha));
     }
 
-    /**
-     * A refresh holds the snapshot lock across provider calls, so a read that waited for it stalled as long as the network did. A row
-     * already in the reader's credential scope needs no clearing and is read as committed; a clear overlapping that read sends it
-     * through the lock, so one credential's rows never reach another's reader.
-     */
     private <T> T readStored(PullRequestRead route, Supplier<T> read)
     {
-        long clears = snapshots.clears();
-        if (clears % 2 == 0 && findStoredId(route).filter(id -> snapshots.matchesScope(id, route.scope())).isPresent()) {
-            T value = read.get();
-            if (snapshots.clears() == clears) {
-                return value;
-            }
-        }
-        return route.withSnapshot(() -> {
+        return findStoredId(route).flatMap(id -> readCommitted(id, route.scope(), read)).orElseGet(() -> route.withSnapshot(() -> {
             prepareRead(route);
             return read.get();
-        });
+        }));
+    }
+
+    /**
+     * A refresh holds the snapshot lock across provider calls, so a read that waited for it stalled as long as the network did. A row
+     * already in the reader's credential scope needs no clearing and is read as committed; a clear overlapping that read leaves this
+     * empty and sends the reader through the lock, so one credential's rows never reach another's reader.
+     */
+    private <T> Optional<T> readCommitted(long prId, String scope, Supplier<T> read)
+    {
+        long clears = snapshots.clears();
+        if (clears % 2 == 0 && snapshots.matchesScope(prId, scope)) {
+            T value = read.get();
+            if (snapshots.clears() == clears) {
+                return Optional.of(value);
+            }
+        }
+        return Optional.empty();
     }
 
     void refreshPullRequestDiffFromRemote(PullRequestRead route, String baseSha, String headSha)
@@ -1371,9 +1376,12 @@ public class PullRequestService
 
     public Optional<PullRequestDetail> findWorkspacePullRequestDetail(String workspaceId, String repo, int number)
     {
-        return findWorkspaceStored(workspaceId, repo, number).flatMap(row -> workspaceCacheTarget(workspaceId).flatMap(target ->
-                PullRequestRead.withSnapshot(target.repositoryId(), number, () -> snapshots.matchesScope(row.id(), PullRequestRead.scope(target))
-                        ? snapshots.findDetail(repo, number, row.id(), Optional.ofNullable(row.ciStatus())) : Optional.empty())));
+        return findWorkspaceStored(workspaceId, repo, number).flatMap(row -> workspaceCacheTarget(workspaceId).flatMap(target -> {
+            String scope = PullRequestRead.scope(target);
+            Supplier<Optional<PullRequestDetail>> read = () -> snapshots.findDetail(repo, number, row.id(), Optional.ofNullable(row.ciStatus()));
+            return readCommitted(row.id(), scope, read).orElseGet(() -> PullRequestRead.withSnapshot(target.repositoryId(), number,
+                    () -> snapshots.matchesScope(row.id(), scope) ? read.get() : Optional.empty()));
+        }));
     }
 
     Optional<HostingCacheTarget> workspaceCacheTarget(String workspaceId)

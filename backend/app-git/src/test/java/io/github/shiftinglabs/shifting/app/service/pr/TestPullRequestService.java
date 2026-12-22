@@ -87,6 +87,7 @@ import io.github.shiftinglabs.shifting.core.hosting.DiscoveryPage;
 import io.github.shiftinglabs.shifting.core.hosting.DiscussionProbe;
 import io.github.shiftinglabs.shifting.core.hosting.HostingAccess;
 import io.github.shiftinglabs.shifting.core.hosting.HostingAccount;
+import io.github.shiftinglabs.shifting.core.hosting.HostingCacheTarget;
 import io.github.shiftinglabs.shifting.core.hosting.HostingFailure;
 import io.github.shiftinglabs.shifting.core.hosting.HostingInstance;
 import io.github.shiftinglabs.shifting.core.hosting.HostingPullRequest;
@@ -145,7 +146,6 @@ import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.OptionalLong;
 import java.util.Set;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -2667,23 +2667,46 @@ class TestPullRequestService
                 Optional.of(Instant.EPOCH), Optional.of(pullRequest().updatedAt())));
         CountDownLatch entered = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
+        AtomicBoolean stalled = new AtomicBoolean(true);
         when(actions.refreshPrCheckRuns(eq("pat"), eq("owner"), eq("repo"), eq("head"), anyList(), any(), any())).thenAnswer(invocation -> {
             entered.countDown();
-            assertThat(release.await(5, TimeUnit.SECONDS)).isTrue();
+            release.await(5, TimeUnit.SECONDS);
+            stalled.set(false);
             return new PrCheckRunsFetch(stored().checkRuns(), Optional.empty(), Optional.empty());
         });
+        workspaceReadsWith("desktop-scope");
         Thread refresh = Thread.ofVirtual().start(() -> service.refreshPullRequestDetailFromRemote(service.prepareRead("owner/repo", 7)));
         try {
             assertThat(entered.await(5, TimeUnit.SECONDS)).isTrue();
             PullRequestRead route = service.prepareRead("owner/repo", 7);
-            assertThat(CompletableFuture.supplyAsync(() -> service.findPullRequestDetail(route)).get(2, TimeUnit.SECONDS)).isPresent();
-            assertThat(CompletableFuture.supplyAsync(() -> service.findStoredDetail(route)).get(2, TimeUnit.SECONDS)).isPresent();
+            assertThat(service.findPullRequestDetail(route)).isPresent();
+            assertThat(service.findStoredDetail(route)).isPresent();
+            assertThat(service.findWorkspacePullRequestDetail("workspace", "owner/repo", 7)).isPresent();
+            // A read that waited for the refresh would have come back only after its stall.
+            assertThat(stalled).isTrue();
         }
         finally {
             release.countDown();
             refresh.join(5000);
         }
         assertThat(refresh.isAlive()).isFalse();
+    }
+
+    @Test
+    void workspaceReadLeavesOutADetailFetchedWithAnotherCredential()
+    {
+        cacheDetail(stored(), PrDetailFreshness.unknown());
+        workspaceReadsWith("another-scope");
+
+        assertThat(service.findWorkspacePullRequestDetail("workspace", "owner/repo", 7)).isEmpty();
+        verify(detailStore, never()).clearRemote(12L);
+    }
+
+    private void workspaceReadsWith(String credentialScope)
+    {
+        when(workspaces.findById("workspace")).thenReturn(Optional.of(branchWorkspace()));
+        when(workspaces.findHostingRepositoryId("workspace")).thenReturn(Optional.of(20L));
+        when(workspaceHosting.cacheTarget("workspace")).thenReturn(Optional.of(new HostingCacheTarget(10, 20, credentialScope)));
     }
 
     @ParameterizedTest
