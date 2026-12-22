@@ -60,14 +60,13 @@ class TestAgentSkillService
         assertThat(service.list()).isEqualTo(shipped);
         assertThat(store.get("agent.skills")).isEmpty();
         String system = service.instructions();
-        assertThat(system).contains("# Shifting agent behavior", "## Pull-request review", "internal\nimplementation details");
+        assertThat(system).contains("# Shifting agent behavior", "internal\nimplementation details");
         assertThat(system).contains("## Parallel exploration", "only where they help", "Poor fit: reading", "Never: writing", "does not offer subagents explores directly");
-        assertThat(system).contains("in anchored\n  Findings", "design", "implementation", "```suggestion", "RIGHT-side line range");
-        assertThat(system).contains("short, complete sentences", "Never pad text", "preserves the reasoning", "including full explanations when asked");
+        // How a finding reads is the review's own rule; every other agent only learns that a comment is posted as the user.
+        assertThat(system).contains("is posted as the user", "never a retelling of the change").doesNotContain("## Pull-request review", "```suggestion", "`Nit:`");
+        assertThat(system).contains("short, complete sentences", "preserves the reasoning", "including full explanations when asked");
         assertThat(system).doesNotContain("60–100", "50–90", "**Problem**", "**Approach**", "**Result**", "- Combined result:", "- Evidence and tests:", "- Limitations");
         assertThat(system).doesNotContain("summary refinement", "- Purpose:", "- Each commit:", "Summary reports");
-        assertThat(system).contains("They\n  may accompany other findings", "The title starts with `Question:` and has no severity")
-                .doesNotContain("when a review has no other finding");
         assertThat(service.list()).isEqualTo(shipped);
         assertThat(store.get("agent.skills")).isEmpty();
 

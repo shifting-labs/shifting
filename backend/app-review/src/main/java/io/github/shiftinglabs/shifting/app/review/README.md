@@ -785,6 +785,12 @@ punctuation, to take no content from them, and not to copy slips of spelling or
 grammar. A replay and a review with no pull request get no samples, and a
 review never fails for want of them.
 
+The same samples go to every writer of a reply on a review thread, with one set
+of rules in `ReviewReplyForm`: "done" is the whole reply when the change does
+what was asked, and an answer to a question leads. A reply has at most 25 prose
+words when the change was made and 60 otherwise, and a longer one goes back to
+its writer; a reply the user dictated is never checked.
+
 The comment stays short because the explanation has its own field. Every finding
 about lines, apart from a `Nit:`, carries a `walkthrough`: the reviewer follows
 one concrete input through the code step by step, each step as a location, its

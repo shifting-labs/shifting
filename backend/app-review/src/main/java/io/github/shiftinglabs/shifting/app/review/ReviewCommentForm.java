@@ -13,6 +13,7 @@
  */
 package io.github.shiftinglabs.shifting.app.review;
 
+import io.github.shiftinglabs.shifting.core.review.CommentProse;
 import io.github.shiftinglabs.shifting.core.review.ReviewInvalidRequestException;
 
 import java.util.List;
@@ -40,7 +41,6 @@ final class ReviewCommentForm
     private static final int MAX_SAME_OPENING = 2;
     // How a person repeats an earlier ask, as often as it applies.
     private static final String REPEATED_ASK = "same here";
-    private static final Pattern WORD = Pattern.compile("[\\p{L}\\p{N}]+(?:['’-][\\p{L}\\p{N}]+)*");
     private static final Pattern INLINE_CODE = Pattern.compile("`[^`\\n]*`");
     // A full stop after these does not end a sentence.
     private static final Pattern ABBREVIATION = Pattern.compile("\\b(?:e\\.g|i\\.e|vs|etc|cf|approx)\\.", Pattern.CASE_INSENSITIVE);
@@ -61,7 +61,7 @@ final class ReviewCommentForm
             throw new ReviewInvalidRequestException("body: drop the \"" + label.group(1) + ":\" label. "
                     + "The title carries the kind, and the body is posted as the user's own words");
         }
-        long words = WORD.matcher(prose).results().count();
+        int words = CommentProse.words(prose).size();
         int wordLimit = nit ? MAX_NIT_WORDS : MAX_WORDS;
         if (words > wordLimit) {
             throw new ReviewInvalidRequestException("body: " + words + " prose words exceeds " + wordLimit
@@ -99,7 +99,7 @@ final class ReviewCommentForm
     /** The first two words of a comment's prose in lower case, or nothing for a comment of fewer words, such as a suggestion block alone. */
     static Optional<String> opening(String body)
     {
-        List<String> words = WORD.matcher(withoutFencedCode(body)).results().limit(2).map(word -> word.group().toLowerCase(Locale.ROOT)).toList();
+        List<String> words = CommentProse.words(withoutFencedCode(body)).stream().limit(2).map(word -> word.toLowerCase(Locale.ROOT)).toList();
         return words.size() < 2 ? Optional.empty() : Optional.of(String.join(" ", words));
     }
 
@@ -113,7 +113,7 @@ final class ReviewCommentForm
     static long proseWords(String body)
     {
         String closed = body.lines().map(String::stripLeading).filter(line -> line.startsWith("```") || line.startsWith("~~~")).count() % 2 == 0 ? body : body + "\n```";
-        return WORD.matcher(withoutFencedCode(closed)).results().count();
+        return CommentProse.words(withoutFencedCode(closed)).size();
     }
 
     /**
@@ -141,24 +141,7 @@ final class ReviewCommentForm
 
     private static String withoutFencedCode(String body, String field)
     {
-        StringBuilder prose = new StringBuilder();
-        String fence = "";
-        for (String line : body.lines().toList()) {
-            String stripped = line.stripLeading();
-            if (fence.isEmpty() && (stripped.startsWith("```") || stripped.startsWith("~~~"))) {
-                fence = stripped.substring(0, 3);
-            }
-            else if (!fence.isEmpty() && stripped.startsWith(fence)) {
-                fence = "";
-            }
-            else if (fence.isEmpty()) {
-                prose.append(line).append('\n');
-            }
-        }
-        if (!fence.isEmpty()) {
-            throw new ReviewInvalidRequestException(field + ": close the code fence before saving the comment");
-        }
-        return prose.toString();
+        return CommentProse.outsideCode(body).orElseThrow(() -> new ReviewInvalidRequestException(field + ": close the code fence before saving the comment"));
     }
 
     private static List<String> sentences(String prose)

@@ -26,11 +26,13 @@ import io.github.shiftinglabs.shifting.agent.core.TaskId;
 import io.github.shiftinglabs.shifting.agent.core.TurnId;
 import io.github.shiftinglabs.shifting.agent.core.store.AgentTurnStore;
 import io.github.shiftinglabs.shifting.agent.core.store.QueuedInputStore;
+import io.github.shiftinglabs.shifting.agent.spi.ReviewReplyForm;
 import io.github.shiftinglabs.shifting.agent.spi.TaskPublicationBridge.IssueRequest;
 import io.github.shiftinglabs.shifting.agent.spi.TaskPublicationBridge.Prepared;
 import io.github.shiftinglabs.shifting.agent.spi.TaskPublicationBridge.PullRequestRequest;
 import io.github.shiftinglabs.shifting.agent.spi.TaskPublicationBridge.ThreadAnswer;
 import io.github.shiftinglabs.shifting.agent.spi.TaskPullRequestEditBridge.Edit;
+import io.github.shiftinglabs.shifting.app.review.CommentWordsService;
 import io.github.shiftinglabs.shifting.app.service.ai.AgentAttribution;
 import io.github.shiftinglabs.shifting.app.service.hosting.HostingIntegrations;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestRead;
@@ -119,13 +121,14 @@ public class TaskPublicationService
     private final PullRequestRefreshService refresh;
     private final TaskTurnWords words;
     private final WorkItemPublicationService workItems;
+    private final CommentWordsService samples;
     private final Striped<Lock> operations = Striped.lock(64);
     // ponytail: never trimmed; each entry is a turn that created an issue, and only its own later requests read it
     private final Set<TurnId> issueTurns = ConcurrentHashMap.newKeySet();
 
     public TaskPublicationService(TaskPullRequestReplacementService replacements, AgentTurnStore turns, QueuedInputStore queue, DevelopmentGitInspector git,
             WorkspaceHostingService hosting, HostingIntegrations integrations, TaskPullRequestOwnership ownership, PullRequestService pullRequests,
-            PullRequestRefreshService refresh, TaskTurnWords words, WorkItemPublicationService workItems)
+            PullRequestRefreshService refresh, TaskTurnWords words, WorkItemPublicationService workItems, CommentWordsService samples)
     {
         this.replacements = requireNonNull(replacements, "replacements is null");
         this.turns = requireNonNull(turns, "turns is null");
@@ -138,6 +141,7 @@ public class TaskPublicationService
         this.refresh = requireNonNull(refresh, "refresh is null");
         this.words = requireNonNull(words, "words is null");
         this.workItems = requireNonNull(workItems, "workItems is null");
+        this.samples = requireNonNull(samples, "samples is null");
     }
 
     /** The open, attended development tasks these actions serve, as pull request replacement does. */
@@ -557,7 +561,8 @@ public class TaskPublicationService
                     text.append("\n  ").append(Optional.ofNullable(comment.actor()).orElse("someone")).append(": ")
                             .append(ellipsize(Optional.ofNullable(comment.body()).orElse("").strip(), COMMENT_CHARACTERS)));
         }
-        return text.toString();
+        List<String> typed = samples.samples(requireTask(id, turnId).workspaceId(), read.route().repository().fullPath(), read.number());
+        return text.append("\n\n").append(ReviewReplyForm.RULES).append(typed.isEmpty() ? "" : "\n").append(ReviewReplyForm.samples(typed)).toString();
     }
 
     /** Replies on and resolves the named threads of the task's pull request, each found by any comment in it among the threads the host has now. */
@@ -575,6 +580,10 @@ public class TaskPublicationService
             checkState(thread != null, "PR #%s has no review thread with comment %s; list the threads again", read.number(), answer.commentId());
             long root = root(thread);
             checkState(named.add(root), "Name each thread once");
+            // A reply the user dictated is theirs to word.
+            answer.body().filter(body -> !words.typed(id, turnId, body)).flatMap(body -> ReviewReplyForm.problem(body, false)).ifPresent(problem -> {
+                throw new IllegalArgumentException("Thread " + answer.commentId() + ": " + problem);
+            });
             boolean resolve = answer.resolve() && !thread.payload().resolved();
             if (answer.body().isPresent() || resolve) {
                 // GitHub takes a reply only on a thread's first comment.

@@ -21,6 +21,7 @@ import io.github.shiftinglabs.shifting.app.agenda.PickSettingsService;
 import io.github.shiftinglabs.shifting.app.agent.IssueDevelopmentService;
 import io.github.shiftinglabs.shifting.app.agent.runtime.LaneAgents;
 import io.github.shiftinglabs.shifting.app.assistant.AssistantSettings;
+import io.github.shiftinglabs.shifting.app.review.CommentWordsService;
 import io.github.shiftinglabs.shifting.app.service.ai.TextOnlyHelper;
 import io.github.shiftinglabs.shifting.app.service.credentials.CredentialService;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestService;
@@ -64,6 +65,7 @@ import java.util.stream.IntStream;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -91,9 +93,10 @@ class TestEventReader
     private final WorkspaceHostingService hosting = mock(WorkspaceHostingService.class);
     private final IssueDevelopmentService issues = mock(IssueDevelopmentService.class);
     private final AgendaStore agendas = mock(AgendaStore.class);
+    private final CommentWordsService words = mock(CommentWordsService.class);
     private final EventReader reader = spy(new EventReader(rows, pullRequests, details, workspaces, hosting, issues, reads, agendas,
             new PickSettingsService(settings, new ObjectMapper(), Clock.fixed(NOW, ZoneOffset.UTC)), new AssistantSettings(settings, new ObjectMapper()), credentials,
-            mock(ModelSettingsService.class),
+            words, mock(ModelSettingsService.class),
             mock(LaneAgents.class), mock(TextOnlyHelper.class), new ObjectMapper(), Clock.fixed(NOW, ZoneOffset.UTC)));
 
     @Test
@@ -207,6 +210,11 @@ class TestEventReader
             assertThat(value.actions()).containsExactly(new EventRead.Action(EventRead.Action.Kind.REPLY, Optional.of("Yes, the same limit.")),
                     new EventRead.Action(EventRead.Action.Kind.REVIEW, Optional.empty()), new EventRead.Action(EventRead.Action.Kind.OPEN, Optional.empty()));
         });
+
+        // A reply nobody would type is not offered.
+        assertThat(reader.parse("{\"happening\": \"riley asks about retries.\", \"why\": \"It is your change.\", \"actions\": [{\"kind\": \"REPLY\", \"text\": \"Done. "
+                + "word ".repeat(20) + "\"}, {\"kind\": \"OPEN\"}]}", "s", T2, NOW)).hasValueSatisfying(value -> assertThat(value.actions())
+                .extracting(EventRead.Action::kind).containsExactly(EventRead.Action.Kind.OPEN));
 
         // Unsure counts as needing the user; an FYI keeps only Open.
         assertThat(reader.parse("{\"happening\": \"riley pushed a fix.\", \"why\": \"Unclear.\"}", "s", T2, NOW))
@@ -354,8 +362,10 @@ class TestEventReader
         when(details.find(1)).thenReturn(Optional.of(asked));
         doReturn("{\"needsYou\": true, \"happening\": \"riley asks whether retries should be capped.\", \"why\": \"riley asks you in your thread.\", "
                 + "\"actions\": [{\"kind\": \"REPLY\", \"text\": \"Yes, cap them at three.\"}]}").when(reader).ask(anyString());
+        when(words.samples(Optional.empty(), theirs.repo(), theirs.number())).thenReturn(ImmutableList.of("static import"));
 
         reader.readNew();
+        verify(reader).ask(contains("typed by hand"));
         ArgumentCaptor<EventRead> saved = ArgumentCaptor.captor();
         verify(reads).save(saved.capture());
         assertThat(saved.getValue().actions()).singleElement().satisfies(action -> {

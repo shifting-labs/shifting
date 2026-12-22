@@ -55,6 +55,7 @@ import io.github.shiftinglabs.shifting.agent.spi.DiscussionContextBridge;
 import io.github.shiftinglabs.shifting.app.agent.runtime.AgentProperties;
 import io.github.shiftinglabs.shifting.app.agent.runtime.LaneAgents;
 import io.github.shiftinglabs.shifting.app.agent.runtime.LaneFixtures;
+import io.github.shiftinglabs.shifting.app.review.CommentWordsService;
 import io.github.shiftinglabs.shifting.app.service.ai.BetterWordsService;
 import io.github.shiftinglabs.shifting.app.service.ai.BetterWordsService.ReplyVoice;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestService;
@@ -117,6 +118,8 @@ import static io.github.shiftinglabs.shifting.app.review.ReviewTestData.openRevi
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -159,6 +162,7 @@ class TestTaskDiscussionAnswers
     private final TaskPullRequestOwnership ownership = mock(TaskPullRequestOwnership.class);
     private final PullRequestService pullRequests = mock(PullRequestService.class);
     private final BetterWordsService writer = mock(BetterWordsService.class);
+    private final CommentWordsService words = mock(CommentWordsService.class);
     private final AgentReviewStore reviews = mock(AgentReviewStore.class);
     private final AgentTurnStore turns = mock(AgentTurnStore.class);
     private boolean hold;
@@ -575,12 +579,13 @@ class TestTaskDiscussionAnswers
                 new DiscussionMessage("m3", DiscussionMessage.Author.USER, "Is it used elsewhere?", NOW, Optional.empty()),
                 new DiscussionMessage("m4", DiscussionMessage.Author.AGENT, "Only in Config.", NOW, Optional.empty()))));
         TaskDiscussion before = rows.get("t1");
-        when(writer.draftReply(anyString(), eq(REPO), eq(Optional.of("w1")), eq(ReplyVoice.AUTHOR))).thenReturn("Good catch, I will rename it.");
+        when(words.samples(eq(Optional.of("w1")), eq(REPO), anyInt())).thenReturn(ImmutableList.of("static import"));
+        when(writer.draftReply(anyString(), anyList(), eq(REPO), eq(Optional.of("w1")), eq(ReplyVoice.AUTHOR))).thenReturn("Good catch, I will rename it.");
 
         assertThat(service.draftReply("w1", TASK.toString(), "t1")).isEqualTo("Good catch, I will rename it.");
 
         ArgumentCaptor<String> context = ArgumentCaptor.forClass(String.class);
-        verify(writer).draftReply(context.capture(), eq(REPO), eq(Optional.of("w1")), eq(ReplyVoice.AUTHOR));
+        verify(writer).draftReply(context.capture(), eq(ImmutableList.of("static import")), eq(REPO), eq(Optional.of("w1")), eq(ReplyVoice.AUTHOR));
         JsonNode json = new ObjectMapper().readTree(context.getValue());
         assertThat(json.path("comment")).isEqualTo(new ObjectMapper().readTree(comment.snapshot()));
         assertThat(json.path("thread").toString()).isEqualTo(
@@ -777,7 +782,7 @@ class TestTaskDiscussionAnswers
         driver.answers.add(VERDICT);
         String reviewThread = service.askReviewComment(REVIEW, KEY, "", ImmutableList.of()).id();
         assertThat(reviewThread).isNotEqualTo(taskThread);
-        when(writer.draftReply(anyString(), eq(REPO), eq(Optional.of("w1")), eq(ReplyVoice.REVIEWER))).thenReturn("+1, close() evicts them.");
+        when(writer.draftReply(anyString(), anyList(), eq(REPO), eq(Optional.of("w1")), eq(ReplyVoice.REVIEWER))).thenReturn("+1, close() evicts them.");
         assertThat(service.draftReviewReply(REVIEW, reviewThread)).isEqualTo("+1, close() evicts them.");
     }
 
@@ -983,13 +988,13 @@ class TestTaskDiscussionAnswers
         assertThat(rows.get(developer).messages()).hasSize(2);
         driver.answers.add(VERDICT);
         String reviewer = service.askReviewComment(REVIEW, KEY, "", ImmutableList.of()).id();
-        when(writer.draftReply(anyString(), eq(REPO), eq(Optional.of("w1")), any())).thenReturn("Good catch.");
+        when(writer.draftReply(anyString(), anyList(), eq(REPO), eq(Optional.of("w1")), any())).thenReturn("Good catch.");
 
         service.draftReviewReply(REVIEW, reviewer);
         service.draftReply("w1", TASK.toString(), developer);
 
         ArgumentCaptor<String> contexts = ArgumentCaptor.forClass(String.class);
-        verify(writer, times(2)).draftReply(contexts.capture(), eq(REPO), eq(Optional.of("w1")), any());
+        verify(writer, times(2)).draftReply(contexts.capture(), anyList(), eq(REPO), eq(Optional.of("w1")), any());
         assertThat(contexts.getAllValues()).allSatisfy(context -> assertThat(context)
                 .contains("{\"from\":\"you\",\"text\":\"Is bob right?\"}", "{\"from\":\"dev agent\",\"text\":\"It hides its effect.\"}", "{\"from\":\"reviewer\",\"text\":")
                 .doesNotContain(DiscussionPrompt.SUMMARY_REQUEST));
@@ -1096,7 +1101,7 @@ class TestTaskDiscussionAnswers
                 Path.of("/tmp/shifting-discussion-codex"), "claude", Path.of("/tmp/shifting-discussion-claude")), resources,
                 LaneFixtures.lane(AgentLaneId.CLAUDE_CLI, driver.agent));
         return new TaskDiscussionService(store, tasks, agents, logStore, turns, Clock.fixed(NOW, ZoneOffset.UTC), ownership, pullRequests,
-                new ReviewCommentReader(mock(PullRequestStore.class), details), writer, reviews,
+                new ReviewCommentReader(mock(PullRequestStore.class), details), writer, words, reviews,
                 new TalkShares(copies, agents, mock(ModelSettingsService.class), Clock.fixed(NOW, ZoneOffset.UTC)), executor);
     }
 

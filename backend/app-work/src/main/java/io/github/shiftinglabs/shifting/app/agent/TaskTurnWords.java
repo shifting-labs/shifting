@@ -31,6 +31,7 @@ import org.springframework.stereotype.Component;
 import java.util.EnumSet;
 import java.util.Optional;
 import java.util.function.Predicate;
+import java.util.stream.Stream;
 
 import static java.util.Objects.requireNonNull;
 
@@ -78,13 +79,20 @@ public class TaskTurnWords
                 || turn.orElseThrow().idempotencyKey().startsWith(AgentTurn.ASSISTANT_CONTINUATION_PREFIX) || wrapsItem(taskId, turnId)) {
             return Optional.empty();
         }
-        String said = words.orElseThrow();
+        return words.filter(said -> messages(taskId, turnId).anyMatch(message -> request.test(message) && UserWords.unsaid(message, said).isEmpty()));
+    }
+
+    /** Whether the text is part of a message the user sent in that turn, as a reply they dictated is. */
+    public boolean typed(TaskId taskId, TurnId turnId, String text)
+    {
+        return messages(taskId, turnId).anyMatch(message -> UserWords.inMessage(message, text));
+    }
+
+    private Stream<String> messages(TaskId taskId, TurnId turnId)
+    {
         return logs.readMarked(taskId, EnumSet.of(LogMark.USER)).stream()
-                .filter(event -> event.turnId().filter(turnId::equals).isPresent() && event.source().equals(AgentEventSource.root())
-                        && event.payload() instanceof AgentEventPayload.UserMessage message && request.test(message.words())
-                        && UserWords.unsaid(message.words(), said).isEmpty())
-                .findAny()
-                .map(_ -> said);
+                .filter(event -> event.turnId().filter(turnId::equals).isPresent() && event.source().equals(AgentEventSource.root()))
+                .flatMap(event -> event.payload() instanceof AgentEventPayload.UserMessage message ? Stream.of(message.words()) : Stream.empty());
     }
 
     // The first message of a task started from an issue, a ticket or a pull request carries their titles and bodies beside any words of the user's.

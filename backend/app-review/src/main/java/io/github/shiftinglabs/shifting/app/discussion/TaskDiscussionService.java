@@ -36,6 +36,7 @@ import io.github.shiftinglabs.shifting.agent.spi.AgentSessionRef;
 import io.github.shiftinglabs.shifting.agent.spi.AgentUnavailableException;
 import io.github.shiftinglabs.shifting.agent.spi.DiscussionContextBridge;
 import io.github.shiftinglabs.shifting.app.agent.runtime.LaneAgents;
+import io.github.shiftinglabs.shifting.app.review.CommentWordsService;
 import io.github.shiftinglabs.shifting.app.service.ai.BetterWordsService;
 import io.github.shiftinglabs.shifting.app.service.ai.BetterWordsService.ReplyVoice;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestService;
@@ -126,6 +127,7 @@ public class TaskDiscussionService
     private final PullRequestService pullRequests;
     private final ReviewCommentReader comments;
     private final BetterWordsService writer;
+    private final CommentWordsService words;
     private final AgentReviewStore reviews;
     private final TalkShares shares;
     // One slot per task holds the ids of the discussions its one read-only session is answering. In
@@ -146,10 +148,11 @@ public class TaskDiscussionService
             PullRequestService pullRequests,
             ReviewCommentReader comments,
             BetterWordsService writer,
+            CommentWordsService words,
             AgentReviewStore reviews,
             TalkShares shares)
     {
-        this(store, tasks, agents, logStore, turns, clock, ownership, pullRequests, comments, writer, reviews, shares, Executors.newVirtualThreadPerTaskExecutor());
+        this(store, tasks, agents, logStore, turns, clock, ownership, pullRequests, comments, writer, words, reviews, shares, Executors.newVirtualThreadPerTaskExecutor());
     }
 
     /** Lets a test run the answer on the calling thread rather than waiting on a virtual one. */
@@ -164,6 +167,7 @@ public class TaskDiscussionService
             PullRequestService pullRequests,
             ReviewCommentReader comments,
             BetterWordsService writer,
+            CommentWordsService words,
             AgentReviewStore reviews,
             TalkShares shares,
             Executor answers)
@@ -179,6 +183,7 @@ public class TaskDiscussionService
         this.pullRequests = requireNonNull(pullRequests, "pullRequests is null");
         this.comments = requireNonNull(comments, "comments is null");
         this.writer = requireNonNull(writer, "writer is null");
+        this.words = requireNonNull(words, "words is null");
         this.reviews = requireNonNull(reviews, "reviews is null");
         this.shares = requireNonNull(shares, "shares is null");
     }
@@ -480,7 +485,8 @@ public class TaskDiscussionService
         if (said.stream().noneMatch(each -> each.message().author() == DiscussionMessage.Author.AGENT)) {
             throw new AgentConflictException("Ask the agent before drafting a reply");
         }
-        String reply = writer.draftReply(replyContext(comment, said), comment.repo(), task.workspaceId(), voice);
+        String reply = writer.draftReply(replyContext(comment, said), words.samples(task.workspaceId(), comment.repo(), comment.number()),
+                comment.repo(), task.workspaceId(), voice);
         if (thread.replyDraftError().isPresent()) {
             store.find(thread.id()).ifPresent(current -> store.update(current.withReplyDraft(Optional.empty(), Optional.empty(), clock.instant())));
         }

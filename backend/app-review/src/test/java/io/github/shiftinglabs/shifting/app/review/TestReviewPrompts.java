@@ -260,7 +260,8 @@ class TestReviewPrompts
         assertThat(ReviewPrompts.INSTRUCTION).contains("Write the comment the user would type", "`Nit:`, `Suggestion:` or `Question:` label",
                 "Aim for 15 prose words or fewer", "at most 40 prose words and four sentences", "nit's body at most 20 words and two", "which is never\n   posted");
         assertThat(ReviewPrompts.INSTRUCTION).doesNotContain("A hedged request", "120 prose words");
-        assertThat(ReviewPrompts.INSTRUCTION).contains("changes code, show the expected code as the shared expected-code rule");
+        assertThat(ReviewPrompts.INSTRUCTION).contains("changes code, configuration, a test or documentation text, show the result",
+                "```suggestion block holding the complete replacement", "keeps any `Nit:`, `Suggestion:` or `Question:` prefix");
     }
 
     private static ReviewRun run(ReviewStep.Kind kind)

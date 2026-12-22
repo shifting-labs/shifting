@@ -99,6 +99,18 @@ class TestDevelopmentResultTool
     }
 
     @Test
+    void aLongReviewReplyIsSentBackButAStoredOneStillReads()
+            throws Exception
+    {
+        DevelopmentResultBridge reviewFix = new DevelopmentResultBridge("turn-1", bridge.instruction(), true, Optional.empty());
+        String report = "{\"readyForDelivery\":true,\"reviewReplies\":[{\"commentId\":42,\"body\":\"" + "word ".repeat(30) + "\",\"fixed\":true}]}";
+        assertThatThrownBy(() -> DevelopmentResultTool.parse(json.readTree(report), reviewFix))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("comment 42").hasMessageContaining("30 words");
+        assertThat(DevelopmentResultTool.readReceipt("{\"turnId\":\"turn-1\",\"report\":" + report + "}", "turn-1")).isPresent();
+    }
+
+    @Test
     void reportsCannotSetDeliveryPolicy()
             throws Exception
     {

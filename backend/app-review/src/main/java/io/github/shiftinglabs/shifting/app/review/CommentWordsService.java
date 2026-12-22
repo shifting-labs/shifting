@@ -59,7 +59,8 @@ public class CommentWordsService
         return betterWords.choices(comment, samples(workspaceId, repository, number), repository, workspaceId);
     }
 
-    private List<String> samples(Optional<String> workspaceId, String repository, int number)
+    /** Comments the user typed by hand on the pull request's repository, to show how they write; none when they cannot be read. */
+    public List<String> samples(Optional<String> workspaceId, String repository, int number)
     {
         try {
             PullRequestRead route = pullRequests.prepareRead(workspaceId.orElse(null), repository, number);

@@ -227,6 +227,7 @@ public final class TaskToolCatalog
             "body", JIRA_BODY), "ticket", "body"));
     private static final String THREADS_DESCRIPTION = "Without threads, list the open review threads on this task's pull request; with threads, reply to, resolve, "
             + "or both, up to " + TaskPublicationBridge.MAXIMUM_THREADS + " of them by commentId as the user. "
+            + "List them before you reply: the list ends with how to word a reply, and a long one is refused. "
             + "Writes run at once on the user's own open pull request or on the user's own words in this turn, else wait for an in-app Allow once / Deny approval; "
             + "root agent only";
     private static final Set<String> THREAD_FIELDS = ImmutableSet.of("commentId", "body", "resolve");

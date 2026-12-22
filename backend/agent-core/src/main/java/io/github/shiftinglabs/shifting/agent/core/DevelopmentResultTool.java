@@ -25,6 +25,7 @@ import com.google.common.collect.ImmutableSet;
 import io.github.shiftinglabs.shifting.agent.spi.DevelopmentQuestion;
 import io.github.shiftinglabs.shifting.agent.spi.DevelopmentResultBridge;
 import io.github.shiftinglabs.shifting.agent.spi.DevelopmentResultReport;
+import io.github.shiftinglabs.shifting.agent.spi.ReviewReplyForm;
 import io.github.shiftinglabs.shifting.agent.spi.ReviewThreadReply;
 import io.github.shiftinglabs.shifting.agent.spi.ToolSchemas;
 
@@ -141,6 +142,9 @@ public final class DevelopmentResultTool
     private static void checkAllowed(DevelopmentResultBridge bridge, DevelopmentResultReport report)
     {
         checkArgument(bridge.reviewRepliesAllowed() || report.reviewReplies().isEmpty(), "reviewReplies are only accepted while Auto-Review fix is on");
+        report.reviewReplies().forEach(reply -> ReviewReplyForm.problem(reply.body(), reply.fixed()).ifPresent(problem -> {
+            throw new IllegalArgumentException("reviewReplies for comment " + reply.commentId() + ": " + problem);
+        }));
     }
 
     private static List<ReviewThreadReply> replies(JsonNode value)

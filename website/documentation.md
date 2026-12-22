@@ -1811,7 +1811,8 @@ done and red when one needs you. Click it to see how each step stands:
 - **Auto-CI fix:** reruns flaky jobs, repairs failures the PR caused, and marks
   the PR ready once checks pass.
 - **Auto-Review fix:** answers review comments and pushes fixes, at most three
-  rounds per thread. Its replies wait 25 minutes before they post: one alert
+  rounds per thread. Replies are short and worded like the comments you type
+  yourself, often just “done”. They wait 25 minutes before they post: one alert
   says they are ready to check, and a second counts down the last five minutes.
   Choose **Post now** or **Don’t post** on the card to end the wait.
 - **Auto-merge:** merges after the delay in **Settings → Agents → Workflow**,
@@ -1871,7 +1872,8 @@ The agent can reply to and resolve review threads on its PR. It reads the open
 threads from GitHub first. On your own open PR it posts at once. On someone
 else's PR it posts at once when your message says reply or resolve; otherwise a
 **Reply on task pull request** card shows every reply and asks first. Words that
-ask only for replies don't resolve threads.
+ask only for replies don't resolve threads. A long reply goes back to the agent
+to be shortened, unless you dictated it.
 
 The task's agent can look up current PR titles and descriptions, search open or
 merged PRs, and find merged PRs containing a commit. These reads use the

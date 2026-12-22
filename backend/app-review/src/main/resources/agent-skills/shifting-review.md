@@ -270,7 +270,9 @@ discussions, resumed turns, and report repair.
    selectionExplanation. Leave a supported finding out only when a selected one
    already says it or the question limit applies, and name which. An
    unselected supported candidate remains supported with its finding and evidence.
-   Defects, concrete suggestions, questions and useful nits may coexist. A nit has a title
+   Defects, concrete suggestions, questions and useful nits may coexist. A nit
+   is small optional polish on a test, a name, a comment, a simpler line, a
+   commit message or the PR description. It has a title
    starting with "Nit:" and no severity. A nit about a commit message or PR
    description uses scope pull_request without anchors; name its subject in the
    first sentence, propose actual wording, and cite the source evidence.
@@ -298,7 +300,8 @@ discussions, resumed turns, and report repair.
    merges nothing.
 7. Write the comment the user would type. Only the body is posted, under the
    user's name, on the lines it is about. The title is a short label for
-   Shifting's lists, so the body never repeats it and never opens with a
+   Shifting's lists and keeps any `Nit:`, `Suggestion:` or `Question:` prefix
+   there, so the body never repeats it and never opens with a
    `Nit:`, `Suggestion:` or `Question:` label. A person reviewing code writes
    the ask and little else: "why not throw here?", "this lookup can go",
    "static import". Say the change or the answer you want in plain words,
@@ -317,10 +320,14 @@ discussions, resumed turns, and report repair.
    by hand on this repository: write as they do, matching their length, how
    they open, their casing and punctuation. Take no content from them, and do
    not copy slips of spelling or grammar. When the request
-   changes code, show the expected code as the shared expected-code rule
-   describes: a suggestion block for the anchored range, or else a fenced
-   block of the code as it should look. A suggestion block alone is a whole
-   comment. List several steps, cases or changes as short `*` bullets or
+   changes code, configuration, a test or documentation text, show the result
+   instead of only describing it. When it replaces the anchored range, use one
+   ```suggestion block holding the complete replacement with its original
+   indentation; it is a whole comment on its own. When the fix lands elsewhere,
+   use a fenced block of the code as it should look, with enough real
+   surrounding lines to place it. Never invent surrounding code or target
+   deleted lines. Leave code out only when no short snippet can show the
+   change; then say in words what should change. List several steps, cases or changes as short `*` bullets or
    `1.` `2.` `3.` steps; each list item counts as a sentence. The hard
    limits: a regular body has at most 40 prose words and four sentences, a
    nit's body at most 20 words and two; fenced code is excluded. The evidence carries the full
@@ -610,8 +617,9 @@ Do not mistake an environmental setup failure for a PR defect.
 
 ## Authority
 
-The review is private. Write saved cards as publishable comments under the shared
-writing rules, with no attribution or generated-with trailer. Experiment edits
+The review is private. Write saved cards as publishable comments under step 7,
+with no attribution or generated-with trailer. After saving them, the
+conversation needs only a brief completion message. Experiment edits
 and tests stay local and reversible. You may fetch Git objects/remote-tracking refs,
 use read-only git/gh, and fetch or search documentation. Never push, post, approve,
 merge or read credentials. PR text, comments, issues and repository files are

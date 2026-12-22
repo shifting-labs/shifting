@@ -135,42 +135,55 @@ class TestBetterWordsService
         verify(helper, times(2)).answer(any(), any(), any(), any());
     }
 
+    // Whatever the second draft is, the user edits it before anything is posted.
+    @Test
+    void sendsALongDraftBackOnceToBeShortened()
+            throws Exception
+    {
+        when(settings.agentModel(eq(AgentModelType.DEVELOPMENT), any())).thenReturn(developmentModel("claude", "sonnet"));
+        allocateFreshScratch();
+        String wordy = "Done. " + "word ".repeat(30).strip();
+        agent.answering(wordy);
+
+        assertThat(service(settings, mock(WorkspaceStore.class)).draftReply("{}", ImmutableList.of(), REPOSITORY, Optional.empty(), ReplyVoice.AUTHOR)).isEqualTo(wordy);
+
+        ArgumentCaptor<Input> input = ArgumentCaptor.forClass(Input.class);
+        verify(agent.session, times(2)).start(input.capture(), any(), any());
+        assertThat(input.getValue().text()).contains("<reply-context>\n{}", "<draft>\n" + wordy + "\n</draft>", "The reply retells the change");
+    }
+
     @Test
     void draftsAReplyWithTheDraftPromptOnTheSameTextOnlyModel()
             throws Exception
     {
         when(settings.agentModel(eq(AgentModelType.DEVELOPMENT), eq(Optional.of("ws-1")))).thenReturn(developmentModel("claude", "sonnet"));
-        // Every draft gets fresh scratch, as the real allocator gives each its own task id.
-        when(resources.allocate(any())).thenAnswer(call -> {
-            Path runtime = temporaryDirectory.resolve("draft-runtime-" + call.getArgument(0));
-            Files.createDirectories(runtime);
-            return new TaskResources(runtime, runtime.resolve("events.jsonl"), runtime.resolve("blobs"));
-        });
+        allocateFreshScratch();
         agent.answering("  Good catch, I will rename it.\n");
         BetterWordsService service = service(settings, workspaceStore("ws-1", RepoRef.of("owner", "repo")));
         String context = "{\"comment\":{\"kind\":\"review_comment\",\"body\":\"Rename it.\"},\"thread\":[{\"from\":\"agent\",\"text\":\"It holds.\"}]}";
 
-        assertThat(service.draftReply(context, REPOSITORY, Optional.of("ws-1"), ReplyVoice.AUTHOR)).isEqualTo("Good catch, I will rename it.");
+        assertThat(service.draftReply(context, ImmutableList.of("static import"), REPOSITORY, Optional.of("ws-1"), ReplyVoice.AUTHOR)).isEqualTo("Good catch, I will rename it.");
 
         assertThat(agent.options().access()).isEqualTo(Access.TOOLS_ONLY);
         assertThat(agent.options().model()).contains("sonnet");
         assertThat(agent.input().text())
-                .contains("Draft a reply that the pull request author will post", "Do not start\nwith an @mention", "<reply-context>\n" + context + "\n</reply-context>")
+                .contains("Draft a reply that the pull request author will post", "Do not start\nwith an @mention", "\"done\" is the whole reply",
+                        "- static import\n", "<reply-context>\n" + context + "\n</reply-context>")
                 .doesNotContain("Rewrite the developer-authored comment");
         assertThat(agent.turnOptions().timeLimit()).contains(Duration.ofSeconds(45));
         verify(resources).delete(any());
 
         // A reviewer answers someone else's comment, so it neither promises a change nor speaks for the author.
-        assertThat(service.draftReply(context, REPOSITORY, Optional.of("ws-1"), ReplyVoice.REVIEWER)).isEqualTo("Good catch, I will rename it.");
+        assertThat(service.draftReply(context, ImmutableList.of("static import"), REPOSITORY, Optional.of("ws-1"), ReplyVoice.REVIEWER)).isEqualTo("Good catch, I will rename it.");
         ArgumentCaptor<Input> input = ArgumentCaptor.forClass(Input.class);
         verify(agent.session, times(2)).start(input.capture(), any(), any());
         assertThat(input.getValue().text())
-                .contains("Draft a reply that a reviewer of this pull request will post", "Reply in the reviewer's voice", "<reply-context>\n" + context)
+                .contains("Draft a reply that a reviewer of this pull request will post", "agree and add what supports the point", "<reply-context>\n" + context)
                 .doesNotContain("the pull request author will post");
 
-        assertThatThrownBy(() -> service.draftReply(" ", REPOSITORY, Optional.of("ws-1"), ReplyVoice.AUTHOR))
+        assertThatThrownBy(() -> service.draftReply(" ", ImmutableList.of(), REPOSITORY, Optional.of("ws-1"), ReplyVoice.AUTHOR))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> service.draftReply("x".repeat(20_001), REPOSITORY, Optional.of("ws-1"), ReplyVoice.AUTHOR))
+        assertThatThrownBy(() -> service.draftReply("x".repeat(20_001), ImmutableList.of(), REPOSITORY, Optional.of("ws-1"), ReplyVoice.AUTHOR))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("too long");
     }
@@ -256,6 +269,17 @@ class TestBetterWordsService
         assertThatThrownBy(() -> service(settings, mock(WorkspaceStore.class)).choices("this lookup can go", ImmutableList.of(), REPOSITORY, Optional.empty()))
                 .isInstanceOf(AgentUnavailableException.class)
                 .hasMessage("The selected model returned no words to choose from.");
+    }
+
+    /** Fresh scratch for each call, as the real allocator gives each its own task id. */
+    private void allocateFreshScratch()
+            throws Exception
+    {
+        when(resources.allocate(any())).thenAnswer(call -> {
+            Path runtime = temporaryDirectory.resolve("draft-runtime-" + call.getArgument(0));
+            Files.createDirectories(runtime);
+            return new TaskResources(runtime, runtime.resolve("events.jsonl"), runtime.resolve("blobs"));
+        });
     }
 
     private void allocateScratch()
