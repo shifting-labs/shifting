@@ -316,7 +316,7 @@ class TestAgentRuleService
         suggest("rule-1", 109, 1, AGREED);
         assertThat(rules.activatable()).singleElement().satisfies(offer -> {
             assertThat(offer.rule().id()).isEqualTo("rule-1");
-            assertThat(offer.asWritten()).isEqualTo(9);
+            assertThat(offer.agreed()).isEqualTo(9);
             assertThat(offer.answered()).isEqualTo(10);
             assertThat(offer.latest()).isEqualTo(SAVED.plusSeconds(110));
         });
@@ -333,12 +333,42 @@ class TestAgentRuleService
     }
 
     @Test
+    void aRuleThatOnlyActsIsOfferedActivationFromWhatItWatchedAndAMergeOnlyAfterTenInARow()
+    {
+        AgentRuleService rules = service(SAVED);
+        String fix = BuiltInRules.HAND_OFF_CHORES;
+        String merge = BuiltInRules.MERGE_WHEN_READY;
+        answer(fix, 0, 1, DISAGREED);
+        answer(fix, 1, 8, AGREED);
+        answer(merge, 0, 1, DISAGREED);
+        answer(merge, 1, 9, AGREED);
+        assertThat(rules.activatable()).isEmpty();
+
+        answer(fix, 9, 1, AGREED);
+        assertThat(rules.activatable()).singleElement().satisfies(offer -> {
+            assertThat(offer.rule().id()).isEqualTo(fix);
+            assertThat(offer.agreed()).isEqualTo(9);
+            assertThat(offer.answered()).isEqualTo(10);
+        });
+        answer(merge, 10, 1, AGREED);
+        assertThat(rules.activatable()).extracting(offer -> offer.rule().id()).containsExactlyInAnyOrder(fix, merge);
+
+        // Not now keeps it watching, and an active rule has nothing left to ask.
+        AgentRuleService later = service(SAVED.plusSeconds(3600));
+        later.keepObserving(fix);
+        assertThat(later.activatable()).extracting(offer -> offer.rule().id()).containsExactly(merge);
+        later.activate(merge, later.list().stream().filter(rule -> rule.id().equals(merge)).findFirst().orElseThrow().version());
+        assertThat(later.activatable()).isEmpty();
+    }
+
+    @Test
     void aRuleWhoseWorkCannotBeSuggestedYetKeepsObserving()
     {
         AgentRuleService rules = service(SAVED);
         String id = rules.add(STORAGE_REVIEW.replace("does: review", "does: task")).getFirst().id();
         answer(id, 0, 10, AGREED);
         assertThat(rules.movable()).isEmpty();
+        assertThat(rules.activatable()).isEmpty();
     }
 
     @Test

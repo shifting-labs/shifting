@@ -1137,21 +1137,24 @@ function RepliesCard({ notice, onOpen, onClear }: NoticeCardProps) {
 }
 
 /**
- * A rule whose record lets it do more: from Watch, move it up to Suggest or keep it watching for now; from Suggest, review and activate
- * it in Settings, where the click that authorizes it stays, or not now.
+ * A rule whose record lets it do more: from Watch, move it up to Suggest or keep it watching for now; from Suggest, or from Watch for a rule
+ * that only acts, review and activate it in Settings, where the click that authorizes it stays, or not now.
  */
 function RuleCard({ notice, onClear }: NoticeCardProps) {
   const home = useHoldScope() !== null;
-  // `rule:<id>` asks to move up to Suggest, and `rule:<id>:activate` to activate.
+  // `rule:<id>` asks to move up to Suggest, `rule:<id>:activate` to activate, and `rule:<id>:act` to activate one that has no Suggest.
   const [rule, step] = notice.taskId.slice(RULE_NOTICE.length).split(':');
   const answer = (choose: (id: string) => Promise<unknown>) => async () => { await choose(rule); onClear(); };
-  if (step === 'activate') {
+  if (step === 'activate' || step === 'act') {
     // The notice asks, "Used as written 9 of 10 times. Activate it?"; the record is the evidence, the question is the card.
     const used = notice.message.replace(/\s*Activate it\?\s*$/, '');
+    const watched = step === 'act';
+    const where = watched ? 'Rule · Watching' : 'Rule · Suggesting';
     const review = async () => { window.location.hash = `${settingsRoute('rules')}?activate=${encodeURIComponent(rule)}`; };
     return (
-      <CardRow strip="decide" id={notice.id} verdict={`${notice.title} is ready to activate.`} source="Rule · Suggesting"
-        request={moveUp(notice, 'Rule · Suggesting', `${notice.title} is ready to activate.`, <MoveUp record={used} from="Suggest" to="Act" about={RULE_LEVELS} />)}
+      <CardRow strip="decide" id={notice.id} verdict={`${notice.title} is ready to activate.`} source={where}
+        request={moveUp(notice, where, `${notice.title} is ready to activate.`,
+          <MoveUp record={used} from={watched ? 'Watch' : 'Suggest'} to="Act" about={watched ? { ...RULE_LEVELS, Suggest: 'This rule has no such step' } : RULE_LEVELS} />)}
         state={<StatePill text={noticeLabel(notice)} tone="accent" />}
         actions={<ActionBar primary={{ id: 'activate', label: 'Review and activate', icon: CircleArrowUp, run: review }}
           secondary={[{ id: 'keep', label: 'Not now', run: answer(id => window.bridge.keepAgentRuleObserving(id)) }]} />}>

@@ -65,6 +65,7 @@ import io.github.shiftinglabs.shifting.app.service.epic.EpicNextWork;
 import io.github.shiftinglabs.shifting.app.service.rules.AgentRule;
 import io.github.shiftinglabs.shifting.app.service.rules.AgentRuleService;
 import io.github.shiftinglabs.shifting.app.service.rules.InMemoryRuleRunStore;
+import io.github.shiftinglabs.shifting.app.service.rules.RuleDefinition;
 import io.github.shiftinglabs.shifting.app.workspace.TaskPullRequestOwnership;
 import io.github.shiftinglabs.shifting.core.ci.CiAutofixRun;
 import io.github.shiftinglabs.shifting.core.ci.CiAutofixRunId;
@@ -214,6 +215,22 @@ class TestAppNoticeService
             assertThat(notice.title()).isEqualTo("Review PRs that need me");
             assertThat(notice.message()).isEqualTo("Used as written 10 of 10 times. Activate it?");
             assertThat(notice.occurredAt()).isEqualTo(NOW.plusSeconds(20));
+        });
+    }
+
+    @Test
+    void asksToActivateARuleThatOnlyActsFromWhatItWatched()
+    {
+        show(task);
+        String id = rules.list().stream().filter(rule -> rule.rule().action() == RuleDefinition.Action.FIX).findFirst().orElseThrow().id();
+        for (int i = 1; i <= 10; i++) {
+            ruleRuns.save(RuleRun.observed(id, "pr:" + i + ":chore:failing:0", "acme/warehouse#" + i, "Change " + i, NOW.plusSeconds(i))
+                    .decide(i == 4 ? RuleRun.Verdict.DISAGREED : RuleRun.Verdict.AGREED));
+        }
+
+        assertThat(service.alerts()).singleElement().satisfies(notice -> {
+            assertThat(notice.taskId()).isEqualTo("rule:" + id + ":act");
+            assertThat(notice.message()).isEqualTo("Agreed 9 of 10 times. Activate it?");
         });
     }
 

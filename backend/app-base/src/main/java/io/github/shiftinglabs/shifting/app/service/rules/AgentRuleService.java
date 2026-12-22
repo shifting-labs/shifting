@@ -17,6 +17,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.Sets;
 import io.github.shiftinglabs.shifting.agent.spi.ProviderApprovalScope;
 import io.github.shiftinglabs.shifting.core.domain.RuleAuthorization;
 import io.github.shiftinglabs.shifting.core.domain.RuleRun;
@@ -29,6 +30,7 @@ import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.UnaryOperator;
@@ -45,10 +47,13 @@ public class AgentRuleService
     private static final String SETTINGS_KEY = "agent.rules";
     private static final TypeReference<List<AgentRule>> RULE_LIST = new TypeReference<>() {};
     private static final int MAXIMUM_RULES = 50;
-    // A rule may move up from Observe once the user answered this many of its runs and agreed with this share of them; a review rule in
-    // Suggest is offered activation on the same counts of its suggestions, used as written.
+    // A rule may move up from Observe once the user answered this many of its runs and agreed with this share of them; activation is offered
+    // on the same counts, of a review rule's suggestions used as written or of what a rule that only acts watched the user do.
     static final int MOVE_UP_RUNS = 10;
     static final int MOVE_UP_PERCENT = 80;
+    /** The jobs a rule does by itself once activated. An issue rule's work only commits on this Mac, and nothing activates it yet. */
+    private static final Set<RuleDefinition.Action> ACTIVATED = Sets.immutableEnumSet(RuleDefinition.Action.ALLOW, RuleDefinition.Action.MERGE,
+            RuleDefinition.Action.REVIEW, RuleDefinition.Action.FIX, RuleDefinition.Action.CHECK);
 
     private final AppSettingsStore store;
     private final RuleRunStore runs;
@@ -93,28 +98,34 @@ public class AgentRuleService
     }
 
     /**
-     * A review rule in Suggest whose suggestions the user used as written often enough to be asked whether to activate it: the counts since
-     * it last moved or the user last said Not now, and when the latest of those suggestions happened.
+     * A rule the user agreed with often enough to be asked whether to activate it: the counts since it last moved or the user last said Not
+     * now, and when the latest of those runs happened.
      */
-    public record ActivationOffer(AgentRuleView rule, int asWritten, int answered, Instant latest) {}
+    public record ActivationOffer(AgentRuleView rule, int agreed, int answered, Instant latest) {}
 
-    /** The rules whose suggestions earned the question, which the Assistant asks; activating stays the user's click in Settings. */
+    /** The rules whose record earned the question, which the Assistant asks; activating stays the user's click in Settings. */
     public synchronized List<ActivationOffer> activatable()
     {
         ImmutableList.Builder<ActivationOffer> offers = ImmutableList.builder();
         for (AgentRule rule : saved()) {
-            // An issue rule's work only commits on this Mac, and nothing activates it yet.
-            if (rule.mode() != AgentRule.Mode.SUGGEST || rule.paused() || RuleText.parse(rule.text()).action() != RuleDefinition.Action.REVIEW) {
+            RuleDefinition definition = RuleText.parse(rule.text());
+            // A review earns it by its suggestions; a rule that only acts has no Suggest, so by what the user did while it watched.
+            AgentRule.Mode from = definition.suggests() ? AgentRule.Mode.SUGGEST : AgentRule.Mode.OBSERVE;
+            if (rule.mode() != from || rule.paused() || !ACTIVATED.contains(definition.action())) {
                 continue;
             }
             List<RuleRun> record = record(rule);
             List<RuleRun> answered = record.stream()
-                    .filter(run -> run.suggestion() && run.verdict() != RuleRun.Verdict.PENDING)
+                    .filter(run -> run.suggestion() == definition.suggests() && run.authorization().isEmpty() && run.verdict() != RuleRun.Verdict.PENDING)
                     .filter(run -> rule.keptObserving().map(run.occurredAt()::isAfter).orElse(true))
                     .collect(toImmutableList());
-            int asWritten = (int) answered.stream().filter(run -> run.verdict() == RuleRun.Verdict.AGREED).count();
-            if (answered.size() >= MOVE_UP_RUNS && asWritten * 100 >= MOVE_UP_PERCENT * answered.size()) {
-                offers.add(new ActivationOffer(AgentRuleView.of(rule, record), asWritten, answered.size(),
+            int agreed = (int) answered.stream().filter(run -> run.verdict() == RuleRun.Verdict.AGREED).count();
+            // A merge cannot be taken back, so its last runs must all agree.
+            boolean earned = definition.action() == RuleDefinition.Action.MERGE
+                    ? answered.stream().limit(MOVE_UP_RUNS).allMatch(run -> run.verdict() == RuleRun.Verdict.AGREED)
+                    : agreed * 100 >= MOVE_UP_PERCENT * answered.size();
+            if (answered.size() >= MOVE_UP_RUNS && earned) {
+                offers.add(new ActivationOffer(AgentRuleView.of(rule, record), agreed, answered.size(),
                         answered.stream().map(RuleRun::occurredAt).max(Comparator.naturalOrder()).orElseThrow()));
             }
         }
@@ -133,10 +144,7 @@ public class AgentRuleService
     {
         AgentRule current = rule(id);
         checkArgument(current.version() == expectedVersion, "The rule changed; review its current scope before activating it");
-        RuleDefinition definition = RuleText.parse(current.text());
-        checkArgument(definition.action() == RuleDefinition.Action.ALLOW || definition.action() == RuleDefinition.Action.MERGE
-                || definition.action() == RuleDefinition.Action.REVIEW || definition.action() == RuleDefinition.Action.FIX || definition.action() == RuleDefinition.Action.CHECK,
-                "This rule's action cannot be activated yet");
+        checkArgument(ACTIVATED.contains(RuleText.parse(current.text()).action()), "This rule's action cannot be activated yet");
         return replace(id, rule -> new AgentRule(id, rule.text(), AgentRule.Mode.AUTO, false, rule.recordSince(), rule.keptObserving(), rule.version() + 1));
     }
 

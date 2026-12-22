@@ -1848,7 +1848,9 @@ uncertain remote outcomes are reconciled instead of blindly repeated.
 Activated Rules use the existing approval, private-review, and checked-merge
 services. A rule revision is explicit prior authority; observation history never
 grants it. A review rule in Suggest whose suggestions since its last move or Not
-now reach 10 answered, 80% used as written, raises a passive question; its card
+now reach 10 answered, 80% used as written, raises a passive question. A rule
+that only acts has no Suggest, so what it watched counts the same way; a merge
+cannot be taken back, so its last 10 runs must all agree. The question's card
 only opens the rule's Activate dialog in Settings, where the user's click
 authorizes the revision shown. The Rules page sets every level from one drop-down
 per rule, offering only the levels its action reaches: Off pauses the rule where it

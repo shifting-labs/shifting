@@ -2140,9 +2140,12 @@ A rule acts only once you activate it, and its row then shows **Act**. A good
 observational record never grants permission on its own.
 
 When a review rule in Suggest has 10 answered suggestions and you used at least
-8 in 10 as written, the Assistant asks whether to activate it. **Review and
-activate** opens the rule's Activate dialog in Settings; nothing changes until
-you choose **Activate rule** there. **Not now** asks again after 10 more.
+8 in 10 as written, the Assistant asks whether to activate it. A rule that has no
+Suggest, such as **Hand off chores**, earns the same question from **Watch**,
+once you did what it would have done in 8 of 10 runs. A merge can't be undone, so
+**Merge when ready** asks only after 10 in a row. **Review and activate** opens
+the rule's Activate dialog in Settings; nothing changes until you choose
+**Activate rule** there. **Not now** asks again after 10 more.
 
 1. Save and check a rule, then choose **Act** in its drop-down.
 2. Review its event, repositories and other scope, instructions, and the action

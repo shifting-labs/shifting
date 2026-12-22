@@ -483,6 +483,18 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
         card.dispose();
       }
     }],
+    ['says a rule that only acts would go from watching to acting', async () => {
+      const card = render({ ...MOVE_UP, id: `rule:${RULE}:act:1793001600000`, taskId: `rule:${RULE}:act`, delivery: 'PASSIVE', message: 'Agreed 9 of 10 times. Activate it?' });
+      try {
+        const text = card.host.textContent ?? '';
+        assert(text.includes('is ready to activate.') && text.includes('Agreed 9 of 10 times.') && text.includes('Rule · Watching') && !text.includes('Suggesting'),
+          `The card says the rule only watched so far: ${text}`);
+        assert(button('Review and activate', card.host) !== null, 'Its step is the same Activate dialog');
+      }
+      finally {
+        card.dispose();
+      }
+    }],
     ['shows automatic merge outcomes with attribution and opens the actual pull request', async () => {
       const notice: AppNotice = { ...RESULT, id: `rule-action:${RULE}:pr:4530`, taskId: `rule:${RULE}`, kind: 'TURN_FINISHED', reviewId: null, turnId: null,
         message: 'Merged the approved pull request.', ruleRun: { subject: 'acme/warehouse#4530', title: 'Cache block reads', occurredAt: RESULT.occurredAt,
