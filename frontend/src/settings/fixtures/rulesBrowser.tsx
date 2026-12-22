@@ -306,7 +306,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     // A rule still earning Suggest offers it greyed out, saying how far along it is.
     const choices = await view.options('Review PRs that need me level');
     assert(JSON.stringify(choices) === JSON.stringify([['Off', 'Paused: records nothing, does nothing', true], ['Watch', 'Only records what it would have done', true],
-      ['Suggest', 'After 10 answered runs, 80% agreeing · 0 of 10 so far', false], ['Act', 'Does it on its own; you confirm first', true]]),
+      ['Suggest', 'After 5 answered runs, 80% agreeing · 0 of 5 so far', false], ['Act', 'Does it on its own; you confirm first', true]]),
     `Each level says what it means, and Suggest waits on the record: ${JSON.stringify(choices)}`);
   }, [{ ...saved('rule-3', RULE.replace('need me', 'suggest')), mode: 'SUGGEST', suggestable: true, runs: 3, edited: 1, disagreed: 1 }, saved('rule-1', RULE)]);
 

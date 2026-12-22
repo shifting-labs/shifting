@@ -2124,10 +2124,10 @@ pauses it, **Watch** only records, **Suggest** prepares the work for you to
 check, and **Act** does it on its own once you confirm. Each choice says what it
 means, and a rule offers only the levels it can reach.
 
-When a rule’s record shows you agree with it (at least 10 answered runs, 80%
+When a rule’s record shows you agree with it (at least 5 answered runs, 80%
 agreeing), the Assistant asks whether to move it to **Suggest**, and Suggest
 opens in its drop-down. Until then Suggest is greyed out and says how far the
-record is, such as **4 of 10 so far**. Choose **Move to Suggest** or **Keep
+record is, such as **3 of 5 so far**. Choose **Move to Suggest** or **Keep
 watching**; nothing moves up by itself. Choosing **Watch** moves it back.
 
 In Suggest, a review rule reviews the pull request with its instructions as the
@@ -2144,13 +2144,13 @@ are outside that budget. Skips and their reasons appear in the rule’s history.
 A rule acts only once you activate it, and its row then shows **Act**. A good
 observational record never grants permission on its own.
 
-When a review rule in Suggest has 10 answered suggestions and you used at least
-8 in 10 as written, the Assistant asks whether to activate it. A rule that has no
+When a review rule in Suggest has 5 answered suggestions and you used at least
+4 in 5 as written, the Assistant asks whether to activate it. A rule that has no
 Suggest, such as **Hand off chores**, earns the same question from **Watch**,
-once you did what it would have done in 8 of 10 runs. A merge can't be undone, so
+once you did what it would have done in 4 of 5 runs. A merge can't be undone, so
 **Merge when ready** asks only after 10 in a row. **Review and activate** opens
 the rule's Activate dialog in Settings; nothing changes until you choose
-**Activate rule** there. **Not now** asks again after 10 more.
+**Activate rule** there. **Not now** asks again after as many more.
 
 1. Save and check a rule, then choose **Act** in its drop-down.
 2. Review its event, repositories and other scope, instructions, and the action

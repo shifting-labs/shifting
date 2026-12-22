@@ -229,24 +229,26 @@ class TestAgentRuleService
     }
 
     @Test
-    void aRuleMovesUpOnlyWhenItsRecordAllowsAndAsksAgainAfterTenMoreRunsWhenKeptObserving()
+    void aRuleMovesUpOnlyWhenItsRecordAllowsAndAsksAgainAfterFiveMoreRunsWhenKeptObserving()
     {
         AgentRuleService rules = service(SAVED);
         String id = rules.add(STORAGE_REVIEW).getFirst().id();
-        answer(id, 0, 8, AGREED);
-        answer(id, 8, 1, DISAGREED);
+        answer(id, 0, 3, AGREED);
+        answer(id, 3, 1, DISAGREED);
         assertThat(rules.movable()).isEmpty();
         assertThatThrownBy(() -> rules.moveUp(id)).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("does not let it move up yet");
 
-        answer(id, 9, 2, AGREED);
+        answer(id, 4, 1, AGREED);
         AgentRuleView ready = rules.movable().getFirst();
-        assertThat(ready.agreed()).isEqualTo(10);
-        assertThat(ready.answered()).isEqualTo(11);
+        assertThat(ready.agreed()).isEqualTo(4);
+        assertThat(ready.answered()).isEqualTo(5);
 
         AgentRuleService later = service(SAVED.plusSeconds(3600));
         later.keepObserving(id);
         assertThat(later.movable()).isEmpty();
-        answer(id, 3700, 10, AGREED);
+        answer(id, 3700, 4, AGREED);
+        assertThat(later.movable()).isEmpty();
+        answer(id, 3704, 1, AGREED);
         assertThat(later.movable()).extracting(AgentRuleView::id).containsExactly(id);
         assertThat(later.moveUp(id).getFirst().mode()).isEqualTo(AgentRule.Mode.SUGGEST);
         assertThat(later.movable()).isEmpty();
@@ -280,8 +282,8 @@ class TestAgentRuleService
             assertThat(view.keptObserving()).isEmpty();
         });
 
-        // Ten answered, all agreeing: Suggest is the user's to pick, even while paused.
-        answer(id, 10, 6, AGREED);
+        // Five answered, all agreeing: Suggest is the user's to pick, even while paused.
+        answer(id, 10, 1, AGREED);
         rules.level(id, AgentRuleService.Level.OFF);
         assertThat(rules.list().getFirst().suggestable()).isTrue();
         assertThat(rules.level(id, AgentRuleService.Level.SUGGEST).getFirst()).satisfies(view -> {
@@ -308,26 +310,27 @@ class TestAgentRuleService
         AgentRuleService rules = service(SAVED);
         // What it only observed before it moved up says nothing about its own work, and an edited suggestion was not used as written.
         answer("rule-1", 0, 10, AGREED);
-        suggest("rule-1", 100, 8, AGREED);
-        suggest("rule-1", 108, 1, RuleRun.Verdict.EDITED);
+        suggest("rule-1", 100, 3, AGREED);
+        suggest("rule-1", 103, 1, RuleRun.Verdict.EDITED);
         suggest("rule-2", 100, 10, AGREED);
         assertThat(rules.activatable()).isEmpty();
 
-        suggest("rule-1", 109, 1, AGREED);
+        suggest("rule-1", 104, 1, AGREED);
         assertThat(rules.activatable()).singleElement().satisfies(offer -> {
             assertThat(offer.rule().id()).isEqualTo("rule-1");
-            assertThat(offer.agreed()).isEqualTo(9);
-            assertThat(offer.answered()).isEqualTo(10);
-            assertThat(offer.latest()).isEqualTo(SAVED.plusSeconds(110));
+            assertThat(offer.agreed()).isEqualTo(4);
+            assertThat(offer.answered()).isEqualTo(5);
+            assertThat(offer.latest()).isEqualTo(SAVED.plusSeconds(105));
         });
 
-        // Not now asks again only after ten more answered suggestions, and a paused rule is not asked about.
+        // Not now asks again only after five more answered suggestions, and a paused rule is not asked about.
         AgentRuleService later = service(SAVED.plusSeconds(3600));
         later.keepObserving("rule-1");
         assertThat(later.activatable()).isEmpty();
-        suggest("rule-1", 3700, 9, AGREED);
-        suggest("rule-1", 3709, 1, DISAGREED);
-        assertThat(later.activatable()).extracting(AgentRuleService.ActivationOffer::answered).containsExactly(10);
+        suggest("rule-1", 3700, 4, AGREED);
+        assertThat(later.activatable()).isEmpty();
+        suggest("rule-1", 3704, 1, DISAGREED);
+        assertThat(later.activatable()).extracting(AgentRuleService.ActivationOffer::answered).containsExactly(5);
         later.pause("rule-1", true);
         assertThat(later.activatable()).isEmpty();
     }
@@ -339,16 +342,16 @@ class TestAgentRuleService
         String fix = BuiltInRules.HAND_OFF_CHORES;
         String merge = BuiltInRules.MERGE_WHEN_READY;
         answer(fix, 0, 1, DISAGREED);
-        answer(fix, 1, 8, AGREED);
+        answer(fix, 1, 3, AGREED);
         answer(merge, 0, 1, DISAGREED);
         answer(merge, 1, 9, AGREED);
         assertThat(rules.activatable()).isEmpty();
 
-        answer(fix, 9, 1, AGREED);
+        answer(fix, 4, 1, AGREED);
         assertThat(rules.activatable()).singleElement().satisfies(offer -> {
             assertThat(offer.rule().id()).isEqualTo(fix);
-            assertThat(offer.agreed()).isEqualTo(9);
-            assertThat(offer.answered()).isEqualTo(10);
+            assertThat(offer.agreed()).isEqualTo(4);
+            assertThat(offer.answered()).isEqualTo(5);
         });
         answer(merge, 10, 1, AGREED);
         assertThat(rules.activatable()).extracting(offer -> offer.rule().id()).containsExactlyInAnyOrder(fix, merge);

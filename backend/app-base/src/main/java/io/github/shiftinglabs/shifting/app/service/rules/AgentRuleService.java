@@ -49,8 +49,10 @@ public class AgentRuleService
     private static final int MAXIMUM_RULES = 50;
     // A rule may move up from Observe once the user answered this many of its runs and agreed with this share of them; activation is offered
     // on the same counts, of a review rule's suggestions used as written or of what a rule that only acts watched the user do.
-    static final int MOVE_UP_RUNS = 10;
+    static final int MOVE_UP_RUNS = 5;
     static final int MOVE_UP_PERCENT = 80;
+    // A merge cannot be taken back, so activating a rule that merges is offered only once this many of its last runs all agreed.
+    private static final int MERGE_RUNS = 10;
     /** The jobs a rule does by itself once activated. An issue rule's work only commits on this Mac, and nothing activates it yet. */
     private static final Set<RuleDefinition.Action> ACTIVATED = Sets.immutableEnumSet(RuleDefinition.Action.ALLOW, RuleDefinition.Action.MERGE,
             RuleDefinition.Action.REVIEW, RuleDefinition.Action.FIX, RuleDefinition.Action.CHECK);
@@ -120,11 +122,10 @@ public class AgentRuleService
                     .filter(run -> rule.keptObserving().map(run.occurredAt()::isAfter).orElse(true))
                     .collect(toImmutableList());
             int agreed = (int) answered.stream().filter(run -> run.verdict() == RuleRun.Verdict.AGREED).count();
-            // A merge cannot be taken back, so its last runs must all agree.
             boolean earned = definition.action() == RuleDefinition.Action.MERGE
-                    ? answered.stream().limit(MOVE_UP_RUNS).allMatch(run -> run.verdict() == RuleRun.Verdict.AGREED)
-                    : agreed * 100 >= MOVE_UP_PERCENT * answered.size();
-            if (answered.size() >= MOVE_UP_RUNS && earned) {
+                    ? answered.size() >= MERGE_RUNS && answered.stream().limit(MERGE_RUNS).allMatch(run -> run.verdict() == RuleRun.Verdict.AGREED)
+                    : answered.size() >= MOVE_UP_RUNS && agreed * 100 >= MOVE_UP_PERCENT * answered.size();
+            if (earned) {
                 offers.add(new ActivationOffer(AgentRuleView.of(rule, record), agreed, answered.size(),
                         answered.stream().map(RuleRun::occurredAt).max(Comparator.naturalOrder()).orElseThrow()));
             }

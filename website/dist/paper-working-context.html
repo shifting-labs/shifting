@@ -727,15 +727,16 @@ on notInterested(i):   queue.remove(i);  dismissed(i) = true
               It records what it would have done and judges each record by what the user then did within the rule's
               window, three days unless the rule states another; an event first read after its window is not counted.
               A watching rule judges an event by the test its action applies, because its record is the evidence for
-              moving it up (section 12.1). Once 10 records are answered and 80% of them agree, the assistant offers to
+              moving it up (section 12.1). Once 5 records are answered and 80% of them agree, the assistant offers to
               move the rule up to suggest, where it prepares the work, at most 3 starts per rule and 10 in all each
               day. A review rule whose prepared reviews were used as written at the same count and share is offered
               activation, which is the user's choice of act in the rule's level, after a dialog shows what the rule may
-              do. Act runs only under the revision the user
+              do; so is a rule without suggest, by what it watched, but one that merges only after ten agreeing records
+              in a row, since a merge cannot be taken back. Act runs only under the revision the user
               activated, checked again immediately before each action: an edit returns an active rule to watch, and
               an edit that changes when it fires also starts a new record. No rule moves itself up. A rule posts no
               comment or review; the one write to the host it can make is a merge, which Merge when ready reaches only
-              by the user's activation, never by an offer. Hand off chores also moves from watch to act only by
+              by the user's activation. Hand off chores also moves from watch to act only by
               activation, since Fix already finishes its item in one click; it writes nothing itself, and the push of
               the task it sends the fix to still goes through that task's approval or the hand-over (section 5.5).
               Records are kept for 30 days.
@@ -1568,7 +1569,7 @@ recap(window):                         <span class="algo-note"># a stretch, a da
                   <tr><td></td><td>Back from the picks; Undo</td><td>After a 10-second notice, paused while the user asks about a pick; 5 seconds before an action runs</td><td>5.3, 5.4</td></tr>
                   <tr><td>Hand-over</td><td>Levels; moving a kind</td><td>Watch, suggest, act; an offer to move up after 5 agreeing answers in a row, on a card for approvals and as a mark in the settings for questions; down one level for an answer marked wrong</td><td>5.5</td></tr>
                   <tr><td>Rules</td><td>Check; window</td><td>Every minute; 3 days unless the rule states another, 7 for assigned issues</td><td>5.6</td></tr>
-                  <tr><td></td><td>Moving up</td><td>An offer to suggest after 10 answered records with 80% agreeing; an offer to activate a review rule after 10 answered prepared reviews with 80% used as written; act only by the user's activation</td><td>5.6</td></tr>
+                  <tr><td></td><td>Moving up</td><td>An offer to suggest after 5 answered records with 80% agreeing; an offer to activate a review rule after 5 answered prepared reviews with 80% used as written, and a rule without suggest after 5 answered records with 80% agreeing, or 10 agreeing in a row for a merge; act only by the user's activation</td><td>5.6</td></tr>
                   <tr><td></td><td>Daily limit; record</td><td>3 starts per rule and 10 in all, merges aside; 30 days</td><td>5.6</td></tr>
                   <tr><td></td><td>Chores; hand-off</td><td>Failing checks, a conflict, marking ready and merging on the user's own pull request; Hand off chores takes failing checks, else a conflict, once per push, and none while changes are requested</td><td>5.4, 5.6</td></tr>
                   <tr><td></td><td>Held back</td><td>Review and task rules only watch in an area whose work is new or rising and whose level is below Go-to, unless the user called its note wrong</td><td>5.6, 9.7</td></tr>

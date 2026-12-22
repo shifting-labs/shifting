@@ -94,7 +94,7 @@ const LEVELS: Record<RuleLevel, { label: string; means: string }> = {
 };
 /** The actions a rule can be activated for. */
 const ACTIVATABLE: AgentRuleAction[] = ['REVIEW', 'MERGE', 'ALLOW', 'FIX', 'CHECK'];
-const MOVE_UP_RUNS = 10;
+const MOVE_UP_RUNS = 5;
 
 /**
  * The levels a rule can reach: Suggest when its work stops before publishing, Act when its action can be authorized. While it watches,
