@@ -76,6 +76,19 @@ it('keeps the newest invite link clicked in another app until the page takes it'
   expect(heard.has('remote:invite')).toBe(false);
 });
 
+it('starts the account over and deletes it through the helper, whose failure the page hears', async () => {
+  const { bridge, helper } = connect();
+  expect(await bridge.startRemoteAccountOver()).toEqual({ host: 'shifting.example.com', state: 'connecting' });
+  expect(helper).toHaveBeenLastCalledWith('serverStartOver', undefined);
+  helper.mockRejectedValueOnce(new Error('Your account wasn’t started over: the server didn’t answer. Try again.'));
+  await expect(bridge.startRemoteAccountOver()).rejects.toThrow('Your account wasn’t started over');
+  helper.mockResolvedValueOnce({});
+  expect(await bridge.deleteRemoteAccount()).toBeNull();
+  expect(helper).toHaveBeenLastCalledWith('serverDeleteAccount', undefined);
+  helper.mockRejectedValueOnce(new Error('Your account wasn’t deleted: the server didn’t answer. Try again.'));
+  await expect(bridge.deleteRemoteAccount()).rejects.toThrow('Your account wasn’t deleted');
+});
+
 it('passes each server operation to the helper as it expects', async () => {
   const { bridge, helper } = connect();
   expect(await bridge.getRemoteServer()).toEqual({ host: 'shifting.example.com', state: 'connecting' });

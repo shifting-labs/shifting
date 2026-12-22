@@ -32,6 +32,8 @@ export function createRemoteBridge(ipcRenderer: Pick<IpcRenderer, 'invoke'> & { 
     openRemoteHost: deviceID => ipcRenderer.invoke('remote:open-host', deviceID),
     remoteSignInServer: () => ipcRenderer.invoke('remote:sign-in-server'),
     signInToRemote: () => ipcRenderer.invoke('remote:sign-in'),
+    startRemoteAccountOver: () => ipcRenderer.invoke('remote:start-over'),
+    deleteRemoteAccount: () => ipcRenderer.invoke('remote:delete-account'),
     getChat: () => ipcRenderer.invoke('chat:get'),
     onChat: callback => ipcRenderer.subscribe('chat:update', callback),
     turnChat: on => ipcRenderer.invoke('chat:turn', on),

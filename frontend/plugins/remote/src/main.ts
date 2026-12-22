@@ -21,7 +21,7 @@ export { ChatFeed, type ChatFeedHost } from './chatFeed';
 export { Forwarder, type ForwarderHelper } from './forwarder';
 
 export type RemoteOperation = 'configureServer' | 'checkServerCode' | 'serverStatus' | 'serverRetry' | 'serverCompare' | 'serverConfirm' | 'serverDecide'
-  | 'serverManage' | 'serverSignIn' | 'serverChat' | 'chatInbox' | 'chatSend';
+  | 'serverManage' | 'serverSignIn' | 'serverStartOver' | 'serverDeleteAccount' | 'serverChat' | 'chatInbox' | 'chatSend';
 
 /** An invite link clicked in another app, kept until the Remote server page takes it: the newest one. */
 export class RemoteInvites {
@@ -87,7 +87,7 @@ function checkedCode(value: unknown): RemoteServerCode {
   return code as RemoteServerCode;
 }
 
-/** A code to join with as an account's first device, or the email of the account to ask; null leaves the server. */
+/** A code to join with as an account's first device, or the email of the account to ask, with a sign-in's code; null leaves the server. */
 function checkedJoin(value: unknown): RemoteServerJoin | null {
   if (value === null) return null;
   const join = fields(value, ['host', 'fingerprint', 'code', 'email', 'name']);
@@ -121,6 +121,8 @@ export function registerRemoteIpc({ ipc, invites, helper, openHost, signInServer
     return server;
   };
   ipc.handle('remote:set', (_event, join: unknown) => then(status('configureServer', checkedJoin(join) ?? {})));
+  ipc.handle('remote:start-over', () => status('serverStartOver'));
+  ipc.handle('remote:delete-account', () => then(status('serverDeleteAccount')));
   ipc.handle('chat:get', () => chat.snapshot());
   ipc.handle('chat:turn', (_event, on: unknown) => {
     if (typeof on !== 'boolean') throw invalid();

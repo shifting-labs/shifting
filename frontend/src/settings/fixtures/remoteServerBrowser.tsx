@@ -26,6 +26,9 @@ type Helper = {
   /** Null turns the code away. */
   check: (code: string) => RemoteInvitation | null;
   decide: (deviceID: string, choice: string) => void;
+  /** These two are false when the server doesn't answer. */
+  startOver: () => boolean;
+  deleteAccount: () => boolean;
   manage: (action: string, email: string, github?: RemoteGitHubUser) => void;
 };
 
@@ -81,6 +84,17 @@ async function mount(initial: RemoteServerStatus | null, helper: Partial<Helper>
     findGitHubUser: async login => GITHUB.find(user => user.login === login.toLowerCase()) ?? null,
     remoteSignInServer: async () => signInServer,
     signInToRemote: async () => { calls.push('sign in'); },
+    startRemoteAccountOver: async () => {
+      calls.push('start over');
+      if (helper.startOver?.() === false) throw new Error('Your account wasn’t started over: the server didn’t answer. Try again.');
+      return answer();
+    },
+    deleteRemoteAccount: async () => {
+      calls.push('delete account');
+      if (helper.deleteAccount?.() === false) throw new Error('Your account wasn’t deleted: the server didn’t answer. Try again.');
+      status = null;
+      return answer();
+    },
   };
   window.bridge = bridge as Bridge;
   root = createRoot(element('#root'));
@@ -106,6 +120,12 @@ function link(label: string): HTMLAnchorElement {
 }
 
 const dialog = () => document.querySelector<HTMLDialogElement>('dialog[open]');
+
+/** A link clicked in another app, such as a sign-in page's while the page here is open. */
+function clicked(url: string) {
+  invites = [url];
+  inviteHeard?.();
+}
 
 function connected(account: RemoteAccount, more: Partial<RemoteServerStatus> = {}): RemoteServerStatus {
   return { ...server, email: account.email, joining: null, state: 'connected', admin: account.admin, account, ...more };
@@ -150,30 +170,144 @@ export async function run() {
       await until(() => text().includes('Connecting…'), 'Set up connects');
       assert(calls.at(-1) === `join ${JSON.stringify({ host: '10.0.4.20', fingerprint: '7F3A-91C2', code: SETUP, name: 'Studio Mac' })}`, 'The fingerprint goes with the code');
     },
-    async 'signs in, then joins, or asks the devices of an account that has some'() {
+    async 'signs in through the browser, then joins, or asks the devices of an account that has some'() {
       const check = (code: string) => code === KNOWN ? { email: 'jane@example.com', admin: false, expiresAt: Date.now() + 300_000, nextDevice: true }
         : code === SIGNED_IN ? { email: 'sam@example.com', admin: false, expiresAt: Date.now() + 300_000 } : null;
-      await mount(null, { check, join: join => ({ ...server, ...join, email: join.email ?? '', joining: join.email === undefined ? 'code' : 'ask', state: 'connecting' }) },
-        'Travel Mac', 'shifting.example.com');
-      assert(text().includes('Sign in with Google Your browser opens to sign in, then this Mac joins your account on shifting.example.com.'), 'Sign in shows with its server');
+      const signedIn = (code: string) => `shifting://join?server=shifting.example.com&invite=${code}`;
+      await mount(null, { check, join: join => join.email === undefined ? { ...server, ...join, email: '', joining: 'code', state: 'connecting' }
+        : { ...server, ...join, email: join.email, joining: 'ask', state: 'waiting', devices: ['Studio Mac', 'Jane’s iPhone'] } }, 'Travel Mac', server.host);
+      assert(text().includes('Your iPhone and this Mac reach each other in under a second') && text().includes('Your own server Work in progress'),
+        'It starts with the server to sign in to, a server of your own under it');
+      button('Sign in').click();
+      await until(() => text().includes('Your browser opened to sign you in. This page moves on by itself.'), 'The page waits for the browser');
+      button('Open it again').click(); await settle();
+      assert(calls.join() === 'sign in,sign in', 'It opens the browser each time, and sends nothing');
+      button('Cancel').click(); await settle();
+      assert(has('Sign in') && !has('Open it again'), 'Cancel goes back to the start');
       button('Sign in').click(); await settle();
-      assert(calls.join() === 'sign in', 'Sign in opens the browser and nothing else');
-      // The page hands back a link with a code for this Mac's key, which comes in as an invite does.
-      invites = [`shifting://join?server=shifting.example.com&invite=${SIGNED_IN}`];
-      inviteHeard?.();
-      await until(() => text().includes('Travel Mac joins as sam@example.com.'), 'A new person joins with the code');
-      button('Join').click();
-      await until(() => calls.at(-1) === `join ${JSON.stringify({ host: 'shifting.example.com', code: SIGNED_IN, name: 'Travel Mac' })}`, 'Join uses the code');
+      // The page hands back a link with a code for this Mac's key.
+      clicked(signedIn(SIGNED_IN));
+      await until(() => text().includes('Signed in as sam@example.com What goes through it') && has('Connect'), 'A new person sees what it means first');
+      assert(!calls.some(call => call.startsWith('join')), 'Nothing is joined yet');
+      button('Connect').click();
+      await until(() => calls.at(-1) === `join ${JSON.stringify({ host: 'shifting.example.com', code: SIGNED_IN, name: 'Travel Mac' })}`, 'Connect uses the code');
       status = null;
-      await until(() => document.querySelector('#remote-invite') !== null, 'The form shows again');
-      invites = [`shifting://join?server=shifting.example.com&invite=${KNOWN}`];
-      inviteHeard?.();
-      await until(() => text().includes('jane@example.com has an account here already. A device you have lets Travel Mac in.'), 'An account with devices says so');
+      await until(() => has('Sign in'), 'A server forgotten elsewhere shows the start again');
+
+      // One whose code ran out asks for another sign-in, and an account with devices is asked at once.
+      clicked(signedIn('AAAA-BBBB-CCCC-DDDD'));
+      await until(() => text().includes('This Mac needs a new sign-in to join.') && has('Sign in again'), 'A code that ran out says so');
+      clicked(signedIn(KNOWN));
+      await until(() => text().includes('Signed in as jane@example.com') && text().includes('Approve this Mac on Studio Mac or Jane’s iPhone'), 'An account with devices is asked');
+      assert(calls.at(-1) === `join ${JSON.stringify({ host: 'shifting.example.com', code: KNOWN, email: 'jane@example.com', name: 'Travel Mac' })}`,
+        'It asks with the code that proves whose email it is');
+      const asked = calls.length;
+      clicked(signedIn(KNOWN));
+      await settle(); await settle();
+      assert(calls.length === asked && invites.length === 0 && document.querySelector('.setw-error') === null, 'The same link again does nothing');
+
+      // The digits, and whose they are.
+      status = { ...server, name: 'Travel Mac', joining: 'ask', state: 'waiting', devices: ['Studio Mac', 'Jane’s iPhone'], digits: '482913', approver: 'Studio Mac' };
+      await until(() => text().includes('Does Studio Mac show the same digits?') && text().includes('482 913'), 'The digits show once Studio Mac compares');
+      button('They match').click();
+      await until(() => text().includes('Now choose Approve on Studio Mac') && !has('They match') && calls.includes('confirm 482913'), 'Saying they match leaves only the approval');
+      status = { ...server, name: 'Travel Mac', state: 'declined', approver: 'Studio Mac' };
+      await until(() => text().includes('Studio Mac declined this Mac.') && has('Sign in again'), 'A declined Mac can sign in again');
+      button('Sign in again').click();
+      await until(() => calls.slice(-2).join() === 'leave,sign in' && has('Open it again'), 'Signing in again forgets the last try and opens the browser');
+      button('Cancel').click(); await settle();
+      assert(text().includes('Your iPhone and this Mac reach each other') && has('Sign in'), 'What happened before is gone');
+    },
+    async 'joins a server of your own beside the one to sign in to'() {
+      const check = (code: string) => code === INVITE ? { email: 'jane@example.com', admin: false, invitedBy: 'admin@example.com' } : null;
+      const join = (made: RemoteServerJoin): RemoteServerStatus => ({ ...server, ...made, email: '', joining: 'code', state: made.host === '10.0.4.20' ? 'wrongKey' : 'connecting' });
+      await mount(null, { check, join }, 'Studio Mac', 'chat.example.com');
+      button('Join').click(); await settle();
+      assert(text().includes('One that you or your company runs. Invite or setup line') && !has('Sign in'), 'Join opens its own form');
+      button('Cancel').click(); await settle();
+      assert(has('Sign in') && document.querySelector('#remote-invite') === null, 'Cancel goes back');
+      // An invite clicked elsewhere goes to its own form, whichever server one signs in to.
+      clicked(`shifting://join?server=shifting.example.com&invite=${INVITE}`);
+      await until(() => text().includes('Studio Mac joins as jane@example.com, invited by admin@example.com.'), 'An invite is checked at once');
+      button('Cancel').click(); await settle();
+      assert(element<HTMLInputElement>('#remote-invite').value.includes(INVITE), 'Cancel leaves the invite in the field');
+      changeInput(element<HTMLInputElement>('#remote-invite'), `10.0.4.20 · 7F3A-91C2/${INVITE}`);
       button('Continue').click();
-      await until(() => calls.at(-1) === `join ${JSON.stringify({ host: 'shifting.example.com', email: 'jane@example.com', name: 'Travel Mac' })}`,
-        'Continue asks the account’s devices, with no code');
-      await mount(null, {}, 'Travel Mac');
-      assert(!text().includes('Sign in with Google'), 'No server to sign in to, no Sign in');
+      await until(() => has('Join') && text().includes('invited by admin@example.com.'), 'A pasted one is checked too');
+      button('Join').click();
+      await until(() => text().includes('The server at 10.0.4.20 isn’t 7F3A-91C2.'), 'A server that isn’t the one named says so in the form');
+      button('Cancel').click();
+      await until(() => calls.at(-1) === 'leave' && has('Sign in'), 'Cancel forgets it and goes back to the start');
+    },
+    async 'starts the account over once the server says so'() {
+      let answers = false;
+      const lost: RemoteServerStatus = { ...server, name: 'Travel Mac', joining: 'ask', state: 'waiting', devices: ['Studio Mac', 'Jane’s iPhone'] };
+      const alone = connected({ email: 'jane@example.com', admin: false, waiting: [], devices: [
+        { deviceID: TRAVEL, name: 'Travel Mac', kind: 'mac', joinedAt: Date.now(), thisDevice: true, online: true }] }, { name: 'Travel Mac' });
+      await mount(lost, { startOver: () => { if (answers) status = alone; return answers; } }, 'Travel Mac', server.host);
+      button('Start over').click();
+      await until(() => dialog()?.innerText.includes('Start over with Travel Mac?') === true, 'Start over asks first');
+      assert(dialog()?.innerText.includes('Studio Mac and Jane’s iPhone leave your account') === true && calls.length === 0, 'It names who leaves, and nothing is sent yet');
+      button('Start over', element('dialog[open]')).click();
+      await until(() => dialog()?.innerText.includes('Your account wasn’t started over') === true, 'Without an answer it says so where it was asked');
+      assert(dialog()?.innerText.includes('shifting.example.com didn’t answer. Check your connection, then try again.') === true
+        && document.querySelectorAll('.setw-error').length === 1, 'It says so once');
+      answers = true;
+      button('Try again').click();
+      await until(() => dialog() === null && text().includes('Connected as jane@example.com') && text().includes('Travel Mac This Mac · first device'), 'It goes on with this Mac alone');
+
+      // Let in while it was asked, there's nothing left to start over, even once the connection drops.
+      await mount(lost, {}, 'Travel Mac', server.host);
+      button('Start over').click();
+      await until(() => dialog() !== null, 'It asks');
+      status = alone;
+      await until(() => dialog() === null && text().includes('Connected as jane@example.com'), 'A device let it in meanwhile');
+      status = { ...server, name: 'Travel Mac', state: 'connecting', nextTryAt: Date.now() + 9_000 };
+      await until(() => text().includes('Can’t reach it'), 'The connection drops');
+      assert(dialog() === null, 'The question stays away');
+    },
+    async 'signs out or deletes the account once asked, and lets no device past the most it may have'() {
+      let answers = false;
+      const devices: RemoteAccount['devices'] = [{ deviceID: STUDIO, name: 'Studio Mac', kind: 'mac', joinedAt: Date.now() - DAY, thisDevice: true, online: true },
+        { deviceID: PHONE, name: 'Jane’s iPhone', kind: 'phone', joinedAt: Date.now(), approvedBy: 'Old Mac', thisDevice: false, online: false }];
+      const account: RemoteAccount = { email: 'jane@example.com', admin: false, mostDevices: 2, waiting: [], devices };
+      const signedIn = () => mount(connected(account), { deleteAccount: () => answers }, 'Studio Mac', server.host);
+      await signedIn();
+      button('Sign out').click();
+      await until(() => dialog()?.innerText.includes('To come back, sign in and approve this Mac on Jane’s iPhone.') === true, 'Sign out asks first');
+      button('Cancel').click();
+      await until(() => dialog() === null && calls.length === 0, 'Cancel changes nothing');
+      button('Sign out').click(); await settle();
+      button('Sign out', element('dialog[open]')).click();
+      await until(() => calls.join() === 'leave' && dialog() === null && has('Sign in'), 'Signed out, it starts again');
+
+      await signedIn();
+      button('Delete').click();
+      await until(() => dialog()?.innerText.includes('Studio Mac and Jane’s iPhone leave at once.') === true && calls.length === 0, 'Delete asks first');
+      button('Delete account').click();
+      await until(() => dialog()?.innerText.includes('Your account wasn’t deleted') === true, 'An unanswered delete says so where it was asked');
+      assert(calls.join() === 'delete account' && document.querySelectorAll('.setw-error').length === 1, 'It says so once, and the account stays');
+      answers = true;
+      button('Try again').click();
+      await until(() => dialog() === null && has('Sign in'), 'Gone, it starts again');
+
+      // A device past the most it may have compares nothing until one is removed.
+      const waiting: RemoteAccount['waiting'] = [{ deviceID: TRAVEL, name: 'Travel Mac', kind: 'mac', askedAt: Date.now(), expiresAt: Date.now() + DAY, confirmed: false }];
+      await mount(connected({ ...account, waiting }), { decide: (deviceID, choice) => {
+        if (status?.account !== undefined && choice === 'remove') status.account.devices = devices.filter(device => device.deviceID !== deviceID);
+      } }, 'Studio Mac', server.host);
+      assert(text().includes('Your account has 2 devices, the most it can have. Remove one below to let it in.') && button('Approve').disabled && calls.length === 0,
+        'A full account says why Approve is off');
+      button('Remove', row('Jane’s iPhone')).click(); await settle();
+      button('Remove device').click();
+      await until(() => calls.includes(`compare ${TRAVEL}`) && !text().includes('the most it can have'), 'Removing one lets it compare');
+
+      // Blocked, only trying again helps, once it's unblocked.
+      await mount({ ...server, state: 'refused', closeCode: 4423 }, {}, 'Studio Mac', server.host);
+      assert(text().includes('Your account is blocked. If that’s a mistake, contact us.'), 'A blocked account says so');
+      link('contact us').click();
+      button('Try again').click();
+      await until(() => calls.length === 2 && calls[0].startsWith('open https://github.com/') && calls[1] === 'retry', 'It says whom to ask, and Try again connects');
     },
     async 'fills and checks an invite link clicked in another app'() {
       const check = (code: string) => code === INVITE ? { email: 'jane@example.com', admin: false, invitedBy: 'admin@example.com' } : null;
@@ -381,8 +515,14 @@ export async function run() {
       button(`sam.${long}`).click();
       await until(() => text().includes(`Sam’s ${name}`), 'The person opens');
       const page = element('#root');
-      assert(page.scrollWidth <= page.clientWidth && [...document.querySelectorAll('.setw-card')].every(card => card.scrollWidth <= card.clientWidth),
-        'Nothing is wider than the page at the narrowest window');
+      const fits = () => page.scrollWidth <= page.clientWidth && [...document.querySelectorAll('.setw-card')].every(card => card.scrollWidth <= card.clientWidth);
+      assert(fits(), 'Nothing is wider than the page at the narrowest window');
+      const service = 'shifting.engineering-infrastructure.example-company.com';
+      const asking: RemoteServerStatus = { ...server, host: service, email: long, name, state: 'waiting', devices: [name, `Sam’s ${name}`] };
+      for (const hosted of [null, asking, { ...asking, digits: '482913', approver: name }, { ...asking, state: 'declined', approver: name } as const]) {
+        await mount(hosted, {}, name, service);
+        assert(fits(), `Nothing is wider than the page on the server to sign in to: ${text()}`);
+      }
     },
   };
   const results = await runScenarios(Object.entries(scenarios));

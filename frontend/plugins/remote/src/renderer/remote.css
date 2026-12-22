@@ -38,6 +38,11 @@
 .setw-dialog-body .remote-text + .remote-text { margin-top: var(--space-2); }
 .remote-quiet { color: var(--muted-foreground); }
 :root:root .remote-page .remote-dialog .setw-note { margin-top: var(--space-2); }
+.remote-contact { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+:root .setw-error.remote-undone { display: flex; gap: var(--space-3); margin-bottom: var(--space-2); }
+.remote-undone > svg { flex: none; margin-top: var(--space-0-5); }
+.remote-undone b { font-weight: var(--font-weight-medium); }
+.remote-undone .remote-quiet { margin-top: var(--space-0-5); }
 .remote-invite-link { display: flex; gap: var(--space-2); }
 .remote-invite-link input { flex: 1; min-width: 0; }
 .remote-invite-link + .remote-text { margin-top: var(--space-2); }

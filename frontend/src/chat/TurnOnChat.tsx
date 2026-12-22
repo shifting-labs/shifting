@@ -59,7 +59,9 @@ function TurnOn() {
         {!joined && <p className="chat-muted">Chat runs on your team’s or company’s own server. You join with an invite from its admin.</p>}
         {(failure ?? error) !== null && <p className="chat-error" role="alert">{failure ?? error}</p>}
         {status === undefined ? null : joined ? <ServerRow status={status} />
-          : <div className="remote-page"><RemoteServerContents status={status} now={now} macName={name} busy={busy} retrying={retrying} act={act} signInServer={signInServer} /></div>}
+          : <div className="remote-page"><RemoteServerContents status={status} now={now} macName={name} busy={busy} retrying={retrying} act={act}
+            // Signing in names nobody on GitHub yet, so chat starts only from a server of one's own.
+            signInServer={status === null ? null : signInServer} /></div>}
       </div>
       {joined && <>
         <fieldset className="chat-group">

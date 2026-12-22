@@ -78,8 +78,8 @@ testBrowserScenarios([
     fixture: { prefix: 'shifting-google-', entry: 'src/integrations/fixtures/googleBrowser.tsx', global: 'GoogleTests', styles: true, width: 1120, height: 820 },
   },
   {
-    name: 'signs in to a Remote server or joins it with a code, a clicked invite link or by asking, and lets a device approve the next one and an admin manage people in Chromium',
-    expected: 7, timeout: 30_000,
+    name: 'signs in to a Remote server or joins it with a code, a clicked invite link or by asking, starts the account over, signs out or deletes it, and lets a device approve the next one and an admin manage people in Chromium',
+    expected: 10, timeout: 30_000,
     fixture: { prefix: 'shifting-remote-server-', entry: 'src/settings/fixtures/remoteServerBrowser.tsx', global: 'RemoteServerTests', styles: true, width: 1000, height: 800 },
   },
   {

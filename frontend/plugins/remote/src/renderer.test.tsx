@@ -18,16 +18,17 @@ import { expect, it, vi } from 'vitest';
 import type { RemoteAccount, RemoteServerStatus } from './contracts';
 import { createRemoteBridge } from './preload';
 import { RemoteServerContents, RemoteServerSettings, type RemoteActions, type RemoteHost } from './renderer';
+import { DeleteAccountDialog, SignInReview, SignOutDialog, StartOverDialog } from './renderer/Hosted';
 import { RemoteHostProvider } from './renderer/host';
 import { JoinReview, lookUpGitHubUser } from './renderer/RemoteServerSettings';
 
 const invoke = vi.fn();
 const host: RemoteHost = {
   bridge: createRemoteBridge({ invoke, subscribe: () => () => undefined }), macName: vi.fn(), openIPhoneAccess: vi.fn(), openExternal: vi.fn(),
-  findGitHubUser: vi.fn(), Dialog: () => null,
+  findGitHubUser: vi.fn(), Dialog: ({ title, children, confirmLabel }) => <>{title}{children}<button>{confirmLabel}</button></>,
 };
 const act: RemoteActions = { join: vi.fn(), leave: vi.fn(), retry: vi.fn(), check: vi.fn(), compare: vi.fn(), confirm: vi.fn(), decide: vi.fn(), manage: vi.fn(),
-  openHost: vi.fn(), signIn: vi.fn() };
+  openHost: vi.fn(), signIn: vi.fn(), startOver: vi.fn(), deleteAccount: vi.fn() };
 const now = Date.UTC(2026, 11, 10, 12);
 const at = (day: number) => Date.UTC(2026, 11, day, 12);
 const base: RemoteServerStatus = { host: 'shifting.example.com', email: 'jane@example.com', name: 'Studio Mac', state: 'paused' };
@@ -55,7 +56,7 @@ it('reads nothing until the page opens on the desktop', () => {
 });
 
 it('joins with an invite or a setup line, or adds this Mac to an account it has', () => {
-  expect(page(null)).toContain('Invite or setup line From an admin of the server. If you run it, paste the setup line it printed. '
+  expect(page(null)).toContain('Invite or setup line From whoever runs the server. If that’s you, paste the setup line it printed. '
     + 'Joined already, on another Mac or your iPhone? Add this Mac to your account; a device you have approves it. Add this Mac '
     + 'With a server, your iPhone and this Mac reach each other in under a second instead of several. iCloud keeps working underneath. Run your own server Continue');
   expect(markup(<RemoteServerContents status={null} now={now} macName="Studio Mac" busy={false} retrying={false} act={act} />))
@@ -87,17 +88,112 @@ it('shows what joining means before anything is sent', () => {
   expect(setup).toContain('From the setup line. You become its first admin, admin@example.com, with Studio Mac as your first device. '
     + 'Who gets in Only people you or another admin invite. Knowing the address lets nobody in.');
   expect(setup).toContain('Cancel Set up');
-  // A sign-in's email with an account asks one of its devices.
-  const known = words(markup(<JoinReview macName="Studio Mac" busy={false} onCancel={vi.fn()} onJoin={vi.fn()} review={{
-    host: 'shifting.example.com', code: 'K7QF-2M9D-XW4H-PT6R', invitation: { email: 'jane@example.com', admin: false, expiresAt: at(10), nextDevice: true } }} />));
-  expect(known).toContain('shifting.example.com jane@example.com has an account here already. A device you have lets Studio Mac in.');
-  expect(known).toContain('Cancel Continue');
 });
 
-it('offers Sign in only with a server to sign in to', () => {
-  const signIn = words(markup(<RemoteServerContents status={null} now={now} macName="Studio Mac" busy={false} retrying={false} act={act} signInServer="shifting.example.com" />));
-  expect(signIn).toContain('Sign in with Google Your browser opens to sign in, then this Mac joins your account on shifting.example.com. Sign in Invite or setup line');
-  expect(page(null)).not.toContain('Sign in');
+/** The page where anyone may sign up on `base.host`. */
+const signUp = (status: RemoteServerStatus | null) =>
+  markup(<RemoteServerContents status={status} now={now} macName="Studio Mac" busy={false} retrying={false} act={act} signInServer={base.host} />);
+const OWN_SERVER = 'Your own server Work in progress One that you or your company runs. Join with an invite or its setup line. Join '
+  + 'Your work stays on this Mac either way, and iCloud keeps working underneath. Run your own server';
+
+it('starts with the server to sign in to, a server of your own under it', () => {
+  expect(words(signUp(null))).toContain('shifting.example.com Your iPhone and this Mac reach each other in under a second, instead of several through iCloud. Sign in '
+    + OWN_SERVER);
+  expect(page(null)).not.toMatch(/Sign in|Your own server/);
+});
+
+it('shows what a first sign-in means before anything is sent', () => {
+  expect(words(markup(<SignInReview service={base.host} email="jane@example.com" busy={false} onCancel={vi.fn()} onConnect={vi.fn()} />))).toContain(
+    'shifting.example.com Signed in as jane@example.com What goes through it Messages between your devices, each sealed so only the device it’s for can open it. '
+    + 'What it can see Your email, your devices’ names, which devices talk, when, and how big each message is. It can’t read them. '
+    + 'Where your work runs On this Mac. What the iPhone shows passes through sealed, as it passes through iCloud today. '
+    + 'Stopping Any time: sign out, or delete your account. iCloud keeps working. Your iPhones join through this Mac. Nothing to type on them. Cancel Connect');
+});
+
+it('waits for a device of the account, or offers to start over without them', () => {
+  const waiting: RemoteServerStatus = { ...base, name: 'Travel Mac', joining: 'ask', state: 'waiting', devices: ['Studio Mac', 'Jane’s iPhone'] };
+  const over = 'Lost all your devices? Start over with only this Mac. Start over';
+  expect(words(signUp(waiting))).toContain('shifting.example.com Signed in as jane@example.com Cancel Approve this Mac on Studio Mac or Jane’s iPhone '
+    + `On a Mac, open Settings → Remote server. On an iPhone, open Shifting. This page moves on by itself. ${over}`);
+  const compared = { ...waiting, digits: '482913', approver: 'Studio Mac' };
+  expect(words(signUp(compared))).toContain(`Does Studio Mac show the same digits? If it does, choose They match here, then Approve there. 482 913 They match ${over}`);
+  expect(words(signUp({ ...compared, confirmed: true }))).toContain(`Now choose Approve on Studio Mac This page moves on by itself. 482 913 ${over}`);
+  // A server that names no devices doesn't let this Mac start over.
+  const unnamed = words(signUp({ ...waiting, devices: undefined }));
+  expect(unnamed).toContain('Approve this Mac on one of your devices');
+  expect(unnamed).not.toContain('Start over');
+});
+
+it('says what happened to a Mac that’s out of its account, with Sign in again', () => {
+  const ended = (more: Partial<RemoteServerStatus>, text: string) =>
+    expect(words(signUp({ ...base, ...more }))).toContain(`shifting.example.com ${text} Sign in again ${OWN_SERVER}`);
+  ended({ state: 'declined', approver: 'Travel Mac' }, 'Travel Mac declined this Mac.');
+  ended({ state: 'expired' }, 'No device approved this Mac within 24 hours.');
+  ended({ state: 'removed' }, 'This Mac isn’t in your account any more.');
+  ended({ state: 'refused', closeCode: 4403 }, 'This Mac isn’t in your account any more.');
+  ended({ state: 'refused', closeCode: 4403, joining: 'ask' }, 'This Mac needs a new sign-in to join.');
+  // On a server of one's own they stay as they were.
+  expect(page({ ...base, state: 'refused', closeCode: 4403 })).toContain('This Mac isn’t in an account here any more. Remove');
+});
+
+it('stays signed in while it can’t connect', () => {
+  const signedIn = (more: Partial<RemoteServerStatus>) => words(signUp({ ...base, ...more }));
+  expect(signedIn({ state: 'connecting' })).toContain('shifting.example.com Connecting… Sign out');
+  const trying = signedIn({ state: 'connecting', nextTryAt: now + 12_000 });
+  expect(trying).toContain('Can’t reach it · trying again in 12 s Try now Sign out');
+  expect(trying).not.toContain('iCloud');
+  expect(signedIn({ state: 'paused' })).toContain('Paused while iPhone access is off. Open iPhone access Sign out');
+  expect(signedIn({ state: 'refused', closeCode: 4426 })).toContain('Update Shifting to connect again. Sign out');
+  expect(signedIn({ state: 'refused', closeCode: 4423 })).toContain('Your account is blocked. If that’s a mistake, contact us . Try again Sign out');
+});
+
+it('has the rules of a server anyone may sign up to only on that server', () => {
+  const devices = (count: number): RemoteAccount['devices'] => Array.from({ length: count }, (_, index) => ({ deviceID: `${index}`, name: `Mac ${index}`, kind: 'mac',
+    joinedAt: at(1), thisDevice: index === 0, online: true }));
+  const waiting: RemoteAccount['waiting'] = [{ deviceID: TRAVEL, name: 'Travel Mac', kind: 'mac', askedAt: now, expiresAt: now + 86_400_000, digits: '482913', confirmed: true }];
+  const connected = (count: number, admin = false): RemoteServerStatus => ({ ...base, state: 'connected', admin,
+    account: { email: 'jane@example.com', admin, mostDevices: 10, waiting, devices: devices(count) } });
+  const nine = signUp(connected(9));
+  expect(words(nine)).toContain('shifting.example.com Connected as jane@example.com Sign out Waiting for you');
+  expect(words(nine)).toContain('482 913 Decline Approve');
+  expect(words(nine)).toContain('Delete your account shifting.example.com forgets you and all your devices. Delete');
+  expect(nine).not.toMatch(/disabled=""[^>]*>Approve/);
+  // With every device it may have, nothing more is approved, and the page says why.
+  const full = signUp(connected(10));
+  expect(words(full)).toContain('Travel Mac wants to join your account Your account has 10 devices, the most it can have. Remove one below to let it in. Decline Approve');
+  expect(full).toMatch(/disabled=""[^>]*>Approve/);
+  // An admin's account runs the server, and a server of your own has neither rule.
+  expect(words(signUp(connected(1, true)))).not.toContain('Delete your account');
+  const own = connected(10);
+  expect(page({ ...own, account: { ...own.account, mostDevices: undefined } as RemoteAccount })).not.toMatch(/Delete your account|the most it can have|Sign out/);
+});
+
+it('names who leaves the account and what stays before it asks', () => {
+  const each = { service: base.host, busy: false, work: vi.fn(), onClose: vi.fn() };
+  const deleting = (...devices: string[]) => words(markup(<DeleteAccountDialog {...each} devices={devices} />));
+  expect(deleting('Studio Mac', 'Jane’s iPhone', 'Travel Mac')).toBe('Delete your shifting.example.com account? Studio Mac, Jane’s iPhone and Travel Mac leave at once. '
+    + 'shifting.example.com deletes your email, their names and any message still waiting. This can’t be undone. '
+    + 'Your work stays on your Macs, and your iPhones keep reaching them through iCloud. Delete account ');
+  expect(deleting('Studio Mac')).toContain('Studio Mac leaves at once. shifting.example.com deletes your email, its name and any message still waiting.');
+  expect(deleting('A', 'B', 'C', 'D', 'E')).toContain('A, B and 3 others leave at once.');
+  const over = (...devices: string[]) => words(markup(<StartOverDialog {...each} name="Travel Mac" devices={devices} />));
+  expect(over('Studio Mac', 'Jane’s iPhone')).toBe('Start over with Travel Mac? Studio Mac and Jane’s iPhone leave your account, and Travel Mac becomes its only device. '
+    + 'Do this only if you can’t open either of them. Nothing on them is deleted, and iCloud keeps working. To add one back, sign in on it. Start over ');
+  expect(over('Studio Mac')).toContain('Studio Mac leaves your account, and Travel Mac becomes its only device. Do this only if you can’t open it. '
+    + 'Nothing on it is deleted, and iCloud keeps working. To add it back, sign in on it.');
+  // A Mac set up anew has the old one's name.
+  expect(over('Travel Mac', 'A', 'B')).toContain('Start over with this Mac? Travel Mac, A and B leave your account, and this Mac becomes its only device. '
+    + 'Do this only if you can’t open any of them.');
+  expect(over()).toContain('Every other device leaves your account');
+
+  const device = (name: string, kind: 'mac' | 'phone' | 'host', approvedBy?: string) => ({ deviceID: name, name, kind, joinedAt: at(1), approvedBy, online: true, thisDevice: name === 'Studio Mac' });
+  const leaving = (...devices: ReturnType<typeof device>[]) => words(markup(<SignOutDialog service={base.host} name="Studio Mac" busy={false} onSignOut={vi.fn()} onClose={vi.fn()}
+    account={{ email: 'jane@example.com', admin: false, waiting: [], devices: [device('Studio Mac', 'mac'), ...devices] }} />));
+  // Its own iPhone leaves with it and a task host can't approve, so neither is named.
+  expect(leaving(device('Jane’s iPhone', 'phone', 'Travel Mac'), device('iPhone 15', 'phone', 'Studio Mac'), device('Cloud host', 'host'), device('Travel Mac', 'mac'))).toBe(
+    'Sign out of shifting.example.com? Studio Mac leaves your account. Your iPhones keep reaching it through iCloud. '
+    + 'Your account stays. To come back, sign in and approve this Mac on Jane’s iPhone or Travel Mac. Sign out ');
+  expect(leaving(device('iPhone 15', 'phone', 'Studio Mac'))).toContain('Your account stays. To come back, sign in.');
 });
 
 it('waits for one of your devices, showing the digits once it compares, until you say they match', () => {
@@ -122,11 +218,11 @@ it('draws the states that stay as they were', () => {
   expect(page({ ...base, state: 'expired' })).toContain('No answer within 24 hours. Ask again Remove');
   expect(page({ ...base, state: 'removed' })).toContain('This Mac was removed from your account. Ask again Remove Your iPhones still reach this Mac through iCloud.');
   expect(page({ ...base, email: '', state: 'removed' })).not.toContain('Ask again');
-  expect(page({ ...base, state: 'refused', closeCode: 4426 })).toContain('Update Shifting or the server so they match Remove');
-  expect(page({ ...base, state: 'refused', closeCode: 4409 })).toContain('Another copy of Shifting on this Mac is using this server Remove');
-  expect(page({ ...base, state: 'refused', closeCode: 4401 })).toContain('That server didn’t accept this Mac Remove');
+  expect(page({ ...base, state: 'refused', closeCode: 4426 })).toContain('Update Shifting or the server so they match. Remove');
+  expect(page({ ...base, state: 'refused', closeCode: 4409 })).toContain('Another copy of Shifting on this Mac is using this server. Remove');
+  expect(page({ ...base, state: 'refused', closeCode: 4401 })).toContain('That server didn’t accept this Mac. Remove');
   expect(page({ ...base, state: 'refused', closeCode: 4429 })).toContain('Too many requests from here. Ask again in an hour. Ask again Remove');
-  expect(page(base)).toContain('Paused while iPhone access is off Open iPhone access Remove');
+  expect(page(base)).toContain('Paused while iPhone access is off. Open iPhone access Remove');
 });
 
 it('lets you approve your own next devices, once the digits show and the device says they match', () => {

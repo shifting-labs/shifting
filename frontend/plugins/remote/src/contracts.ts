@@ -26,6 +26,8 @@ export type RemoteAccount = {
   /** Who this person is on GitHub, which chat needs; left out until an admin says it. */
   github?: RemoteGitHubUser;
   admin: boolean;
+  /** How many devices it can have at most, where anyone may sign up. */
+  mostDevices?: number;
   /** `confirmed` once the asking device's person says the digits match; only then may this Mac approve it. */
   waiting: { deviceID: string; name: string; kind: RemoteDeviceKind; askedAt: number; expiresAt: number; address?: string; digits?: string; confirmed: boolean }[];
   devices: { deviceID: string; name: string; kind: RemoteDeviceKind; joinedAt: number; approvedBy?: string; thisDevice: boolean; online: boolean }[];
@@ -58,8 +60,10 @@ export type RemoteServerStatus = {
   state: 'paused' | 'connecting' | 'waiting' | 'connected' | 'declined' | 'expired' | 'removed' | 'wrongKey' | 'refused';
   admin?: boolean;
   expiresAt?: number;
+  /** While waiting, where this Mac may start the account over: the account's devices by name, any of which can let it in. */
+  devices?: string[];
   digits?: string;
-  /** The device comparing the digits with this Mac. */
+  /** The device comparing the digits with this Mac; once declined, the one that did so. */
   approver?: string;
   /** This Mac's person said the digits match. */
   confirmed?: boolean;
@@ -82,7 +86,10 @@ export type RemoteInvitation = { email: string; admin: boolean; invitedBy?: stri
 /** A setup line's or an invite's code, with the server it's for. */
 export type RemoteServerCode = { host: string; fingerprint?: string; code: string };
 
-/** Joins with a code as an account's first device, or asks to join the account with this email as its next device. */
+/**
+ * Joins with a code as an account's first device, or asks to join the account with this email as its next device, with a sign-in's
+ * code where anyone may sign up.
+ */
 export type RemoteServerJoin = { host: string; fingerprint?: string; code?: string; email?: string; name: string };
 export type RemoteChoice = 'approve' | 'decline' | 'remove';
 export type RemotePeopleAction = 'invite' | 'uninvite' | 'github' | 'admin' | 'member' | 'remove';
@@ -113,6 +120,13 @@ export type RemoteBridge = {
   remoteSignInServer: () => Promise<string | null>;
   /** Opens that server's sign-in page in the browser; the link it hands back comes in as an invite. */
   signInToRemote: () => Promise<void>;
+  /**
+   * While this Mac waits: every other device leaves the account, which goes on with this Mac alone; fails, changing nothing, unless
+   * the server lets it in.
+   */
+  startRemoteAccountOver: () => Promise<RemoteServerStatus | null>;
+  /** Deletes this person's account on the server, then forgets the server; fails, changing nothing, unless the server says it's gone. */
+  deleteRemoteAccount: () => Promise<RemoteServerStatus | null>;
   /** Chat as this Mac holds it now; `onChat` says what happens after it. */
   getChat: () => Promise<ChatSnapshot>;
   onChat: (callback: (update: ChatUpdate) => void) => () => void;
