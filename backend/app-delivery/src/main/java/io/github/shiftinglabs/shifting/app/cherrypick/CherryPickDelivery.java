@@ -74,7 +74,7 @@ public class CherryPickDelivery
 
     private final CherryPickExecutionStore store;
     private final WorkspacePullRequestService publication;
-    private final CiAutofixService ci;
+    private final CiAutofixService ciAutofix;
     private final BranchRebaseService rebases;
     private final CherryPickPreviewService previews;
     private final CherryPickBranch branch;
@@ -85,7 +85,7 @@ public class CherryPickDelivery
     public CherryPickDelivery(
             CherryPickExecutionStore store,
             WorkspacePullRequestService publication,
-            CiAutofixService ci,
+            CiAutofixService ciAutofix,
             BranchRebaseService rebases,
             CherryPickPreviewService previews,
             GitCommandRunner git,
@@ -93,7 +93,7 @@ public class CherryPickDelivery
     {
         this.store = requireNonNull(store, "store is null");
         this.publication = requireNonNull(publication, "publication is null");
-        this.ci = requireNonNull(ci, "ci is null");
+        this.ciAutofix = requireNonNull(ciAutofix, "ciAutofix is null");
         this.rebases = requireNonNull(rebases, "rebases is null");
         this.previews = requireNonNull(previews, "previews is null");
         this.branch = new CherryPickBranch(git);
@@ -118,7 +118,7 @@ public class CherryPickDelivery
     /** Stops CI Autofix from pushing while the user holds the execution. */
     void pause(CherryPickExecution execution)
     {
-        currentRun(execution).filter(run -> run.status() != CiAutofixRun.Status.FINISHED).ifPresent(run -> ci.cancel(run.id()));
+        currentRun(execution).filter(run -> run.status() != CiAutofixRun.Status.FINISHED).ifPresent(run -> ciAutofix.cancel(run.id()));
     }
 
     /**
@@ -142,13 +142,13 @@ public class CherryPickDelivery
         }
         Optional<CiAutofixRun> run = currentRun(released);
         if (run.isPresent() && run.orElseThrow().status() == CiAutofixRun.Status.PAUSED && note.isPresent()) {
-            ci.sendMessage(new SendCiAutofixMessageCommand(run.orElseThrow().id(), note.orElseThrow(), UUID.randomUUID().toString(), Optional.empty()));
+            ciAutofix.sendMessage(new SendCiAutofixMessageCommand(run.orElseThrow().id(), note.orElseThrow(), UUID.randomUUID().toString(), Optional.empty()));
             return released;
         }
         if (run.isPresent() && (run.orElseThrow().status() == CiAutofixRun.Status.ACTIVE || green(run.orElseThrow()))) {
             return released;
         }
-        run.filter(value -> value.status() == CiAutofixRun.Status.PAUSED).ifPresent(value -> ci.cancel(value.id()));
+        run.filter(value -> value.status() == CiAutofixRun.Status.PAUSED).ifPresent(value -> ciAutofix.cancel(value.id()));
         return startCiRound(released);
     }
 
@@ -156,11 +156,11 @@ public class CherryPickDelivery
     boolean steerCi(CherryPickExecution execution, String message)
     {
         Optional<CiAutofixRun> run = currentRun(execution)
-                .filter(value -> value.status() == CiAutofixRun.Status.ACTIVE && value.currentTurnId().isPresent() && ci.canMessage(value));
+                .filter(value -> value.status() == CiAutofixRun.Status.ACTIVE && value.currentTurnId().isPresent() && ciAutofix.canMessage(value));
         if (run.isEmpty()) {
             return false;
         }
-        ci.sendMessage(new SendCiAutofixMessageCommand(run.orElseThrow().id(), message, UUID.randomUUID().toString(),
+        ciAutofix.sendMessage(new SendCiAutofixMessageCommand(run.orElseThrow().id(), message, UUID.randomUUID().toString(),
                 Optional.of(TurnId.valueOf(run.orElseThrow().currentTurnId().orElseThrow()))));
         return true;
     }
@@ -331,7 +331,7 @@ public class CherryPickDelivery
         CherryPickExecution current = execution;
         Optional<CiAutofixRun> run = currentRun(current);
         if (run.filter(value -> value.status() != CiAutofixRun.Status.FINISHED).isPresent()) {
-            run = Optional.of(ci.cancel(run.orElseThrow().id()));
+            run = Optional.of(ciAutofix.cancel(run.orElseThrow().id()));
         }
         // The pull request may hold CI repairs this worktree has not followed yet.
         String head = run.map(CiAutofixRun::expectedRemoteHead).orElse(current.currentTargetSha());
@@ -444,7 +444,7 @@ public class CherryPickDelivery
 
     private Optional<CiAutofixRun> currentRun(CherryPickExecution execution)
     {
-        return execution.lifecycle().currentCiRunId().map(id -> ci.get(CiAutofixRunId.valueOf(id)));
+        return execution.lifecycle().currentCiRunId().map(id -> ciAutofix.get(CiAutofixRunId.valueOf(id)));
     }
 
     private static boolean green(CiAutofixRun run)

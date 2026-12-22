@@ -29,11 +29,11 @@ function quoted(text: string): string {
 }
 
 /** The right-click menu for what was clicked: a link, an image, selected text, a text field, or the page. */
-export function contextMenuEntries(on: ClickedOn, place: { spaces: BrowserSpace[]; spaceId: string; browsers: { name: string; path: string }[]; private?: boolean }): MenuEntry[] {
+export function contextMenuEntries(clicked: ClickedOn, place: { spaces: BrowserSpace[]; spaceId: string; browsers: { name: string; path: string }[]; private?: boolean }): MenuEntry[] {
   const groups: MenuEntry[][] = [];
   // A private page's own links stay private, and it has no Ask, whose conversation is kept.
   const ask = (entry: MenuEntry): MenuEntry[][] => place.private ? [] : [[entry]];
-  if (web(on.linkURL)) {
+  if (web(clicked.linkURL)) {
     const others = place.spaces.length > 1 ? place.spaces.filter(space => place.private || space.id !== place.spaceId) : [];
     groups.push([
       { label: 'Open link as new page', action: 'open-link' },
@@ -47,27 +47,27 @@ export function contextMenuEntries(on: ClickedOn, place: { spaces: BrowserSpace[
       { label: 'Save link as…', action: 'save-link' },
     ], ...ask({ label: 'Ask about this link', action: 'ask-link' }));
   }
-  if (on.mediaType === 'image' && web(on.srcURL)) {
+  if (clicked.mediaType === 'image' && web(clicked.srcURL)) {
     groups.push([{ label: 'Copy image', action: 'copy-image' }, { label: 'Save image as…', action: 'save-image' }, { label: 'Copy image address', action: 'copy-image-address' }]);
   }
-  if (on.isEditable) {
-    const spelling = on.misspelledWord ? [
-      ...on.dictionarySuggestions.slice(0, 5).map(word => ({ label: word, action: `spell:${word}` })),
-      ...(on.dictionarySuggestions.length === 0 ? [{ label: 'No spelling suggestions', action: 'none', enabled: false }] : []),
+  if (clicked.isEditable) {
+    const spelling = clicked.misspelledWord ? [
+      ...clicked.dictionarySuggestions.slice(0, 5).map(word => ({ label: word, action: `spell:${word}` })),
+      ...(clicked.dictionarySuggestions.length === 0 ? [{ label: 'No spelling suggestions', action: 'none', enabled: false }] : []),
       { label: 'Add to dictionary', action: 'add-word' },
     ] : [];
     if (spelling.length > 0) groups.push(spelling);
     groups.push([
-      { label: 'Cut', action: 'cut', enabled: on.editFlags.canCut },
-      { label: 'Copy', action: 'copy', enabled: on.editFlags.canCopy },
-      { label: 'Paste', action: 'paste', enabled: on.editFlags.canPaste },
+      { label: 'Cut', action: 'cut', enabled: clicked.editFlags.canCut },
+      { label: 'Copy', action: 'copy', enabled: clicked.editFlags.canCopy },
+      { label: 'Paste', action: 'paste', enabled: clicked.editFlags.canPaste },
     ]);
   }
-  else if (on.selectionText.trim()) {
+  else if (clicked.selectionText.trim()) {
     groups.push([
       { label: 'Copy', action: 'copy' },
-      { label: `Search Google for ${quoted(on.selectionText)}`, action: 'search' },
-      { label: `Look up ${quoted(on.selectionText)}`, action: 'look-up' },
+      { label: `Search Google for ${quoted(clicked.selectionText)}`, action: 'search' },
+      { label: `Look up ${quoted(clicked.selectionText)}`, action: 'look-up' },
     ], ...ask({ label: 'Ask about this', action: 'ask' }));
   }
   if (groups.length === 0) {

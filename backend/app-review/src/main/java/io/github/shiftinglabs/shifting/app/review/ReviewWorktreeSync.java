@@ -69,7 +69,7 @@ final class ReviewWorktreeSync
     private final AgentTaskService tasks;
     private final AgentTurnService turns;
     private final AgentTurnStore turnStore;
-    private final WorkspaceRepositoryService workspaces;
+    private final WorkspaceRepositoryService repositories;
     private final WorktreeService worktrees;
     private final GitCommandRunner git;
     private final ReviewExperiments experiments;
@@ -85,7 +85,7 @@ final class ReviewWorktreeSync
             AgentTaskService tasks,
             AgentTurnService turns,
             AgentTurnStore turnStore,
-            WorkspaceRepositoryService workspaces,
+            WorkspaceRepositoryService repositories,
             WorktreeService worktrees,
             GitCommandRunner git,
             ReviewExperiments experiments,
@@ -100,7 +100,7 @@ final class ReviewWorktreeSync
         this.tasks = requireNonNull(tasks, "tasks is null");
         this.turns = requireNonNull(turns, "turns is null");
         this.turnStore = requireNonNull(turnStore, "turnStore is null");
-        this.workspaces = requireNonNull(workspaces, "workspaces is null");
+        this.repositories = requireNonNull(repositories, "repositories is null");
         this.worktrees = requireNonNull(worktrees, "worktrees is null");
         this.git = requireNonNull(git, "git is null");
         this.experiments = requireNonNull(experiments, "experiments is null");
@@ -135,7 +135,7 @@ final class ReviewWorktreeSync
             if (syncBlocker(review, task, runs, checkout).isPresent()) {
                 return;
             }
-            WorkspaceRepositoryContext workspace = workspaces.requireReadyRepository(review.workspaceId());
+            WorkspaceRepositoryContext workspace = repositories.requireReadyRepository(review.workspaceId());
             if (!fetchReviewHead(review, workspace).equals(target)) {
                 refresh.refreshAllDetail(pullRequests.prepareRead(review.workspaceId(), review.repo(), review.number().orElseThrow()));
                 return;

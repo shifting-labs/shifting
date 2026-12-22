@@ -83,7 +83,7 @@ public class ContextSpecCheckService
     private static final List<String> NOT_RUN = ImmutableList.of("COMPILATION ERROR", "Compilation failure", "Compilation failed", "No tests were executed",
             "No tests matching", "No tests found");
     private static final int MAX_RECORDS = 4000;
-    private final WorkspaceRepositoryService workspaces;
+    private final WorkspaceRepositoryService repositories;
     private final GitCommandRunner git;
     private final ContextSpecCheckStore checks;
     private final ContextBuildService builds;
@@ -97,11 +97,11 @@ public class ContextSpecCheckService
     private final Clock clock;
     private final ObjectProvider<ConfirmedFindingWorkItems> workItems;
 
-    public ContextSpecCheckService(WorkspaceRepositoryService workspaces, GitCommandRunner git, ContextSpecCheckStore checks, ContextBuildService builds,
+    public ContextSpecCheckService(WorkspaceRepositoryService repositories, GitCommandRunner git, ContextSpecCheckStore checks, ContextBuildService builds,
             ContextBuildStore buildStore, GitHubRepoClient github, CredentialService credentials, AgentTaskStore tasks, TaskLogStore logs,
             WorktreeService worktrees, MemoryService memories, Clock clock, ObjectProvider<ConfirmedFindingWorkItems> workItems)
     {
-        this.workspaces = requireNonNull(workspaces, "workspaces is null");
+        this.repositories = requireNonNull(repositories, "repositories is null");
         this.git = requireNonNull(git, "git is null");
         this.checks = requireNonNull(checks, "checks is null");
         this.builds = requireNonNull(builds, "builds is null");
@@ -124,13 +124,13 @@ public class ContextSpecCheckService
 
     private List<ContextSpecSource> sources(String workspaceId, ContextBaseline baseline, String directory)
     {
-        return ContextSpecSource.scan(git, workspaces.requireReadyRepository(workspaceId), baseline, directory);
+        return ContextSpecSource.scan(git, repositories.requireReadyRepository(workspaceId), baseline, directory);
     }
 
     /** The repository's modules at the monitored branch head, those whose own code cites a page in the most sections first. */
     public List<ContextSpecModule> modules(String workspaceId)
     {
-        return ContextSpecModule.scan(git, workspaces.requireReadyRepository(workspaceId), baseline(workspaceId));
+        return ContextSpecModule.scan(git, repositories.requireReadyRepository(workspaceId), baseline(workspaceId));
     }
 
     private ContextBaseline baseline(String workspaceId)
@@ -154,7 +154,7 @@ public class ContextSpecCheckService
         List<ContextSpecSource> found = sources(workspaceId, baseline, request.directory());
         Optional<ContextSpecCheck> earlier = checks.find(workspaceId).stream().filter(check -> check.directory().equals(request.directory())).findFirst();
         ContextSpecCheck check = checks.save(workspaceId, earlier, new ContextSpecCheck(UUID.randomUUID().toString(), request.directory(), baseline.sha(),
-                request.requestKey(), request.specs(), ImmutableList.of(), labels(workspaces.requireReadyRepository(workspaceId).monitoredRepository()),
+                request.requestKey(), request.specs(), ImmutableList.of(), labels(repositories.requireReadyRepository(workspaceId).monitoredRepository()),
                 ContextSpecCheck.State.CHECKING,
                 earlier.map(ContextSpecCheck::kept).orElse(ImmutableList.of()), earlier.map(ContextSpecCheck::covered).orElse(ImmutableList.of()),
                 earlier.map(ContextSpecCheck::next).orElse(ImmutableList.of()), 0, request.maxReproductions(), Optional.empty(), Instant.now(clock),

@@ -82,7 +82,7 @@ public class ReviewReplayService
 
     private final GitHubHarvestClient github;
     private final CredentialService credentials;
-    private final WorkspaceRepositoryService workspaces;
+    private final WorkspaceRepositoryService repositories;
     private final AgentReviewService reviews;
     private final AgentReviewStore store;
     private final AgentMetricsService metrics;
@@ -93,13 +93,13 @@ public class ReviewReplayService
     private final Clock clock;
     private final Striped<Lock> locks = Striped.lock(16);
 
-    public ReviewReplayService(GitHubHarvestClient github, CredentialService credentials, WorkspaceRepositoryService workspaces, AgentReviewService reviews,
+    public ReviewReplayService(GitHubHarvestClient github, CredentialService credentials, WorkspaceRepositoryService repositories, AgentReviewService reviews,
             AgentReviewStore store, AgentMetricsService metrics, MemoryService memories, GitCommandRunner git, AppSettingsStore settings, ObjectMapper mapper,
             Clock clock)
     {
         this.github = requireNonNull(github, "github is null");
         this.credentials = requireNonNull(credentials, "credentials is null");
-        this.workspaces = requireNonNull(workspaces, "workspaces is null");
+        this.repositories = requireNonNull(repositories, "repositories is null");
         this.reviews = requireNonNull(reviews, "reviews is null");
         this.store = requireNonNull(store, "store is null");
         this.metrics = requireNonNull(metrics, "metrics is null");
@@ -122,7 +122,7 @@ public class ReviewReplayService
      */
     public ReplayView start(String workspaceId, String repo, int number)
     {
-        WorkspaceRepositoryContext workspace = workspaces.requireReadyRepository(workspaceId);
+        WorkspaceRepositoryContext workspace = repositories.requireReadyRepository(workspaceId);
         if (!workspace.monitoredRepository().fullName().equalsIgnoreCase(repo)) {
             throw new ReviewInvalidRequestException("Pull request " + repo + "#" + number + " does not belong to this workspace");
         }
@@ -216,7 +216,7 @@ public class ReviewReplayService
     {
         checkSha(head, "head");
         checkSha(mergeBase, "mergeBase");
-        WorkspaceRepositoryContext workspace = workspaces.requireReadyRepository(workspaceId);
+        WorkspaceRepositoryContext workspace = repositories.requireReadyRepository(workspaceId);
         if (!workspace.monitoredRepository().fullName().equalsIgnoreCase(repo)) {
             throw new ReviewInvalidRequestException("Pull request " + repo + "#" + number + " does not belong to this workspace");
         }

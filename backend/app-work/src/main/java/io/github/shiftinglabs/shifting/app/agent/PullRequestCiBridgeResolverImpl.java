@@ -93,13 +93,13 @@ public class PullRequestCiBridgeResolverImpl
     private final CiRawLogStore rawLogs;
     private final CiAutofixStore ciRuns;
     private final AgentTurnStore turns;
-    private final ObjectProvider<CiAutofixService> ci;
+    private final ObjectProvider<CiAutofixService> ciAutofix;
 
     public PullRequestCiBridgeResolverImpl(
             AgentTaskStore tasks, WorkspaceStore workspaces, ManagedWorktreeService worktrees,
             PullRequestStore pullRequests, PullRequestService pullRequestCatalog, PrDetailStore details, WorkspaceHostingService hosting,
             HostingIntegrations integrations, ObjectMapper objectMapper, CiRawLogStore rawLogs, CiAutofixStore ciRuns,
-            AgentTurnStore turns, ObjectProvider<CiAutofixService> ci, PullRequestTaskStore assignments)
+            AgentTurnStore turns, ObjectProvider<CiAutofixService> ciAutofix, PullRequestTaskStore assignments)
     {
         this.assignments = requireNonNull(assignments, "assignments is null");
         this.tasks = requireNonNull(tasks, "tasks is null");
@@ -114,7 +114,7 @@ public class PullRequestCiBridgeResolverImpl
         this.rawLogs = requireNonNull(rawLogs, "rawLogs is null");
         this.ciRuns = requireNonNull(ciRuns, "ciRuns is null");
         this.turns = requireNonNull(turns, "turns is null");
-        this.ci = requireNonNull(ci, "ci is null");
+        this.ciAutofix = requireNonNull(ciAutofix, "ciAutofix is null");
     }
 
     @Override
@@ -124,12 +124,12 @@ public class PullRequestCiBridgeResolverImpl
         return eligibleTask(id).map(task -> {
             Optional<Function<CiDescriptionProposal, String>> propose = task.permissionPolicy() == AgentPermissionPolicy.CI_AUTOFIX
                     ? turns.findActive(id).map(turn -> proposal -> {
-                        ci.getObject().proposeDescription(id, turn.id(), proposal);
+                        ciAutofix.getObject().proposeDescription(id, turn.id(), proposal);
                         return "Description proposal saved. Shifting will apply and verify it after this turn completes; this tool has not changed the pull request.";
                     }) : Optional.empty();
             return new PullRequestCiBridge(jobId -> read(id, jobId), (logId, offset) -> readRaw(id, logId, offset), PullRequestCiBridge.INSTRUCTION, propose,
                     task.permissionPolicy() == AgentPermissionPolicy.CI_AUTOFIX ? turns.findActive(id).map(turn -> (jobId, reason) -> {
-                        ci.getObject().requestRerun(id, turn.id(), jobId, reason);
+                        ciAutofix.getObject().requestRerun(id, turn.id(), jobId, reason);
                         return "Rerun assessment saved. Shifting will consider one failed-job rerun after this turn; this tool has not rerun CI.";
                     }) : Optional.empty());
         });

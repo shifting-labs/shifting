@@ -89,7 +89,7 @@ public class MemoryGuides
     private static final Logger log = LoggerFactory.getLogger(MemoryGuides.class);
 
     private final WorkspaceStore workspaceStore;
-    private final WorkspaceRepositoryService workspaces;
+    private final WorkspaceRepositoryService repositories;
     private final ContextBuildService builds;
     private final MemoryService memories;
     private final MemoryLearning learning;
@@ -98,11 +98,11 @@ public class MemoryGuides
     private final ObjectMapper mapper;
     private final Clock clock;
 
-    public MemoryGuides(WorkspaceStore workspaceStore, WorkspaceRepositoryService workspaces, ContextBuildService builds, MemoryService memories, MemoryLearning learning,
+    public MemoryGuides(WorkspaceStore workspaceStore, WorkspaceRepositoryService repositories, ContextBuildService builds, MemoryService memories, MemoryLearning learning,
             GitCommandRunner git, AppSettingsStore settings, ObjectMapper mapper, Clock clock)
     {
         this.workspaceStore = requireNonNull(workspaceStore, "workspaceStore is null");
-        this.workspaces = requireNonNull(workspaces, "workspaces is null");
+        this.repositories = requireNonNull(repositories, "repositories is null");
         this.builds = requireNonNull(builds, "builds is null");
         this.memories = requireNonNull(memories, "memories is null");
         this.learning = requireNonNull(learning, "learning is null");
@@ -131,7 +131,7 @@ public class MemoryGuides
      */
     public Read start(String workspaceId, ContextBuildRequest request)
     {
-        WorkspaceRepositoryContext workspace = workspaces.requireReadyRepository(workspaceId);
+        WorkspaceRepositoryContext workspace = repositories.requireReadyRepository(workspaceId);
         String head = builds.baseline(workspaceId).map(ContextBaseline::sha)
                 .orElseThrow(() -> new IllegalArgumentException("The monitored branch is not readable yet; refresh the workspace first"));
         List<GuideFile> files = files(workspace.repository(), head);

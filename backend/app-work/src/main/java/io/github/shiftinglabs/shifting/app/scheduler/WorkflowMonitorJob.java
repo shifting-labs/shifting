@@ -60,7 +60,7 @@ public class WorkflowMonitorJob
     private final CherryPickExecutionStore cherryPicks;
     private final CherryPickExecutionService cherryPickService;
     private final CiAutofixStore ciRuns;
-    private final CiAutofixService ciService;
+    private final CiAutofixService ciAutofix;
     private final BranchRebaseStore rebases;
     private final BranchRebaseService rebaseService;
     private final BackportChainStore chains;
@@ -75,7 +75,7 @@ public class WorkflowMonitorJob
 
     public WorkflowMonitorJob(
             CherryPickExecutionStore cherryPicks, CherryPickExecutionService cherryPickService,
-            CiAutofixStore ciRuns, CiAutofixService ciService,
+            CiAutofixStore ciRuns, CiAutofixService ciAutofix,
             BranchRebaseStore rebases, BranchRebaseService rebaseService,
             BackportChainStore chains, BackportChainService chainService,
             AgentTaskStore tasks, AgentServingGate servingGate, Clock clock)
@@ -83,7 +83,7 @@ public class WorkflowMonitorJob
         this.cherryPicks = requireNonNull(cherryPicks, "cherryPicks is null");
         this.cherryPickService = requireNonNull(cherryPickService, "cherryPickService is null");
         this.ciRuns = requireNonNull(ciRuns, "ciRuns is null");
-        this.ciService = requireNonNull(ciService, "ciService is null");
+        this.ciAutofix = requireNonNull(ciAutofix, "ciAutofix is null");
         this.rebases = requireNonNull(rebases, "rebases is null");
         this.rebaseService = requireNonNull(rebaseService, "rebaseService is null");
         this.chains = requireNonNull(chains, "chains is null");
@@ -123,9 +123,9 @@ public class WorkflowMonitorJob
             ids = ciRuns.listNonFinishedIds(Optional.empty(), BATCH_SIZE);
         }
         lastCiRunPolled = ids.size() == BATCH_SIZE ? Optional.of(ids.getLast()) : Optional.empty();
-        advanceEach("CI Autofix run", ids, ciService::advance);
+        advanceEach("CI Autofix run", ids, ciAutofix::advance);
         retryFinished("CI Autofix run", AgentPermissionPolicy.CI_AUTOFIX,
-                taskId -> ciRuns.findByAgentTaskId(taskId).filter(run -> run.status() == CiAutofixRun.Status.FINISHED).map(CiAutofixRun::id), ciService::advance);
+                taskId -> ciRuns.findByAgentTaskId(taskId).filter(run -> run.status() == CiAutofixRun.Status.FINISHED).map(CiAutofixRun::id), ciAutofix::advance);
     }
 
     @Scheduled(initialDelayString = "PT10S", fixedDelayString = "PT5S", scheduler = "workflowScheduler")

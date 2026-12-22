@@ -105,10 +105,10 @@ final class ParquetPreview
         return true;
     }
 
-    private static void appendStats(StringBuilder text, ColumnSchema column, ColumnMetaData data)
+    private static void appendStats(StringBuilder text, ColumnSchema column, ColumnMetaData metadata)
     {
-        text.append(" codec=").append(data.codec());
-        Statistics stats = data.statistics();
+        text.append(" codec=").append(metadata.codec());
+        Statistics stats = metadata.statistics();
         if (stats == null) {
             text.append(" statistics unavailable");
             return;

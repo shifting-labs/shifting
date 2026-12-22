@@ -82,9 +82,9 @@ public class ReviewRound
         return settings.get(SWITCH + workspaceId).isPresent();
     }
 
-    public void setReviewer(String workspaceId, boolean on)
+    public void setReviewer(String workspaceId, boolean enabled)
     {
-        if (on) {
+        if (enabled) {
             settings.put(SWITCH + workspaceId, "on");
         }
         else {

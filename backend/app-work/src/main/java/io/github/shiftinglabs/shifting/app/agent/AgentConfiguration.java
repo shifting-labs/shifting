@@ -259,7 +259,7 @@ public class AgentConfiguration
             ObjectProvider<DevelopmentFollowupCoordinator> development,
             ObjectProvider<AssistantDecisions> decisions,
             ObjectProvider<DevelopmentBranchService> branches,
-            ObjectProvider<CiAutofixService> ci,
+            ObjectProvider<CiAutofixService> ciAutofix,
             DevelopmentCiOwnership ciOwnership,
             BridgeResolver<ReviewBridge> reviewBridges,
             BridgeResolver<IssueContextBridge> issueContexts,
@@ -371,7 +371,7 @@ public class AgentConfiguration
                     decisions.getObject().finished(outcome);
                     development.getObject().completed(outcome);
                 },
-                taskId -> ci.getObject().stopWriters(taskId),
+                taskId -> ciAutofix.getObject().stopWriters(taskId),
                 task -> branches.getObject().recover(task),
                 System.getenv(),
                 Path.of(credentialKey));
@@ -393,7 +393,7 @@ public class AgentConfiguration
             AppSettingsService appSettings,
             ObjectProvider<DevelopmentBranchService> branches,
             ObjectProvider<AgentStartupRecovery> recovery,
-            ObjectProvider<CiAutofixService> ci,
+            ObjectProvider<CiAutofixService> ciAutofix,
             Clock agentClock)
     {
         return new DefaultAgentCompletionService(
@@ -417,7 +417,7 @@ public class AgentConfiguration
                     }
                     return branches.getObject().recover(task);
                 },
-                taskId -> ci.ifAvailable(service -> service.closeDevelopment(taskId)));
+                taskId -> ciAutofix.ifAvailable(service -> service.closeDevelopment(taskId)));
     }
 
     @Bean

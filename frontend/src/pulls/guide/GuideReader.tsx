@@ -241,7 +241,7 @@ export default function GuideReader(props: Props) {
 
   const reading: Reading = {
     lesson, closed, voice, subject: `${work.repo} #${work.number}`, translate: narration.translate, language: narration.language,
-    go: turn, jump, ask: openAsk,
+    openPage: turn, jump, ask: openAsk,
     openSource: id => { setSource(id); turn(single ? pages.source : pages.sources); },
     toIdea: index => dispatch({ type: 'idea', index }),
     predict: (index, choice) => { dispatch({ type: 'idea', index }); dispatch({ type: 'predict', choice }); },

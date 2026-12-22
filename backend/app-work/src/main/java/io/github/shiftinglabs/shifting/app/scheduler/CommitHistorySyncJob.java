@@ -42,14 +42,14 @@ public class CommitHistorySyncJob
     // Each refresh runs several git commands and a fetch per remote; the Commits tab keeps its Refresh button for newer history.
     private static final Duration FRESHNESS = Duration.ofMinutes(15);
 
-    private final WorkspaceRepositoryService workspaces;
+    private final WorkspaceRepositoryService repositories;
     private final CommitHistoryService commits;
     private final AppSettingsService appSettings;
     private final Clock clock;
 
-    public CommitHistorySyncJob(WorkspaceRepositoryService workspaces, CommitHistoryService commits, AppSettingsService appSettings, Clock clock)
+    public CommitHistorySyncJob(WorkspaceRepositoryService repositories, CommitHistoryService commits, AppSettingsService appSettings, Clock clock)
     {
-        this.workspaces = requireNonNull(workspaces, "workspaces is null");
+        this.repositories = requireNonNull(repositories, "repositories is null");
         this.commits = requireNonNull(commits, "commits is null");
         this.appSettings = requireNonNull(appSettings, "appSettings is null");
         this.clock = requireNonNull(clock, "clock is null");
@@ -68,7 +68,7 @@ public class CommitHistorySyncJob
     void refreshDue()
     {
         Instant staleBefore = clock.instant().minus(FRESHNESS);
-        for (WorkspaceSummary workspace : workspaces.listWorkspaces()) {
+        for (WorkspaceSummary workspace : repositories.listWorkspaces()) {
             try {
                 CommitRefreshStatus status = commits.getRefreshStatus(workspace.id());
                 if (!due(status, staleBefore)) {

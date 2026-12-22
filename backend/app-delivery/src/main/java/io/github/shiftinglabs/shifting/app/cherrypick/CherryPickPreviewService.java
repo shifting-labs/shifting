@@ -91,7 +91,7 @@ public class CherryPickPreviewService
     private final WorkspaceHostingService hosting;
     private final Clock clock;
     private final WorkspaceRelationships relationships;
-    private final WorkspaceRepositoryService workspaces;
+    private final WorkspaceRepositoryService repositories;
     private final MergedPullRequestResolver mergedPullRequests;
     private final Cache<String, CherryPickPreview> cache;
 
@@ -104,7 +104,7 @@ public class CherryPickPreviewService
             WorkspaceHostingService hosting,
             Clock clock,
             WorkspaceRelationships relationships,
-            WorkspaceRepositoryService workspaces,
+            WorkspaceRepositoryService repositories,
             MergedPullRequestResolver mergedPullRequests)
     {
         this.git = requireNonNull(git, "git is null");
@@ -115,7 +115,7 @@ public class CherryPickPreviewService
         this.hosting = requireNonNull(hosting, "hosting is null");
         this.clock = requireNonNull(clock, "clock is null");
         this.relationships = requireNonNull(relationships, "relationships is null");
-        this.workspaces = requireNonNull(workspaces, "workspaces is null");
+        this.repositories = requireNonNull(repositories, "repositories is null");
         this.mergedPullRequests = requireNonNull(mergedPullRequests, "mergedPullRequests is null");
         // One time source drives both the stored expiry and the cache's own, so
         // a preview cannot read as live in one and expired in the other.
@@ -140,7 +140,7 @@ public class CherryPickPreviewService
      */
     public CherryPickPreview preview(String workspaceId, Optional<String> requestedRemote, String sourceBaseRef, String sourceTipRef, String targetBranch)
     {
-        WorkspaceRepositoryContext context = workspaces.requireReadyRepository(workspaceId);
+        WorkspaceRepositoryContext context = repositories.requireReadyRepository(workspaceId);
         String sourceRemote = sourceRemote(context, requestedRemote);
         return preview(new PreviewCherryPickRangeCommand(
                 context.repository(),
@@ -158,7 +158,7 @@ public class CherryPickPreviewService
     /** Proves the pull request's landed commits in the source remote, then previews exactly those. */
     public CherryPickPreview previewPullRequest(String workspaceId, Optional<String> requestedRemote, PullRequestRef pullRequest, String targetBranch)
     {
-        WorkspaceRepositoryContext context = workspaces.requireReadyRepository(workspaceId);
+        WorkspaceRepositoryContext context = repositories.requireReadyRepository(workspaceId);
         String sourceRemote = sourceRemote(context, requestedRemote);
         MergedPullRequestRange range = mergedPullRequests.resolve(workspaceId, sourceRemote, pullRequest);
         return preview(new PreviewCherryPickRangeCommand(

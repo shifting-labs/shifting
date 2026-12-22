@@ -170,7 +170,7 @@ public class WorkDrafts
 
     private final ModelSettingsService models;
     private final LaneAgents lanes;
-    private final TextOnlyHelper helper;
+    private final TextOnlyHelper textOnly;
     private final WorkspaceStore workspaces;
     private final RepositoryIssueStore issues;
     private final Map<String, StoppableTurn> answering = new ConcurrentHashMap<>();
@@ -298,11 +298,11 @@ public class WorkDrafts
 
     private record Found(int number, String title, String author, List<String> labels, String url, String body) {}
 
-    public WorkDrafts(ModelSettingsService models, LaneAgents lanes, TextOnlyHelper helper, WorkspaceStore workspaces, RepositoryIssueStore issues)
+    public WorkDrafts(ModelSettingsService models, LaneAgents lanes, TextOnlyHelper textOnly, WorkspaceStore workspaces, RepositoryIssueStore issues)
     {
         this.models = requireNonNull(models, "models is null");
         this.lanes = requireNonNull(lanes, "lanes is null");
-        this.helper = requireNonNull(helper, "helper is null");
+        this.textOnly = requireNonNull(textOnly, "textOnly is null");
         this.workspaces = requireNonNull(workspaces, "workspaces is null");
         this.issues = requireNonNull(issues, "issues is null");
     }
@@ -380,7 +380,7 @@ public class WorkDrafts
             if (!left.isPositive()) {
                 throw new AgentUnavailableException("The model searched issues too long without answering. Send your message again.");
             }
-            Answer answer = parse(helper.answer(model, prompt.apply(searches), pictures, FAILURE, left, turn));
+            Answer answer = parse(textOnly.answer(model, prompt.apply(searches), pictures, FAILURE, left, turn));
             if (answer.search().isEmpty()) {
                 return answer;
             }

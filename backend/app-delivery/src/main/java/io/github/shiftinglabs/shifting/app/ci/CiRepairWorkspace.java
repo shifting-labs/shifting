@@ -53,18 +53,18 @@ final class CiRepairWorkspace
     private final AgentTaskService taskService;
     private final AgentTurnService turnService;
     private final WorktreeService worktreeService;
-    private final WorkspaceRepositoryService workspaces;
+    private final WorkspaceRepositoryService repositories;
     private final WorkspaceStore workspaceStore;
     private final DevelopmentCiOwnership ownership;
 
     CiRepairWorkspace(CiAutofixStore store, AgentTaskService taskService, AgentTurnService turnService, WorktreeService worktreeService,
-            WorkspaceRepositoryService workspaces, WorkspaceStore workspaceStore, DevelopmentCiOwnership ownership)
+            WorkspaceRepositoryService repositories, WorkspaceStore workspaceStore, DevelopmentCiOwnership ownership)
     {
         this.store = requireNonNull(store, "store is null");
         this.taskService = requireNonNull(taskService, "taskService is null");
         this.turnService = requireNonNull(turnService, "turnService is null");
         this.worktreeService = requireNonNull(worktreeService, "worktreeService is null");
-        this.workspaces = requireNonNull(workspaces, "workspaces is null");
+        this.repositories = requireNonNull(repositories, "repositories is null");
         this.workspaceStore = requireNonNull(workspaceStore, "workspaceStore is null");
         this.ownership = requireNonNull(ownership, "ownership is null");
     }
@@ -84,7 +84,7 @@ final class CiRepairWorkspace
     {
         ownership.require(run);
         TaskId taskId = TaskId.valueOf(run.agentTaskId().orElseThrow());
-        RepositoryIdentity selectedRepository = repositoryIdentity(workspaces.requireReadyRepository(run.scope().workspaceId()).selectedRepository());
+        RepositoryIdentity selectedRepository = repositoryIdentity(repositories.requireReadyRepository(run.scope().workspaceId()).selectedRepository());
         RepositoryIdentity repository = repositoryIdentity(run.scope().physicalRepository());
         requireSelectedRepository(selectedRepository, repository, CiAutofixConflictException::new);
         AgentTask task;
@@ -187,7 +187,7 @@ final class CiRepairWorkspace
 
     WorkspaceRepositoryContext requireWorkspace(CiAutofixRun run)
     {
-        WorkspaceRepositoryContext workspace = workspaces.requireReadyRepository(run.scope().workspaceId());
+        WorkspaceRepositoryContext workspace = repositories.requireReadyRepository(run.scope().workspaceId());
         TaskWorktree worktree = worktree(run);
         if (!workspace.monitoredRepository().owner().equalsIgnoreCase(run.scope().pullRequest().owner())
                 || !workspace.monitoredRepository().repo().equalsIgnoreCase(run.scope().pullRequest().repo())

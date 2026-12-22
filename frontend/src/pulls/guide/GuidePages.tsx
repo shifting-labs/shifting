@@ -49,7 +49,7 @@ export type Reading = {
   /** An idea in the language it is read aloud in, when that is another one. */
   translate: (cue: GuideCue) => string | undefined;
   language: string;
-  go: (page: number) => void;
+  openPage: (page: number) => void;
   jump: (moment: GuideMoment) => void;
   openSource: (id: string) => void;
   ask: (anchor: Pick<GuideMoment, 'selected' | 'source' | 'line'>) => void;
@@ -75,7 +75,7 @@ export function ContentsPage({ reading, seen, chapterState, questions, notes }: 
   questions: number;
   notes: number;
 }) {
-  const { lesson, go } = reading;
+  const { lesson, openPage } = reading;
   const pages = guidePages(lesson.chapters.length);
   return <Page number={pages.contents} reading={reading} title="Contents">
     <h2>Contents</h2>
@@ -83,7 +83,7 @@ export function ContentsPage({ reading, seen, chapterState, questions, notes }: 
       const state = chapterState(key);
       const ideas = lesson.scenes.find(scene => scene.key === key)?.cues.length ?? 0;
       const page = chapterPage(index);
-      return <button type="button" className="pg-row is-chapter" key={key} onClick={() => go(page)}>
+      return <button type="button" className="pg-row is-chapter" key={key} onClick={() => openPage(page)}>
         <b>{page}</b><span><span className="pg-row__title">{title}</span><small>{state === 'ready' ? `${ideas} ${ideas === 1 ? 'idea' : 'ideas'} and a figure`
           : state === 'writing' ? 'Being written' : state === 'failed' ? 'Couldn’t be written' : 'Not written yet'}</small></span>
         <small>{state === 'ready' && seen.has(page) && 'Read'}</small>
@@ -92,7 +92,7 @@ export function ContentsPage({ reading, seen, chapterState, questions, notes }: 
     <div className="pg-end"><h3>At the back</h3>
       {([[pages.sources, 'Sources', lesson.evidence.length], [pages.questions, 'Questions', questions], [pages.notes, 'Your notes', notes],
         [pages.recall, 'What to keep', lesson.recall ? 'Saved' : '']] as const).map(([page, title, state]) =>
-        <button type="button" className="pg-row" key={page} onClick={() => go(page)}><b>{page}</b><span className="pg-row__title">{title}</span><small>{state}</small></button>)}
+        <button type="button" className="pg-row" key={page} onClick={() => openPage(page)}><b>{page}</b><span className="pg-row__title">{title}</span><small>{state}</small></button>)}
     </div>
   </Page>;
 }
@@ -252,7 +252,7 @@ export function CloserLook({ reading, player, exchange, page, kept, onBack, onKe
       <Figure reading={reading} player={player} counts={new Map()} />
       <div className="pg-told">{cues.slice(0, last + 1).map((cue, index) => <Idea key={cue.id} reading={reading} player={player} index={index} lead={false} />)}</div>
       <div className="pg-part pg-end pg-between"><p>{exchange.takeaway}</p>
-        {kept ? <button type="button" className="pg-link" onClick={() => reading.go(guidePages(reading.lesson.chapters.length).recall)}>Kept on page {guidePages(reading.lesson.chapters.length).recall}<ChevronRight /></button>
+        {kept ? <button type="button" className="pg-link" onClick={() => reading.openPage(guidePages(reading.lesson.chapters.length).recall)}>Kept on page {guidePages(reading.lesson.chapters.length).recall}<ChevronRight /></button>
           : onKeep && <Button type="button" size="sm" variant="outline" onClick={onKeep}>Keep this</Button>}</div>
     </div>
     <footer className="pg-folio"><span>Closer look</span>{page !== null && <b>{page}a</b>}</footer>

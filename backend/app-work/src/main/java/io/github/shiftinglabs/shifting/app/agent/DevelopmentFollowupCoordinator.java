@@ -73,7 +73,7 @@ public class DevelopmentFollowupCoordinator
     private final AgentTurnStore turnStore;
     private final DevelopmentGitInspector git;
     private final Executor executor;
-    private final CiAutofixService ci;
+    private final CiAutofixService ciAutofix;
     private final WorkspaceHostingService hosting;
     private final HostingConnectionService connections;
     private final HostingIntegrations integrations;
@@ -82,25 +82,26 @@ public class DevelopmentFollowupCoordinator
     private final ReviewFixService reviewFixes;
     private final PullRequestReplacementStore replacements;
     private final IssueDevelopmentService development;
-    private final TextOnlyHelper helper;
+    private final TextOnlyHelper textOnly;
     private final ReviewRound reviewRound;
     private final ConcurrentMap<TaskId, Accepted> accepted = new ConcurrentHashMap<>();
     private final ConcurrentMap<TaskId, PendingPublication> publications = new ConcurrentHashMap<>();
 
     public DevelopmentFollowupCoordinator(AgentTurnService turns, AgentTurnStore turnStore, DevelopmentGitInspector git, @Qualifier(IO_EXECUTOR) Executor executor,
-            CiAutofixService ci, WorkspaceHostingService hosting, HostingIntegrations integrations, Clock clock, DevelopmentBranchService branches, ReviewFixService reviewFixes,
-            HostingConnectionService connections, PullRequestReplacementStore replacements, IssueDevelopmentService development, TextOnlyHelper helper, ReviewRound reviewRound)
+            CiAutofixService ciAutofix, WorkspaceHostingService hosting, HostingIntegrations integrations, Clock clock,
+            DevelopmentBranchService branches, ReviewFixService reviewFixes,
+            HostingConnectionService connections, PullRequestReplacementStore replacements, IssueDevelopmentService development, TextOnlyHelper textOnly, ReviewRound reviewRound)
     {
         this.reviewRound = requireNonNull(reviewRound, "reviewRound is null");
         this.development = requireNonNull(development, "development is null");
-        this.helper = requireNonNull(helper, "helper is null");
+        this.textOnly = requireNonNull(textOnly, "textOnly is null");
         this.reviewFixes = requireNonNull(reviewFixes, "reviewFixes is null");
         this.replacements = requireNonNull(replacements, "replacements is null");
         this.turns = requireNonNull(turns, "turns is null");
         this.turnStore = requireNonNull(turnStore, "turnStore is null");
         this.git = requireNonNull(git, "git is null");
         this.executor = requireNonNull(executor, "executor is null");
-        this.ci = requireNonNull(ci, "ci is null");
+        this.ciAutofix = requireNonNull(ciAutofix, "ciAutofix is null");
         this.hosting = requireNonNull(hosting, "hosting is null");
         this.connections = requireNonNull(connections, "connections is null");
         this.integrations = requireNonNull(integrations, "integrations is null");
@@ -362,7 +363,7 @@ public class DevelopmentFollowupCoordinator
                 checkState(owns(completion), "Development automation was stopped");
                 PullRequestIdentity publishedPr = currentPr.orElseThrow();
                 // CI Autofix watches the pull request beside the task, which takes messages again once this finishes.
-                ci.startDevelopment(new StartCiAutofixCommand(
+                ciAutofix.startDevelopment(new StartCiAutofixCommand(
                         completion.task().workspaceId().orElseThrow(),
                         publishedPr.pullRequest().number(),
                         automation.ciLaneId().orElse(completion.task().laneId()),
@@ -606,7 +607,7 @@ public class DevelopmentFollowupCoordinator
         AgentTask task = window.task();
         String cleanTitle = AgentAttribution.strip(title);
         checkArgument(!cleanTitle.isBlank(), "The pull request title is only an attribution");
-        String cleanBody = AgentAttribution.clean(helper, body, task.laneId(), task.defaults().model(), task.defaults().effort());
+        String cleanBody = AgentAttribution.clean(textOnly, body, task.laneId(), task.defaults().model(), task.defaults().effort());
         DevelopmentPublicationRoute route = window.baseline().route();
         TaskWorktree worktree = window.baseline().worktree();
         DevelopmentLocalFacts local = git.inspectLocal(worktree, route);

@@ -23,7 +23,7 @@ const KEPT = 20;
 const PROGRESS_MS = 250;
 
 type Settings = { folder: string; ask: boolean };
-type Entry = { info: WebDownload; item: DownloadItem | null; session: Session };
+type Entry = { download: WebDownload; item: DownloadItem | null; session: Session };
 
 /** A name not taken in the folder: "report.pdf", then "report (1).pdf". */
 export function freeName(folder: string, filename: string, exists: (file: string) => boolean = fs.existsSync): string {
@@ -57,7 +57,7 @@ export class BrowserDownloads {
   constructor(private readonly file: () => string, private readonly changed: (downloads: WebDownload[]) => void) {}
 
   list(): WebDownload[] {
-    return [...this.entries.values()].map(entry => ({ ...entry.info })).reverse();
+    return [...this.entries.values()].map(entry => ({ ...entry.download })).reverse();
   }
 
   settings(): Settings {
@@ -99,9 +99,9 @@ export class BrowserDownloads {
   /** A failed or cancelled download starts again from its address. */
   retry(id: string): void {
     const entry = this.require(id);
-    if (entry.info.state === 'progressing') return;
+    if (entry.download.state === 'progressing') return;
     this.entries.delete(id);
-    entry.session.downloadURL(entry.info.url);
+    entry.session.downloadURL(entry.download.url);
     this.emit(true);
   }
 
@@ -122,12 +122,12 @@ export class BrowserDownloads {
     const id = randomUUID();
     const entry: Entry = {
       item, session,
-      info: { id, filename: item.getFilename(), url, path: item.getSavePath(), state: 'progressing', received: 0, total: item.getTotalBytes(), perSecond: 0, startedAt: new Date().toISOString() },
+      download: { id, filename: item.getFilename(), url, path: item.getSavePath(), state: 'progressing', received: 0, total: item.getTotalBytes(), perSecond: 0, startedAt: new Date().toISOString() },
     };
     this.entries.set(id, entry);
     const read = (state: WebDownload['state']) => {
-      entry.info = {
-        ...entry.info, state, path: item.getSavePath(), filename: path.basename(item.getSavePath()) || entry.info.filename,
+      entry.download = {
+        ...entry.download, state, path: item.getSavePath(), filename: path.basename(item.getSavePath()) || entry.download.filename,
         received: item.getReceivedBytes(), total: item.getTotalBytes(), perSecond: item.getCurrentBytesPerSecond(),
       };
     };
@@ -138,11 +138,11 @@ export class BrowserDownloads {
     item.once('done', (_event, state) => {
       read(state);
       entry.item = null;
-      if (state === 'completed') markDownloaded(entry.info.path, url);
+      if (state === 'completed') markDownloaded(entry.download.path, url);
       this.emit(true);
     });
-    for (const old of [...this.entries.values()].filter(other => other.info.state !== 'progressing').slice(0, Math.max(0, this.entries.size - KEPT))) {
-      this.entries.delete(old.info.id);
+    for (const old of [...this.entries.values()].filter(other => other.download.state !== 'progressing').slice(0, Math.max(0, this.entries.size - KEPT))) {
+      this.entries.delete(old.download.id);
     }
     this.emit(true);
   }
@@ -155,8 +155,8 @@ export class BrowserDownloads {
 
   private finished(id: string): string {
     const entry = this.require(id);
-    if (entry.info.state !== 'completed') throw new Error('This download has not finished.');
-    return entry.info.path;
+    if (entry.download.state !== 'completed') throw new Error('This download has not finished.');
+    return entry.download.path;
   }
 
   // Progress arrives many times a second; a few updates a second are enough to draw.

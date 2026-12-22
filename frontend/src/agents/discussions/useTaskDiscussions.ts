@@ -53,10 +53,10 @@ export type TaskDiscussions = {
 };
 
 /** The single filter point: passage surfaces must never see a private thread. */
-export function splitDiscussions(list: TaskDiscussionDto[]): { discussions: TaskDiscussionDto[]; commentThreads: TaskDiscussionDto[] } {
+export function splitDiscussions(all: TaskDiscussionDto[]): { discussions: TaskDiscussionDto[]; commentThreads: TaskDiscussionDto[] } {
   return {
-    discussions: list.filter(discussion => discussion.comment === null),
-    commentThreads: list.filter(discussion => discussion.comment !== null),
+    discussions: all.filter(discussion => discussion.comment === null),
+    commentThreads: all.filter(discussion => discussion.comment !== null),
   };
 }
 

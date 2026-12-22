@@ -112,7 +112,7 @@ public class BackportChainService
     private final CherryPickExecutionStore executionStore;
     private final WorkspacePullRequestService delivery;
     private final CiAutofixStore ciStore;
-    private final CiAutofixService ci;
+    private final CiAutofixService ciAutofix;
     private final Clock clock;
     private final GitCommandRunner git;
     private final BackportDrafts drafts;
@@ -127,7 +127,7 @@ public class BackportChainService
             WorkspaceRemoteSourceService remotes, ModelSettingsService models, HostingIntegrations integrations,
             WorkspaceHostingService hosting, MergedPullRequestResolver landed, CherryPickPreviewService previews,
             CherryPickExecutionService executions, CherryPickExecutionStore executionStore, WorkspacePullRequestService delivery,
-            CiAutofixStore ciStore, CiAutofixService ci, Clock clock, GitCommandRunner git, BackportDrafts drafts, PullRequestStore pullRequests)
+            CiAutofixStore ciStore, CiAutofixService ciAutofix, Clock clock, GitCommandRunner git, BackportDrafts drafts, PullRequestStore pullRequests)
     {
         this.chains = requireNonNull(chains, "chains is null");
         this.workspaces = requireNonNull(workspaces, "workspaces is null");
@@ -146,7 +146,7 @@ public class BackportChainService
         this.executionStore = requireNonNull(executionStore, "executionStore is null");
         this.delivery = requireNonNull(delivery, "delivery is null");
         this.ciStore = requireNonNull(ciStore, "ciStore is null");
-        this.ci = requireNonNull(ci, "ci is null");
+        this.ciAutofix = requireNonNull(ciAutofix, "ciAutofix is null");
         this.clock = requireNonNull(clock, "clock is null");
         this.git = requireNonNull(git, "git is null");
         this.drafts = requireNonNull(drafts, "drafts is null");
@@ -717,7 +717,7 @@ public class BackportChainService
                 if (execution.status() != CherryPickExecution.Status.FINISHED) {
                     executions.cancel(execution.id(), execution.workspace().workspaceId());
                 }
-                ciStore.findByIdempotencyKey("cherry-pick-delivery-ci:" + execution.id()).ifPresent(run -> ci.cancel(run.id()));
+                ciStore.findByIdempotencyKey("cherry-pick-delivery-ci:" + execution.id()).ifPresent(run -> ciAutofix.cancel(run.id()));
             });
         }
     }

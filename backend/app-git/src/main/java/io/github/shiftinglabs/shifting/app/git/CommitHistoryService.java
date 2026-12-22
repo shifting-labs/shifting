@@ -75,7 +75,7 @@ public class CommitHistoryService
     /** Each commit costs one provider call; a fresh 300-commit branch fills in over a few refreshes instead of one burst. */
     private static final int MAX_ASSOCIATION_LOOKUPS = 50;
 
-    private final WorkspaceRepositoryService workspaces;
+    private final WorkspaceRepositoryService repositories;
     private final WorkspaceHostingService hosting;
     private final WorkspaceProvisioningService provisioning;
     private final GitBrowseService git;
@@ -87,7 +87,7 @@ public class CommitHistoryService
     private final ApplicationContext applicationContext;
 
     public CommitHistoryService(
-            WorkspaceRepositoryService workspaces,
+            WorkspaceRepositoryService repositories,
             WorkspaceHostingService hosting,
             WorkspaceProvisioningService provisioning,
             GitBrowseService git,
@@ -98,7 +98,7 @@ public class CommitHistoryService
             Clock clock,
             ApplicationContext applicationContext)
     {
-        this.workspaces = requireNonNull(workspaces, "workspaces is null");
+        this.repositories = requireNonNull(repositories, "repositories is null");
         this.hosting = requireNonNull(hosting, "hosting is null");
         this.provisioning = requireNonNull(provisioning, "provisioning is null");
         this.git = requireNonNull(git, "git is null");
@@ -118,7 +118,7 @@ public class CommitHistoryService
     {
         requireNonNull(ref, "ref is null");
         checkArgument(limit > 0, "limit must be positive");
-        WorkspaceRepositoryContext context = workspaces.requireReadyRepository(workspaceId);
+        WorkspaceRepositoryContext context = repositories.requireReadyRepository(workspaceId);
         ResolvedCommitHistoryRef resolved = CommitHistoryRouting.resolve(context, ref);
         // Refresh metadata is committed after enrichment. Reading its token
         // first guarantees a concurrent completion causes one later reload.
@@ -156,7 +156,7 @@ public class CommitHistoryService
         requireNonNull(workspaceId, "workspaceId is null");
         Set<String> avatarUrls = new LinkedHashSet<>();
         CommitRefreshStatus status = WorkspaceOperationLocks.withLock(workspaceId, () -> {
-            workspaces.getWorkspace(workspaceId);
+            repositories.getWorkspace(workspaceId);
             if (staleBefore.isPresent()) {
                 CommitRefreshStatus current = status(workspaceId);
                 if (!due(current, staleBefore.orElseThrow())) {
@@ -175,7 +175,7 @@ public class CommitHistoryService
         requireNonNull(refs, "refs is null");
         List<CommitHistoryRef> requested = refs.stream().distinct().toList();
         checkArgument(!requested.isEmpty(), "refs is empty");
-        WorkspaceRepositoryContext context = workspaces.requireReadyRepository(workspaceId);
+        WorkspaceRepositoryContext context = repositories.requireReadyRepository(workspaceId);
         requested.forEach(ref -> CommitHistoryRouting.resolve(context, ref));
         return requested;
     }
@@ -183,7 +183,7 @@ public class CommitHistoryService
     /** Reads the last completed refresh outcome without Git or provider access. */
     public CommitRefreshStatus getRefreshStatus(String workspaceId)
     {
-        workspaces.getWorkspace(workspaceId);
+        repositories.getWorkspace(workspaceId);
         return status(workspaceId);
     }
 
@@ -248,7 +248,7 @@ public class CommitHistoryService
         WorkspaceCodeSyncResult synchronization = provisioning.synchronizeCode(workspaceId);
         checkState(synchronization.successful(), "managed repository synchronization failed");
         validateRemoteSources(requestedRefs, synchronization);
-        WorkspaceRepositoryContext context = workspaces.requireReadyRepository(workspaceId);
+        WorkspaceRepositoryContext context = repositories.requireReadyRepository(workspaceId);
         List<ResolvedCommitHistoryRef> refs = requestedRefs.stream().map(ref -> CommitHistoryRouting.resolve(context, ref)).toList();
         Set<String> failedLookups = new HashSet<>();
         store.upsertEnrichment(enrichRefs(context, refs, avatarUrls, failedLookups));
@@ -293,7 +293,7 @@ public class CommitHistoryService
 
     private boolean hasCommitAvatars(String workspaceId)
     {
-        return workspaces.getWorkspace(workspaceId).capabilities().commitAvatars();
+        return repositories.getWorkspace(workspaceId).capabilities().commitAvatars();
     }
 
     private List<CommitEnrichment> enrich(

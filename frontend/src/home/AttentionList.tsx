@@ -347,9 +347,9 @@ export function ApprovedRow({ item, onOpen }: { item: AttentionItem; onOpen: () 
   );
 }
 
-function readLooked(list: string): number {
+function readLooked(listKey: string): number {
   try {
-    const stored = Number(window.localStorage.getItem(LOOKED_KEY + list));
+    const stored = Number(window.localStorage.getItem(LOOKED_KEY + listKey));
     return Number.isFinite(stored) && stored > 0 ? stored : Date.now();
   }
   catch {
@@ -362,15 +362,15 @@ function readLooked(list: string): number {
  * Leaving the list or its window records the time; coming back after a minute or more starts the next visit from it. A first visit has
  * nothing new.
  */
-export function useLookedSince(list: string | null): number {
-  const [since, setSince] = useState(() => list === null ? Infinity : readLooked(list));
+export function useLookedSince(listKey: string | null): number {
+  const [since, setSince] = useState(() => listKey === null ? Infinity : readLooked(listKey));
   useEffect(() => {
-    if (list === null) return;
+    if (listKey === null) return;
     // A list drawn behind another window has not been looked at yet: its visit starts from the last look once the window is in front.
     let away: number | null = document.hasFocus() ? null : since;
     const leave = () => {
       away ??= Date.now();
-      try { window.localStorage.setItem(LOOKED_KEY + list, String(away)); } catch { /* the next visit starts from the last saved look */ }
+      try { window.localStorage.setItem(LOOKED_KEY + listKey, String(away)); } catch { /* the next visit starts from the last saved look */ }
     };
     const back = () => {
       if (away !== null && Date.now() - away >= AWAY_MS) setSince(away);
@@ -387,7 +387,7 @@ export function useLookedSince(list: string | null): number {
     };
     // A list's visit reads its start once; a later visit sets it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [list]);
+  }, [listKey]);
   return since;
 }
 

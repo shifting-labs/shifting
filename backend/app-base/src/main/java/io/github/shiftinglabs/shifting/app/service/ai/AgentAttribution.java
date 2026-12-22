@@ -74,7 +74,7 @@ public final class AgentAttribution
      *
      * @throws RuntimeException when the model cannot answer, so the caller holds the text instead of publishing it unchecked
      */
-    public static String clean(TextOnlyHelper helper, String text, AgentLaneId laneId, Optional<String> model, Optional<String> effort)
+    public static String clean(TextOnlyHelper textOnly, String text, AgentLaneId laneId, Optional<String> model, Optional<String> effort)
     {
         String stripped = strip(text);
         if (!MENTION.matcher(stripped).find()) {
@@ -85,7 +85,7 @@ public final class AgentAttribution
         for (int index = 0; index < lines.size(); index++) {
             prompt.append(index + 1).append(": ").append(lines.get(index)).append('\n');
         }
-        String answer = helper.answer(laneId, model, effort, prompt.toString(), "", CHECK_FAILURE, CHECK_RUNTIME);
+        String answer = textOnly.answer(laneId, model, effort, prompt.toString(), "", CHECK_FAILURE, CHECK_RUNTIME);
         Set<Integer> delete;
         try {
             delete = ImmutableSet.copyOf(MAPPER.readValue(unfence(answer), Deletions.class).delete());

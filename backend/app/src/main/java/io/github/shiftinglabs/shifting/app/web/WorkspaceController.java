@@ -77,7 +77,7 @@ public class WorkspaceController
     private static final List<String> ISSUE_ATTENTION_TABLES =
             ImmutableList.of("hosting_issue_rows", "hosting_issue_sync", "issue_goal", "issue_task", "watched_repo_workspaces");
 
-    private final WorkspaceRepositoryService workspaces;
+    private final WorkspaceRepositoryService repositories;
     private final WorkspaceDeletionService deletion;
     private final OldWorkspaceFolderService oldFolders;
     private final PullRequestService pullRequests;
@@ -94,7 +94,7 @@ public class WorkspaceController
     private final RepositorySignIn signIn;
 
     public WorkspaceController(
-            WorkspaceRepositoryService workspaces,
+            WorkspaceRepositoryService repositories,
             WorkspaceDeletionService deletion,
             OldWorkspaceFolderService oldFolders,
             PullRequestService pullRequests,
@@ -110,7 +110,7 @@ public class WorkspaceController
             ReviewRound reviewRound,
             RepositorySignIn signIn)
     {
-        this.workspaces = requireNonNull(workspaces, "workspaces is null");
+        this.repositories = requireNonNull(repositories, "repositories is null");
         this.deletion = requireNonNull(deletion, "deletion is null");
         this.oldFolders = requireNonNull(oldFolders, "oldFolders is null");
         this.pullRequests = requireNonNull(pullRequests, "pullRequests is null");
@@ -130,7 +130,7 @@ public class WorkspaceController
     @PostMapping
     public WorkspaceSummary watch(@RequestBody WatchRequest request)
     {
-        return workspaces.summary(workspaces.watch(new WatchRepositoryCommand(
+        return repositories.summary(repositories.watch(new WatchRepositoryCommand(
                 request.selectedRepositoryId(),
                 request.topology(),
                 request.previewFingerprint(),
@@ -141,19 +141,19 @@ public class WorkspaceController
     @PostMapping("/watch-preview")
     public WatchRepositoryPreview previewWatch(@RequestBody WatchPreviewRequest request)
     {
-        return workspaces.previewWatch(request.selectedRepositoryId(), request.topology());
+        return repositories.previewWatch(request.selectedRepositoryId(), request.topology());
     }
 
     @GetMapping
     public List<WorkspaceSummary> list()
     {
-        return workspaces.listWorkspaces();
+        return repositories.listWorkspaces();
     }
 
     @GetMapping("/retired")
     public List<WorkspaceSummary> retired()
     {
-        return workspaces.listRetiredWorkspaces();
+        return repositories.listRetiredWorkspaces();
     }
 
     @GetMapping("/old-folders")
@@ -171,7 +171,7 @@ public class WorkspaceController
     @GetMapping("/{workspaceId}")
     public WorkspaceSummary get(@PathVariable String workspaceId)
     {
-        return workspaces.getWorkspace(workspaceId);
+        return repositories.getWorkspace(workspaceId);
     }
 
     @GetMapping("/{workspaceId}/pull-requests")
@@ -286,19 +286,19 @@ public class WorkspaceController
     @PostMapping("/{workspaceId}/sync")
     public WorkspaceSummary sync(@PathVariable String workspaceId)
     {
-        return workspaces.summary(workspaces.requestSync(workspaceId));
+        return repositories.summary(repositories.requestSync(workspaceId));
     }
 
     @DeleteMapping("/{workspaceId}/upstream")
     public WorkspaceSummary unlinkUpstream(@PathVariable String workspaceId)
     {
-        return workspaces.summary(workspaces.unlinkUpstream(workspaceId));
+        return repositories.summary(repositories.unlinkUpstream(workspaceId));
     }
 
     @DeleteMapping("/{workspaceId}")
     public Map<String, String> unwatch(@PathVariable String workspaceId)
     {
-        workspaces.unwatch(workspaceId);
+        repositories.unwatch(workspaceId);
         return ImmutableMap.of("result", "removed");
     }
 
@@ -311,7 +311,7 @@ public class WorkspaceController
     @PatchMapping("/{workspaceId}")
     public WorkspaceSummary rename(@PathVariable String workspaceId, @RequestBody RenameRequest request)
     {
-        return workspaces.summary(workspaces.rename(workspaceId, request.name()));
+        return repositories.summary(repositories.rename(workspaceId, request.name()));
     }
 
     @GetMapping("/{workspaceId}/settings")
@@ -348,7 +348,7 @@ public class WorkspaceController
     @PutMapping("/{workspaceId}/reviewer")
     public WorkspaceSettingsResponse setReviewer(@PathVariable String workspaceId, @RequestBody ReviewerRequest request)
     {
-        workspaces.getWorkspace(workspaceId);
+        repositories.getWorkspace(workspaceId);
         reviewRound.setReviewer(workspaceId, request.on());
         return settings(workspaceId);
     }
@@ -407,7 +407,7 @@ public class WorkspaceController
     @PutMapping("/{workspaceId}/agent-model/{type}")
     public AgentModelSetting setAgentModel(@PathVariable String workspaceId, @PathVariable AgentModelType type, @RequestBody AgentModelRequest request)
     {
-        workspaces.getWorkspace(workspaceId);
+        repositories.getWorkspace(workspaceId);
         return models.setWorkspaceOverride(workspaceId, type, request.configId(), request.model(), request.effort());
     }
 

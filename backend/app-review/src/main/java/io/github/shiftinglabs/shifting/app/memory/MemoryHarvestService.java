@@ -93,20 +93,20 @@ public class MemoryHarvestService
     private final LaterChanges laterChanges;
     private final AgentReviewStore reviews;
     private final CredentialService credentials;
-    private final WorkspaceRepositoryService workspaces;
+    private final WorkspaceRepositoryService repositories;
     private final ContextBuildService builds;
     private final AppSettingsStore settings;
     private final ObjectMapper mapper;
     private final Clock clock;
 
     public MemoryHarvestService(GitHubHarvestClient github, LaterChanges laterChanges, AgentReviewStore reviews, CredentialService credentials,
-            WorkspaceRepositoryService workspaces, ContextBuildService builds, AppSettingsStore settings, ObjectMapper mapper, Clock clock)
+            WorkspaceRepositoryService repositories, ContextBuildService builds, AppSettingsStore settings, ObjectMapper mapper, Clock clock)
     {
         this.github = requireNonNull(github, "github is null");
         this.laterChanges = requireNonNull(laterChanges, "laterChanges is null");
         this.reviews = requireNonNull(reviews, "reviews is null");
         this.credentials = requireNonNull(credentials, "credentials is null");
-        this.workspaces = requireNonNull(workspaces, "workspaces is null");
+        this.repositories = requireNonNull(repositories, "repositories is null");
         this.builds = requireNonNull(builds, "builds is null");
         this.settings = requireNonNull(settings, "settings is null");
         this.mapper = requireNonNull(mapper, "mapper is null");
@@ -130,7 +130,7 @@ public class MemoryHarvestService
     public List<ClosedPull> findPulls(String workspaceId, String typed)
     {
         checkArgument(typed.length() <= 200, "Type at most 200 characters to find a pull request");
-        WorkspaceRepositoryContext workspace = workspaces.requireReadyRepository(workspaceId);
+        WorkspaceRepositoryContext workspace = repositories.requireReadyRepository(workspaceId);
         if (typed.isBlank()) {
             return ImmutableList.of();
         }
@@ -146,7 +146,7 @@ public class MemoryHarvestService
     {
         checkArgument(pull.isEmpty() || days.isEmpty(), "Learn from one pull request or from a range of days, not both");
         boolean mine = pull.isEmpty() && days.isEmpty();
-        WorkspaceRepositoryContext workspace = workspaces.requireReadyRepository(workspaceId);
+        WorkspaceRepositoryContext workspace = repositories.requireReadyRepository(workspaceId);
         checkArgument(pull.isEmpty() || repository.filter(workspace.monitoredRepository().fullName()::equalsIgnoreCase).isPresent(),
                 "Only a pull request of %s, the repository this workspace learns from, can be learned from", workspace.monitoredRepository().fullName());
         String head = builds.baseline(workspaceId).map(ContextBaseline::sha)

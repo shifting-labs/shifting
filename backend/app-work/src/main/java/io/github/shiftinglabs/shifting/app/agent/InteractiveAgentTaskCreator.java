@@ -74,7 +74,7 @@ public final class InteractiveAgentTaskCreator
     private final ModelSettingsService models;
     private final McpServerRegistry mcpServers;
     private final AppSettingsService settings;
-    private final WorkspaceRepositoryService workspaces;
+    private final WorkspaceRepositoryService repositories;
     private final WorkspaceProvisioningService provisioning;
     private final ManagedWorktreeService worktrees;
     private final GitCommandRunner git;
@@ -89,7 +89,7 @@ public final class InteractiveAgentTaskCreator
             LaneAgents lanes,
             ModelSettingsService models,
             McpServerRegistry mcpServers,
-            WorkspaceRepositoryService workspaces,
+            WorkspaceRepositoryService repositories,
             WorkspaceProvisioningService provisioning,
             ManagedWorktreeService worktrees,
             GitCommandRunner git,
@@ -103,7 +103,7 @@ public final class InteractiveAgentTaskCreator
         this.lanes = requireNonNull(lanes, "lanes is null");
         this.mcpServers = requireNonNull(mcpServers, "mcpServers is null");
         this.models = requireNonNull(models, "models is null");
-        this.workspaces = requireNonNull(workspaces, "workspaces is null");
+        this.repositories = requireNonNull(repositories, "repositories is null");
         this.provisioning = requireNonNull(provisioning, "provisioning is null");
         this.worktrees = requireNonNull(worktrees, "worktrees is null");
         this.git = requireNonNull(git, "git is null");
@@ -193,7 +193,7 @@ public final class InteractiveAgentTaskCreator
             if (!provisioning.synchronizeCode(workspaceId).successful()) {
                 throw new AgentUnavailableException("Cannot start task: workspace repository synchronization failed. Check repository access and connectivity, then retry.");
             }
-            WorkspaceRepositoryContext workspace = workspaces.requireReadyRepository(workspaceId);
+            WorkspaceRepositoryContext workspace = repositories.requireReadyRepository(workspaceId);
             String startRef = startCommit.orElse("refs/remotes/" + workspace.sourceRemote() + "/" + workspace.defaultBranch()) + "^{commit}";
             Result head = git.run(workspace.repository(), "rev-parse", "--verify", startRef);
             if (!head.successful() || head.truncated() || head.output().isBlank() || startCommit.filter(commit -> !commit.equals(head.output().strip())).isPresent()) {

@@ -36,9 +36,9 @@ public class HostingConfiguration
 {
     @Bean
     HostingIntegration gitHubHostingIntegration(GitHubHostingTransport transport, ObjectMapper mapper, GitHubPullRequestContentReader contents,
-            GitHubPullRequestWriter writer, GitHubIssueClient issues, GitHubPullRequestDiscovery discovery, GitHubActionsClient ci, GitHubTeamActivityClient team)
+            GitHubPullRequestWriter writer, GitHubIssueClient issues, GitHubPullRequestDiscovery discovery, GitHubActionsClient actions, GitHubTeamActivityClient team)
     {
-        return GitHubIntegration.create(transport, mapper, contents, writer, issues, issues, discovery, ci, team);
+        return GitHubIntegration.create(transport, mapper, contents, writer, issues, issues, discovery, actions, team);
     }
 
     @Bean

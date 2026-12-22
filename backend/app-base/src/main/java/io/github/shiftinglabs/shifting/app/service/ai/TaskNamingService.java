@@ -70,12 +70,12 @@ public final class TaskNamingService
             Request and context as a JSON string:
             """;
 
-    private final TextOnlyHelper helper;
+    private final TextOnlyHelper textOnly;
     private final AgentSkillService skills;
 
-    public TaskNamingService(TextOnlyHelper helper, AgentSkillService skills)
+    public TaskNamingService(TextOnlyHelper textOnly, AgentSkillService skills)
     {
-        this.helper = requireNonNull(helper, "helper is null");
+        this.textOnly = requireNonNull(textOnly, "textOnly is null");
         this.skills = requireNonNull(skills, "skills is null");
     }
 
@@ -87,7 +87,7 @@ public final class TaskNamingService
         checkText(context, "context");
         try {
             String prompt = INSTRUCTIONS + MAPPER.writeValueAsString(context);
-            String answer = helper.answer(laneId, defaults.model(), defaults.effort(), prompt, skills.instructions(), FAILURE);
+            String answer = textOnly.answer(laneId, defaults.model(), defaults.effort(), prompt, skills.instructions(), FAILURE);
             Optional<Names> names = Optional.ofNullable(MAPPER.readValue(answer, Names.class)).filter(read -> read.title() != null && read.branch() != null);
             return names.map(read -> new TaskNames(read.title(), read.branch()));
         }

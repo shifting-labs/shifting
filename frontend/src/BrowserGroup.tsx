@@ -179,18 +179,18 @@ export function AddPageButton({ tab, group, run }: { tab: InAppBrowserTab; group
 }
 
 /** A page to tick for a group, with its type once ticked; only a Slack address can be Slack. */
-function PagePick({ page, on, type, disabled, onTick, onType }: {
-  page: { url: string; title: string; favicon: string | null }; on: boolean; type: PageType; disabled: boolean; onTick: () => void; onType: (type: PageType) => void;
+function PagePick({ page, picked, type, disabled, onTick, onType }: {
+  page: { url: string; title: string; favicon: string | null }; picked: boolean; type: PageType; disabled: boolean; onTick: () => void; onType: (type: PageType) => void;
 }) {
   const slack = fitsType('slack', page.url);
   const label = page.title || host(page.url, true);
   return <div role="listitem" className="group-new__pick">
     <label className="group-new__pick-page">
-      <input type="checkbox" checked={on} disabled={disabled} onChange={onTick} />
+      <input type="checkbox" checked={picked} disabled={disabled} onChange={onTick} />
       <PageIcon tab={page} />
       <span className="group-new__pick-text"><span>{label}</span><span className="group-new__hint">{host(page.url, true)}</span></span>
     </label>
-    {on && <button type="button" className="type-chip" disabled={!slack} aria-label={`${label} is ${PAGE_TYPES[type].label}${slack ? '. Change the type' : ''}`}
+    {picked && <button type="button" className="type-chip" disabled={!slack} aria-label={`${label} is ${PAGE_TYPES[type].label}${slack ? '. Change the type' : ''}`}
       title={slack ? 'Slack is read for Home; plain is only shown' : 'Only a slack.com page can be Slack'}
       onClick={() => onType(type === 'slack' ? 'plain' : 'slack')}>{PAGE_TYPES[type].label}</button>}
   </div>;
@@ -222,16 +222,16 @@ export function LeaveGroup({ groups, shown, onBack, onError }: { groups: Browser
 function AddLeftPages({ group, onBack, onDone, onError }: { group: BrowserGroup; onBack: () => void; onDone: () => void; onError: (message: string) => void }) {
   const pages = group.loose.filter(tab => tab.url);
   const room = GROUP_PAGE_LIMIT - group.pages.length;
-  const [picks, setPicks] = useState<Record<string, { on: boolean; type: PageType }>>(() =>
-    Object.fromEntries(pages.map((tab, index) => [tab.id, { on: index < room, type: typeFor(tab.url) }])));
-  const pick = (tab: InAppBrowserTab) => picks[tab.id] ?? { on: false, type: typeFor(tab.url) };
-  const chosen = pages.filter(tab => pick(tab).on).length;
-  const change = (tab: InAppBrowserTab, next: Partial<{ on: boolean; type: PageType }>) => setPicks(shown => ({ ...shown, [tab.id]: { ...pick(tab), ...next } }));
+  const [picks, setPicks] = useState<Record<string, { picked: boolean; type: PageType }>>(() =>
+    Object.fromEntries(pages.map((tab, index) => [tab.id, { picked: index < room, type: typeFor(tab.url) }])));
+  const pick = (tab: InAppBrowserTab) => picks[tab.id] ?? { picked: false, type: typeFor(tab.url) };
+  const chosen = pages.filter(tab => pick(tab).picked).length;
+  const change = (tab: InAppBrowserTab, next: Partial<{ picked: boolean; type: PageType }>) => setPicks(shown => ({ ...shown, [tab.id]: { ...pick(tab), ...next } }));
   const finish = () => {
     onDone();
     for (const tab of group.loose) {
-      const { on, type } = pick(tab);
-      const done = on && tab.url ? window.bridge.addPageToGroup(tab.id, type) : window.bridge.closeInAppBrowserTab(tab.id);
+      const { picked, type } = pick(tab);
+      const done = picked && tab.url ? window.bridge.addPageToGroup(tab.id, type) : window.bridge.closeInAppBrowserTab(tab.id);
       void done.catch(cause => onError(message(cause, 'Unable to add the page.')));
     }
   };
@@ -241,23 +241,23 @@ function AddLeftPages({ group, onBack, onDone, onError }: { group: BrowserGroup;
       <span className="group-new__hint">{`These pages aren't in ${group.space.name} yet. The ones you don't tick close.`}</span>
       <div className="group-new__list" role="list" aria-label="Pages">
         {pages.map(tab => {
-          const { on, type } = pick(tab);
-          return <PagePick key={tab.id} page={{ ...tab, title: looseName(tab) }} on={on} type={type} disabled={!on && chosen >= room}
-            onTick={() => change(tab, { on: !on })} onType={next => change(tab, { type: next })} />;
+          const { picked, type } = pick(tab);
+          return <PagePick key={tab.id} page={{ ...tab, title: looseName(tab) }} picked={picked} type={type} disabled={!picked && chosen >= room}
+            onTick={() => change(tab, { picked: !picked })} onType={next => change(tab, { type: next })} />;
         })}
       </div>
     </div>
   </ConfirmDialog>;
 }
 
-type Choice = { url: string; title: string; favicon: string | null; on: boolean; type: PageType };
+type Choice = { url: string; title: string; favicon: string | null; picked: boolean; type: PageType };
 
 /** Each address once, newest first, from the pages visited lately. */
 function recentPicks(history: RecentWebPage[], taken: Set<string>): Choice[] {
   return history.flatMap(page => {
     if (taken.has(page.url)) return [];
     taken.add(page.url);
-    return [{ url: page.url, title: page.title, favicon: page.favicon, on: false, type: typeFor(page.url) }];
+    return [{ url: page.url, title: page.title, favicon: page.favicon, picked: false, type: typeFor(page.url) }];
   }).slice(0, GROUP_PAGE_LIMIT);
 }
 
@@ -267,7 +267,7 @@ function recentPicks(history: RecentWebPage[], taken: Set<string>): Choice[] {
  */
 export function NewGroupDialog({ first, onCancel, onMade }: { first?: Pick<RecentWebPage, 'url' | 'title' | 'favicon'>; onCancel: () => void; onMade: (id: string) => void }) {
   const [name, setName] = useState('');
-  const [picks, setPicks] = useState<Choice[]>(() => first ? [{ ...first, on: true, type: typeFor(first.url) }] : []);
+  const [picks, setPicks] = useState<Choice[]>(() => first ? [{ ...first, picked: true, type: typeFor(first.url) }] : []);
   const [address, setAddress] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -278,7 +278,7 @@ export function NewGroupDialog({ first, onCancel, onMade }: { first?: Pick<Recen
       .then(history => { if (current) setPicks(shown => [...shown, ...recentPicks(history, new Set(shown.map(pick => pick.url)))]); });
     return () => { current = false; };
   }, []);
-  const chosen = picks.filter(pick => pick.on);
+  const chosen = picks.filter(pick => pick.picked);
   const change = (url: string, next: Partial<Choice>) => setPicks(shown => shown.map(pick => pick.url === url ? { ...pick, ...next } : pick));
   const paste = () => {
     let url: string;
@@ -286,8 +286,8 @@ export function NewGroupDialog({ first, onCancel, onMade }: { first?: Pick<Recen
     catch (cause) { setError(message(cause, 'Enter a web address.')); return; }
     setError(null);
     setAddress('');
-    if (picks.some(pick => pick.url === url)) change(url, { on: true });
-    else setPicks(shown => [{ url, title: host(url, true), favicon: null, on: true, type: typeFor(url) }, ...shown]);
+    if (picks.some(pick => pick.url === url)) change(url, { picked: true });
+    else setPicks(shown => [{ url, title: host(url, true), favicon: null, picked: true, type: typeFor(url) }, ...shown]);
   };
   const create = () => {
     setBusy(true);
@@ -301,8 +301,8 @@ export function NewGroupDialog({ first, onCancel, onMade }: { first?: Pick<Recen
       <div className="group-new__field">
         <span className="group-new__head">Pages<span className="group-new__hint">{chosen.length} of {GROUP_PAGE_LIMIT}</span></span>
         {picks.length > 0 && <div className="group-new__list" role="list" aria-label="Pages">
-          {picks.map(pick => <PagePick key={pick.url} page={pick} on={pick.on} type={pick.type} disabled={!pick.on && chosen.length >= GROUP_PAGE_LIMIT}
-            onTick={() => change(pick.url, { on: !pick.on })} onType={type => change(pick.url, { type })} />)}
+          {picks.map(pick => <PagePick key={pick.url} page={pick} picked={pick.picked} type={pick.type} disabled={!pick.picked && chosen.length >= GROUP_PAGE_LIMIT}
+            onTick={() => change(pick.url, { picked: !pick.picked })} onType={type => change(pick.url, { type })} />)}
         </div>}
         <div className="group-new__paste">
           <input value={address} placeholder="Or paste an address" aria-label="Page address" spellCheck={false}

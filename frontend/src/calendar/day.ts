@@ -53,8 +53,8 @@ export function placeMeetings(meetings: CalendarMeetingDto[], day: string): Plac
 /** The working day's busy stretches from its meetings, where picks can't go; a declined meeting leaves its time free. */
 export const meetingBlocks = (meetings: CalendarMeetingDto[], day: string): Block[] =>
   placeMeetings(meetings.filter(meeting => !meeting.declined), day)
-    .map(({ start, end }) => ({ s: Math.max(DAY_START, start), e: Math.min(DAY_END, end) }))
-    .filter(block => block.e > block.s);
+    .map(({ start, end }) => ({ start: Math.max(DAY_START, start), end: Math.min(DAY_END, end) }))
+    .filter(block => block.end > block.start);
 
 /**
  * The finished rows with a time, as markers down the work lane: rows of one kind in the same half hour (:00–:29 or :30–:59) share a marker,
@@ -86,19 +86,19 @@ export function startsIn(start: string, now: Date): string {
   return minutes < 60 ? `in ${minutes} min` : `in ${Math.floor(minutes / 60)} h${minutes % 60 > 0 ? ` ${minutes % 60} min` : ''}`;
 }
 
-export type Count = { key: string; n: number; word: string; icon: LucideIcon; tone: Tone; tip: string };
+export type Count = { key: string; total: number; word: string; icon: LucideIcon; tone: Tone; tip: string };
 
 /** A day's work as icons and counts, zeros left out: changes merged and opened, commits, reviews, and agent tasks started. */
 export function dayCounts(day: CalendarDayDto): Count[] {
   const rows = (kinds: string[]) => day.finished.filter(row => kinds.includes(row.kind)).length;
-  const counts: [string, number, string, LucideIcon, Tone, (n: number) => string][] = [
-    ['merged', rows(['merged']), 'merged', GitMerge, 'purple', n => `${plural(n, 'pull request')} merged`],
-    ['opened', rows(['opened']), 'opened', GitPullRequestArrow, 'green', n => `${plural(n, 'pull request')} opened`],
-    ['commits', day.commits, 'commits', GitCommitHorizontal, 'gray', n => `${plural(n, 'commit')} on GitHub`],
-    ['reviewed', rows(['approved', 'changes', 'reviewed']), 'reviewed', Eye, 'blue', n => `${plural(n, 'review')} (approved, changes requested or commented)`],
-    ['tasks', day.tasksStarted, 'tasks', Bot, 'blue', n => `${plural(n, 'agent task')} started`],
+  const counts: [string, number, string, LucideIcon, Tone, (total: number) => string][] = [
+    ['merged', rows(['merged']), 'merged', GitMerge, 'purple', total => `${plural(total, 'pull request')} merged`],
+    ['opened', rows(['opened']), 'opened', GitPullRequestArrow, 'green', total => `${plural(total, 'pull request')} opened`],
+    ['commits', day.commits, 'commits', GitCommitHorizontal, 'gray', total => `${plural(total, 'commit')} on GitHub`],
+    ['reviewed', rows(['approved', 'changes', 'reviewed']), 'reviewed', Eye, 'blue', total => `${plural(total, 'review')} (approved, changes requested or commented)`],
+    ['tasks', day.tasksStarted, 'tasks', Bot, 'blue', total => `${plural(total, 'agent task')} started`],
   ];
-  return counts.filter(([, n]) => n > 0).map(([key, n, word, icon, tone, tip]) => ({ key, n, word, icon, tone, tip: tip(n) }));
+  return counts.filter(([, total]) => total > 0).map(([key, total, word, icon, tone, tip]) => ({ key, total, word, icon, tone, tip: tip(total) }));
 }
 
 /** One line in a month cell or the picked day's list: an all-day event, something coming back, or a meeting. */
@@ -139,6 +139,6 @@ export function spanCounts(days: CalendarDayDto[], meetings: CalendarMeetingDto[
   const held = meetings.filter(meeting => !meeting.allDay && !meeting.declined && new Date(meeting.start) <= now);
   const hours = held.reduce((sum, meeting) => sum + (Date.parse(meeting.end) - Date.parse(meeting.start)) / 3_600_000, 0);
   const counts = days.length === 0 ? [] : dayCounts(total);
-  return held.length === 0 ? counts : [...counts, { key: 'meetings', n: held.length, word: 'meetings', icon: CalendarClock, tone: 'gray',
+  return held.length === 0 ? counts : [...counts, { key: 'meetings', total: held.length, word: 'meetings', icon: CalendarClock, tone: 'gray',
     tip: `${plural(held.length, 'meeting')}, ${Math.round(hours * 10) / 10} h` }];
 }

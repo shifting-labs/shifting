@@ -119,7 +119,7 @@ public class CherryPickExecutionService
     private final AgentCompletionService completions;
     private final LaneAgents lanes;
     private final WorkspaceHostingService hosting;
-    private final WorkspaceRepositoryService workspaceRepositories;
+    private final WorkspaceRepositoryService repositories;
     private final WorkspacePaths workspacePaths;
     private final CherryPickDelivery delivery;
     private final CherryPickBranch branch;
@@ -136,7 +136,7 @@ public class CherryPickExecutionService
             AgentCompletionService completions,
             LaneAgents lanes,
             WorkspaceHostingService hosting,
-            WorkspaceRepositoryService workspaceRepositories,
+            WorkspaceRepositoryService repositories,
             WorkspacePaths workspacePaths,
             CherryPickDelivery delivery,
             Clock clock)
@@ -150,7 +150,7 @@ public class CherryPickExecutionService
         this.completions = requireNonNull(completions, "completions is null");
         this.lanes = requireNonNull(lanes, "lanes is null");
         this.hosting = requireNonNull(hosting, "hosting is null");
-        this.workspaceRepositories = requireNonNull(workspaceRepositories, "workspaceRepositories is null");
+        this.repositories = requireNonNull(repositories, "repositories is null");
         this.workspacePaths = requireNonNull(workspacePaths, "workspacePaths is null");
         this.delivery = requireNonNull(delivery, "delivery is null");
         this.branch = new CherryPickBranch(git);
@@ -189,7 +189,7 @@ public class CherryPickExecutionService
         previews.requireCurrentTarget(repository, preview);
         List<CherryPickItem> items = plan(preview, command.userSkippedSourceShas());
         requireNoLiveExecution(preview, workspaceId, command.idempotencyKey());
-        WorkspaceRepositoryContext workspace = workspaceRepositories.requireReadyRepository(workspaceId);
+        WorkspaceRepositoryContext workspace = repositories.requireReadyRepository(workspaceId);
         RepositoryIdentity selectedRepository = new RepositoryIdentity(workspace.selectedRepository().owner(), workspace.selectedRepository().repo());
         checkArgument(workspace.repository().equals(repository) && selectedRepository.equals(physicalRepository), "Workspace repository routing changed before start");
 
@@ -921,7 +921,7 @@ public class CherryPickExecutionService
         AgentTaskDefaults defaults = new AgentTaskDefaults(execution.workspace().model(), execution.workspace().effort(), AgentPermissionPolicy.CHERRY_PICK);
         TaskId taskId = TaskId.valueOf(execution.agentTaskId().orElseThrow());
         String workspaceId = execution.workspace().workspaceId();
-        RepositoryIdentity selectedRepository = repositoryIdentity(workspaceRepositories.requireReadyRepository(workspaceId).selectedRepository());
+        RepositoryIdentity selectedRepository = repositoryIdentity(repositories.requireReadyRepository(workspaceId).selectedRepository());
         RepositoryIdentity repository = repositoryIdentity(execution.workspace().physicalRepository());
         requireSelectedRepository(selectedRepository, repository, CherryPickConflictException::new);
         AgentTask task = tasks.find(taskId).orElseGet(() -> createOrGet(tasks, taskId, () -> tasks.create(new CreateAgentTaskCommand(taskId, workspaceId,

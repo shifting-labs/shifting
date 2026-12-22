@@ -128,14 +128,14 @@ public class BetterWordsService
 
     private final ModelSettingsService modelSettings;
     private final WorkspaceStore workspaces;
-    private final TextOnlyHelper helper;
+    private final TextOnlyHelper textOnly;
     private final AgentSkillService skills;
 
-    public BetterWordsService(ModelSettingsService modelSettings, WorkspaceStore workspaces, TextOnlyHelper helper, AgentSkillService skills)
+    public BetterWordsService(ModelSettingsService modelSettings, WorkspaceStore workspaces, TextOnlyHelper textOnly, AgentSkillService skills)
     {
         this.modelSettings = requireNonNull(modelSettings, "modelSettings is null");
         this.workspaces = requireNonNull(workspaces, "workspaces is null");
-        this.helper = requireNonNull(helper, "helper is null");
+        this.textOnly = requireNonNull(textOnly, "textOnly is null");
         this.skills = requireNonNull(skills, "skills is null");
     }
 
@@ -147,7 +147,7 @@ public class BetterWordsService
         checkArgument(repository.filter(String::isBlank).isEmpty(), "The pull request repository is required.");
         Optional<String> requestedRepository = repository.map(String::trim);
 
-        String improved = helper.answer(selectedModel(requestedRepository, workspaceId), CLI_PROMPT.formatted(INSTRUCTIONS, comment), skills.instructions(), FAILURE);
+        String improved = textOnly.answer(selectedModel(requestedRepository, workspaceId), CLI_PROMPT.formatted(INSTRUCTIONS, comment), skills.instructions(), FAILURE);
         if (improved.isBlank()) {
             throw new AgentUnavailableException("The selected model returned no rewritten comment.");
         }
@@ -171,7 +171,7 @@ public class BetterWordsService
         ObjectNode input = MAPPER.createObjectNode().put("comment", comment);
         input.set("samples", MAPPER.valueToTree(samples));
 
-        String answer = helper.answer(selectedModel(Optional.of(repository.trim()), workspaceId), CHOICES_PROMPT.formatted(instructions, input),
+        String answer = textOnly.answer(selectedModel(Optional.of(repository.trim()), workspaceId), CHOICES_PROMPT.formatted(instructions, input),
                 skills.instructions(), FAILURE);
         JsonNode versions;
         try {
@@ -236,7 +236,7 @@ public class BetterWordsService
 
     private String reply(AgentModelSetting model, String prompt)
     {
-        String reply = helper.answer(model, prompt, skills.instructions(), FAILURE);
+        String reply = textOnly.answer(model, prompt, skills.instructions(), FAILURE);
         if (reply.isBlank()) {
             throw new AgentUnavailableException("The selected model returned no reply.");
         }

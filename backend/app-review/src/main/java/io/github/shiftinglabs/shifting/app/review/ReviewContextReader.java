@@ -128,7 +128,7 @@ final class ReviewContextReader
     private final ContextHistoryReader historySources;
     private final WorkspaceIssueService issues;
     private final AgentEventService events;
-    private final WorkspaceRepositoryService workspaces;
+    private final WorkspaceRepositoryService repositories;
     private final GitCommandRunner git;
     private final ObjectMapper objectMapper;
     private final Clock clock;
@@ -149,7 +149,7 @@ final class ReviewContextReader
             ContextHistoryReader historySources,
             WorkspaceIssueService issues,
             AgentEventService events,
-            WorkspaceRepositoryService workspaces,
+            WorkspaceRepositoryService repositories,
             GitCommandRunner git,
             ObjectMapper objectMapper,
             Clock clock,
@@ -168,7 +168,7 @@ final class ReviewContextReader
         this.historySources = requireNonNull(historySources, "historySources is null");
         this.issues = requireNonNull(issues, "issues is null");
         this.events = requireNonNull(events, "events is null");
-        this.workspaces = requireNonNull(workspaces, "workspaces is null");
+        this.repositories = requireNonNull(repositories, "repositories is null");
         this.git = requireNonNull(git, "git is null");
         this.objectMapper = requireNonNull(objectMapper, "objectMapper is null");
         this.clock = requireNonNull(clock, "clock is null");
@@ -178,7 +178,7 @@ final class ReviewContextReader
         this.drafts = requireNonNull(drafts, "drafts is null");
         this.voice = requireNonNull(voice, "voice is null");
         this.talkShares = requireNonNull(talkShares, "talkShares is null");
-        this.codeContext = new ReviewCodeContext(git, workspaces, objectMapper);
+        this.codeContext = new ReviewCodeContext(git, repositories, objectMapper);
     }
 
     /** The tool call owns one review lock; preparation Git reads must not delay Stop or hold a database connection. */
@@ -345,7 +345,7 @@ final class ReviewContextReader
             throw new ReviewInvalidRequestException("sourceKind: select PR or ISSUE");
         }
         int number = integer(call.arguments(), "number").orElseThrow(() -> new ReviewInvalidRequestException("number: required for kind history"));
-        WorkspaceRepositoryContext workspace = workspaces.requireReadyRepository(call.review().workspaceId());
+        WorkspaceRepositoryContext workspace = repositories.requireReadyRepository(call.review().workspaceId());
         if (!workspace.workspaceId().equals(call.review().workspaceId()) || !workspace.monitoredRepository().fullName().equalsIgnoreCase(call.review().repo())) {
             throw new ReviewInvalidRequestException("history: workspace repository routing no longer matches the reviewed repository");
         }
@@ -514,7 +514,7 @@ final class ReviewContextReader
         if (call.run().scope() == ReviewRun.Scope.FULL || call.run().scope() == ReviewRun.Scope.INCREMENTAL && previous.isEmpty()) {
             return call.run().diff().stream().map(DiffFile::filename).collect(toImmutableList());
         }
-        return requiredScopeFiles(git, workspaces.requireReadyRepository(call.review().workspaceId()).repository(), call.run(), previous);
+        return requiredScopeFiles(git, repositories.requireReadyRepository(call.review().workspaceId()).repository(), call.run(), previous);
     }
 
     private JsonNode timeline(ReviewToolCall call, int number, int page)
@@ -652,7 +652,7 @@ final class ReviewContextReader
         if (shas.isEmpty() || shas.stream().distinct().count() != shas.size()) {
             throw new ReviewInvalidRequestException("shas: provide 1 to " + SelectedCommitPullRequestReader.MAX_COMMITS + " distinct full commit IDs");
         }
-        WorkspaceRepositoryContext workspace = workspaces.requireReadyRepository(call.review().workspaceId());
+        WorkspaceRepositoryContext workspace = repositories.requireReadyRepository(call.review().workspaceId());
         if (!workspace.workspaceId().equals(call.review().workspaceId()) || !workspace.monitoredRepository().fullName().equalsIgnoreCase(call.review().repo())) {
             throw new ReviewInvalidRequestException("shas: the workspace no longer identifies this review's monitored repository");
         }
@@ -740,7 +740,7 @@ final class ReviewContextReader
         if (pullRequests.findWorkspaceStored(call.review().workspaceId(), call.review().repo(), number).isPresent()) {
             return pullRequest(call, number);
         }
-        if (workspaces.requireReadyRepository(call.review().workspaceId()).monitoredRepository().fullName().equalsIgnoreCase(call.review().repo())) {
+        if (repositories.requireReadyRepository(call.review().workspaceId()).monitoredRepository().fullName().equalsIgnoreCase(call.review().repo())) {
             Optional<RepositoryIssue> cached = issues.find(call.review().workspaceId(), number);
             if (cached.isPresent()) {
                 return cachedIssue(call, cached.orElseThrow(), page);

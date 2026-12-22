@@ -159,7 +159,7 @@ public class AgentController
     private final ManagedWorktreeService worktrees;
     private final PullRequestService pullRequestCatalog;
     private final CiAutofixStore ciRuns;
-    private final CiAutofixService ci;
+    private final CiAutofixService ciAutofix;
     private final AgentTaskStartupProgress startupProgress;
     private final AgentStreamRegistry streams;
     private final IssueDevelopmentService issueDevelopment;
@@ -193,7 +193,7 @@ public class AgentController
             PullRequestService pullRequestCatalog,
             AppSettingsService appSettings,
             CiAutofixStore ciRuns,
-            CiAutofixService ci,
+            CiAutofixService ciAutofix,
             AgentTaskStartupProgress startupProgress,
             AgentStreamRegistry streams,
             IssueDevelopmentService issueDevelopment,
@@ -226,7 +226,7 @@ public class AgentController
         this.pullRequestCatalog = requireNonNull(pullRequestCatalog, "pullRequestCatalog is null");
         this.appSettings = requireNonNull(appSettings, "appSettings is null");
         this.ciRuns = requireNonNull(ciRuns, "ciRuns is null");
-        this.ci = requireNonNull(ci, "ci is null");
+        this.ciAutofix = requireNonNull(ciAutofix, "ciAutofix is null");
         this.startupProgress = requireNonNull(startupProgress, "startupProgress is null");
         this.streams = requireNonNull(streams, "streams is null");
         this.issueDevelopment = requireNonNull(issueDevelopment, "issueDevelopment is null");
@@ -249,7 +249,8 @@ public class AgentController
         String taskId = task.id().toString();
         Optional<CiAutofixRun> latestCi = ciRuns.listByParentTaskId(taskId).stream().max(comparing(CiAutofixRun::createdAt));
         Optional<PullRequest> linked = ownership.linkedPullRequest(task);
-        return taskResponse(task, metrics, latestCi.map(run -> developmentCi(run, ci.pullRequestUrl(run))), linked, reviewFixes.summary(taskId), autoMerges.summary(taskId, linked),
+        return taskResponse(task, metrics, latestCi.map(run -> developmentCi(run, ciAutofix.pullRequestUrl(run))), linked,
+                reviewFixes.summary(taskId), autoMerges.summary(taskId, linked),
                 reviewRound.summary(task),
                 issueDevelopment.source(taskId).map(source ->
                         new InteractiveAgentHttpContract.IssueSourceResponse(source.issue(), source.initialTurnId(), source.instructions())),
@@ -269,7 +270,7 @@ public class AgentController
 
     private CiAutofixHttpModels.DevelopmentResponse developmentCi(CiAutofixRun run, String url)
     {
-        return CiAutofixHttpModels.development(run, url, ci.canMessage(run));
+        return CiAutofixHttpModels.development(run, url, ciAutofix.canMessage(run));
     }
 
     @PostMapping(value = "/tasks", consumes = MediaType.APPLICATION_JSON_VALUE)
@@ -449,7 +450,7 @@ public class AgentController
             startupRecovery.stopRuntime(task, turnService.stopImpact(id).generation());
         }
         startupRecovery.deleteAfterVerifiedStop(id, () -> {
-            ci.deleteDevelopment(id);
+            ciAutofix.deleteDevelopment(id);
             completionService.delete(id);
         });
         log.info("Deleted task {} (correlation {})", id, correlationId);
@@ -612,7 +613,7 @@ public class AgentController
         Map<String, AutoMergeService.AutoMergeSummary> merges = autoMerges.summaries(details.autoMerges(), pulls);
         Set<TaskId> claimed = tasks.stream().filter(task -> task.worktreeMutationClaim().isPresent()).map(AgentTask::id).collect(toImmutableSet());
         Map<TaskId, AgentMetrics> running = metricsService.taskTotalsFor(claimed);
-        Map<CiAutofixRunId, String> urls = ci.pullRequestUrls(details.latestCi().values());
+        Map<CiAutofixRunId, String> urls = ciAutofix.pullRequestUrls(details.latestCi().values());
         return tasks.stream().map(task -> {
             String id = task.id().toString();
             Optional<PullRequest> linked = Optional.ofNullable(pulls.get(id));

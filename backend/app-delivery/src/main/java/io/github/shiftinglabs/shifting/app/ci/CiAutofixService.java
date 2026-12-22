@@ -138,7 +138,7 @@ public class CiAutofixService
     private final AgentTurnService turnService;
     private final AgentCompletionService completionService;
     private final LaneAgents lanes;
-    private final WorkspaceRepositoryService workspaces;
+    private final WorkspaceRepositoryService repositories;
     private final WorkspaceProvisioningService provisioning;
     private final CiAutofixLogReader logReader;
     private final CiGitService gitService;
@@ -148,7 +148,7 @@ public class CiAutofixService
     private final Clock clock;
     private final DevelopmentCiOwnership ownership;
     private final ObjectProvider<AgentStartupRecovery> recovery;
-    private final TextOnlyHelper helper;
+    private final TextOnlyHelper textOnly;
     private final CiAutofixPromptBuilder promptBuilder = new CiAutofixPromptBuilder();
     private final Striped<Lock> advanceLocks = Striped.lock(64);
     private final CiInheritedFailures inheritedFailures;
@@ -164,7 +164,7 @@ public class CiAutofixService
             AgentCompletionService completionService,
             LaneAgents lanes,
             WorktreeService worktreeService,
-            WorkspaceRepositoryService workspaces,
+            WorkspaceRepositoryService repositories,
             WorkspaceProvisioningService provisioning,
             CiAutofixLogReader logReader,
             CiGitService gitService,
@@ -173,9 +173,9 @@ public class CiAutofixService
             Clock clock,
             DevelopmentCiOwnership ownership,
             ObjectProvider<AgentStartupRecovery> recovery,
-            TextOnlyHelper helper)
+            TextOnlyHelper textOnly)
     {
-        this.helper = requireNonNull(helper, "helper is null");
+        this.textOnly = requireNonNull(textOnly, "textOnly is null");
         this.store = requireNonNull(store, "store is null");
         this.hosting = requireNonNull(hosting, "hosting is null");
         this.integrations = requireNonNull(integrations, "integrations is null");
@@ -183,7 +183,7 @@ public class CiAutofixService
         this.turnService = requireNonNull(turnService, "turnService is null");
         this.completionService = requireNonNull(completionService, "completionService is null");
         this.lanes = requireNonNull(lanes, "lanes is null");
-        this.workspaces = requireNonNull(workspaces, "workspaces is null");
+        this.repositories = requireNonNull(repositories, "repositories is null");
         this.provisioning = requireNonNull(provisioning, "provisioning is null");
         this.logReader = requireNonNull(logReader, "logReader is null");
         this.gitService = requireNonNull(gitService, "gitService is null");
@@ -191,7 +191,7 @@ public class CiAutofixService
         this.clock = requireNonNull(clock, "clock is null");
         this.ownership = requireNonNull(ownership, "ownership is null");
         this.recovery = requireNonNull(recovery, "recovery is null");
-        this.repairWorkspace = new CiRepairWorkspace(store, taskService, turnService, worktreeService, workspaces, workspaceStore, ownership);
+        this.repairWorkspace = new CiRepairWorkspace(store, taskService, turnService, worktreeService, repositories, workspaceStore, ownership);
         this.baseRebase = new CiBaseRebase(store, gitService, rebaseService, ownership, repairWorkspace, clock);
         this.inheritedFailures = new CiInheritedFailures(store, this::remote);
     }
@@ -201,7 +201,7 @@ public class CiAutofixService
     {
         requireNonNull(proposal, "proposal is null");
         AgentTask task = taskService.get(taskId);
-        String body = AgentAttribution.clean(helper, proposal.body(), task.laneId(), task.defaults().model(), task.defaults().effort());
+        String body = AgentAttribution.clean(textOnly, proposal.body(), task.laneId(), task.defaults().model(), task.defaults().effort());
         updateRepairProposal(taskId, turnId, (run, snapshot) -> {
             CiAutofixAttempt attempt = run.attempts().getLast();
             CiRun workflow = proposalWorkflow(attempt, snapshot, proposal.jobId());
@@ -318,7 +318,7 @@ public class CiAutofixService
         }
 
         requireReady(lanes, command.laneId());
-        WorkspaceRepositoryContext workspace = workspaces.requireReadyRepository(command.workspaceId());
+        WorkspaceRepositoryContext workspace = repositories.requireReadyRepository(command.workspaceId());
         PullRequestRef pullRequest = PullRequestRef.of(workspace.monitoredRepository().owner(), workspace.monitoredRepository().repo(), command.pullRequestNumber());
         Remote remote = remote(command.workspaceId());
         CiHeadSnapshot snapshot = remote.integration().ci().inspect(remote.target(), command.pullRequestNumber());
@@ -331,7 +331,7 @@ public class CiAutofixService
         if (development.isEmpty()) {
             WorkspaceCodeSyncResult sync = provisioning.synchronizeCode(command.workspaceId());
             checkArgument(sync.successful(), "Workspace repository could not be synchronized");
-            workspace = workspaces.requireReadyRepository(command.workspaceId());
+            workspace = repositories.requireReadyRepository(command.workspaceId());
             validateStartWorkspace(workspace, snapshot);
         }
         Instant now = Instant.now(clock);

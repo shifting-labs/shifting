@@ -107,28 +107,30 @@ public final class GitLabPullRequestReader
         }
     }
 
-    static FetchedPullRequest summary(HostingTarget target, GitLabMergeRequestResponse mr)
+    static FetchedPullRequest summary(HostingTarget target, GitLabMergeRequestResponse mergeRequest)
     {
         String projectId = target.repository().remoteId();
-        checkArgument(mr.projectId() != null && mr.projectId() > 0 && mr.projectId().toString().equals(projectId), "invalid project identity");
-        checkArgument(mr.targetProjectId() == null || (mr.targetProjectId() > 0 && mr.targetProjectId().toString().equals(projectId)), "invalid target project");
-        return summary(target.repository().fullPath(), target.access().server().webBaseUrl(), mr);
+        checkArgument(mergeRequest.projectId() != null && mergeRequest.projectId() > 0 && mergeRequest.projectId().toString().equals(projectId), "invalid project identity");
+        checkArgument(mergeRequest.targetProjectId() == null
+                || (mergeRequest.targetProjectId() > 0 && mergeRequest.targetProjectId().toString().equals(projectId)), "invalid target project");
+        return summary(target.repository().fullPath(), target.access().server().webBaseUrl(), mergeRequest);
     }
 
     /** A request found outside a project listing is mapped against the project its reference names. */
-    static FetchedPullRequest summary(String projectPath, URI webBaseUrl, GitLabMergeRequestResponse mr)
+    static FetchedPullRequest summary(String projectPath, URI webBaseUrl, GitLabMergeRequestResponse mergeRequest)
     {
-        checkArgument(mr.id() != null && mr.id() > 0 && mr.iid() != null && mr.iid() > 0 && mr.iid() <= Integer.MAX_VALUE, "invalid merge request identity");
-        checkText(mr.state(), "state");
-        String state = mr.requestState();
-        String url = HostingUrls.requireWithinBase(URI.create(checkText(mr.webUrl(), "webUrl")), webBaseUrl).toASCIIString();
-        boolean draft = mr.isDraft();
-        String author = Optional.ofNullable(mr.author()).map(GitLabUser::username).orElse(null);
-        List<String> labels = mr.labels().stream().map(label -> checkText(label, "label")).collect(toImmutableList());
+        checkArgument(mergeRequest.id() != null && mergeRequest.id() > 0
+                && mergeRequest.iid() != null && mergeRequest.iid() > 0 && mergeRequest.iid() <= Integer.MAX_VALUE, "invalid merge request identity");
+        checkText(mergeRequest.state(), "state");
+        String state = mergeRequest.requestState();
+        String url = HostingUrls.requireWithinBase(URI.create(checkText(mergeRequest.webUrl(), "webUrl")), webBaseUrl).toASCIIString();
+        boolean draft = mergeRequest.isDraft();
+        String author = Optional.ofNullable(mergeRequest.author()).map(GitLabUser::username).orElse(null);
+        List<String> labels = mergeRequest.labels().stream().map(label -> checkText(label, "label")).collect(toImmutableList());
         // Assigned reviewers include people who already reviewed; this read cannot establish pending requests or approvals.
         List<String> requestedReviewers = ImmutableList.of();
         // GitLab before 15.6 exposes only merge_status; newer detailed states must take precedence.
-        String mergeStatus = Optional.ofNullable(mr.detailedMergeStatus()).orElseGet(() -> switch (Optional.ofNullable(mr.mergeStatus()).orElse("")) {
+        String mergeStatus = Optional.ofNullable(mergeRequest.detailedMergeStatus()).orElseGet(() -> switch (Optional.ofNullable(mergeRequest.mergeStatus()).orElse("")) {
             case "can_be_merged" -> "mergeable";
             case "cannot_be_merged" -> "conflict";
             default -> "";
@@ -139,10 +141,10 @@ public final class GitLabPullRequestReader
             default -> null;
         };
         String mergeableState = mergeable == null ? null : mergeable ? "clean" : "dirty";
-        return new FetchedPullRequest(mr.id(), projectPath, mr.iid().intValue(), checkText(mr.title(), "title"), author, url,
-                Instant.parse(mr.createdAt()), Instant.parse(mr.updatedAt()), OTHER, labels, ImmutableMap.of(), draft, state,
-                Optional.ofNullable(mr.closedAt()).map(Instant::parse).orElse(null), Optional.ofNullable(mr.mergedAt()).map(Instant::parse).orElse(null),
-                requestedReviewers, mergeable, mergeableState, mr.sourceBranch());
+        return new FetchedPullRequest(mergeRequest.id(), projectPath, mergeRequest.iid().intValue(), checkText(mergeRequest.title(), "title"), author, url,
+                Instant.parse(mergeRequest.createdAt()), Instant.parse(mergeRequest.updatedAt()), OTHER, labels, ImmutableMap.of(), draft, state,
+                Optional.ofNullable(mergeRequest.closedAt()).map(Instant::parse).orElse(null), Optional.ofNullable(mergeRequest.mergedAt()).map(Instant::parse).orElse(null),
+                requestedReviewers, mergeable, mergeableState, mergeRequest.sourceBranch());
     }
 
     private static int changedFiles(String value)

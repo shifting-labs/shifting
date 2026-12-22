@@ -148,7 +148,7 @@ public class AgentReviewService
     private final AgentApprovalService approvals;
     private final LaneAgents lanes;
     private final ModelSettingsService models;
-    private final WorkspaceRepositoryService workspaces;
+    private final WorkspaceRepositoryService repositories;
     private final WorktreeService worktrees;
     private final GitCommandRunner git;
     private final WorktreeDiffReader browse;
@@ -177,7 +177,7 @@ public class AgentReviewService
             AgentApprovalService approvals,
             LaneAgents lanes,
             ModelSettingsService models,
-            WorkspaceRepositoryService workspaces,
+            WorkspaceRepositoryService repositories,
             WorktreeService worktrees,
             GitCommandRunner git,
             WorktreeDiffReader browse,
@@ -205,7 +205,7 @@ public class AgentReviewService
         this.approvals = requireNonNull(approvals, "approvals is null");
         this.lanes = requireNonNull(lanes, "lanes is null");
         this.models = requireNonNull(models, "models is null");
-        this.workspaces = requireNonNull(workspaces, "workspaces is null");
+        this.repositories = requireNonNull(repositories, "repositories is null");
         this.worktrees = requireNonNull(worktrees, "worktrees is null");
         this.git = requireNonNull(git, "git is null");
         this.browse = requireNonNull(browse, "browse is null");
@@ -221,7 +221,7 @@ public class AgentReviewService
         this.clock = requireNonNull(clock, "clock is null");
         this.locks = requireNonNull(locks, "locks is null");
         this.snapshots = new ReviewSnapshots(git, browse, worktrees, pullRequests, refresh, credentials);
-        this.worktreeSync = new ReviewWorktreeSync(store, tasks, turns, turnStore, workspaces, worktrees, git, experiments, pullRequests, refresh,
+        this.worktreeSync = new ReviewWorktreeSync(store, tasks, turns, turnStore, repositories, worktrees, git, experiments, pullRequests, refresh,
                 credentials, locks, snapshots, clock);
     }
 
@@ -250,7 +250,7 @@ public class AgentReviewService
             if (existing.isPresent()) {
                 return projection(existing.orElseThrow().id());
             }
-            WorkspaceRepositoryContext workspace = workspaces.requireReadyRepository(workspaceId);
+            WorkspaceRepositoryContext workspace = repositories.requireReadyRepository(workspaceId);
             WorkflowAgentTasks.requireSelectedRepository(WorkflowAgentTasks.repositoryIdentity(workspace.selectedRepository()), source.repository(), ReviewConflictException::new);
             String repository = normalize(workspace.monitoredRepository().fullName());
             OptionalInt number = sourcePullRequest(source, repository);
@@ -356,7 +356,7 @@ public class AgentReviewService
         String repository = normalize(repo);
         Lock lock = startLocks.get(workspaceId + "/" + repository + "#" + number);
         return withLock(lock, () -> {
-            WorkspaceRepositoryContext workspace = workspaces.requireReadyRepository(workspaceId);
+            WorkspaceRepositoryContext workspace = repositories.requireReadyRepository(workspaceId);
             String monitored = (workspace.monitoredRepository().owner() + "/" + workspace.monitoredRepository().repo()).toLowerCase(Locale.ROOT);
             if (!monitored.equals(repository)) {
                 throw new ReviewInvalidRequestException("Pull request " + repository + "#" + number + " does not belong to this workspace");
@@ -424,7 +424,7 @@ public class AgentReviewService
     public AgentReviewProjection startReplay(String workspaceId, ReplayStart start)
     {
         AgentReview.Replay replay = start.replay();
-        WorkspaceRepositoryContext workspace = workspaces.requireReadyRepository(workspaceId);
+        WorkspaceRepositoryContext workspace = repositories.requireReadyRepository(workspaceId);
         ModelSelection selection = selectModel(workspaceId);
         WorkflowAgentTasks.requireReady(lanes, selection.laneId());
         Snapshot snapshot = snapshots.replay(workspace.repository(), start.headSha(), start.baseRef(), start.mergeBaseSha());
@@ -515,7 +515,7 @@ public class AgentReviewService
             AgentReview review = requireOpen(reviewId);
             TaskId taskId = TaskId.valueOf(review.taskId());
             checkArgument(idle(tasks.get(taskId)) && turns.queued(taskId).isEmpty(), "The prepared review is busy; wait before starting it");
-            WorkspaceRepositoryContext workspace = workspaces.requireReadyRepository(review.workspaceId());
+            WorkspaceRepositoryContext workspace = repositories.requireReadyRepository(review.workspaceId());
             Snapshot snapshot = snapshots.pullRequest(workspace, review.repo(), review.number().orElseThrow());
             checkArgument(expectedHead.equalsIgnoreCase(snapshot.headSha()), "The pull request changed; refresh it before starting a review");
             authorize.run();
@@ -578,7 +578,7 @@ public class AgentReviewService
                 });
             }
             number = review.number().isPresent() ? review.number() : sourcePullRequest(source, review.repo());
-            Snapshot snapshot = localSnapshot(source, workspaces.requireReadyRepository(review.workspaceId()), number);
+            Snapshot snapshot = localSnapshot(source, repositories.requireReadyRepository(review.workspaceId()), number);
             head = snapshot.headSha();
             pullRequestId = snapshot.pullRequestId();
         }
@@ -619,7 +619,7 @@ public class AgentReviewService
             throw new ReviewConflictException("Only a pull request review's working copy follows its pushes");
         }
         String target = review.observedHeadSha().orElseThrow();
-        WorkspaceRepositoryContext workspace = workspaces.requireReadyRepository(review.workspaceId());
+        WorkspaceRepositoryContext workspace = repositories.requireReadyRepository(review.workspaceId());
         if (!worktreeSync.fetchReviewHead(review, workspace).equals(target)) {
             refresh.refreshAllDetail(pullRequests.prepareRead(review.workspaceId(), review.repo(), review.number().orElseThrow()));
             throw new ReviewConflictException("The pull request's latest commit is not available yet; try again");
@@ -1175,7 +1175,7 @@ public class AgentReviewService
             // The working copy moves only with an empty queue; saying so beats an Update or Resume that silently does nothing.
             throw new ReviewConflictException("A question is still waiting in the queue; resume or remove it in the conversation first");
         }
-        WorkspaceRepositoryContext workspace = workspaces.requireReadyRepository(review.workspaceId());
+        WorkspaceRepositoryContext workspace = repositories.requireReadyRepository(review.workspaceId());
         Snapshot snapshot = authorizedSnapshot.orElseGet(() -> review.replay().isPresent() ? ReviewSnapshots.frozen(runs.getFirst()) : review.sourceTaskId()
                 .map(ignored -> localSnapshot(sourceTask(review), workspace, review.number()))
                 .orElseGet(() -> snapshots.pullRequest(workspace, review.repo(), review.number().orElseThrow())));

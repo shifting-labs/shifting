@@ -171,7 +171,7 @@ export function topAreas(days: CalendarDayDto[], today: string): { area: string;
   return [...totals].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([area, added]) => ({ area, name: areaFolder(area), added }));
 }
 
-export type Block = { s: number; e: number };
+export type Block = { start: number; end: number };
 
 /** The working day the track draws, 9:00 to 18:00. */
 export const DAY_START = 9;
@@ -192,7 +192,7 @@ const MINUTES: Record<AgendaAction, Record<'S' | 'M' | 'L' | 'XL', number>> = {
 /** How long a pick likely takes, in hours. */
 export const estimate = (item: AgendaItemDto): number => MINUTES[item.action][item.size ?? 'M'] / 60;
 
-export type Placed = { item: AgendaItemDto; s: number | null; e: number | null };
+export type Placed = { item: AgendaItemDto; start: number | null; end: number | null };
 
 /**
  * Today's picks put into the free time between busy stretches, in the list's order, each at the start of the first gap it fits; a pick
@@ -202,11 +202,11 @@ export function placePicks(items: AgendaItemDto[], busy: Block[]): Placed[] {
   const taken: Block[] = [...busy];
   return items.map(item => {
     const length = estimate(item);
-    const stops = [DAY_START, ...taken.map(block => block.e)].filter(stop => stop < DAY_END).sort((a, b) => a - b);
-    const start = stops.find(at => at + length <= DAY_END && taken.every(block => block.e <= at || block.s >= at + length));
-    if (start === undefined) return { item, s: null, e: null };
-    taken.push({ s: start, e: start + length });
-    return { item, s: start, e: start + length };
+    const stops = [DAY_START, ...taken.map(block => block.end)].filter(stop => stop < DAY_END).sort((a, b) => a - b);
+    const start = stops.find(at => at + length <= DAY_END && taken.every(block => block.end <= at || block.start >= at + length));
+    if (start === undefined) return { item, start: null, end: null };
+    taken.push({ start, end: start + length });
+    return { item, start, end: start + length };
   });
 }
 

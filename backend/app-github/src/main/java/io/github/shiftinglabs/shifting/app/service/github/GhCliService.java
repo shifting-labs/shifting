@@ -117,13 +117,13 @@ public class GhCliService
      * Binary-path seam so the read is testable without a real gh on disk. A read is cached for {@link #TOKEN_TTL}, so a dashboard
      * refresh of dozens of API calls doesn't start a keychain-reading process for each; a failed read is not cached.
      */
-    String readToken(String gh)
+    String readToken(String executable)
     {
         CachedToken hit = cached.get();
         if (hit != null && Duration.between(hit.readAt(), Instant.now()).compareTo(TOKEN_TTL) < 0) {
             return hit.token();
         }
-        String token = run(ImmutableList.of(gh, "auth", "token"));
+        String token = run(ImmutableList.of(executable, "auth", "token"));
         cached.set(new CachedToken(token, Instant.now()));
         return token;
     }

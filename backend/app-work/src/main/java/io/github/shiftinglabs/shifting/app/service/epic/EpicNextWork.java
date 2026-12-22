@@ -85,7 +85,7 @@ public class EpicNextWork
     private final WorkItemService work;
     private final ModelSettingsService models;
     private final LaneAgents lanes;
-    private final TextOnlyHelper helper;
+    private final TextOnlyHelper textOnly;
     private final Clock clock;
     private final Executor executor;
     // By the merged work's latest task, whose notice shows the pick.
@@ -93,17 +93,17 @@ public class EpicNextWork
     private final AtomicLong revision = new AtomicLong();
 
     @Autowired
-    public EpicNextWork(WorkItemService work, ModelSettingsService models, LaneAgents lanes, TextOnlyHelper helper, Clock clock)
+    public EpicNextWork(WorkItemService work, ModelSettingsService models, LaneAgents lanes, TextOnlyHelper textOnly, Clock clock)
     {
-        this(work, models, lanes, helper, clock, Executors.newSingleThreadExecutor(Thread.ofVirtual().name("epic-next-", 0).factory()));
+        this(work, models, lanes, textOnly, clock, Executors.newSingleThreadExecutor(Thread.ofVirtual().name("epic-next-", 0).factory()));
     }
 
-    EpicNextWork(WorkItemService work, ModelSettingsService models, LaneAgents lanes, TextOnlyHelper helper, Clock clock, Executor executor)
+    EpicNextWork(WorkItemService work, ModelSettingsService models, LaneAgents lanes, TextOnlyHelper textOnly, Clock clock, Executor executor)
     {
         this.work = requireNonNull(work, "work is null");
         this.models = requireNonNull(models, "models is null");
         this.lanes = requireNonNull(lanes, "lanes is null");
-        this.helper = requireNonNull(helper, "helper is null");
+        this.textOnly = requireNonNull(textOnly, "textOnly is null");
         this.clock = requireNonNull(clock, "clock is null");
         this.executor = requireNonNull(executor, "executor is null");
     }
@@ -177,7 +177,7 @@ public class EpicNextWork
             AgentModelSetting model = models.agentModel(AgentModelType.DEVELOPMENT, Optional.of(merged.workspaceId()));
             models.validateWorkspaceAccess(model.configId(), Optional.of(merged.workspaceId()));
             WorkflowAgentTasks.requireReady(lanes, new AgentLaneId(model.configId()), Optional.of(model.model()));
-            Choice choice = parse(helper.answer(model, prompt(merged, epic, ready), "", FAILURE, RUNTIME, "epic-next:" + merged.id()));
+            Choice choice = parse(textOnly.answer(model, prompt(merged, epic, ready), "", FAILURE, RUNTIME, "epic-next:" + merged.id()));
             return ready.stream().anyMatch(item -> item.id().equals(choice.itemId())) ? choice : first;
         }
         catch (RuntimeException failure) {

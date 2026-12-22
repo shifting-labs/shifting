@@ -84,8 +84,8 @@ export default function OnboardingScreen({ onSaved, embedded = false }: Props) {
     }
   };
 
-  const submitPat = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const submitPat = async (event: React.FormEvent) => {
+    event.preventDefault();
     if (patState === 'saving') return;
     const trimmed = token.trim();
     setPatState('saving');

@@ -327,24 +327,24 @@ final class GitHubDiscussionReader
                 .collect(toImmutableList());
     }
 
-    static PrTimelineEvent toCommentedTimelineEvent(GitHubIssueComment c) {
-        return toCommentedTimelineEvent(c, Optional.empty());
+    static PrTimelineEvent toCommentedTimelineEvent(GitHubIssueComment comment) {
+        return toCommentedTimelineEvent(comment, Optional.empty());
     }
 
-    private static PrTimelineEvent toCommentedTimelineEvent(GitHubIssueComment c, Optional<Set<String>> viewerReactions)
+    private static PrTimelineEvent toCommentedTimelineEvent(GitHubIssueComment comment, Optional<Set<String>> viewerReactions)
     {
-        Optional<GitHubUser> user = c.user();
+        Optional<GitHubUser> user = comment.user();
         return new PrTimelineEvent(
-                c.id(),
+                comment.id(),
                 "commented",
                 user.map(GitHubUser::login).orElse(null),
-                c.createdAt(),
-                c.body(),
+                comment.createdAt(),
+                comment.body(),
                 PrTimelinePayload.builder()
                         .actorAvatarUrl(user.map(GitHubUser::avatarUrl).orElse(null))
                         .actorBot(user.filter(GitHubUser::bot).isPresent())
-                        .htmlUrl(c.htmlUrl())
-                        .reactions(toReactions(c.reactions(), viewerReactions))
+                        .htmlUrl(comment.htmlUrl())
+                        .reactions(toReactions(comment.reactions(), viewerReactions))
                         .build(),
                 Optional.empty());
     }

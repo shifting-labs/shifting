@@ -98,7 +98,7 @@ public class ReviewCodeService
     private final AgentReviewStore store;
     private final AgentReviewService reviews;
     private final ManagedWorktreeService worktrees;
-    private final WorkspaceRepositoryService workspaces;
+    private final WorkspaceRepositoryService repositories;
     private final GitCommandRunner git;
     private final ReviewExperiments experiments;
     private final AgentTaskService tasks;
@@ -114,7 +114,7 @@ public class ReviewCodeService
             AgentReviewStore store,
             AgentReviewService reviews,
             ManagedWorktreeService worktrees,
-            WorkspaceRepositoryService workspaces,
+            WorkspaceRepositoryService repositories,
             GitCommandRunner git,
             ReviewExperiments experiments,
             AgentTaskService tasks,
@@ -128,7 +128,7 @@ public class ReviewCodeService
         this.store = requireNonNull(store, "store is null");
         this.reviews = requireNonNull(reviews, "reviews is null");
         this.worktrees = requireNonNull(worktrees, "worktrees is null");
-        this.workspaces = requireNonNull(workspaces, "workspaces is null");
+        this.repositories = requireNonNull(repositories, "repositories is null");
         this.git = requireNonNull(git, "git is null");
         this.experiments = requireNonNull(experiments, "experiments is null");
         this.tasks = requireNonNull(tasks, "tasks is null");
@@ -622,7 +622,7 @@ public class ReviewCodeService
 
     private Base reviewBase(AgentReview review, Optional<ReviewRun> run, Path checkout, String head)
     {
-        WorkspaceRepositoryContext workspace = workspaces.requireReadyRepository(review.workspaceId());
+        WorkspaceRepositoryContext workspace = repositories.requireReadyRepository(review.workspaceId());
         String baseRef = review.number().stream().boxed().findFirst()
                 .flatMap(number -> pullRequests.findWorkspacePullRequestDetail(review.workspaceId(), review.repo(), number))
                 .flatMap(detail -> Optional.ofNullable(detail.baseRef())).or(() -> run.map(ReviewRun::baseRef))
@@ -697,7 +697,7 @@ public class ReviewCodeService
             ReviewRun run = reviewed.orElseThrow();
             return new Base(run.mergeBaseSha(), run.baseRef());
         }
-        WorkspaceRepositoryContext workspace = workspaces.requireReadyRepository(task.workspaceId().orElseThrow());
+        WorkspaceRepositoryContext workspace = repositories.requireReadyRepository(task.workspaceId().orElseThrow());
         Optional<PullRequestTask> assigned = assignments.findByTaskId(task.id().toString());
         String branch = localDiff.require(checkout, "rev-parse", "--abbrev-ref", "HEAD").strip();
         Optional<String> baseRef = assigned.flatMap(pr -> pullRequests.findWorkspacePullRequestDetail(workspace.workspaceId(), pr.repo(), pr.number()))
@@ -870,7 +870,7 @@ public class ReviewCodeService
     private Path repository(AgentTask task)
     {
         // The workspace accessor synchronizes only a never-synchronized workspace, which a task with a worktree cannot have.
-        return workspaces.requireReadyRepository(task.workspaceId().orElseThrow()).repository();
+        return repositories.requireReadyRepository(task.workspaceId().orElseThrow()).repository();
     }
 
     private static CodeFile content(String path, byte[] bytes, boolean tooLarge, Optional<String> readOnlyReason, Optional<String> prPatch, Supplier<List<LineChange>> lineChanges)

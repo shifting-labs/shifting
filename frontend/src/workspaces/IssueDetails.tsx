@@ -36,8 +36,8 @@ import type { Issue } from './IssueRow';
 import { IssueMark } from './IssueStatus';
 
 export type IssuePerson = { login: string; avatarUrl: string | null };
-/** A work item tied to the issue; `on` is the tracked work that holds the link, which is the other one where the issue is not tracked itself. */
-type IssueLink = { link: Pick<WorkItemContextLink, 'id' | 'targetId' | 'source' | 'title' | 'status' | 'reference'>; on: UnifiedWorkItem; targetId: string };
+/** A work item tied to the issue; `trackedWork` is the tracked work that holds the link, which is the other one where the issue is not tracked itself. */
+type IssueLink = { link: Pick<WorkItemContextLink, 'id' | 'targetId' | 'source' | 'title' | 'status' | 'reference'>; trackedWork: UnifiedWorkItem; targetId: string };
 
 const repositoryName = (repo: string): string => repo.slice(repo.lastIndexOf('/') + 1);
 const colorOf = (color?: string | null): string => `var(--label-${nearestLabelColor(color)})`;
@@ -57,8 +57,8 @@ function useIssueWork(workspaceId: string, repository: string, issue: Issue) {
       const own = items.find(item => item.work !== null && item.reference?.kind === 'ISSUE' && item.reference.key.toLowerCase() === key);
       const from = own?.work == null || own.work.contextLinks.length === 0 ? [] : await window.bridge.listWorkItemContextLinks(workspaceId, own.work.id);
       const to = items.flatMap(item => item === own ? [] : (item.work?.contextLinks ?? []).filter(link => link.targetId === own?.id || (identity !== '' && link.targetId === identity))
-        .map(link => ({ link: { id: item.id, targetId: item.id, source: item.source, title: item.title, status: item.status, reference: ticketOrIssue(item.reference) }, on: item, targetId: link.targetId })));
-      if (live) setRead({ items, links: [...own === undefined ? [] : from.map(link => ({ link, on: own, targetId: link.targetId })), ...to.filter(entry => !from.some(link => link.id === entry.link.id))] });
+        .map(link => ({ link: { id: item.id, targetId: item.id, source: item.source, title: item.title, status: item.status, reference: ticketOrIssue(item.reference) }, trackedWork: item, targetId: link.targetId })));
+      if (live) setRead({ items, links: [...own === undefined ? [] : from.map(link => ({ link, trackedWork: own, targetId: link.targetId })), ...to.filter(entry => !from.some(link => link.id === entry.link.id))] });
     };
     const changed = (event: Event) => { if ((event as CustomEvent<string>).detail === workspaceId) void load().catch(() => {}); };
     void load().catch(() => {});
@@ -214,8 +214,8 @@ function LinkedWorkItems({ tied, issue, workspaceId, repository, standing }: {
     const [on, target] = tied.own?.work != null ? [tied.own.work, item.id] : [item.work, issue.epicId];
     if (on !== null) await window.bridge.linkWorkItemContext(workspaceId, on.id, on.revision, target);
   });
-  const unlink = ({ on, targetId }: IssueLink) => change(async () => {
-    if (on.work !== null) await window.bridge.unlinkWorkItemContext(workspaceId, on.work.id, on.work.revision, targetId);
+  const unlink = ({ trackedWork, targetId }: IssueLink) => change(async () => {
+    if (trackedWork.work !== null) await window.bridge.unlinkWorkItemContext(workspaceId, trackedWork.work.id, trackedWork.work.revision, targetId);
   });
   const canLink = tied.own !== null || issue.epicId !== '';
   return <div className="pull-details__picker" ref={adding ? root : undefined}>

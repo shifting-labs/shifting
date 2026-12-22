@@ -66,19 +66,19 @@ public class SlackTickets
     private final SlackHandoffs handoffs;
     private final SlackCards cards;
     private final SlackThreads threads;
-    private final TextOnlyHelper text;
+    private final TextOnlyHelper textOnly;
     private final ModelSettingsService models;
     private final JiraService jira;
     private final JiraConnections connections;
     private final AppSettingsStore settings;
 
-    public SlackTickets(SlackHandoffs handoffs, SlackCards cards, SlackThreads threads, TextOnlyHelper text, ModelSettingsService models, JiraService jira,
+    public SlackTickets(SlackHandoffs handoffs, SlackCards cards, SlackThreads threads, TextOnlyHelper textOnly, ModelSettingsService models, JiraService jira,
             JiraConnections connections, AppSettingsStore settings)
     {
         this.handoffs = requireNonNull(handoffs, "handoffs is null");
         this.cards = requireNonNull(cards, "cards is null");
         this.threads = requireNonNull(threads, "threads is null");
-        this.text = requireNonNull(text, "text is null");
+        this.textOnly = requireNonNull(textOnly, "textOnly is null");
         this.models = requireNonNull(models, "models is null");
         this.jira = requireNonNull(jira, "jira is null");
         this.connections = requireNonNull(connections, "connections is null");
@@ -125,7 +125,7 @@ public class SlackTickets
         StringBuilder prompt = new StringBuilder("<slack-thread>\n");
         thread.posts().forEach(post -> prompt.append(post.authorName()).append(": ").append(fence(post.text())).append('\n'));
         prompt.append("</slack-thread>\n<answer>\n").append(fence(answer)).append("\n</answer>");
-        String drafted = text.answer(models.agentModel(AgentModelType.MESSAGES, Optional.empty()), prompt.toString(), DRAFT_INSTRUCTIONS,
+        String drafted = textOnly.answer(models.agentModel(AgentModelType.MESSAGES, Optional.empty()), prompt.toString(), DRAFT_INSTRUCTIONS,
                 "The ticket could not be drafted", DRAFT_LIMIT, "slack-ticket:" + card);
         JsonNode body = parse(drafted);
         List<String> labels = StreamSupport.stream(body.path("labels").spliterator(), false)

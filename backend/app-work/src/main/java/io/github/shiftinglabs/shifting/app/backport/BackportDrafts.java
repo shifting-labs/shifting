@@ -97,19 +97,19 @@ public class BackportDrafts
     private final WorkspaceStore workspaces;
     private final GitCommandRunner git;
     private final ModelSettingsService models;
-    private final TextOnlyHelper helper;
+    private final TextOnlyHelper textOnly;
     private final AgentSkillService skills;
     private final Clock clock;
 
     public BackportDrafts(HostingIntegrations integrations, WorkspaceHostingService hosting, WorkspaceStore workspaces, GitCommandRunner git,
-            ModelSettingsService models, TextOnlyHelper helper, AgentSkillService skills, Clock clock)
+            ModelSettingsService models, TextOnlyHelper textOnly, AgentSkillService skills, Clock clock)
     {
         this.integrations = requireNonNull(integrations, "integrations is null");
         this.hosting = requireNonNull(hosting, "hosting is null");
         this.workspaces = requireNonNull(workspaces, "workspaces is null");
         this.git = requireNonNull(git, "git is null");
         this.models = requireNonNull(models, "models is null");
-        this.helper = requireNonNull(helper, "helper is null");
+        this.textOnly = requireNonNull(textOnly, "textOnly is null");
         this.skills = requireNonNull(skills, "skills is null");
         this.clock = requireNonNull(clock, "clock is null");
     }
@@ -152,7 +152,7 @@ public class BackportDrafts
                             .map(commit -> ImmutableMap.of("title", cut(commit.title(), 1024), "paths", commit.changedPaths().stream().limit(100).collect(toImmutableList())))
                             .collect(toImmutableList()))
                     .buildOrThrow());
-            String answer = helper.answer(new AgentLaneId(hop.laneId()), hop.model(), hop.effort(), INSTRUCTIONS + context,
+            String answer = textOnly.answer(new AgentLaneId(hop.laneId()), hop.model(), hop.effort(), INSTRUCTIONS + context,
                     skills.instructions(), "The selected model could not draft the backport pull request");
             checkArgument(answer.length() <= 65000, "Backport draft is too long");
             Draft draft = MAPPER.readValue(unfence(answer), Draft.class);
@@ -165,7 +165,7 @@ public class BackportDrafts
                 body += "\n\n" + provenance;
             }
             // A failed check falls back to the source title and template below, which carry no agent text.
-            return new PullRequestDraft(AgentAttribution.strip(title), AgentAttribution.clean(helper, body, new AgentLaneId(hop.laneId()), hop.model(), hop.effort()));
+            return new PullRequestDraft(AgentAttribution.strip(title), AgentAttribution.clean(textOnly, body, new AgentLaneId(hop.laneId()), hop.model(), hop.effort()));
         }
         catch (JsonProcessingException | RuntimeException failure) {
             log.debug("Using the source title and destination template for backport {} hop {}", chain.id(), index, failure);

@@ -50,14 +50,14 @@ import static java.util.Objects.requireNonNull;
 @RequestMapping("/api/workspaces/{workspaceId}/git")
 public class GitBrowseController
 {
-    private final WorkspaceRepositoryService workspaces;
+    private final WorkspaceRepositoryService repositories;
     private final GitBrowseService service;
     private final CommitHistoryService commits;
     private final RecentTouchRecorder recent;
 
-    public GitBrowseController(WorkspaceRepositoryService workspaces, GitBrowseService service, CommitHistoryService commits, RecentTouchRecorder recent)
+    public GitBrowseController(WorkspaceRepositoryService repositories, GitBrowseService service, CommitHistoryService commits, RecentTouchRecorder recent)
     {
-        this.workspaces = requireNonNull(workspaces, "workspaces is null");
+        this.repositories = requireNonNull(repositories, "repositories is null");
         this.service = requireNonNull(service, "service is null");
         this.commits = requireNonNull(commits, "commits is null");
         this.recent = requireNonNull(recent, "recent is null");
@@ -132,7 +132,7 @@ public class GitBrowseController
 
     private WorkspaceRepositoryContext context(String workspaceId)
     {
-        return workspaces.requireReadyRepository(workspaceId);
+        return repositories.requireReadyRepository(workspaceId);
     }
 
     private static String allowedRemote(WorkspaceRepositoryContext context, String remote)

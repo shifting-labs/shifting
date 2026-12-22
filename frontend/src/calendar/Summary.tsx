@@ -109,7 +109,7 @@ export function SummaryPanel(props: SummaryProps) {
             <div className="cal-sum__counts" style={{ '--n': counts.length } as CSSProperties}>
               {counts.map(count => {
                 const Icon = count.icon;
-                return <div key={count.key} title={count.tip}><Icon size={14} className={`cal-ink is-${count.tone}`} aria-hidden="true" /><span>{count.n}</span></div>;
+                return <div key={count.key} title={count.tip}><Icon size={14} className={`cal-ink is-${count.tone}`} aria-hidden="true" /><span>{count.total}</span></div>;
               })}
             </div>
           )}

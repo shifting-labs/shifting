@@ -171,8 +171,8 @@ export default function EpicView({ epic, workspaceId, repository, work, needsYou
     setNotice(joined.movedFrom === null ? null : `Moved here from ${epicTitle(joined.movedFrom) ?? 'another Epic'}`);
   });
   /** Accepts or dismisses proposals one after another: each answer is the record the next one changes. */
-  const settle = (ids: string[], one: (id: string) => Promise<void>, done: string | null): void => {
-    void run(() => ids.reduce((before, id) => before.then(() => one(id)), Promise.resolve()).then(() => setNotice(done)));
+  const settle = (ids: string[], answer: (id: string) => Promise<void>, done: string | null): void => {
+    void run(() => ids.reduce((before, id) => before.then(() => answer(id)), Promise.resolve()).then(() => setNotice(done)));
   };
   const accept = (ids: string[]): void => settle(ids, children.acceptProposal, `Added ${ids.length} Local work item${ids.length === 1 ? '' : 's'} to this Epic.`);
   /** How the work starts, at once and without a composer step: as its issue's or ticket's task, or a task named by its title; null when it cannot start here. */

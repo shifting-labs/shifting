@@ -201,9 +201,10 @@ public class CompanionPullRequestReviewReader
                 value.revision(), value.version(), draft, messages, replying);
     }
 
-    private static Review review(Source s, int page, int size, Optional<ReviewSummary> review, List<Finding> findings, boolean hasNext, boolean truncated)
+    private static Review review(Source source, int page, int size, Optional<ReviewSummary> review, List<Finding> findings, boolean hasNext, boolean truncated)
     {
-        return new Review(1, s.now(), s.workspace(), s.account(), s.repositoryId(), s.number(), s.head(), Optional.of(s.validated()), stale(s, Optional.of(s.validated())),
+        return new Review(1, source.now(), source.workspace(), source.account(), source.repositoryId(), source.number(), source.head(), Optional.of(source.validated()),
+                stale(source, Optional.of(source.validated())),
                 page, size, review, ImmutableList.copyOf(findings), hasNext, truncated);
     }
 

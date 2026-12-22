@@ -90,7 +90,7 @@ public class ContextBuildService
 
     private static final Logger log = LoggerFactory.getLogger(ContextBuildService.class);
     private final ContextBuildStore builds;
-    private final WorkspaceRepositoryService workspaces;
+    private final WorkspaceRepositoryService repositories;
     private final ModelSettingsService models;
     private final WorkspaceHostingService hosting;
     private final LaneAgents lanes;
@@ -112,14 +112,14 @@ public class ContextBuildService
     private final Striped<Lock> locks = Striped.lock(64);
 
     public ContextBuildService(
-            ContextBuildStore builds, WorkspaceRepositoryService workspaces, ModelSettingsService models, WorkspaceHostingService hosting,
+            ContextBuildStore builds, WorkspaceRepositoryService repositories, ModelSettingsService models, WorkspaceHostingService hosting,
             LaneAgents lanes, AgentTaskService tasks, AgentTaskStore taskStore, AgentTurnService turns, AgentTurnStore turnStore,
             AgentCompletionService completions, AgentApprovalService approvals, ContextSpecCheckStore checks, WorktreeService worktrees,
             ObjectProvider<ContextBuildCoordinator> coordinator, ObjectProvider<MemoryHarvestService> harvests, ObjectProvider<MemoryGuides> guides,
             ObjectProvider<MemoryFolds> folds, GitCommandRunner git, ObjectMapper mapper, Clock clock)
     {
         this.builds = requireNonNull(builds, "builds is null");
-        this.workspaces = requireNonNull(workspaces, "workspaces is null");
+        this.repositories = requireNonNull(repositories, "repositories is null");
         this.models = requireNonNull(models, "models is null");
         this.hosting = requireNonNull(hosting, "hosting is null");
         this.lanes = requireNonNull(lanes, "lanes is null");
@@ -198,7 +198,7 @@ public class ContextBuildService
             AgentLaneId lane = new AgentLaneId(model.configId());
             WorkflowAgentTasks.requireReady(lanes, lane);
             models.validateSelection(lane.value(), model.model(), model.effort(), Optional.empty());
-            WorkspaceRepositoryContext workspace = workspaces.requireReadyRepository(workspaceId);
+            WorkspaceRepositoryContext workspace = repositories.requireReadyRepository(workspaceId);
             GitCommandRunner.Result resolved = git.run(workspace.repository(), "rev-parse", "--verify", baselineSha + "^{commit}");
             checkArgument(resolved.successful() && !resolved.truncated() && isSha(resolved.output().strip()), "The check's baseline is unavailable");
             TaskId id = continued.map(build -> TaskId.valueOf(build.taskId())).orElseGet(TaskId::random);
@@ -439,7 +439,7 @@ public class ContextBuildService
     public Optional<ContextBaseline> baseline(String workspaceId)
     {
         try {
-            WorkspaceRepositoryContext workspace = workspaces.requireReadyRepository(workspaceId);
+            WorkspaceRepositoryContext workspace = repositories.requireReadyRepository(workspaceId);
             GitCommandRunner.Result resolved = git.run(workspace.repository(), "rev-parse", "--verify",
                     "refs/remotes/" + workspace.sourceRemote() + "/" + workspace.defaultBranch() + "^{commit}");
             String sha = resolved.output().strip();

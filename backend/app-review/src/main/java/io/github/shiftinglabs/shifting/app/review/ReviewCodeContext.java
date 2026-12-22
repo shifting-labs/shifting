@@ -38,13 +38,13 @@ final class ReviewCodeContext
     private static final int DIFF_PAGE_LINES = 300;
 
     private final GitCommandRunner git;
-    private final WorkspaceRepositoryService workspaces;
+    private final WorkspaceRepositoryService repositories;
     private final ObjectMapper objectMapper;
 
-    ReviewCodeContext(GitCommandRunner git, WorkspaceRepositoryService workspaces, ObjectMapper objectMapper)
+    ReviewCodeContext(GitCommandRunner git, WorkspaceRepositoryService repositories, ObjectMapper objectMapper)
     {
         this.git = requireNonNull(git, "git is null");
-        this.workspaces = requireNonNull(workspaces, "workspaces is null");
+        this.repositories = requireNonNull(repositories, "repositories is null");
         this.objectMapper = requireNonNull(objectMapper, "objectMapper is null");
     }
 
@@ -97,7 +97,7 @@ final class ReviewCodeContext
             case "previous" -> run.priorHeadSha().orElseThrow(() -> new ReviewInvalidRequestException("revision: no previously reviewed head"));
             default -> throw new ReviewInvalidRequestException("revision: use head, base (merge base), or previous");
         };
-        GitCommandRunner.Result shown = git.run(workspaces.requireReadyRepository(workspaceId).repository(), "show", sha + ":" + path);
+        GitCommandRunner.Result shown = git.run(repositories.requireReadyRepository(workspaceId).repository(), "show", sha + ":" + path);
         if (!shown.successful()) {
             throw new ReviewInvalidRequestException("path: " + path + " does not exist at the selected frozen revision");
         }

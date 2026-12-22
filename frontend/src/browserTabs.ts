@@ -1912,23 +1912,23 @@ export class BrowserTabs {
     contents.downloadURL(url);
   }
 
-  private runMenu(action: string, tab: Tab, on: Electron.ContextMenuParams): void {
+  private runMenu(action: string, tab: Tab, clicked: Electron.ContextMenuParams): void {
     const contents = tab.view?.webContents;
     if (!contents || contents.isDestroyed()) return;
     const [kind, value = ''] = action.split(/:(.*)/s);
-    const search = `https://www.google.com/search?q=${encodeURIComponent(on.selectionText.trim())}`;
+    const search = `https://www.google.com/search?q=${encodeURIComponent(clicked.selectionText.trim())}`;
     switch (kind) {
-      case 'open-link': return this.addTab(on.linkURL, false, tab.state.spaceId, false, tab.state.private === true);
-      case 'open-link-background': return this.addTab(on.linkURL, true, tab.state.spaceId, false, tab.state.private === true);
-      case 'open-link-private': return this.addTab(on.linkURL, false, tab.state.spaceId, false, true);
-      case 'open-link-space': return this.open(on.linkURL, value);
-      case 'open-link-browser': return void openInOtherBrowser(on.linkURL, value).catch(error => console.warn('Unable to open the link elsewhere', error));
-      case 'copy-link': return void clipboard.writeText(on.linkURL);
-      case 'copy-link-markdown': return void clipboard.writeText(markdownLink(on.linkText, on.linkURL));
-      case 'save-link': return this.saveAs(contents, on.linkURL);
-      case 'copy-image': return contents.copyImageAt(on.x, on.y);
-      case 'save-image': return this.saveAs(contents, on.srcURL);
-      case 'copy-image-address': return void clipboard.writeText(on.srcURL);
+      case 'open-link': return this.addTab(clicked.linkURL, false, tab.state.spaceId, false, tab.state.private === true);
+      case 'open-link-background': return this.addTab(clicked.linkURL, true, tab.state.spaceId, false, tab.state.private === true);
+      case 'open-link-private': return this.addTab(clicked.linkURL, false, tab.state.spaceId, false, true);
+      case 'open-link-space': return this.open(clicked.linkURL, value);
+      case 'open-link-browser': return void openInOtherBrowser(clicked.linkURL, value).catch(error => console.warn('Unable to open the link elsewhere', error));
+      case 'copy-link': return void clipboard.writeText(clicked.linkURL);
+      case 'copy-link-markdown': return void clipboard.writeText(markdownLink(clicked.linkText, clicked.linkURL));
+      case 'save-link': return this.saveAs(contents, clicked.linkURL);
+      case 'copy-image': return contents.copyImageAt(clicked.x, clicked.y);
+      case 'save-image': return this.saveAs(contents, clicked.srcURL);
+      case 'copy-image-address': return void clipboard.writeText(clicked.srcURL);
       case 'copy': return contents.copy();
       case 'cut': tab.typed = true; return contents.cut();
       case 'paste': tab.typed = true; return contents.paste();
@@ -1947,16 +1947,16 @@ export class BrowserTabs {
         const window = this.window();
         if (!window || window.isDestroyed() || window.webContents.isDestroyed()) return;
         window.webContents.focus();
-        window.webContents.send('inapp:ask', { tabId: tab.state.id, quote: kind === 'ask' ? on.selectionText.trim().slice(0, QUOTE_LIMIT) : '', link: kind === 'ask-link' ? on.linkURL : null });
+        window.webContents.send('inapp:ask', { tabId: tab.state.id, quote: kind === 'ask' ? clicked.selectionText.trim().slice(0, QUOTE_LIMIT) : '', link: kind === 'ask-link' ? clicked.linkURL : null });
         return;
       }
       case 'spell': return contents.replaceMisspelling(value);
-      case 'add-word': return void contents.session.addWordToSpellCheckerDictionary(on.misspelledWord);
+      case 'add-word': return void contents.session.addWordToSpellCheckerDictionary(clicked.misspelledWord);
       case 'back': return this.back(tab.state.id);
       case 'forward': return this.forward(tab.state.id);
       case 'reload': return this.reload(tab.state.id);
       case 'print': return this.print(tab.state.id);
-      case 'inspect': return contents.inspectElement(on.x, on.y);
+      case 'inspect': return contents.inspectElement(clicked.x, clicked.y);
     }
   }
 

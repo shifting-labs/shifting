@@ -46,7 +46,7 @@ import static java.util.Objects.requireNonNull;
 @Service
 public class MergedPullRequestResolver
 {
-    private final WorkspaceRepositoryService workspaces;
+    private final WorkspaceRepositoryService repositories;
     private final WorkspaceRemoteSourceService remotes;
     private final CredentialService credentials;
     private final WorkspaceHostingService hosting;
@@ -54,14 +54,14 @@ public class MergedPullRequestResolver
     private final GitCommandRunner git;
 
     public MergedPullRequestResolver(
-            WorkspaceRepositoryService workspaces,
+            WorkspaceRepositoryService repositories,
             WorkspaceRemoteSourceService remotes,
             CredentialService credentials,
             WorkspaceHostingService hosting,
             HostingIntegrations integrations,
             GitCommandRunner git)
     {
-        this.workspaces = requireNonNull(workspaces, "workspaces is null");
+        this.repositories = requireNonNull(repositories, "repositories is null");
         this.remotes = requireNonNull(remotes, "remotes is null");
         this.credentials = requireNonNull(credentials, "credentials is null");
         this.hosting = requireNonNull(hosting, "hosting is null");
@@ -72,7 +72,7 @@ public class MergedPullRequestResolver
     public MergedPullRequestRange resolve(String workspaceId, String sourceRemote, PullRequestRef pullRequest)
     {
         requireNonNull(pullRequest, "pullRequest is null");
-        WorkspaceRepositoryContext context = workspaces.requireReadyRepository(workspaceId);
+        WorkspaceRepositoryContext context = repositories.requireReadyRepository(workspaceId);
         Path repository = context.repository();
         WorkspaceRemote remote = remotes.list(workspaceId).stream().filter(value -> value.name().equals(sourceRemote)).findFirst()
                 .orElseThrow(() -> hold("The source remote is not configured"));

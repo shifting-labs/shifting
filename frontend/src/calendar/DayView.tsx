@@ -181,9 +181,9 @@ export function DayColumn({ day, data, now, meetings, showWork, openMeeting, onP
           </button>
         );
       })}
-      {picks.filter(placedPick => placedPick.s !== null && placedPick.e !== null).map(({ item, s, e }) => (
+      {picks.filter(placedPick => placedPick.start !== null && placedPick.end !== null).map(({ item, start, end }) => (
         <button key={item.ref} type="button" className="cal-pick" title={`${item.title}, today’s pick, about ${duration(estimate(item))}`}
-          style={{ top: (s as number) * HOUR + 1, height: Math.max(24, ((e as number) - (s as number)) * HOUR - 2) }} onClick={click => onOpenPick(item.ref, click)}>
+          style={{ top: (start as number) * HOUR + 1, height: Math.max(24, ((end as number) - (start as number)) * HOUR - 2) }} onClick={click => onOpenPick(item.ref, click)}>
           <Target size={14} aria-hidden="true" /><span className="cal-pick__title">{item.title}</span>
           <span className="cal-pick__meta">{duration(estimate(item))} · today’s pick</span>
         </button>
@@ -215,7 +215,7 @@ export function UntimedChips({ day, data, meetings, showWork, onOpenPick, style 
   style?: (index: number) => CSSProperties;
 }) {
   const after = daysAfter(day, data.today);
-  const picks = after === 0 && showWork && meetings !== null ? todayPicks(data, meetings).filter(placed => placed.s === null) : [];
+  const picks = after === 0 && showWork && meetings !== null ? todayPicks(data, meetings).filter(placed => placed.start === null) : [];
   const dated = showWork && after >= 0 ? (data.dated.get(day) ?? []).filter(each => each.at === null) : [];
   return <>
     {picks.map(({ item }, index) => (
@@ -425,7 +425,7 @@ export function DayPanel({ day, data, now, meetings, onOpenDay }: {
           {counts.map(count => (
             <div key={count.key} className="cal-counts__cell" title={count.tip}>
               <span className={`cal-ink is-${count.tone}`}><Ink icon={count.icon} size={16} /></span>
-              <span className="cal-counts__n">{count.n}</span>
+              <span className="cal-counts__n">{count.total}</span>
               <span className="cal-muted cal-small">{count.word}</span>
             </div>
           ))}
@@ -486,22 +486,22 @@ export function DayPanel({ day, data, now, meetings, onOpenDay }: {
 }
 
 /** Other people's reviews, comments and merges on the user's work, as icons and counts. */
-function eventCounts(events: CalendarEventDto[]): { key: string; icon: LucideIcon; n: number; tip: string }[] {
+function eventCounts(events: CalendarEventDto[]): { key: string; icon: LucideIcon; total: number; tip: string }[] {
   const kinds = [...new Set(events.map(event => event.kind))];
   return kinds.map(kind => {
-    const n = events.filter(event => event.kind === kind).length;
-    return { key: kind, icon: EVENTS[kind].icon, n, tip: `${n} × ${EVENTS[kind].verb.toLowerCase()}` };
+    const total = events.filter(event => event.kind === kind).length;
+    return { key: kind, icon: EVENTS[kind].icon, total, tip: `${total} × ${EVENTS[kind].verb.toLowerCase()}` };
   });
 }
 
-function Fold({ title, counts = [], children }: { title: string; counts?: { key: string; icon: LucideIcon; n: number; tip: string }[]; children: ReactNode }) {
+function Fold({ title, counts = [], children }: { title: string; counts?: { key: string; icon: LucideIcon; total: number; tip: string }[]; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   return (
     <section className="cal-fold">
       <button type="button" className="cal-fold__head" aria-expanded={open} onClick={() => setOpen(value => !value)}>
         <ChevronRight size={14} className="cal-fold__chev" aria-hidden="true" />
         <span className="cal-fold__title">{title}</span>
-        {counts.map(count => <span key={count.key} className="cal-fold__count" title={count.tip}><Ink icon={count.icon} size={12} />{count.n}</span>)}
+        {counts.map(count => <span key={count.key} className="cal-fold__count" title={count.tip}><Ink icon={count.icon} size={12} />{count.total}</span>)}
       </button>
       {open && <div className="cal-fold__body">{children}</div>}
     </section>

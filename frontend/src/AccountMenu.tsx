@@ -87,7 +87,7 @@ export function AccountButton({ github, onSettings }: { github: boolean; onSetti
     </button>
     <div ref={menu} id={id} popover="auto" role="dialog" aria-label="Account" className="account-menu" style={position}
       onToggle={event => setOpen(event.currentTarget.matches(':popover-open'))}>
-      {open && <AccountMenu profile={profile} problems={problems} go={go}
+      {open && <AccountMenu profile={profile} problems={problems} openSection={go}
         onSettings={() => { menu.current?.hidePopover(); onSettings(); }}
         onGuide={() => { menu.current?.hidePopover(); void read(() => window.bridge.openInAppBrowser(GUIDE)); }} />}
     </div>
@@ -106,10 +106,10 @@ function tightest(label: string, usage: ProviderUsageDto, now: number): Limit | 
     : { id: usage.accountId, label, window: first.window.label, used: Math.round(first.result.used), tone: first.result.tone, verdict: first.result.verdict };
 }
 
-function AccountMenu({ profile, problems, go, onSettings, onGuide }: {
+function AccountMenu({ profile, problems, openSection, onSettings, onGuide }: {
   profile: UserProfileDto | null;
   problems: SignIn[];
-  go: (section: SettingsSection) => void;
+  openSection: (section: SettingsSection) => void;
   onSettings: () => void;
   onGuide: () => void;
 }) {
@@ -135,7 +135,7 @@ function AccountMenu({ profile, problems, go, onSettings, onGuide }: {
     return () => { current = false; };
   }, []);
   return <>
-    <button type="button" className="account-menu__item account-menu__me" onClick={() => go('profile')}>
+    <button type="button" className="account-menu__item account-menu__me" onClick={() => openSection('profile')}>
       <Photo profile={profile} size={32} />
       <span className="account-menu__grow">
         <span className="account-menu__line">{profile === null ? 'Profile' : profile.name ?? profile.login}</span>
@@ -149,12 +149,12 @@ function AccountMenu({ profile, problems, go, onSettings, onGuide }: {
         <div className="account-menu__grow">
           <div>{problem.name}</div>
           <div className="account-menu__sub account-menu__warn">{problem.problem}</div>
-          <button type="button" className="account-menu__fix" onClick={() => go(problem.section)}>Reconnect</button>
+          <button type="button" className="account-menu__fix" onClick={() => openSection(problem.section)}>Reconnect</button>
         </div>
       </div>
     ))}
     <div className="account-menu__sep" />
-    <button type="button" className="account-menu__item account-menu__usage" onClick={() => go('usage')}>
+    <button type="button" className="account-menu__item account-menu__usage" onClick={() => openSection('usage')}>
       <span className="account-menu__head"><Gauge size={16} aria-hidden="true" /><span className="account-menu__grow">Usage</span>
         {checked !== null && <span className="account-menu__sub">Checked {new Date(checked).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</span>}</span>
       {limits === null ? <span className="account-menu__sub">Reading plan limits…</span>
@@ -170,7 +170,7 @@ function AccountMenu({ profile, problems, go, onSettings, onGuide }: {
         ))}
     </button>
     <div className="account-menu__sep" />
-    <button type="button" className="account-menu__item" onClick={() => go('resources')}>
+    <button type="button" className="account-menu__item" onClick={() => openSection('resources')}>
       <Activity size={16} aria-hidden="true" /><span className="account-menu__grow">Resources</span>
       {running > 0 && <span className="account-menu__sub">{running} {running === 1 ? 'task' : 'tasks'} running</span>}
     </button>

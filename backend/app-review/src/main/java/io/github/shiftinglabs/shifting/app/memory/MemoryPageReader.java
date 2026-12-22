@@ -51,7 +51,7 @@ public class MemoryPageReader
 
     private final MemoryService memories;
     private final ContextBuildService builds;
-    private final WorkspaceRepositoryService workspaces;
+    private final WorkspaceRepositoryService repositories;
     private final GitCommandRunner git;
     private final RepositoryGuidelineReader guidelines;
     private final MemoryHarvestService harvests;
@@ -62,13 +62,13 @@ public class MemoryPageReader
     private final ChangeOutcomes changes;
     private final GrowthNotes growth;
 
-    public MemoryPageReader(MemoryService memories, ContextBuildService builds, WorkspaceRepositoryService workspaces, GitCommandRunner git,
+    public MemoryPageReader(MemoryService memories, ContextBuildService builds, WorkspaceRepositoryService repositories, GitCommandRunner git,
             RepositoryGuidelineReader guidelines, MemoryHarvestService harvests, MemoryGuides guides, MemoryFolds folds, MemoryLearning learning, FindingOutcomes findings,
             ChangeOutcomes changes, GrowthNotes growth)
     {
         this.memories = requireNonNull(memories, "memories is null");
         this.builds = requireNonNull(builds, "builds is null");
-        this.workspaces = requireNonNull(workspaces, "workspaces is null");
+        this.repositories = requireNonNull(repositories, "repositories is null");
         this.git = requireNonNull(git, "git is null");
         this.guidelines = requireNonNull(guidelines, "guidelines is null");
         this.harvests = requireNonNull(harvests, "harvests is null");
@@ -89,7 +89,7 @@ public class MemoryPageReader
         List<String> unread = ImmutableList.of();
         if (head.isPresent()) {
             try {
-                WorkspaceRepositoryContext workspace = workspaces.requireReadyRepository(workspaceId);
+                WorkspaceRepositoryContext workspace = repositories.requireReadyRepository(workspaceId);
                 missing = missing(workspace, head.orElseThrow(), list);
                 String blob = "https://github.com/" + workspace.monitoredRepository().fullName() + "/blob/" + head.orElseThrow() + "/";
                 files = guidelines.files(workspace.repository(), head.orElseThrow()).stream()
@@ -123,10 +123,10 @@ public class MemoryPageReader
     }
 
     /** Scope paths without a file or directory at the head; a glob is never reported, since it may match files added later. */
-    private Set<String> missing(WorkspaceRepositoryContext workspace, String head, List<Memory> list)
+    private Set<String> missing(WorkspaceRepositoryContext workspace, String head, List<Memory> entries)
     {
         Set<String> paths = new TreeSet<>();
-        list.forEach(memory -> memory.scope().stream()
+        entries.forEach(memory -> memory.scope().stream()
                 .filter(path -> path.chars().noneMatch(character -> character == '*' || character == '?' || character == '[' || character == '{'))
                 .forEach(paths::add));
         if (paths.isEmpty()) {

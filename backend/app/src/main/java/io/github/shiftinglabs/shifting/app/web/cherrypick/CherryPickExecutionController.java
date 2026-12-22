@@ -41,12 +41,12 @@ import static java.util.Objects.requireNonNull;
 @RestController
 public class CherryPickExecutionController
 {
-    private final WorkspaceRepositoryService workspaces;
+    private final WorkspaceRepositoryService repositories;
     private final CherryPickExecutionService executions;
 
-    public CherryPickExecutionController(WorkspaceRepositoryService workspaces, CherryPickExecutionService executions)
+    public CherryPickExecutionController(WorkspaceRepositoryService repositories, CherryPickExecutionService executions)
     {
-        this.workspaces = requireNonNull(workspaces, "workspaces is null");
+        this.repositories = requireNonNull(repositories, "repositories is null");
         this.executions = requireNonNull(executions, "executions is null");
     }
 
@@ -54,7 +54,7 @@ public class CherryPickExecutionController
     @ResponseStatus(HttpStatus.CREATED)
     public CherryPickExecutionResponse start(@PathVariable String workspaceId, @RequestBody CherryPickExecutionRequest request)
     {
-        WorkspaceRepositoryContext context = workspaces.requireReadyRepository(workspaceId);
+        WorkspaceRepositoryContext context = repositories.requireReadyRepository(workspaceId);
         return CherryPickExecutionResponse.of(executions.start(
                 new StartCherryPickExecutionCommand(
                         checkText(request.previewId(), "previewId"),

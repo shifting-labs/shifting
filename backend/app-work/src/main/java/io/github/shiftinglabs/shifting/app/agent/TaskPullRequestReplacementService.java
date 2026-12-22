@@ -74,7 +74,7 @@ public class TaskPullRequestReplacementService
     private final HostingIntegrations integrations;
     private final PullRequestService pullRequests;
     private final PullRequestRefreshService refresh;
-    private final CiAutofixService ci;
+    private final CiAutofixService ciAutofix;
     private final ReviewFixService reviewFixes;
     private final AutoMergeService autoMerge;
     private final ObjectProvider<DevelopmentFollowupCoordinator> followups;
@@ -86,7 +86,7 @@ public class TaskPullRequestReplacementService
 
     public TaskPullRequestReplacementService(AgentTaskStore tasks, AgentTurnStore turns, QueuedInputStore queue, AgentReviewStore reviews, TaskPullRequestOwnership ownership,
             PullRequestTaskStore assignments, PullRequestReplacementStore replacements, DevelopmentGitInspector git, WorkspaceHostingService hosting,
-            HostingIntegrations integrations, PullRequestService pullRequests, PullRequestRefreshService refresh, CiAutofixService ci,
+            HostingIntegrations integrations, PullRequestService pullRequests, PullRequestRefreshService refresh, CiAutofixService ciAutofix,
             ReviewFixService reviewFixes, AutoMergeService autoMerge, ObjectProvider<DevelopmentFollowupCoordinator> followups,
             AgentRuntimeRegistry runtime, AgentUnitOfWork unitOfWork, TaskTurnWords words, Clock clock)
     {
@@ -102,7 +102,7 @@ public class TaskPullRequestReplacementService
         this.integrations = requireNonNull(integrations, "integrations is null");
         this.pullRequests = requireNonNull(pullRequests, "pullRequests is null");
         this.refresh = requireNonNull(refresh, "refresh is null");
-        this.ci = requireNonNull(ci, "ci is null");
+        this.ciAutofix = requireNonNull(ciAutofix, "ciAutofix is null");
         this.reviewFixes = requireNonNull(reviewFixes, "reviewFixes is null");
         this.autoMerge = requireNonNull(autoMerge, "autoMerge is null");
         this.followups = requireNonNull(followups, "followups is null");
@@ -188,7 +188,7 @@ public class TaskPullRequestReplacementService
         requireOriginal(approved, selected);
         autoMerge.preparePullRequestReplacement(id.toString());
         if (assignments.findByTaskId(id.toString()).filter(value -> approved.replacementNumber().filter(number -> number == value.number()).isPresent()).isEmpty()) {
-            ci.stopDevelopment(id);
+            ciAutofix.stopDevelopment(id);
         }
         requireTask(id, turnId);
         replacements.save(approved);
@@ -346,7 +346,7 @@ public class TaskPullRequestReplacementService
         DevelopmentAutomation automation = turn.settings().orElseThrow().developmentAutomation().orElse(DevelopmentAutomation.LOCAL_ONLY);
         if (automation.autoCiFix()) {
             requireTask(task.id(), turnId);
-            ci.startDevelopment(new StartCiAutofixCommand(task.workspaceId().orElseThrow(), replacement.pullRequest().number(),
+            ciAutofix.startDevelopment(new StartCiAutofixCommand(task.workspaceId().orElseThrow(), replacement.pullRequest().number(),
                     automation.ciLaneId().orElse(task.laneId()), "development-ci:" + task.id() + ":" + replacement.pullRequest().number() + ":" + replacement.headSha()),
                     task.id(), replacement, clock.instant());
         }

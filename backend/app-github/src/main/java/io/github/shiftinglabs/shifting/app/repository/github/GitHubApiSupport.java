@@ -235,37 +235,37 @@ final class GitHubApiSupport
         }
     }
 
-    static ResponseStatusException toReadableException(RestClientResponseException e)
+    static ResponseStatusException toReadableException(RestClientResponseException failure)
     {
-        HttpStatusCode status = HttpStatusCode.valueOf(e.getStatusCode().value());
-        String fallback = switch (e.getStatusCode().value()) {
+        HttpStatusCode status = HttpStatusCode.valueOf(failure.getStatusCode().value());
+        String fallback = switch (failure.getStatusCode().value()) {
             case 401 -> "GitHub rejected the PAT. Check that the token is valid and not expired.";
             case 403 -> "GitHub denied the request. The token may be missing scopes or you may be rate limited.";
             // 422 is reused across many endpoints (search query syntax, review
             // validation, "Can not approve your own pull request", etc.), so
             // fall back to GitHub's own message rather than guessing.
-            default -> "GitHub API request failed with status " + e.getStatusCode().value() + ".";
+            default -> "GitHub API request failed with status " + failure.getStatusCode().value() + ".";
         };
-        String responseBody = e.getResponseBodyAsString();
+        String responseBody = failure.getResponseBodyAsString();
         // Log GitHub's response so the real reason is recoverable even when
         // GitHub only sends a generic top-level message — but summarize HTML
         // error pages and oversized bodies so a transient 5xx doesn't dump a
         // whole markup blob into the log.
-        if (e.getStatusCode().value() == 404) {
+        if (failure.getStatusCode().value() == 404) {
             log.debug("GitHub API 404: {}", summarizeErrorBody(responseBody));
         }
         else {
-            String requestId = Optional.ofNullable(e.getResponseHeaders()).map(headers -> headers.getFirst("X-GitHub-Request-Id")).orElse("unavailable");
-            log.warn("GitHub API {} failed: {} (GitHub request ID: {})", e.getStatusCode().value(), summarizeErrorBody(responseBody), requestId);
+            String requestId = Optional.ofNullable(failure.getResponseHeaders()).map(headers -> headers.getFirst("X-GitHub-Request-Id")).orElse("unavailable");
+            log.warn("GitHub API {} failed: {} (GitHub request ID: {})", failure.getStatusCode().value(), summarizeErrorBody(responseBody), requestId);
         }
         Optional<String> githubMessage = extractGitHubErrorMessage(responseBody);
         String message = githubMessage.orElse(fallback);
-        if (e.getStatusCode().value() == 403 && githubMessage.filter("Resource not accessible by personal access token"::equals).isPresent()) {
+        if (failure.getStatusCode().value() == 403 && githubMessage.filter("Resource not accessible by personal access token"::equals).isPresent()) {
             message = "The configured GitHub token cannot perform this action. "
                     + "Grant it access to this repository and the required write permissions, "
                     + "then update it in Settings → Credentials.";
         }
-        return new ResponseStatusException(status, message, e);
+        return new ResponseStatusException(status, message, failure);
     }
 
     /**

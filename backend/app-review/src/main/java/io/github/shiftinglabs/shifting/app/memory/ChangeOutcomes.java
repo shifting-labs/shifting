@@ -64,14 +64,14 @@ public class ChangeOutcomes
     static final int LINES = 3;
 
     private final GainStore gains;
-    private final WorkspaceRepositoryService workspaces;
+    private final WorkspaceRepositoryService repositories;
     private final OutcomeNotes notes;
     private final Clock clock;
 
-    public ChangeOutcomes(GainStore gains, WorkspaceRepositoryService workspaces, OutcomeNotes notes, Clock clock)
+    public ChangeOutcomes(GainStore gains, WorkspaceRepositoryService repositories, OutcomeNotes notes, Clock clock)
     {
         this.gains = requireNonNull(gains, "gains is null");
-        this.workspaces = requireNonNull(workspaces, "workspaces is null");
+        this.repositories = requireNonNull(repositories, "repositories is null");
         this.notes = requireNonNull(notes, "notes is null");
         this.clock = requireNonNull(clock, "clock is null");
     }
@@ -113,7 +113,7 @@ public class ChangeOutcomes
     /** The repository's note, then each area's, those that say change first, busiest first; with the ones the user hid. */
     public List<Note> notes(String workspaceId)
     {
-        Optional<String> repository = repository(workspaces, workspaceId);
+        Optional<String> repository = repository(repositories, workspaceId);
         if (repository.isEmpty()) {
             return ImmutableList.of();
         }
@@ -197,10 +197,10 @@ public class ChangeOutcomes
     }
 
     /** The repository a workspace monitors, as owner/name, once its checkout exists. */
-    static Optional<String> repository(WorkspaceRepositoryService workspaces, String workspaceId)
+    static Optional<String> repository(WorkspaceRepositoryService repositories, String workspaceId)
     {
         try {
-            return Optional.of(workspaces.requireLocalRepository(workspaceId).monitoredRepository().fullName());
+            return Optional.of(repositories.requireLocalRepository(workspaceId).monitoredRepository().fullName());
         }
         catch (WorkspaceException notReady) {
             // A workspace without its checkout has no repository to name yet, so no note.

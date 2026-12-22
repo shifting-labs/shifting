@@ -134,7 +134,7 @@ public class EpicBreakdowns
     private final WorkItemStore items;
     private final ModelSettingsService models;
     private final LaneAgents lanes;
-    private final TextOnlyHelper helper;
+    private final TextOnlyHelper textOnly;
     private final AgentUnitOfWork unitOfWork;
     private final Executor executor;
     private final Set<String> running = ConcurrentHashMap.newKeySet();
@@ -190,13 +190,13 @@ public class EpicBreakdowns
     }
 
     @Autowired
-    public EpicBreakdowns(EpicStore epics, EpicSources sources, WorkItemStore items, ModelSettingsService models, LaneAgents lanes, TextOnlyHelper helper,
+    public EpicBreakdowns(EpicStore epics, EpicSources sources, WorkItemStore items, ModelSettingsService models, LaneAgents lanes, TextOnlyHelper textOnly,
             AgentUnitOfWork unitOfWork)
     {
-        this(epics, sources, items, models, lanes, helper, unitOfWork, Executors.newFixedThreadPool(2, Thread.ofVirtual().name("epic-breakdown-", 0).factory()));
+        this(epics, sources, items, models, lanes, textOnly, unitOfWork, Executors.newFixedThreadPool(2, Thread.ofVirtual().name("epic-breakdown-", 0).factory()));
     }
 
-    EpicBreakdowns(EpicStore epics, EpicSources sources, WorkItemStore items, ModelSettingsService models, LaneAgents lanes, TextOnlyHelper helper,
+    EpicBreakdowns(EpicStore epics, EpicSources sources, WorkItemStore items, ModelSettingsService models, LaneAgents lanes, TextOnlyHelper textOnly,
             AgentUnitOfWork unitOfWork, Executor executor)
     {
         this.epics = requireNonNull(epics, "epics is null");
@@ -204,7 +204,7 @@ public class EpicBreakdowns
         this.items = requireNonNull(items, "items is null");
         this.models = requireNonNull(models, "models is null");
         this.lanes = requireNonNull(lanes, "lanes is null");
-        this.helper = requireNonNull(helper, "helper is null");
+        this.textOnly = requireNonNull(textOnly, "textOnly is null");
         this.unitOfWork = requireNonNull(unitOfWork, "unitOfWork is null");
         this.executor = requireNonNull(executor, "executor is null");
     }
@@ -249,7 +249,7 @@ public class EpicBreakdowns
     private void run(String workspaceId, String epicId, Source source, AgentModelSetting model)
     {
         try {
-            Reply reply = parse(helper.answer(model, prompt(workspaceId, epicId, source), "", FAILURE, RUNTIME, "epic-breakdown:" + epicId));
+            Reply reply = parse(textOnly.answer(model, prompt(workspaceId, epicId, source), "", FAILURE, RUNTIME, "epic-breakdown:" + epicId));
             boolean added = unitOfWork.execute(() -> {
                 // An Epic unmarked while its model answered keeps nothing, and has no view to say so in.
                 if (!sources.marked(workspaceId, epicId)) {

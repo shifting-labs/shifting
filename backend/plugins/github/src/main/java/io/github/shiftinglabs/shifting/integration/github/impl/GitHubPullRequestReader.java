@@ -114,53 +114,53 @@ public final class GitHubPullRequestReader
         }
     }
 
-    private static PrRawDetail toPrRawDetail(String fullPath, GitHubPullRequestResponse r, List<String> reviewers, String state, String url)
+    private static PrRawDetail toPrRawDetail(String fullPath, GitHubPullRequestResponse response, List<String> reviewers, String state, String url)
     {
-        List<GitHubPullRequestResponse.Label> remoteLabels = Optional.ofNullable(r.labels()).orElse(ImmutableList.of());
+        List<GitHubPullRequestResponse.Label> remoteLabels = Optional.ofNullable(response.labels()).orElse(ImmutableList.of());
         List<String> labels = remoteLabels.stream().map(GitHubPullRequestResponse.Label::name).collect(toImmutableList());
         Map<String, String> labelColors = remoteLabels.stream()
                 .filter(label -> label.name() != null && label.color() != null)
                 .collect(toImmutableMap(GitHubPullRequestResponse.Label::name, GitHubPullRequestResponse.Label::color, (left, right) -> left));
-        List<String> assignees = Optional.ofNullable(r.assignees()).orElse(ImmutableList.of()).stream()
+        List<String> assignees = Optional.ofNullable(response.assignees()).orElse(ImmutableList.of()).stream()
                 .map(GitHubPullRequestResponse.User::login)
                 .filter(Objects::nonNull)
                 .collect(toImmutableList());
         // A requested team is named owner/slug, as the timeline names it; removing it addresses team_reviewers.
         List<String> reviewerLogins = Stream.concat(
                         reviewers.stream(),
-                        Optional.ofNullable(r.requestedTeams()).orElse(ImmutableList.of()).stream().map(GitHubPullRequestResponse.Team::slug)
+                        Optional.ofNullable(response.requestedTeams()).orElse(ImmutableList.of()).stream().map(GitHubPullRequestResponse.Team::slug)
                                 .filter(Objects::nonNull).map(slug -> fullPath.substring(0, fullPath.indexOf('/')) + "/" + slug))
                 .collect(toImmutableList());
-        int reviewerCount = r.requestedReviewers() == null || r.requestedTeams() == null ? UNKNOWN_COUNT : reviewerLogins.size();
-        Optional<GitHubPullRequestResponse.Head> head = Optional.ofNullable(r.head());
-        Optional<GitHubPullRequestResponse.User> author = Optional.ofNullable(r.user());
+        int reviewerCount = response.requestedReviewers() == null || response.requestedTeams() == null ? UNKNOWN_COUNT : reviewerLogins.size();
+        Optional<GitHubPullRequestResponse.Head> head = Optional.ofNullable(response.head());
+        Optional<GitHubPullRequestResponse.User> author = Optional.ofNullable(response.user());
         return new PrRawDetail(
-                r.title(),
+                response.title(),
                 url,
                 state,
                 author.map(GitHubPullRequestResponse.User::login).orElse(null),
                 author.map(GitHubPullRequestResponse.User::avatarUrl).orElse(null),
-                r.createdAt(),
-                r.updatedAt(),
-                r.mergedAt(),
-                r.body(),
+                response.createdAt(),
+                response.updatedAt(),
+                response.mergedAt(),
+                response.body(),
                 labels,
                 labelColors,
                 assignees,
-                Optional.ofNullable(r.milestone()).map(GitHubPullRequestResponse.Milestone::title).orElse(null),
-                r.draft(),
-                r.mergeable(),
-                r.mergeableState(),
-                countOrUnknown(r.additions()),
-                countOrUnknown(r.deletions()),
-                countOrUnknown(r.changedFiles()),
+                Optional.ofNullable(response.milestone()).map(GitHubPullRequestResponse.Milestone::title).orElse(null),
+                response.draft(),
+                response.mergeable(),
+                response.mergeableState(),
+                countOrUnknown(response.additions()),
+                countOrUnknown(response.deletions()),
+                countOrUnknown(response.changedFiles()),
                 reviewerCount,
                 reviewerLogins,
                 head.map(GitHubPullRequestResponse.Head::sha).orElse(null),
                 head.map(GitHubPullRequestResponse.Head::ref).orElse(null),
-                r.base().ref(),
-                r.base().sha(),
-                Optional.ofNullable(r.commits()).filter(count -> count >= 0));
+                response.base().ref(),
+                response.base().sha(),
+                Optional.ofNullable(response.commits()).filter(count -> count >= 0));
     }
 
     private static int countOrUnknown(Integer value)

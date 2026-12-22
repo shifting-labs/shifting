@@ -46,7 +46,7 @@ describe('the day grid', () => {
 
   it('keeps picks out of the meetings the user goes to, inside the working day', () => {
     expect(meetingBlocks([meeting('a', at('07:30'), at('09:30')), meeting('b', at('14:00'), at('15:00'), { declined: true }), meeting('c', at('16:00'), at('17:00'))],
-      '2026-12-09')).toEqual([{ s: 9, e: 9.5 }, { s: 16, e: 17 }]);
+      '2026-12-09')).toEqual([{ start: 9, end: 9.5 }, { start: 16, end: 17 }]);
   });
 
   it('reads an all-day meeting up to the day before its end', () => {
@@ -69,7 +69,7 @@ describe('the day grid', () => {
     const day = { day: '2026-12-09', old: false, events: [], recap: null, commits: 14, tasksStarted: 0, finished: [
       { kind: 'merged' }, { kind: 'merged' }, { kind: 'approved' }, { kind: 'lesson' }] } as unknown as CalendarDayDto;
 
-    expect(dayCounts(day).map(count => [count.key, count.n])).toEqual([['merged', 2], ['commits', 14], ['reviewed', 1]]);
+    expect(dayCounts(day).map(count => [count.key, count.total])).toEqual([['merged', 2], ['commits', 14], ['reviewed', 1]]);
     expect(dayCounts(day)[1].tip).toBe('14 commits on GitHub');
   });
 
@@ -91,7 +91,7 @@ describe('the day grid', () => {
     const counts = spanCounts([day(3, ['merged']), day(4, ['merged', 'opened'])], [meeting('a', at('10:00'), at('11:30')), meeting('b', at('15:00'), at('16:00')),
       meeting('c', at('09:00'), at('09:30'), { declined: true })], new Date(at('13:40')));
 
-    expect(counts.map(count => [count.key, count.n])).toEqual([['merged', 2], ['opened', 1], ['commits', 7], ['tasks', 2], ['meetings', 1]]);
+    expect(counts.map(count => [count.key, count.total])).toEqual([['merged', 2], ['opened', 1], ['commits', 7], ['tasks', 2], ['meetings', 1]]);
     expect(counts[4].tip).toBe('1 meeting, 1.5 h');
   });
 });

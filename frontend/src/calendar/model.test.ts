@@ -91,20 +91,20 @@ describe('calendar counts and the week report', () => {
 });
 
 describe('the day plan', () => {
-  const busy = [{ s: 9.5, e: 10 }, { s: 11.5, e: 12 }, { s: 14, e: 15 }, { s: 16.5, e: 17 }];
+  const busy = [{ start: 9.5, end: 10 }, { start: 11.5, end: 12 }, { start: 14, end: 15 }, { start: 16.5, end: 17 }];
 
   it('puts each pick into the first free time it fits, in the list order', () => {
     const placed = placePicks([pick('owner/repo#1', 'review', 'L'), pick('owner/repo#2', 'start', 'L'), pick('owner/repo#3', 'reply', null)], busy);
-    expect(placed.map(each => [each.s, each.e])).toEqual([[10, 10.75], [12, 13.5], [9, 9.25]]);
+    expect(placed.map(each => [each.start, each.end])).toEqual([[10, 10.75], [12, 13.5], [9, 9.25]]);
     expect(duration(0.75)).toBe('45 min');
     expect(duration(1.5)).toBe('1 h 30 min');
     expect(duration(1)).toBe('1 h');
   });
 
   it('keeps a pick that fits nowhere without a time', () => {
-    const full = [{ s: 9, e: 18 }];
+    const full = [{ start: 9, end: 18 }];
     const placed = placePicks([pick('owner/repo#1', 'review', 'M')], full);
-    expect(placed[0].s).toBeNull();
+    expect(placed[0].start).toBeNull();
   });
 });
 

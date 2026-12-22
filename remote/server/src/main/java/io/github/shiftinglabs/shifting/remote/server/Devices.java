@@ -850,9 +850,9 @@ public class Devices
 
     /** The current sealing-key notes of these devices, as they were signed. */
     @Transactional(readOnly = true)
-    public List<SignedPayload> sealingKeys(Set<UUID> of)
+    public List<SignedPayload> sealingKeys(Set<UUID> deviceIds)
     {
-        return sealingKeys.findByDeviceIdInAndExpiresAtGreaterThan(of.stream().map(UUID::toString).collect(toImmutableList()), clock.millis()).stream()
+        return sealingKeys.findByDeviceIdInAndExpiresAtGreaterThan(deviceIds.stream().map(UUID::toString).collect(toImmutableList()), clock.millis()).stream()
                 .map(note -> new SignedPayload(note.getPayload(), note.getSignature()))
                 .collect(toImmutableList());
     }

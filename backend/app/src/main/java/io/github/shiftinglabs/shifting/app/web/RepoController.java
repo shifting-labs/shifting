@@ -37,12 +37,12 @@ import static java.util.Objects.requireNonNull;
 public class RepoController
 {
     private final RepoService repos;
-    private final WorkspaceRepositoryService workspaces;
+    private final WorkspaceRepositoryService repositories;
 
-    public RepoController(RepoService repos, WorkspaceRepositoryService workspaces)
+    public RepoController(RepoService repos, WorkspaceRepositoryService repositories)
     {
         this.repos = requireNonNull(repos, "repos is null");
-        this.workspaces = requireNonNull(workspaces, "workspaces is null");
+        this.repositories = requireNonNull(repositories, "repositories is null");
     }
 
     @GetMapping("/profile")
@@ -103,7 +103,7 @@ public class RepoController
             @RequestParam(value = "q", defaultValue = "") String query,
             @RequestParam(value = "limit", defaultValue = "30") int limit)
     {
-        return workspaces.searchRepositories(query, limit);
+        return repositories.searchRepositories(query, limit);
     }
 
     public record CodeSnippet(List<CodeLine> lines)

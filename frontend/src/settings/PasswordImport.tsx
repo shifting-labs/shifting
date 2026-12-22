@@ -46,7 +46,7 @@ function Line({ icon = <Minus size={14} />, children }: { icon?: ReactNode; chil
   return <div className="pwimp-line"><span aria-hidden="true">{icon}</span><span>{children}</span></div>;
 }
 
-const count = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
+const count = (total: number, one: string, many = `${one}s`) => `${total.toLocaleString('en-US')} ${total === 1 ? one : many}`;
 
 /**
  * Settings → Browser → Passwords → Import from…: a Chrome-family profile on this Mac, read after macOS asks the user; Safari through

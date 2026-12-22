@@ -377,8 +377,8 @@ export function SlackDecideCard({ card, now, hold, more, failed, acting }: {
   const forYou = (post: ThreadPost) => own.has(post.ts) && (card.kind === 'MENTION' || card.kind === 'GROUP')
     || me !== null && (post.text.includes(`<@${me}`) || (post.blocks ?? '').includes(`"user_id":"${me}"`));
   /** Messages under one head while one person writes, as Slack groups them, until five minutes pass. */
-  const messages = (list: ThreadPost[]) => list.map((post, index) => {
-    const before = list[index - 1];
+  const messages = (posts: ThreadPost[]) => posts.map((post, index) => {
+    const before = posts[index - 1];
     const at = new Date(sentAt(post)).toISOString();
     return <Message key={post.ts} author={post.authorName} time={stepTime(at, now)} dateTime={at} highlighted={forYou(post)}
       continued={before !== undefined && before.authorId === post.authorId && Number(post.ts) - Number(before.ts) < 300}
@@ -386,7 +386,7 @@ export function SlackDecideCard({ card, now, hold, more, failed, acting }: {
       <SlackMessage text={post.text} blocks={post.blocks} names={names} me={me} />
     </Message>;
   });
-  const firstNames = (list: ThreadPost[]) => [...new Set(list.map(post => post.authorName.split(' ')[0]))].slice(0, 4).join(', ');
+  const firstNames = (posts: ThreadPost[]) => [...new Set(posts.map(post => post.authorName.split(' ')[0]))].slice(0, 4).join(', ');
   const conversation = catchUp
     ? <FoldedMessages item={card.key} name="messages" label={`Show ${plural(card.posts.length, 'message')}`} hide={`Hide ${plural(card.posts.length, 'message')}`}
       hint={firstNames(card.posts)}>{messages(card.posts)}</FoldedMessages>

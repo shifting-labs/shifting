@@ -64,17 +64,17 @@ public class SlackReplies
 
     private final SlackThreads threads;
     private final SlackMessageStore messages;
-    private final TextOnlyHelper text;
+    private final TextOnlyHelper textOnly;
     private final ModelSettingsService models;
     private final SlackHandoffs handoffs;
     // A catch-up is summarized once for its messages; the card asks again each time it comes up.
     private final Map<String, String> summaries = new ConcurrentHashMap<>();
 
-    public SlackReplies(SlackThreads threads, SlackMessageStore messages, TextOnlyHelper text, ModelSettingsService models, SlackHandoffs handoffs)
+    public SlackReplies(SlackThreads threads, SlackMessageStore messages, TextOnlyHelper textOnly, ModelSettingsService models, SlackHandoffs handoffs)
     {
         this.threads = requireNonNull(threads, "threads is null");
         this.messages = requireNonNull(messages, "messages is null");
-        this.text = requireNonNull(text, "text is null");
+        this.textOnly = requireNonNull(textOnly, "textOnly is null");
         this.models = requireNonNull(models, "models is null");
         this.handoffs = requireNonNull(handoffs, "handoffs is null");
     }
@@ -109,11 +109,11 @@ public class SlackReplies
         thread.posts().forEach(post -> prompt.append(post.authorName()).append(": ").append(fence(post.text())).append('\n'));
         prompt.append("</slack-thread>");
         if (draft.isBlank()) {
-            return text.answer(models.agentModel(AgentModelType.MESSAGES, Optional.empty()), prompt.toString(), DRAFT_INSTRUCTIONS, "The reply could not be drafted",
+            return textOnly.answer(models.agentModel(AgentModelType.MESSAGES, Optional.empty()), prompt.toString(), DRAFT_INSTRUCTIONS, "The reply could not be drafted",
                     POLISH_LIMIT, "slack-draft:" + place.channelId() + ":" + conversationTs).strip();
         }
         prompt.append("\n<draft>\n").append(fence(draft)).append("\n</draft>");
-        return text.answer(models.agentModel(AgentModelType.MESSAGES, Optional.empty()), prompt.toString(), POLISH_INSTRUCTIONS, "The reply could not be polished",
+        return textOnly.answer(models.agentModel(AgentModelType.MESSAGES, Optional.empty()), prompt.toString(), POLISH_INSTRUCTIONS, "The reply could not be polished",
                 POLISH_LIMIT, "slack-polish:" + place.channelId() + ":" + conversationTs).strip();
     }
 
@@ -129,7 +129,7 @@ public class SlackReplies
         StringBuilder prompt = new StringBuilder("<slack-thread>\n");
         card.posts().forEach(post -> prompt.append(post.authorName()).append(": ").append(fence(post.text())).append('\n'));
         prompt.append("</slack-thread>");
-        String summary = text.answer(models.agentModel(AgentModelType.MESSAGES, Optional.empty()), prompt.toString(), SUMMARY_INSTRUCTIONS,
+        String summary = textOnly.answer(models.agentModel(AgentModelType.MESSAGES, Optional.empty()), prompt.toString(), SUMMARY_INSTRUCTIONS,
                 "The catch-up could not be summarized", POLISH_LIMIT, "slack-summary:" + key).strip();
         summaries.keySet().removeIf(old -> old.startsWith(card.key() + ":"));
         summaries.put(key, summary);
@@ -147,7 +147,7 @@ public class SlackReplies
         thread.posts().forEach(post -> prompt.append(post.authorName()).append(": ").append(fence(post.text())).append('\n'));
         prompt.append("</slack-thread>\n<answer>\n").append(fence(answer)).append("\n</answer>");
         handoff.ticket().ifPresent(ticket -> prompt.append("\n<ticket>").append(ticket.key()).append("</ticket>"));
-        return text.answer(models.agentModel(AgentModelType.MESSAGES, Optional.empty()), prompt.toString(), ANSWER_INSTRUCTIONS, "The reply could not be drafted",
+        return textOnly.answer(models.agentModel(AgentModelType.MESSAGES, Optional.empty()), prompt.toString(), ANSWER_INSTRUCTIONS, "The reply could not be drafted",
                 POLISH_LIMIT, "slack-answer:" + card).strip();
     }
 

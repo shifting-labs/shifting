@@ -165,7 +165,7 @@ function MonthPanel({ day, data, now, meetings, reminders, showWork, onOpenDay }
             return (
               <div key={count.key} className="cal-counts__cell" title={count.tip}>
                 <span className={`cal-ink is-${count.tone}`}><Icon size={14} aria-hidden="true" /></span>
-                <span className="cal-counts__n">{count.n}</span>
+                <span className="cal-counts__n">{count.total}</span>
                 <span className="cal-muted cal-small">{count.word}</span>
               </div>
             );

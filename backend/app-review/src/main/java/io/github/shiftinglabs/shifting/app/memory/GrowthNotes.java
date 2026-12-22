@@ -40,13 +40,13 @@ public class GrowthNotes
     static final int LINES = 3;
 
     private final GrowingAreas growing;
-    private final WorkspaceRepositoryService workspaces;
+    private final WorkspaceRepositoryService repositories;
     private final OutcomeNotes notes;
 
-    public GrowthNotes(GrowingAreas growing, WorkspaceRepositoryService workspaces, OutcomeNotes notes)
+    public GrowthNotes(GrowingAreas growing, WorkspaceRepositoryService repositories, OutcomeNotes notes)
     {
         this.growing = requireNonNull(growing, "growing is null");
-        this.workspaces = requireNonNull(workspaces, "workspaces is null");
+        this.repositories = requireNonNull(repositories, "repositories is null");
         this.notes = requireNonNull(notes, "notes is null");
     }
 
@@ -77,7 +77,7 @@ public class GrowthNotes
     public List<Note> notes(String workspaceId)
     {
         Set<String> hidden = notes.hidden(workspaceId);
-        return ChangeOutcomes.repository(workspaces, workspaceId).map(growing::of).orElse(ImmutableList.of()).stream()
+        return ChangeOutcomes.repository(repositories, workspaceId).map(growing::of).orElse(ImmutableList.of()).stream()
                 .map(area -> new Note("grow:" + area.folder(), area.folder(), area.how(), hidden.contains("grow:" + area.folder())))
                 .collect(toImmutableList());
     }

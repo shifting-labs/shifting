@@ -40,18 +40,18 @@ public class WorkspaceRemoteSourceService
     private final WorkspaceStore workspaces;
     private final RemoteSourceStore store;
     private final ManagedWorkspaceGit git;
-    private final WorkspaceRepositoryService repositoryService;
+    private final WorkspaceRepositoryService repositories;
 
     public WorkspaceRemoteSourceService(
             WorkspaceStore workspaces,
             RemoteSourceStore store,
             ManagedWorkspaceGit git,
-            WorkspaceRepositoryService repositoryService)
+            WorkspaceRepositoryService repositories)
     {
         this.workspaces = requireNonNull(workspaces, "workspaces is null");
         this.store = requireNonNull(store, "store is null");
         this.git = requireNonNull(git, "git is null");
-        this.repositoryService = requireNonNull(repositoryService, "repositoryService is null");
+        this.repositories = requireNonNull(repositories, "repositories is null");
     }
 
     public List<WorkspaceRemote> list(String workspaceId)
@@ -84,7 +84,7 @@ public class WorkspaceRemoteSourceService
         store.save(new RemoteSource(workspace.id(), remoteName, remoteUrl));
         // Reconcile and fetch happen inside the normal background sync so the
         // checkout, remote list, and last-success timestamp stay in one flow.
-        repositoryService.requestSyncAfterConfigurationChange(workspace.id());
+        repositories.requestSyncAfterConfigurationChange(workspace.id());
         return remotes(workspace);
     }
 
