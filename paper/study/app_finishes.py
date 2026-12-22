@@ -30,7 +30,7 @@ NOTICES = replay.APP + "notices/"
 SPI = "backend/agent-spi/src/main/java/io/github/shiftinglabs/shifting/agent/spi/"
 PUSH, CLOSE = "push_task_branch", "close_task_pull_request"
 REPORTED = 400  # bytes of the agent's report on a card's line
-READ_FIRST = re.compile(r"^Private (?:local review comment|learning discussion|review finding|shared talk) [^ \t\n\x0b\f\r]+\.\n.*?\n\nUser comment:\n", re.S)
+READ_FIRST = re.compile(r"^(?:Private (?:local review comment|learning discussion|review finding|shared talk)|Notes from the Assistant) [^ \t\n\x0b\f\r]+\.\n.*?\n\nUser comment:\n", re.S)
 PARENTS = ("parent_user_turn_id", "privacy_repair_parent_user_turn_id", "refinement_parent_user_turn_id")
 OUTPUT = 2000  # characters of a command's output kept for the labelers; the read sees no output
 SETTLED = "DEVELOPMENT_AUTOMATION_UPDATED"  # the lifecycle line written as a request's automation settles or stops
@@ -41,7 +41,7 @@ READABLE = {
     "agent_task": {"id", "interactive", "repository_owner", "repository_name", "title", "generated_branch", "lane_id"},
     "agent_turn": {"task_id", "state", *TURN},
     "agent_review": {"task_id"},
-    "agent_approval": {"id", "task_id", "turn_id", "requested_at", "resolved_at", "outcome", "authorization_json"},
+    "agent_approval": {"id", "task_id", "turn_id", "requested_at", "resolved_at", "outcome", "authorization_json", "answers_json"},
     "assistant_assessment": {"task_id", "notice_id", "state", "value"},
     "pull_request_task": {"id", "repo", "number"},
     "pull_requests": {"id", "repo", "number", "head_ref", "draft", "created_at", "merged_at", "closed_at"},
@@ -63,7 +63,8 @@ MIRRORED = {
         "lineExcerpt(task.title(), 160), pullRequest, pullRequestTitle, branch, changes, lineExcerpt(message, 280), repository(task), task.laneId().value(),",
         "Optional<AgentTurn> published = report.filter(turn -> turn.state() == TurnState.COMPLETED && !task.developmentDeliveryPending() && origin(turn, CREATE_DRAFT_PR)",
         "&& turn.developmentResult().filter(DevelopmentResultReport::readyForDelivery).isPresent()",
-        "if (held.flatMap(AgentTurn::developmentResult).filter(DevelopmentResultReport::asks).isPresent()) {",
+        "if (held.filter(this::waitingForAnswer).isPresent()) {",
+        "return report.asks() && report.question().filter(question -> answered(turn.taskId(), turn.id(), question.text())).isEmpty();",
     ],
     NOTICES + "ResultDigestService.java": [
         "if (turn.developmentResult().filter(DevelopmentResultReport::readyForDelivery).isEmpty()) {",
@@ -76,7 +77,15 @@ MIRRORED = {
         "|| text.contains(TaskPublicationBridge.CLOSE_TOOL_NAME)).isPresent());",
     ],
     SPI + "TaskPublicationBridge.java": [f'public static final String PUSH_TOOL_NAME = "{PUSH}";', f'public static final String CLOSE_TOOL_NAME = "{CLOSE}";'],
-    replay.AGENT + "SentWords.java": [r'"^Private (?:local review comment|learning discussion|review finding|shared talk) \\S+\\.\\n.*?\\n\\nUser comment:\\n", Pattern.DOTALL);'],
+    replay.AGENT + "AgentApproval.java": [
+        ".anyMatch(answer -> !answer.getValue().isBlank() && questionKey(answer.getKey()).equalsIgnoreCase(prompt));",
+        r'return text.strip().replaceAll("\\s+", " ").replaceFirst("[?？]$", "").stripTrailing();',
+    ],
+    replay.AGENT + "SentWords.java": [
+        'private static final String USER_COMMENT = "User comment:";',
+        r'"^(?:Private (?:local review comment|learning discussion|review finding|shared talk)|Notes from the Assistant) \\S+\\.\\n.*?\\n\\n"',
+        r'+ USER_COMMENT + "\\n", Pattern.DOTALL);',
+    ],
     replay.FOLLOWING: ["AgentLaneId lane = settings.flatMap(AgentTurnSettings::laneId).orElse(task.laneId());"],
     ENTITY + "AgentTurnEntity.java": ["Optional.ofNullable(settings).filter(value -> value.maximumRuntimeMillis() != null).map(AgentTurnSettingsColumns::toDomain),"],
     ENTITY + "AgentTurnSettingsColumns.java": ["Optional.ofNullable(laneId).map(AgentLaneId::new)"],
@@ -146,6 +155,15 @@ def asks(result):
     """DevelopmentResultReport.asks: a report not ready that asks a question, or asks to push or close."""
     message = result.get("message") or ""
     return not result.get("readyForDelivery") and (result.get("question") is not None or PUSH in message or CLOSE in message)
+
+
+def answered(con, turn):
+    """AgentApproval.answers: whether the developer already answered the report's question on one of the turn's cards. ponytail: a
+    subagent's card counts too, which the app leaves out; telling them apart takes the request, which this file does not read."""
+    key = lambda text: replay.strip_trailing(re.sub("[?？]$", "", replay.one_line(text))).lower()
+    question = (turn["result"].get("question") or {}).get("text")
+    cards = con.execute("select answers_json from agent_approval where turn_id = ? and answers_json is not null", (turn["id"],))
+    return question is not None and any(not replay.blank(answer) and key(asked) == key(question) for (raw,) in cards for asked, answer in json.loads(raw).items())
 
 
 def said(turn):
@@ -311,7 +329,7 @@ def finishes(con, runtime, repos, freeze=None):
             following = next((start for start in starts if start > when(user["created_at"])), None)
             end = next((at for at in settles if end <= at and (following is None or at < following)), end)
             published = next((turn for turn in chain if turn["development_origin_kind"] == "CREATE_DRAFT_PR" and ready(turn)), None)
-            kind = "delivered" if published else "question" if user["result"] and asks(user["result"]) else "other"
+            kind = "delivered" if published else "question" if user["result"] and asks(user["result"]) and not answered(con, user) else "other"
             notice = published or (user if kind == "question" else max(chain, key=lambda turn: when(turn["ended_at"])))
             pr = pull_request_at(con, task, branch, end)
             reads = live.get((task, f"finished:{notice['id']}"), [])
@@ -442,6 +460,11 @@ def self_test():
         assert usage == {"seq": 3, "at": "2026-12-08T10:04:00Z", "turn": "u1", "bytes": len(lines[2]), "type": "usage"}
         assert rule["rules"] == [{"ruleId": "r", "ruleName": "Tests", "ruleVersion": 1, "outcome": "ALLOWED", "detail": "Permission request a0"}]
         assert replay.evidence(other["events"]).startswith("[event 1] User: Fix the parser\n[event 2] Command: mvn test · COMPLETED · exit 0\n")
+        with sqlite3.connect(data / "shifting.db") as more:
+            more.execute("insert into agent_approval (id, task_id, turn_id, requested_at, answers_json) values ('a3', 't1', 'u2', '2026-12-08T11:05:00Z', ?)",
+                         (json.dumps({" Fix the  Lexer too ": "Yes"}),))  # the report repeats a question answered during the turn
+        assert [one["kind"] for one in finishes(con, data / "agent-runtime", {"o/r"}) if one["id"] == "app:u2"] == ["other"]
+    assert READ_FIRST.sub("", "Notes from the Assistant c1.\nStart at the lexer.\n\nUser comment:\nFix the parser", count=1) == "Fix the parser"
     if (replay.REPOSITORY / replay.FOLLOWING).is_file():
         assert not changed(), changed()
     print("self-test passed")
