@@ -224,6 +224,7 @@ public final class ServerPath {
     case let .connected(admin):
       status.state = "connected"
       status.admin = admin
+      status.hasChat = link?.hasChat
       if let link {
         status.account = Self.account(link, now: Int64(Date.now.timeIntervalSince1970 * 1000))
         status.people = admin ? link.currentPeople : nil

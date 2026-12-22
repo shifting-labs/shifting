@@ -505,14 +505,17 @@ export async function run() {
       await until(() => calls.includes('member sam@example.com') && text().includes('sam@example.com @sam-example · Member') && !text().includes('Step down'),
         'Making the other admin a member leaves you the last admin, who can’t step down');
     },
-    async 'offers chat on a server of one’s own, and none where anyone may sign up'() {
+    async 'offers chat where the server has it'() {
       const account: RemoteAccount = { email: 'jane@example.com', admin: false, waiting: [], devices: [] };
-      await mount(connected(account));
+      await mount(connected(account, { hasChat: true }));
       root?.render(<TurnOnChat />);
       await until(() => has('Turn on chat') && text().includes('Your own server · Connected'), 'Their own server has chat');
-      await mount(connected({ ...account, mostDevices: 10 }));
+      await mount(connected({ ...account, mostDevices: 10 }, { hasChat: true }));
       root?.render(<TurnOnChat />);
-      await until(() => !has('Turn on chat') && text().includes('Has no chat · Connected'), 'One where anyone may sign up has none');
+      await until(() => has('Turn on chat') && !text().includes('Your own server'), 'So may one where people sign in, which isn’t theirs');
+      await mount(connected({ ...account, mostDevices: 10 }, { hasChat: false }));
+      root?.render(<TurnOnChat />);
+      await until(() => !has('Turn on chat') && text().includes('Has no chat · Connected'), 'One without it says so');
       assert(text().includes('Chat runs on your team’s or company’s own server.'), 'It says where chat runs');
       button('Remote server').click();
       assert(window.location.hash === '#/settings/app/remote', 'Its button opens where they can join one');

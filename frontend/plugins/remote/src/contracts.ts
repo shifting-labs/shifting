@@ -26,7 +26,7 @@ export type RemoteAccount = {
   /** Who this person is on GitHub, which chat needs; left out until an admin says it. */
   github?: RemoteGitHubUser;
   admin: boolean;
-  /** How many devices it can have at most, where anyone may sign up. */
+  /** How many devices it can have at most, where people sign in. */
   mostDevices?: number;
   /** `confirmed` once the asking device's person says the digits match; only then may this Mac approve it. */
   waiting: { deviceID: string; name: string; kind: RemoteDeviceKind; askedAt: number; expiresAt: number; address?: string; digits?: string; confirmed: boolean }[];
@@ -73,6 +73,8 @@ export type RemoteServerStatus = {
   closeCode?: number;
   /** This Mac asked its server for chat. */
   chat?: boolean;
+  /** Once connected: the server has chat. */
+  hasChat?: boolean;
   account?: RemoteAccount;
   people?: RemotePeople;
   /** The invite this Mac made last, with its link; the server keeps only its hash. */
