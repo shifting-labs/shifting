@@ -131,8 +131,9 @@ extension Chats {
   }
 }
 
+@MainActor
 extension ChatPerson {
-  @MainActor static func openProfile(_ login: String) {
+  static func openProfile(_ login: String) {
     URL(string: "https://github.com/\(login)").map { UIApplication.shared.open($0) }
   }
 }

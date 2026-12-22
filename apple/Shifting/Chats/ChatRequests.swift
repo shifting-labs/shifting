@@ -142,7 +142,7 @@ struct AddFriendPage: View {
       }
     }
     .task(id: login) {
-      guard let login, (try? await Task.sleep(for: .milliseconds(250))) != nil else { return }
+      guard let login, await (try? Task.sleep(for: .milliseconds(250))) != nil else { return }
       chats.act(.find(login))
     }
     .task(id: elsewhere) {

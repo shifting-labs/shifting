@@ -95,7 +95,7 @@ struct ChatLink: Equatable, Identifiable {
   }
 
   /// A web address, or `owner/repo#12`, which never starts inside an address or a word.
-  // The patterns are the Mac's own, which both apps' tests hold to the same examples.
+  /// The patterns are the Mac's own, which both apps' tests hold to the same examples.
   private static let found = pattern(
     #"https?://[^\s<>()\]]*[^\s<>()\].,!?;:'"*]|(?<![\p{L}\p{N}_&/.-])[a-z0-9][a-z0-9-]*/[a-z0-9_.-]+#[1-9][0-9]*(?![\p{L}\p{N}_])"#, .caseInsensitive
   )
