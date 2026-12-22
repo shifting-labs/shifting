@@ -254,6 +254,23 @@ export async function inThread(): Promise<void> {
   assert(window.location.hash === `#/chats/topic/${WAIT}`, 'In its topic');
 }
 
+/** A busy chat draws only its newest messages, the others as you go up, and goes at once to one that isn't drawn yet. */
+export async function busy(): Promise<void> {
+  const many = Array.from({ length: 1000 }, (_, index) => say(index + 2, ANA, new Date(NOON - (1000 - index) * 1000).toISOString(), `Build ${index + 2} is green.`));
+  await tell({ kind: 'messages', conversation: ANAS, messages: many, gap: false }, { kind: 'pins', conversation: ANAS, pins: [pin(many[9], ANA)] });
+  window.location.hash = `#/chats/${ANA.id}`;
+  await until(() => inView(many[999].id), 'Its newest message');
+  const drawn = () => [...document.querySelectorAll('.chat-pane .slate-msg')].map(each => many.findIndex(message => message.id === each.id));
+  const inARow = () => drawn().every((number, index, all) => index === 0 || number === all[index - 1] + 1) && drawn().at(-1) === 999;
+  assert(drawn().length === 100 && inARow(), `Only the newest: ${drawn().length}`);
+  log().scrollTop = -log().scrollHeight;
+  await until(() => drawn().length > 100, 'More as their start comes near');
+  assert(drawn().length < 500 && inARow(), `None skipped: ${drawn().length}`);
+  element<HTMLButtonElement>('.chat-pin').click();
+  await until(() => inView(many[9].id), 'The pinned one, far up');
+  assert(inARow(), 'None skipped on the way there');
+}
+
 /** With little room the list gives way to the chat, and a panel covers it until something in it is picked. */
 export async function narrow(): Promise<void> {
   window.location.hash = `#/chats/${KENJI.id}`;

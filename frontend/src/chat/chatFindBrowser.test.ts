@@ -34,6 +34,7 @@ it('finds messages everywhere and in one chat, goes to one far back and on from 
       await step('latest');
       await step('inThread');
       await capture('search-thread');
+      await step('busy');
       window.setSize(760, 860);
       await step('narrow');
       await capture('search-narrow');`,
