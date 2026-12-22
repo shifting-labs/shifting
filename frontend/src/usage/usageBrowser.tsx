@@ -16,11 +16,13 @@ import { flushSync } from 'react-dom';
 import UsagePage from './UsagePage';
 import type { ProviderUsageDto, ProviderUsageWindowDto, TokenUsageDto } from '../types';
 import { assert, settle, element } from '../fixtures/harness';
+import '../css/tailwind.css';
 import '../css/base.css';
 import '../css/settings-window.css';
 
 let calls = 0;
 const reads = () => calls;
+const opened: string[] = [];
 const now = Date.now();
 const at = (hours: number) => new Date(now + hours * 3_600_000).toISOString();
 const limit = (id: string, label: string, usedPercent: number, sinceHours: number, untilHours: number): ProviderUsageWindowDto => ({
@@ -40,6 +42,7 @@ const tokens: TokenUsageDto = {
 
 export async function run() {
   window.bridge = {
+    openInAppBrowser: async (url: string) => { opened.push(url); },
     getUsageAccounts: async () => [{ id: 'codex', label: 'Codex' }, { id: 'claude', label: 'Claude' }, { id: work, label: 'Claude · Work' }, { id: apiKey, label: 'DeepSeek · ds-001' }],
     getProviderUsage: async (accountId: string) => {
       calls++;
@@ -76,6 +79,10 @@ export async function run() {
   assert(page.querySelectorAll('.usage-pc').length === 7 * 24, 'Punchcard needs a cell per hour');
   assert(page.querySelectorAll('.usage-squares > span').length === 100, 'Model squares must add up to 100');
   assert(text.includes('Opus 5.5'), 'Models must be named from the catalog');
+  const resets = [...page.querySelectorAll<HTMLButtonElement>('.usage-acct button')];
+  assert(resets.length === 1 && resets[0].closest('.usage-acct')?.querySelector('.usage-aname')?.textContent === 'Claude', 'Only a Claude account with limits offers its resets');
+  resets[0].click();
+  assert(opened.join() === 'https://claude.ai/settings/usage', 'Check resets opens Claude’s usage page');
   checkLayout();
   return { abovePace: true, belowPace: true, unavailable: true, apiAlias: true };
 }
@@ -85,6 +92,9 @@ export function checkLayout() {
   const page = element<HTMLElement>('.usage-page', document, 'Missing page');
   assert(page.getBoundingClientRect().right <= innerWidth, 'The page leaves the window');
   assert(scroll.scrollWidth === scroll.clientWidth, 'The page overflows sideways');
+  for (const button of page.querySelectorAll<HTMLElement>('.usage-acct button')) {
+    assert(button.getBoundingClientRect().right <= element<HTMLElement>('.usage-acct:has(button)', page, 'Missing account').getBoundingClientRect().right, 'Check resets leaves its account’s column');
+  }
   for (const label of page.querySelectorAll<HTMLElement>('.usage-bu-top > span, .usage-verdict')) {
     assert(label.scrollWidth <= label.clientWidth + 1, `The chart cuts off ${label.textContent}`);
   }

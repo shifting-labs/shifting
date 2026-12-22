@@ -23,6 +23,9 @@ it('shows every account on the Usage page, handles missing limits and fits a nar
       require('electron').nativeTheme.themeSource = 'dark';
       await window.webContents.executeJavaScript('UsageTests.checkLayout()');
       if (process.env.SHIFTING_USAGE_CAPTURE) require('fs').writeFileSync(process.env.SHIFTING_USAGE_CAPTURE + '-dark.png', (await window.webContents.capturePage()).toPNG());
+      window.setSize(1000, 600);
+      await untilWidth(1000);
+      await window.webContents.executeJavaScript('UsageTests.checkLayout()');
       window.setSize(360, 600);
       await untilWidth(360);
       await window.webContents.executeJavaScript('UsageTests.checkLayout()');`,

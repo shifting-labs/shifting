@@ -23,6 +23,9 @@ import { ModelSquares, Punchcard, tokenCount } from './TokenCharts';
 import DailyLearning from './DailyLearning';
 import './usage.css';
 
+// Claude's command line leaves out the limit resets an account holds and points here for them, so the page can only link to them.
+const CLAUDE_USAGE = 'https://claude.ai/settings/usage';
+
 type Loaded = { accounts: UsageAccountDto[]; usage: (ProviderUsageDto | null)[]; tokens: TokenUsageDto | null };
 
 /** Plan limits and token counts, a page of the Account window. It reads while it shows, every minute. */
@@ -112,6 +115,8 @@ function Limits({ data, now, failed }: { data: Loaded; now: number; failed: bool
             <ProviderIcon id={account.id} />
             <div className="usage-cut"><div className="usage-aname usage-cut" title={account.label}>{account.label}</div>
               {usage?.plan != null && <div className="usage-muted usage-plan">{usage.plan.replaceAll('_', ' ')} plan</div>}</div>
+            {account.id.startsWith('claude') && (usage?.windows.length ?? 0) > 0 && <Button variant="outline" size="sm" type="button"
+              title="Open Claude’s usage page in the browser" onClick={() => void window.bridge.openInAppBrowser(CLAUDE_USAGE)}>Check resets</Button>}
           </div>
           {usage === null ? <p className="usage-note">Couldn’t read this account. Try again.</p>
             : usage.windows.length === 0 ? <p className="usage-note">{usage.message ?? 'This account shows no limits.'}</p>

@@ -29,8 +29,9 @@
 
 /* Limits: accounts down, each limit's chart across. */
 .usage-lim { display: grid; grid-template-columns: 120px repeat(var(--usage-columns), minmax(0, 1fr)); gap: var(--space-3) var(--space-4); align-items: start; }
-.usage-acct { display: flex; grid-column: 1; align-items: flex-start; gap: var(--space-2); min-width: 0; }
-.usage-acct > .provider-icon { flex: none; margin-top: var(--space-0-5); }
+.usage-acct { display: grid; grid-column: 1; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: var(--space-2); min-width: 0; }
+.usage-acct > .provider-icon { margin-top: var(--space-0-5); }
+.usage-acct > button { grid-column: 1 / -1; justify-self: start; }
 .usage-aname { font-weight: var(--font-weight-medium); }
 .usage-plan { text-transform: capitalize; }
 .usage-note { grid-column: 2 / -1; margin: 0; color: var(--muted-foreground); }
@@ -97,6 +98,8 @@
   .usage-acct:not(:first-child) { margin-top: var(--space-1); border-top: 1px solid var(--border); padding-top: var(--card-pad-y); }
   .usage-acct > .usage-cut { display: flex; align-items: baseline; gap: var(--space-2); }
   .usage-plan { flex: none; }
+  .usage-acct { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .usage-acct > button { grid-column: 3; }
 }
 @container usage (max-width: 560px) {
   .usage-lim { grid-template-columns: minmax(0, 1fr); }

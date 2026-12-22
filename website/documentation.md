@@ -1940,8 +1940,9 @@ Your photo at the foot of the left column opens your menu, with your plan limits
 a glance. **Profile** shows the name and photo GitHub gives you, every service
 Shifting is signed in to as you, and this Mac with its paired iPhones; a sign-in
 that expired says so on its row, and each row opens its settings. **Usage** shows
-each plan's limits and the tokens your tasks used. **Resources** and every settings
-page sit below them in the same window.
+each plan's limits and the tokens your tasks used; **Check resets** on a Claude
+account opens Claude's own usage page, where any limit resets you hold are.
+**Resources** and every settings page sit below them in the same window.
 
 <a id="rules"></a>
 
