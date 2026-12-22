@@ -26,8 +26,8 @@ import static java.util.Objects.requireNonNull;
 /**
  * How the server runs: the name devices sign into their hellos, the admin's email, whether it sits behind its proxy, how long
  * a new connection has to say hello, how often it pings, how long a silent connection lasts, Apple's push key, if this server
- * holds it, and who may make an account: the people admins invite, or anyone who signs in with Google or GitHub, up to a number
- * of accounts, whose devices may each send so many messages and megabytes a minute.
+ * holds it, and who may make an account: the people admins invite, whoever signs in with Google or GitHub and has an invite code, or
+ * anyone who signs in, up to a number of accounts, whose devices may each send so many messages and megabytes a minute.
  */
 @ConfigurationProperties("shifting.server")
 public record RemoteServerProperties(
@@ -51,7 +51,7 @@ public record RemoteServerProperties(
 {
     public enum Signup
     {
-        INVITE, OPEN
+        INVITE, CODE, OPEN
     }
 
     /** Apple's key and team IDs: ten capitals and digits. */
@@ -76,10 +76,16 @@ public record RemoteServerProperties(
         checkArgument(googleClientId.isBlank() == googleClientSecret.isBlank(), "Set both of SHIFTING_GOOGLE_CLIENT_ID and SHIFTING_GOOGLE_CLIENT_SECRET, or neither");
         checkArgument(githubClientId.isBlank() == githubClientSecret.isBlank(), "Set both of SHIFTING_GITHUB_CLIENT_ID and SHIFTING_GITHUB_CLIENT_SECRET, or neither");
         checkArgument(signup == Signup.INVITE || !googleClientId.isBlank() || !githubClientId.isBlank(),
-                "Open sign-up signs people in with Google or GitHub: set the client ID and secret of one of them, or of both");
+                "Signing up takes Google or GitHub: set the client ID and secret of one of them, or of both");
     }
 
-    /** Anyone may sign up, so people here don't know each other, and each has limits. */
+    /** People sign in with Google or GitHub on this server's page, and each has limits. */
+    public boolean peopleSignIn()
+    {
+        return signup != Signup.INVITE;
+    }
+
+    /** Anyone may sign up, so people here don't know each other, and there's no chat, as strangers would meet there. */
     public boolean anyoneMaySignUp()
     {
         return signup == Signup.OPEN;

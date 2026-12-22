@@ -17,6 +17,7 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableMap;
+import io.github.shiftinglabs.shifting.remote.protocol.GitHubUser;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame;
 import io.github.shiftinglabs.shifting.support.JsonContracts;
 import org.slf4j.Logger;
@@ -38,9 +39,9 @@ import static java.util.Objects.requireNonNull;
 import static java.util.stream.Collectors.joining;
 
 /**
- * Who a person signs in with: the page where they pick their account there, and the verified email of the account the provider hands
- * back a code for. Both providers do it by OAuth's authorization code with PKCE; each vouches for the email in its own way. Nothing
- * a provider gives is kept, but the email.
+ * Who a person signs in with: the page where they pick their account there, and who the account the provider hands back a code for
+ * belongs to. Both providers do it by OAuth's authorization code with PKCE; each vouches for the email in its own way. Nothing else a
+ * provider gives is kept.
  */
 abstract class SignInProvider
 {
@@ -103,8 +104,8 @@ abstract class SignInProvider
                 .toUri();
     }
 
-    /** The verified email of the account a code is for; empty when the provider turns the code down or vouches for no email. */
-    public Optional<String> email(String code, String verifier, String returnAddress)
+    /** Whose account a code is for; empty when the provider turns the code down or vouches for no email. */
+    public Optional<SignedIn> signedIn(String code, String verifier, String returnAddress)
     {
         Map<String, String> fields = ImmutableMap.of(
                 "code", code,
@@ -127,7 +128,7 @@ abstract class SignInProvider
                 log.warn("{} turned down a sign-in's code: {} {}", name, response.statusCode(), given.error().orElse(""));
                 return Optional.empty();
             }
-            return verifiedEmail(given).filter(ServerFrame::isEmail);
+            return signedIn(given).filter(person -> ServerFrame.isEmail(person.email()));
         }
         catch (IOException | IllegalArgumentException failed) {
             log.warn("Signing in with {} failed: {}", name, failed.toString());
@@ -139,9 +140,19 @@ abstract class SignInProvider
         }
     }
 
-    /** The email the provider vouches for, by what it gave for the code; empty when it vouches for none. */
-    abstract Optional<String> verifiedEmail(Tokens given)
+    /** Whom the provider vouches for, by what it gave for the code; empty when it vouches for no email. */
+    abstract Optional<SignedIn> signedIn(Tokens given)
             throws IOException, InterruptedException;
+
+    /** Someone who signed in: an email the provider verified, and who they are on GitHub when that's where they did. */
+    public record SignedIn(String email, Optional<GitHubUser> github)
+    {
+        public SignedIn
+        {
+            requireNonNull(email, "email is null");
+            requireNonNull(github, "github is null");
+        }
+    }
 
     /** What a provider gives for a code, or why it gives nothing, which GitHub says in an answer that looks fine. */
     @JsonIgnoreProperties(ignoreUnknown = true)
