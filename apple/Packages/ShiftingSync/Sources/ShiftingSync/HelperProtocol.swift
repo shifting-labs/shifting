@@ -393,11 +393,13 @@ public struct HelperReadRequest: Encodable, Sendable {
 public struct HelperWatch: Encodable, Equatable, Sendable {
   public let request: SignedPayload
   public let query: ReadQuery
+  public let phoneID: UUID
   public let until: Int64
 
-  public init(request: SignedPayload, query: ReadQuery, until: Int64) {
+  public init(request: SignedPayload, query: ReadQuery, phoneID: UUID, until: Int64) {
     self.request = request
     self.query = query
+    self.phoneID = phoneID
     self.until = until
   }
 }

@@ -36,8 +36,11 @@ const SAFETY_PASS = 600_000;
 const STATUS_GAP = 2_000;
 /** A watched read runs again at most this often, however fast its task changes. */
 const WATCH_GAP = 250;
-/** A watched read: its last answer sent, whether a run is under way or due again, and when the last one began. */
-type Watch = { read: WatchedRead; until: number; last: string | null; running: boolean; again: boolean; ranAt: number; timer?: ReturnType<typeof setTimeout> };
+/** A page followed through a Remote server goes at most this fast, in its own bytes a millisecond: up to 30 MB an hour on the wire,
+ * however often it changes. On the same Wi-Fi nothing counts its bytes. */
+const SERVER_PACE = 4.7;
+/** A watched read: what its last answer showed, whether a run is under way or due again, and when the next may begin. */
+type Watch = { read: WatchedRead; until: number; last: string | null; running: boolean; again: boolean; next: number; timer?: ReturnType<typeof setTimeout> };
 /** A Live Activity's step count goes at most this often, as Apple budgets updates; a new phase goes at once. */
 const ACTIVITY_STEPS_GAP = 30_000;
 const ACTIVITY_ENDS = new Set(['done', 'failed', 'stopped']);
@@ -47,6 +50,9 @@ const ACTIVE_STATUS_GAP = 10_000;
 const QUIET_STATUS_GAP = 120_000;
 /** Waits that never keep the app from quitting. */
 const delay = (milliseconds: number) => new Promise<void>(resolve => { setTimeout(resolve, milliseconds).unref(); });
+/** What a page shows: its answer without the times that move on every read, and a turn's run time to the minute, as the phone says it. */
+const shownBy = (data: string) => Buffer.from(data, 'base64').toString().replace(/"(generatedAt|expiresAt|elapsedMilliseconds)":(\d+)/g,
+  (_, name: string, value: string) => name === 'elapsedMilliseconds' ? String(Math.floor(Number(value) / 60_000)) : '');
 // After these the saved pairing can't be used: access turns off, and the phone pairs again.
 const RESET_CODES = new Set(['accountChanged', 'identityChanged']);
 
@@ -1099,7 +1105,7 @@ export class CompanionHost {
         known.until = read.until;
         continue;
       }
-      this.watches.set(key, { read, until: read.until, last: null, running: false, again: false, ranAt: Number.NEGATIVE_INFINITY });
+      this.watches.set(key, { read, until: read.until, last: null, running: false, again: false, next: Number.NEGATIVE_INFINITY });
       this.rerun(key);
     }
     for (const [key, watch] of this.watches) {
@@ -1121,7 +1127,7 @@ export class CompanionHost {
       watch.again = true;
       return;
     }
-    const wait = watch.ranAt + WATCH_GAP - this.now();
+    const wait = watch.next - this.now();
     if (wait > 0) {
       if (watch.timer === undefined) {
         watch.timer = setTimeout(() => {
@@ -1133,7 +1139,7 @@ export class CompanionHost {
       return;
     }
     watch.running = true;
-    watch.ranAt = this.now();
+    watch.next = this.now() + WATCH_GAP;
     void this.runWatch(watch).catch(() => undefined).finally(() => {
       watch.running = false;
       if (watch.again) {
@@ -1148,7 +1154,7 @@ export class CompanionHost {
     this.watches.delete(key);
   }
 
-  /** Answers a watched read again, and sends the answer only when it changed, by the link or the server, never iCloud. */
+  /** Answers a watched read again, and sends the answer only when it shows something new, by the link or the server, never iCloud. */
   private async runWatch(watch: Watch): Promise<void> {
     const generation = this.generation;
     let state = this.activeState(generation);
@@ -1156,11 +1162,12 @@ export class CompanionHost {
     const sources = sourceFeed(await this.host.backend('/sources'), state);
     if (sources.pending.length > 0 || sources.checkpoint === null || !sameSource(sources.current, sources.checkpoint.source)) return;
     const result = await this.answer(watch.read);
-    const json = JSON.stringify(result);
+    const shown = result.status === 'ok' ? shownBy(result.data) : result.message;
     state = this.activeState(generation);
-    if (json === watch.last || state === null) return;
+    if (shown === watch.last || state === null) return;
     await this.host.helper.request('linkReadResult', { state, request: watch.read.request, ...result, source: sources.current });
-    watch.last = json;
+    watch.last = shown;
+    if (result.status === 'ok' && !this.linkedPhones.has(watch.read.phoneID)) watch.next = Math.max(watch.next, this.now() + result.data.length / SERVER_PACE);
   }
 
   private async answer(read: ReturnType<typeof readRequests>[number]): Promise<{ status: 'ok'; data: string } | { status: 'unavailable' | 'failed'; message: string }> {
