@@ -488,12 +488,12 @@ public sealed interface ChatFrame
 
     /**
      * Server to a person's devices: messages of one conversation, oldest first: one as it's sent or changed, what changed since a
-     * catch-up, or an older page. A device keeps each message's latest change. With {@code gap}, messages just before these may be
-     * missing, so the device drops what it holds older than the first. Messages in threads come as they're sent or changed; the rest of a
-     * {@code thread} comes when a device asks for it.
+     * catch-up, or with {@code older} the page the device asked for. A device keeps each message's latest change. With {@code gap},
+     * messages just before these may be missing, so the device drops what it holds older than the first. Messages in threads come as
+     * they're sent or changed; the rest of a {@code thread} comes when a device asks for it.
      */
     @JsonInclude(JsonInclude.Include.NON_ABSENT)
-    record Messages(UUID conversation, Optional<UUID> thread, List<Message> messages, boolean gap)
+    record Messages(UUID conversation, Optional<UUID> thread, List<Message> messages, boolean gap, boolean older)
             implements FromServer
     {
         public Messages

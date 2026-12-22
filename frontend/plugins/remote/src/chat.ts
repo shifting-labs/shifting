@@ -127,7 +127,7 @@ export type ChatFrame =
   | ({ kind: 'state' } & ChatPeople)
   | ({ kind: 'conversation' } & ConversationFrame)
   /** A `thread` names whose older messages these are; news of a thread comes with the topic's. */
-  | { kind: 'messages'; conversation: string; thread?: string; messages: ChatMessage[]; gap: boolean }
+  | { kind: 'messages'; conversation: string; thread?: string; messages: ChatMessage[]; gap: boolean; older: boolean }
   | { kind: 'caughtUp' }
   | ({ kind: 'group' } & GroupFrame)
   | { kind: 'gone'; group: string }
@@ -269,28 +269,31 @@ function put(state: ChatState, conversation: ChatConversation): ChatState {
 }
 
 /**
- * Messages of a conversation: news, or an older page this Mac asked for, whose changes were all heard before. News of a message
- * older than the first held is left out, since the ones between aren't held; its page comes as it stands then.
+ * Messages of a conversation: the older page this Mac asked for, or news. A page says nothing about what was heard, since it can hold
+ * changes whose news never came or is still on its way. News of a message older than the first held is left out, since the ones between
+ * aren't held; its page comes as it stands then.
  */
-function received(held: ChatConversation, { thread, messages: all, gap }: Extract<ChatFrame, { kind: 'messages' }>, catching: boolean): ChatConversation {
+function received(held: ChatConversation, { thread, messages: all, gap, older }: Extract<ChatFrame, { kind: 'messages' }>, catching: boolean): ChatConversation {
+  if (older) {
+    const paged = <T extends ChatThread>(before: T): T => ({ ...before, messages: merged(before.messages, all), whole: all.length < CHAT_PAGE, loading: false });
+    if (thread === undefined) return paged(held);
+    const asked = held.threads[thread];
+    return asked === undefined ? held : { ...held, threads: { ...held.threads, [thread]: paged(asked) } };
+  }
   const latest = Math.max(held.heard, ...all.map(message => message.change));
   const heard = { ...held, heard: latest, change: catching ? held.change : latest, latest: Math.max(held.latest, ...all.map(message => message.number)),
-    threads: gap ? {} : threaded(held.threads, all, thread) };
+    threads: gap ? {} : threaded(held.threads, all) };
   const messages = all.filter(message => message.thread === undefined);
-  if (thread !== undefined || all.length > 0 && messages.length === 0) return heard;
   if (gap) return { ...heard, messages: merged(held.messages.filter(message => message.number >= (messages[0]?.number ?? 0)), messages), whole: messages.length < CHAT_PAGE };
   const first = held.messages[0]?.number ?? 0;
-  if (catching || latest > held.heard) return { ...heard, messages: merged(held.messages, messages.filter(message => message.number >= first)) };
-  if (messages.some(message => message.number >= first)) return { ...heard, messages: merged(held.messages, messages) };
-  return { ...heard, messages: merged(held.messages, messages), whole: messages.length < CHAT_PAGE, loading: false };
+  return { ...heard, messages: merged(held.messages, messages.filter(message => message.number >= first)) };
 }
 
-/** News for the threads opened here, or the older page of one; the rest of a thread is asked for as it opens. */
-function threaded(held: ChatConversation['threads'], messages: ChatMessage[], page: string | undefined): ChatConversation['threads'] {
+/** News for the threads opened here; the rest of a thread is asked for as it opens. */
+function threaded(held: ChatConversation['threads'], messages: ChatMessage[]): ChatConversation['threads'] {
   return Object.fromEntries(Object.entries(held).map(([id, thread]) => {
     const first = thread.messages[0]?.number ?? 0;
-    const news = messages.filter(message => message.thread === id && (id === page || thread.loading || message.number >= first));
-    return [id, { messages: merged(thread.messages, news), whole: id === page ? messages.length < CHAT_PAGE : thread.whole, loading: id === page ? false : thread.loading }];
+    return [id, { ...thread, messages: merged(thread.messages, messages.filter(message => message.thread === id && (thread.loading || message.number >= first))) }];
   }));
 }
 
@@ -378,7 +381,7 @@ const FRAMES: Record<ChatFrame['kind'], Record<string, Check>> = {
   state: { privacy: fields(privacy), notifications: fields(notifications), friends: list(fields(someone)), incoming: requests, outgoing: requests, blocked: list(fields(someone)) },
   conversation: { id: uuid, status: oneOf('open', 'request', 'waiting', 'hidden'), members: list(fields({ github: user, read: maybe(whole(0)) })),
     topic: maybe(fields({ ...group, name, last: whole(0) })), unread: whole(0), mentions: whole(0), muted: flag },
-  messages: { ...conversation, thread: maybe(uuid), gap: flag, messages: list(fields({ id: uuid, number: whole(1), change: whole(1), from: user,
+  messages: { ...conversation, thread: maybe(uuid), gap: flag, older: flag, messages: list(fields({ id: uuid, number: whole(1), change: whole(1), from: user,
     text: value => value === '' ? value : words(MOST_TEXT)(value), replyTo: maybe(uuid), thread: maybe(uuid),
     replies: maybe(fields({ count: whole(1), lastNumber: whole(1), lastAt: whole(0), people: list(user) })), reaches: list(whole(1)), posted: maybe(comment),
     event: maybe(oneOf('joined', 'added', 'left', 'removed', 'renamed')), sentAt: whole(0), editedAt: maybe(whole(0)), deleted: flag,

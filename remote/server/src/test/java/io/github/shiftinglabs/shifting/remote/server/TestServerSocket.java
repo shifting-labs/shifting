@@ -1535,8 +1535,10 @@ class TestServerSocket
         }
         ChatFrame.Messages newest = only(chats.handle(sam, new ChatFrame.CatchUp(ImmutableList.of())), ChatFrame.Messages.class);
         assertThat(newest.gap()).isTrue();
+        assertThat(newest.older()).isFalse();
         assertThat(newest.messages()).extracting(ChatFrame.Message::number).containsExactlyElementsOf(LongStream.rangeClosed(71, 120).boxed().toList());
         ChatFrame.Messages older = only(chats.handle(sam, new ChatFrame.Older(conversation, Optional.empty(), 71)), ChatFrame.Messages.class);
+        assertThat(older.older()).isTrue();
         assertThat(older.messages()).extracting(ChatFrame.Message::number).containsExactlyElementsOf(LongStream.rangeClosed(21, 70).boxed().toList());
 
         // A device that holds the latest change hears only what changed since; one too far behind hears the newest page again.

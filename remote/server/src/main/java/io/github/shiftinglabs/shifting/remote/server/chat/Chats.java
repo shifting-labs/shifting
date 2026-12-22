@@ -323,7 +323,7 @@ public class Chats
             case CatchUp catchUp -> catchUp(accountId, catchUp, now, out);
             case Older older -> seat(older.conversation().toString(), accountId).filter(seat -> status(seat) != Status.HIDDEN).ifPresent(seat -> {
                 String id = seat.conversation().getId();
-                out.answers.add(talk.page(id, messages.before(id, accountId, older.before(), Limit.of(ChatFrame.MAX_PAGE)).reversed(), false));
+                out.answers.add(talk.older(id, Optional.empty(), messages.before(id, accountId, older.before(), Limit.of(ChatFrame.MAX_PAGE)).reversed()));
             });
             case OfGroups asked -> groups.handle(accountId, asked, now, out);
             // Only a group's message has a thread, which talk() took.

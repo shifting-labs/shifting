@@ -23,7 +23,8 @@ const id = (number: number) => `3f2504e0-4f89-41d3-9a0c-${String(number).padStar
 const message = (number: number, change = number, more: Partial<ChatMessage> = {}): ChatMessage =>
   ({ id: id(number), number, change, from: SAM, text: `Message ${number}`, reaches: [], sentAt: 1_000 + number, deleted: false, reactions: [], ...more });
 const talk = (more: object = {}): ChatEvent => ({ kind: 'conversation', id: TALK, status: 'open', members: [{ github: JANE, read: 0 }, { github: SAM }], unread: 0, mentions: 0, muted: false, ...more });
-const page = (messages: ChatMessage[], gap = false): ChatEvent => ({ kind: 'messages', conversation: TALK, messages, gap });
+const page = (messages: ChatMessage[], gap = false): ChatEvent => ({ kind: 'messages', conversation: TALK, messages, gap, older: false });
+const asked = (messages: ChatMessage[], thread?: string): ChatEvent => ({ kind: 'messages', conversation: TALK, thread, messages, gap: false, older: true });
 const apply = (state: ChatState, ...events: ChatEvent[]) => events.reduce(applyChat, state);
 const numbers = (state: ChatState) => state.conversations[TALK].messages.map(each => each.number);
 /** Caught up with messages 11 to 60, of a longer conversation. */
@@ -67,12 +68,13 @@ it('keeps messages in order, each as its latest change left it', () => {
 
 it('puts an older page before what it holds, and leaves out news of a message it doesn’t hold', () => {
   // Message 3 changed while its page is asked for: without the ones between, it would hide that they're missing.
-  const asked = apply(started, { kind: 'loading', conversation: TALK }, page([message(3, 61, { text: 'Edited' })]));
-  expect(numbers(asked)[0]).toBe(11);
-  expect(asked.conversations[TALK]).toMatchObject({ loading: true, whole: false, change: 61 });
-  const answered = apply(asked, page([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(number => message(number, number === 3 ? 61 : number))));
+  const waiting = apply(started, { kind: 'loading', conversation: TALK }, page([message(3, 61, { text: 'Edited' })]));
+  expect(numbers(waiting)[0]).toBe(11);
+  expect(waiting.conversations[TALK]).toMatchObject({ loading: true, whole: false, change: 61 });
+  // Message 5 changed too, before this Mac knew the chat: no news of it ever comes, and its page isn't news of it either.
+  const answered = apply(waiting, asked([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(number => message(number, number === 3 ? 61 : number === 5 ? 70 : number))));
   expect(numbers(answered)).toHaveLength(60);
-  expect(answered.conversations[TALK]).toMatchObject({ loading: false, whole: true });
+  expect(answered.conversations[TALK]).toMatchObject({ loading: false, whole: true, change: 61 });
 });
 
 it('catches up from the last change it surely holds', () => {
@@ -119,7 +121,7 @@ it('keeps a topic apart from its threads, and a group until it’s gone', () => 
   expect(news.conversations[TALK]).toMatchObject({ change: 65, latest: 64, threads: {}, whole: false });
   expect(news.conversations[TALK].messages[0].replies).toEqual(replies);
   // Opened, it's asked for: what comes meanwhile and its page end up in order, and the topic's own page is untouched.
-  const open = apply(news, { kind: 'loading', conversation: TALK, thread: id(11) }, page([under(65, 67)]), { kind: 'messages', conversation: TALK, thread: id(11), messages: [under(64, 65)], gap: false });
+  const open = apply(news, { kind: 'loading', conversation: TALK, thread: id(11) }, page([under(65, 67)]), asked([under(64, 65)], id(11)));
   expect(open.conversations[TALK].threads[id(11)]).toMatchObject({ whole: true, loading: false });
   expect(open.conversations[TALK].threads[id(11)].messages.map(each => each.number)).toEqual([64, 65]);
   expect(numbers(open)).toHaveLength(50);

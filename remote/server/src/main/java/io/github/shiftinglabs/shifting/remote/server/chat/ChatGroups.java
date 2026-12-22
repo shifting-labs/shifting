@@ -209,9 +209,9 @@ class ChatGroups
                     out.tells.addAll(views(topic, ImmutableList.of(seat.get())));
                 }
             }
-            case ChatFrame.Older older -> out.answers.add(talk.page(topic.getId(), older.thread(), older.thread()
+            case ChatFrame.Older older -> out.answers.add(talk.older(topic.getId(), older.thread(), older.thread()
                     .map(thread -> messages.inThread(topic.getId(), thread.toString(), older.before(), Limit.of(ChatFrame.MAX_PAGE)))
-                    .orElseGet(() -> messages.before(topic.getId(), accountId, older.before(), Limit.of(ChatFrame.MAX_PAGE))).reversed(), false));
+                    .orElseGet(() -> messages.before(topic.getId(), accountId, older.before(), Limit.of(ChatFrame.MAX_PAGE))).reversed()));
             default -> throw new IllegalStateException("Not about a topic: " + frame);
         }
         return true;

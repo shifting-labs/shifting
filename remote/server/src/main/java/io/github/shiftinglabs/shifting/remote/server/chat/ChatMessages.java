@@ -80,11 +80,17 @@ class ChatMessages
 
     ChatFrame.Messages page(String conversationId, List<ChatMessageEntity> page, boolean gap)
     {
-        return page(conversationId, Optional.empty(), page, gap);
+        return page(conversationId, Optional.empty(), page, gap, false);
+    }
+
+    /** The page before a message that a device asked for, of the conversation or of one of its threads. */
+    ChatFrame.Messages older(String conversationId, Optional<UUID> thread, List<ChatMessageEntity> page)
+    {
+        return page(conversationId, thread, page, false, true);
     }
 
     /** Messages of one conversation, in the order given, with who sent each, who reacted how, whom it reaches, and what its thread holds. */
-    ChatFrame.Messages page(String conversationId, Optional<UUID> thread, List<ChatMessageEntity> page, boolean gap)
+    private ChatFrame.Messages page(String conversationId, Optional<UUID> thread, List<ChatMessageEntity> page, boolean gap, boolean older)
     {
         Map<String, Optional<GitHubUser>> known = new HashMap<>();
         Function<String, Optional<GitHubUser>> github = id -> known.computeIfAbsent(id, this::github);
@@ -102,7 +108,7 @@ class ChatMessages
                                 .collect(toImmutableList()),
                         message.getPosted(), message.getEvent(), message.getSentAt(), message.getEditedAt(), message.isDeleted(),
                         reactions(reacted.getOrDefault(message.getId(), ImmutableList.of()), github)))
-                .collect(toImmutableList()), gap);
+                .collect(toImmutableList()), gap, older);
     }
 
     /** A person's one reaction to a message: set, replaced, or taken back. False when it stood so already. */
