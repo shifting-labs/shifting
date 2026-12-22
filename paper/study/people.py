@@ -21,6 +21,9 @@ SETTLE as it stood: no request for changes, no force push and no further finish 
 repository's decisions of the kind agreed in a row, counting only outcomes known when the next one came up.
 
 Every share has a 95% interval for repositories as clusters: Wilson's, at the sample size the clustered rows are worth.
+
+`checks` came after the held-out half was read: later finishes by whether a person had acted since the finish before; and the
+two decisions by who opened the pull request, with one commit only, and without the five repositories with the most.
 """
 
 import argparse
@@ -40,6 +43,7 @@ from aidev import CUTOFF, when  # noqa: E402
 HOURS = (1, 24, 168)
 SETTLE = timedelta(days=3)  # the window in which the app's rules judge a proposal by what the developer did
 FOLLOWED = timedelta(days=7)  # a decision counts when the record goes on this long after it
+OPENS = ("Copilot", "Devin")  # the agents that open their pull requests themselves; a person opens the others'
 AGREED = "agreed"
 BEFORE = (30, 25, 20, 15, 10, 5)  # minutes before a finish, each the start of a bin of five
 AFTER = (0, 5, 10, 15, 20, 25, 30, 45, 60, 90, 120, 180)  # minutes after it: each starts a bin that ends at the next, and the last only ends one
@@ -192,7 +196,7 @@ def follow(rows, curve):
     """How often people agreed, by the run before; what each rule for acting without asking would have done; the curve."""
     agrees = lambda some: share([(one["repository"], one["outcome"] == AGREED) for one in some])
     expected = lambda some: sum((curve[0] + one["run"]) / (curve[0] + curve[1] + one["run"]) for one in some) / len(some) if some else None
-    out = {"all": agrees(rows), "outcomes": dict(Counter(one["outcome"] for one in rows)), "curve": curve, "runs": [], "rules": []}
+    out = {"all": agrees(rows), "outcomes": dict(Counter(one["outcome"] for one in rows)), "curve": curve, "fitted_here": fit(rows), "runs": [], "rules": []}
     for low, high in RUNS:
         some = [one for one in rows if one["run"] >= low and (high is None or one["run"] <= high)]
         out["runs"].append({"from": low, "to": high, **agrees(some), "mean_run": sum(one["run"] for one in some) / max(1, len(some)), "curve": expected(some)})
@@ -224,7 +228,8 @@ def report(prs, tables, curves=None):
     for kind in ("delivered", "other"):
         for agent in aidev.AGENTS + (None,):
             some = [one for one in rows if one["kind"] == kind and agent in (None, one["agent"])]
-            out["came"][f"{agent or 'all'} {kind}"] = {"asked": share([(one["repository"], one["asked"]) for one in some]), **{f"within_{hours}h": came(some, hours) for hours in HOURS}}
+            out["came"][f"{agent or 'all'} {kind}"] = {"asked": share([(one["repository"], one["asked"]) for one in some]),
+                                                       **{f"within_{hours}h": came(some, hours) for hours in HOURS}}
     bins = defaultdict(list)
     for pr in prs:
         for name, *row in around(pr, tables) if pr["agent"] == "Copilot" else ():
@@ -235,6 +240,23 @@ def report(prs, tables, curves=None):
         out[kind] = follow(found, (curves or {}).get(kind) or fit(found))
         if kind == "merge":
             out["merge, by approver"] = follow(with_runs(found, lambda one: (one["repository"], one["who"])), out[kind]["curve"])
+    return out
+
+
+def checks(prs, tables, commits):
+    """The checks added after the held-out half was read. `commits` counts each pull request's commits, which AIDev does not date."""
+    rows = [one for pr in prs for one in finishes(pr, tables) if one["kind"] == "other"]
+    out = {"came": {f"{agent}, {'after a person acted' if asked else 'no one had acted'}": {f"within_{hours}h": came(some, hours) for hours in HOURS}
+                    for agent in OPENS for asked in (True, False) for some in [[one for one in rows if one["agent"] == agent and one["asked"] == asked]]}}
+    agrees = lambda some: {f"run of {low} or more": share([(one["repository"], one["outcome"] == AGREED) for one in some if one["run"] >= low]) for low in (0, 5, 10, 20)}
+    found = decisions(prs, tables)
+    single = decisions([pr for pr in prs if commits[pr["id"]] <= 1], tables)
+    for kind, all_ in found.items():
+        largest = {repository for repository, _ in Counter(one["repository"] for one in all_).most_common(5)}
+        out[kind] = {"a person opened it": agrees(with_runs([one for one in all_ if one["agent"] not in OPENS])),
+                     "the agent opened it": agrees(with_runs([one for one in all_ if one["agent"] in OPENS])),
+                     "one commit": agrees(with_runs(single[kind])),
+                     "without the five largest": agrees([one for one in with_runs(all_) if one["repository"] not in largest])}
     return out
 
 
@@ -264,13 +286,17 @@ def main(argv):
     if not args.data:
         parser.error("name the data folder")
     records = lambda path: [json.loads(line) for line in Path(path).read_text(encoding="utf-8").splitlines() if line]
+    import pyarrow.parquet as pq  # only here: the self-test needs no pyarrow
     rows, whole = aidev.read_tables(args.data)
     tables = aidev.Tables(rows, whole)
+    commits = Counter(pq.read_table(Path(args.data) / "v3" / "pr_commits.parquet", columns=["pr_id"]).column(0).to_pylist())
     left_out = {one["pr_id"] for path in args.exclude for one in records(path)}
     mine = [pr for pr in tables.prs.values() if half(pr) == args.half and pr["id"] not in left_out]
     prs = [pr for pr in mine if not tables.capped(pr["id"])]
     earlier = json.loads(Path(args.curve).read_text(encoding="utf-8")) if args.curve else {}
-    out = {"half": args.half, "cut_records_left_out": len(mine) - len(prs), **report(prs, tables, {kind: earlier[kind]["curve"] for kind in ("merge", "take") if kind in earlier})}
+    curves = {kind: earlier[kind]["curve"] for kind in ("merge", "take") if kind in earlier}
+    out = {"half": args.half, "cut_records_left_out": len(mine) - len(prs), **report(prs, tables, curves)}
+    out["checks"] = checks(prs, tables, commits)
     if args.pool and args.reads:
         out["read"] = read_calls(records(args.pool), records(args.reads), tables)
     if args.figures:
@@ -285,7 +311,8 @@ def self_test():
     pr = lambda n, repo=1, agent="OpenAI_Codex", opened=1, closed=None, merged=False: {
         "id": n, "number": n, "title": "T", "body": "", "agent": agent, "user": "dev", "repo_id": repo, "created_at": stamp(opened), "closed_at": closed,
         "merged_at": closed if merged else None, "html_url": f"https://github.com/o/r/pull/{n}"}
-    review = lambda n, day, state, user="rev", clock="12:00:00": {"id": 100 * n + day, "pr_id": n, "user": user, "user_type": "User", "state": state, "submitted_at": stamp(day, clock), "body": ""}
+    review = lambda n, day, state, user="rev", clock="12:00:00": {
+        "id": 100 * n + day, "pr_id": n, "user": user, "user_type": "User", "state": state, "submitted_at": stamp(day, clock), "body": ""}
     event = lambda n, name, day, clock, actor="dev": {"pr_id": n, "event": name, "created_at": stamp(day, clock), "actor": actor}
     rows = {"pull_request": [pr(1, closed=stamp(2), merged=True), pr(2, closed=stamp(8), merged=True), pr(3, closed=stamp(2)), pr(4),
                              pr(5, closed=stamp(3), merged=True), pr(6, agent="Copilot", closed=stamp(4), merged=True)],
@@ -312,10 +339,15 @@ def self_test():
     assert bins[-30] == (0, 4.0) and bins[120] == (0, 60.0) and 180 not in bins
     assert [(row["kind"], row["asked"], round(row["hours"], 2)) for row in finishes(one[6], tables)] == [("delivered", False, 0.05), ("other", True, 69.67)]
     first = [row for row in around(one[6], tables) if row[0] == 0]
-    assert [row[2:] for row in first] == [(1, 5.0), (0, 5.0)] and [row[3] for row in around(one[6], tables) if row[0] == 25] == [5.0, 5.0]  # the thanks came 3 minutes after the first finish
+    assert [row[2:] for row in first] == [(1, 5.0), (0, 5.0)]  # the thanks came 3 minutes after the first finish
+    assert [row[3] for row in around(one[6], tables) if row[0] == 25] == [5.0, 5.0]
     assert [row[3] for row in around(one[6], tables) if row[0] == 30] == [15.0]  # the first finish's watch ends when the agent starts again
     assert [row[3] for row in around(one[6], tables) if row[0] == -20] == [5.0, 4.0]  # the second run was on for 20 minutes, the first minute left out
-    day = lambda n, ok, known=None: {"repository": 1, "agent": "Devin", "who": None, "at": when(stamp(n)), "outcome": AGREED if ok else "closed", "known": when(stamp(known or n, "11:00:00"))}
+    looked = checks(tables.prs.values(), tables, Counter({1: 1, 2: 3}))
+    assert looked["came"]["Copilot, after a person acted"]["within_1h"]["n"] == 1 and looked["came"]["Copilot, no one had acted"]["within_1h"]["n"] == 0
+    assert looked["take"]["the agent opened it"]["run of 0 or more"]["n"] == 1 and looked["take"]["one commit"]["run of 0 or more"]["n"] == 5
+    day = lambda n, ok, known=None: {"repository": 1, "agent": "Devin", "who": None, "at": when(stamp(n)), "outcome": AGREED if ok else "closed",
+                                     "known": when(stamp(known or n, "11:00:00"))}
     series = with_runs([day(1, True), day(2, True, 5), day(3, True), day(4, False), day(6, True), day(7, True)])
     assert [row["run"] for row in series] == [0, 1, 1, 2, 1, 2]  # the second's outcome, known on the 5th, counts from then on, after the 4th's
     assert series[-1]["last"] is None and with_runs([day(n, n != 3) for n in range(1, 13)])[-1]["last"] == 9

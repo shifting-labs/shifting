@@ -113,6 +113,8 @@ since what people did later is missing from them and would look like silence. Ea
   request as it stood, by how many of the repository's last decisions of the kind agreed in a row; what each rule for
   acting without asking would have done; and the curve `(a + run) / (a + b + run)`, fitted on the development half;
 - `read`: what people did after the finishes that the replayed read flagged, and after those it left quiet.
+- `checks`: added after the held-out half was read: later finishes by whether a person had acted since the finish before,
+  and the two decisions by who opened the pull request, with one commit only, and without the five repositories with the most.
 
 ## Replay
 
