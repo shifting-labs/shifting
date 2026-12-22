@@ -53,9 +53,12 @@ final class CompanionServer {
     let full: Int?
   }
 
-  /// The server chat runs on: the first one a paired Mac names, whether chat is on or not. It stays while the app is closed.
-  // ponytail: one server's chat; a choice once someone's Macs use two.
+  /// The server chat runs on: the first one a paired Mac names that has chat, whether chat is on or not. It stays while the app is
+  /// closed.
+  // ponytail: one server's chat; a choice once someone's Macs use two that have it.
   private(set) var chatServer: String?
+  /// The servers without chat, where anyone may sign up, as each said when this iPhone was last there.
+  @ObservationIgnored private var chatless: Set<String> = []
   @ObservationIgnored private var chat = false
   /// Where chat stands, with what its server said since the last time.
   @ObservationIgnored var onChat: ((HelperChat) -> Void)?
@@ -64,6 +67,16 @@ final class CompanionServer {
   func update(chat on: Bool) {
     chat = on
     placeChat()
+  }
+
+  private func pickChatServer() {
+    let named = addresses.keys.sorted()
+    let first = named.first { !chatless.contains($0) } ?? named.first
+    guard first != chatServer else { return }
+    chatServer = first
+    chatAccount = first.flatMap { links[$0] }?.currentAccount
+    // Another server's people and chats are none of this one's.
+    onChat?(HelperChat(state: .off))
   }
 
   private func placeChat() {
@@ -211,12 +224,7 @@ final class CompanionServer {
         publishPresence()
       }
     }
-    if chatServer != peers.keys.min() {
-      chatServer = peers.keys.min()
-      chatAccount = chatServer.flatMap { links[$0] }?.currentAccount
-      // Another server's people and chats are none of this one's.
-      onChat?(HelperChat(state: .off))
-    }
+    pickChatServer()
     let renewed = sealing.first?.createdAt != sealingCreatedAt
     sealingCreatedAt = sealing.first?.createdAt
     // A device asking to join shows it as the one comparing digits: the name this phone paired with, as the account's list has it.
@@ -343,8 +351,15 @@ final class CompanionServer {
     if connected[key] == true {
       tellFollows(Set(macServers.filter { $0.value == key }.keys))
     }
-    if key == chatServer, let account = links[key]?.currentAccount, account != chatAccount {
-      chatAccount = account
+    if let account = links[key]?.currentAccount {
+      if chatless.contains(key) != (account.mostDevices != nil) {
+        chatless.formSymmetricDifference([key])
+        pickChatServer()
+        placeChat()
+      }
+      if key == chatServer, account != chatAccount {
+        chatAccount = account
+      }
     }
     lookForAsking()
   }

@@ -13,6 +13,7 @@
  */
 import CryptoKit
 import Foundation
+import os
 @testable import Shifting
 import ShiftingRemote
 import ShiftingSync
@@ -244,6 +245,55 @@ struct CompanionServerTests {
     try await eventually { compares() }
     // Until its digits are in and its own person says they match, nothing to approve.
     #expect(companion.asking.first?.confirmed == false && companion.asking.first.map(companion.approve) == false)
+    companion.stop()
+  }
+
+  @Test func chatRunsOnAServerThatHasItWhateverAnotherMacsIsCalled() async throws {
+    let phone = DeviceIdentity()
+    let now = Int64(Date.now.timeIntervalSince1970 * 1000)
+    var addresses: [UUID: ServerAddress] = [:]
+    let grants = try ["cloud.example.com", "shifting.example.com"].map { host in
+      let mac = DeviceIdentity()
+      addresses[mac.id] = ServerAddress(macID: mac.id, host: host, pin: nil, issuedAt: now, expiresAt: now + 86_400_000)
+      return try PairingGrant(grantID: UUID(), claimID: UUID(), macID: mac.id, accountScope: String(repeating: "a", count: 64), macName: "Test Mac",
+                              macPublicKey: mac.publicIdentity.publicKey, phoneID: phone.id, phoneName: "Test iPhone",
+                              phonePublicKey: phone.publicIdentity.publicKey, issuedAt: now - 1000, expiresAt: now + 86_400_000, revision: 1, status: .active)
+    }
+    let made = OSAllocatedUnfairLock<[String: ScriptedServer]>(initialState: [:])
+    let companion = CompanionServer(socket: { url, _ in
+      let server = ScriptedServer()
+      made.withLock { $0[url.host() ?? ""] = server }
+      return server
+    })
+    func start() {
+      companion.start(addresses, grants: grants, phone: phone, sealing: [SealingKeyPair(key: .init(), createdAt: .now)])
+    }
+    // The server's current connection says hello back.
+    func welcome(_ host: String, features: [String]) throws -> ScriptedServer {
+      let server = try #require(made.withLock { $0[host] })
+      try server.deliver(.challenge(nonce: Data(repeating: 7, count: 32)))
+      try server.deliver(.welcome(protocolVersion: 1, features: features, run: UUID(), keys: [], peers: [], admin: false))
+      return server
+    }
+    companion.update(chat: true)
+    start()
+    #expect(companion.chatHost == "cloud.example.com")
+    try await eventually { made.withLock { $0.count } == 2 }
+
+    // One that says how many devices an account can have is open to anyone, so chat moves to the other.
+    let quiet = try #require(made.withLock { $0["shifting.example.com"] })
+    try welcome("cloud.example.com", features: []).deliver(.account(ServerAccount(email: "jane@example.com", admin: false, rootID: phone.id, waiting: [],
+                                                                                  devices: [], entries: [], removed: [], mostDevices: 10)))
+    try await eventually { companion.chatHost == "shifting.example.com" && made.withLock { $0["shifting.example.com"] } !== quiet }
+    let talks = try welcome("shifting.example.com", features: ["chat"])
+    let line = ChatAction.catchUp([]).line
+    try await eventually { companion.send(chat: line) }
+    try await eventually { talks.lines.contains(line) }
+
+    // It stays there when the app closes and opens again.
+    companion.stop()
+    start()
+    #expect(companion.chatHost == "shifting.example.com")
     companion.stop()
   }
 
