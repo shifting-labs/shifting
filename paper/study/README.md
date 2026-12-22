@@ -103,18 +103,24 @@ study/data/venv/bin/python study/people.py study/data/aidev --half held-out --cu
 ```
 
 These numbers need no labels and no model. A hash of each repository's id puts it in one of two halves. The analysis was
-written on the development half, without the pull requests the read is replayed on, and the held-out half is read with the
-analysis as it stands: what the paper reports. Pull requests whose record AIDev cut at 30 items of a kind are left out,
-since what people did later is missing from them and would look like silence. Each report holds:
+written on the development half, without the pull requests the read is replayed on; the paper reports the held-out half.
+Pull requests whose record AIDev cut at 30 items of a kind are left out, since what people did later is missing from them
+and would look like silence. Devin's stock notices, such as "Closing due to inactivity", end no work and are no finishes
+here, and services that post from an ordinary account are no people. Each report holds:
 
 - `came`: the share of finishes after which a person came within an hour, a day and a week, by agent and kind of finish;
 - `around`: people's acts per 100 minutes around the end of Copilot's runs, while it works and after it stops;
-- `merge` and `take`: how often people merged what one of them had approved, and how often they took the agent's pull
-  request as it stood, by how many of the repository's last decisions of the kind agreed in a row; what each rule for
-  acting without asking would have done; and the curve `(a + run) / (a + b + run)`, fitted on the development half;
-- `read`: what people did after the finishes that the replayed read flagged, and after those it left quiet.
-- `checks`: added after the held-out half was read: later finishes by whether a person had acted since the finish before,
-  and the two decisions by who opened the pull request, with one commit only, and without the five repositories with the most.
+- `took`: the share of Copilot's finishes that drew a person within an hour, by how long it had worked;
+- `signs`: how well what is known at one of Copilot's further finishes tells whether a person comes within an hour: the
+  words, by a naive Bayes model taught on the development half; how long it worked; and the streak, how the repository's
+  last finishes went;
+- `quiet`, `merge` and `take`: how often no person came within an hour of a finish, how often people merged what one of
+  them had approved, and how often they took the agent's pull request as it stood, by how many of the repository's last
+  decisions of the kind agreed in a row; what each rule for acting without asking would have done; and the curve
+  `(a + run) / (a + b + run)`, fitted on the development half;
+- `read`: what people did after the finishes that the replayed read flagged, and after those it left quiet;
+- `checks`: the same numbers by whether a person had acted since the finish before, by who opened the pull request, with
+  one commit only, and without the five repositories with the most decisions.
 
 ## Replay
 

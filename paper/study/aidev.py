@@ -25,6 +25,7 @@ timeline events that change its state.
 import argparse
 import json
 import random
+import re
 import sys
 import types
 from collections import Counter, defaultdict
@@ -40,6 +41,8 @@ AGENTS = ("OpenAI_Codex", "Copilot", "Devin", "Cursor", "Claude_Code")
 ACCOUNTS = {"Copilot": {"Copilot", "copilot-swe-agent[bot]"}, "Devin": {"devin-ai-integration[bot]", "Devin AI"}, "Claude_Code": {"claude[bot]"}}
 PUSHERS = {**ACCOUNTS, "Cursor": {"cursor[bot]"}}  # Cursor's account pushes the agent's work, but its comments are its code-review bot's
 DEVIN_INTRO = "### 🤖 Devin AI Engineer"  # the note Devin posts as it opens a pull request, part of the opening
+NOTICES = ("Closing due to inactivity", "Devin is currently unreachable", "Devin is archived and cannot be woken up")  # Devin's stock notices: no work ended
+SERVICE = re.compile(r"(bot|commenter|coveralls|claassistant)$", re.I)  # services that post from an account GitHub calls a user's
 STATE_EVENTS = ("ready_for_review", "convert_to_draft", "review_requested", "merged", "closed", "reopened", "head_ref_force_pushed",
                 "copilot_work_started", "copilot_work_finished", "copilot_work_finished_failure")
 CAP = 30  # v3 keeps at most this many comments, reviews, review comments, commits and timeline events of a pull request
@@ -98,9 +101,10 @@ class Tables:
         return any(len(self.by_pr[kind][pr_id]) >= CAP for kind in kinds) or len(self.review_comments[pr_id]) >= CAP
 
 
-def agent_events(pr, tables):
-    """The finishes on one pull request, in time order, each (time, kind)."""
+def agent_events(pr, tables, notices=True):
+    """The finishes on one pull request, in time order, each (time, kind). Without `notices`, Devin's stock ones are left out."""
     agent, accounts = pr["agent"], ACCOUNTS.get(pr["agent"], set())
+    skipped = (DEVIN_INTRO,) if notices else (DEVIN_INTRO, *NOTICES)
     opened = when(pr["created_at"])
     timeline = tables.by_pr["pr_timeline"][pr["id"]]
     if agent == "Copilot":
@@ -109,7 +113,7 @@ def agent_events(pr, tables):
     else:
         found = [(opened, "delivered")]
         found += [(when(row["created_at"]), "other") for row in tables.by_pr["pr_comments"][pr["id"]]
-                  if row["user"] in accounts and not (row["body"] or "").startswith(DEVIN_INTRO) and when(row["created_at"]) > opened]
+                  if row["user"] in accounts and not (row["body"] or "").startswith(skipped) and when(row["created_at"]) > opened]
         found += [(when(row["created_at"]), "other") for row in timeline
                   if row["event"] == "head_ref_force_pushed" and row["actor"] in PUSHERS.get(agent, set()) and row["created_at"] and when(row["created_at"]) > opened]
     merged = []
@@ -183,8 +187,8 @@ def state_at(pr, tables, at):
 
 
 def person(pr, login, kind=None):
-    """Whether an account is a person's: not a bot's, nor the pull request's agent's."""
-    return bool(login) and login not in ACCOUNTS.get(pr["agent"], set()) and not bot(login, kind)
+    """Whether an account is a person's: not a bot's, a service's nor the pull request's agent's."""
+    return bool(login) and login not in ACCOUNTS.get(pr["agent"], set()) and not bot(login, kind) and not SERVICE.search(login)
 
 
 def acts(pr, tables):
