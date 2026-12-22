@@ -29,6 +29,8 @@ const DOCS = tab('docs', 'https://docs.example.com/guides/release-checklist', 'R
 const CI = tab('ci', 'https://ci.example.com/job/nightly', 'Nightly build');
 const SSO = tab('sso', 'https://sso.example.com/login', 'Sign in · Example SSO');
 const QUOTE = 'Tag the release only after the nightly build passes.';
+/** What is selected on the page. */
+let selection = QUOTE;
 const PR = { kind: 'PULL' as const, workspaceId: 'w1', repo: 'owner/repo', number: 123, id: 'p1', connectionId: null, cloudId: null };
 
 function item(kind: AssistantItemDto['kind'], text: string, extra: Partial<AssistantItemDto> = {}): AssistantItemDto {
@@ -62,7 +64,7 @@ function mount({ front = DOCS, assistantOn = true, ready = true, summaries = [] 
     onInAppBrowserAsk: listener => { askRequested = listener; return () => { askRequested = () => {}; }; },
     onInAppBrowserAttach: () => () => {},
     onFindResult: () => () => {}, stopFindInPage: async () => {},
-    getPageSelection: async () => QUOTE,
+    getPageSelection: async () => selection,
     getRecentWebPages: async () => [],
     listBookmarks: async () => ({ items: [], lastFolder: null }),
     getModelSettings: async () => settings,
@@ -273,6 +275,129 @@ async function takesThePageAreaWhenNarrow() {
   }
 }
 
+const openAsk = async () => {
+  button('Ask about this page').click();
+  await until(() => column() !== null, 'Ask opens');
+  await settle();
+};
+const closeAsk = async () => {
+  button('Close Ask').click();
+  await until(() => column() === null, 'Ask closes');
+};
+const quoted = () => document.querySelector('.ask-quote')?.textContent ?? '';
+const chips = () => [...document.querySelectorAll('.ctx-chip')].map(chip => chip.textContent ?? '');
+const pickPage = async (title: string) => {
+  button('Add pages').click();
+  await until(() => document.querySelector('[role="option"]') !== null, 'Add pages lists the open pages');
+  [...document.querySelectorAll<HTMLButtonElement>('[role="option"]')].find(row => row.textContent?.includes(title))?.click();
+  await until(() => chips().some(chip => chip.includes(title)), `${title} is added`);
+};
+
+async function keepsAHalfWrittenQuestion() {
+  window.localStorage.setItem('shifting.browser.askIntroduced', '1');
+  selection = '';
+  let browser = mount();
+  try {
+    await openAsk();
+    button('Remove this page').click();
+    await pickPage('Nightly build');
+    changeInput(question(), 'Is the build');
+    await settle();
+    await closeAsk();
+    await openAsk();
+    assert(question().value === 'Is the build' && chips().length === 1 && chips()[0].includes('Nightly build'),
+      `Closing Ask keeps the words, the added page and what was left out: ${question().value} · ${chips().join()}`);
+    // Esc leaves the browser, which takes the whole page away.
+    press(question(), 'Escape');
+    assert(browser.actions.includes('back'), 'Esc leaves the browser');
+    browser.dispose();
+    browser = mount();
+    await openAsk();
+    assert(question().value === 'Is the build', 'Leaving the browser keeps the words too');
+    changeInput(question(), 'Is the build green?');
+    press(question(), 'Enter');
+    await until(() => browser.sent.length === 1 && question().value === '', 'The question goes');
+    await closeAsk();
+    await openAsk();
+    assert(question().value === '' && chips().length === 1 && chips()[0].includes('This page'), 'Once sent, Ask opens fresh');
+    changeInput(question(), 'Fix the release');
+    button('Start a task').click();
+    await closeAsk();
+    await openAsk();
+    assert(question().value === '', 'Words handed to a task do not come back');
+  }
+  finally { selection = QUOTE; browser.dispose(); }
+}
+
+async function quotesWhatIsSelectedNow() {
+  window.localStorage.setItem('shifting.browser.askIntroduced', '1');
+  const browser = mount();
+  const pointAtAsk = async () => {
+    column()?.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, relatedTarget: document.body }));
+    await settle();
+  };
+  try {
+    await openAsk();
+    await until(() => quoted().includes(QUOTE), 'The selection is quoted');
+    button('Remove the selected text').click();
+    await pointAtAsk();
+    assert(quoted() === '', 'Text taken off stays off while it is still selected');
+    selection = 'Announce it on Monday.';
+    await pointAtAsk();
+    assert(quoted() === selection, `Text selected while Ask is open is quoted: ${quoted()}`);
+    changeInput(question(), 'Why Monday?');
+    press(question(), 'Enter');
+    await until(() => browser.sent.length === 1, 'The question goes');
+    assert(browser.sent[0].ask?.quote === selection, 'It goes with the text selected last');
+    await until(() => question().value === '', 'The question clears');
+    await pointAtAsk();
+    assert(quoted() === '', 'Text already sent is not quoted again');
+    await closeAsk();
+    selection = '';
+    browser.render(CI);
+    await openAsk();
+    await settle();
+    assert(quoted() === '', 'Another page opens without the earlier page’s text');
+    await closeAsk();
+    // A right-click can select the link's own words.
+    selection = 'the checklist';
+    browser.ask({ tabId: CI.id, quote: '', link: 'https://docs.example.com/checklist' });
+    await until(() => quoted() === 'https://docs.example.com/checklist', 'Ask about this link quotes its address');
+    await pointAtAsk();
+    assert(quoted() === 'https://docs.example.com/checklist', 'What the right-click selected does not replace it');
+  }
+  finally { selection = QUOTE; browser.dispose(); }
+}
+
+async function sendsWithEnter() {
+  window.localStorage.setItem('shifting.browser.askIntroduced', '1');
+  const browser = mount();
+  const picker = () => document.querySelector('[role="dialog"][aria-label="Add pages"]');
+  try {
+    await openAsk();
+    changeInput(question(), 'Is it green?');
+    await pickPage('Nightly build');
+    press(question(), 'Enter');
+    await until(() => browser.sent.length === 1, 'Enter sends once the page is added');
+    assert(browser.sent[0].ask?.pages.length === 2 && picker() === null, 'The added page goes along and the picker closes');
+    await until(() => question().value === '', 'The question clears');
+    button('Remove Nightly build').click();
+    button('Add pages').click();
+    await until(() => picker() !== null, 'The picker opens');
+    press(question(), 'ArrowUp');
+    press(question(), 'ArrowDown');
+    await settle();
+    press(question(), 'Enter');
+    await until(() => chips().some(chip => chip.includes('Nightly build')), 'The arrows and Enter still add a page');
+    changeInput(question(), 'Summarize the comments by @alice');
+    await until(() => picker()?.textContent?.includes('No open page matches') === true, 'No page is called alice');
+    press(question(), 'Enter');
+    await until(() => browser.sent.length === 2, 'A question can end with a name');
+    assert(browser.sent[1].text === 'Summarize the comments by @alice', browser.sent[1].text);
+  }
+  finally { browser.dispose(); }
+}
+
 async function saysWhenItCannotAnswer() {
   window.localStorage.setItem('shifting.browser.askIntroduced', '1');
   const off = mount({ assistantOn: false });
@@ -321,6 +446,9 @@ export const run = () => runScenarios([
   ['A connected Jira page can include its ticket and open a task from the answered question', asksAboutJira],
   ['Leaving This page out sends the address; pages that can\'t be read say so', leavesThePageOut],
   ['Too narrow for both, Ask takes the page area until Back to page', takesThePageAreaWhenNarrow],
+  ['A half-written question outlives closing Ask or the browser, and ends once sent or handed to a task', keepsAHalfWrittenQuestion],
+  ['Ask quotes what is selected now, never what was taken off, sent or left on another page', quotesWhatIsSelectedNow],
+  ['Enter sends after adding a page and after a name, and never takes a page off', sendsWithEnter],
   ['With the Assistant off or no model, Ask says why', saysWhenItCannotAnswer],
   ['History lists conversations about pages, or all, and each page keeps its own', listsEarlierConversations],
 ]);

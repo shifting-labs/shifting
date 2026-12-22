@@ -1438,11 +1438,12 @@ read your signed-in pages.
 stays live and narrows. Ask about the page you are on: **This page** sends its
 address, title and text when you send the question. Remove that chip and only
 the address goes. Text you selected, or picked with **Ask about this** on the
-right-click menu, goes as a quote. Type **@** or choose **Add pages** to ask
-about up to five open pages at once. Sign-in pages are never read, and a PDF or
-a page that didn't load sends only its address; a very long page sends its first
-part. Answers come from the Assistant, in the same conversations as **⌘J**, and
-say what they read. Each page keeps its own conversation: Ask stays open as you
+right-click menu, goes as a quote. Closing Ask keeps a question you haven't
+sent. Type **@** or choose **Add pages** to ask about up to five open pages at
+once. Sign-in pages are never read, and a PDF or a page that didn't load sends
+only its address; a very long page sends its first part. Answers come from the
+Assistant, in the same conversations as **⌘J**, and say what they read. Each
+page keeps its own conversation: Ask stays open as you
 move to another page and shows that page's conversation instead. Under an
 answer, **Open owner/repo#123** opens a pull request it names, **Start a task
 with this** drafts a task, and **Copy** copies it. Because a page's words could
