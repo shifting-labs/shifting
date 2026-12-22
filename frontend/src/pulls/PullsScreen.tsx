@@ -16,7 +16,7 @@ import { PullRequestWorkspaceProvider, readPullRequestViewer, useHostingPresenta
 import { shortSha } from '@shifting/ui/displayText';
 import type { LucideIcon } from 'lucide-react';
 import { Bell, Check, CircleSlash, Ellipsis, Eye, GitPullRequest, Maximize2, MessageCircle, MessageSquareCheck, PanelRight, RefreshCw, UserRound, X } from 'lucide-react';
-import { useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react';
+import { startTransition, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { findConversationReview, followAgentReview } from '../agents/agentConversations';
 import type { ReviewCardFocus } from '../agents/InstructionCard';
 import TaskPaneDivider, { useTaskPane } from '../agents/TaskPaneDivider';
@@ -180,6 +180,23 @@ export function pullRequestSyncNotice(failure: unknown): string | null {
   return errorMessage(failure).includes('A pull request refresh is already in progress')
     ? 'Pull requests are already refreshing.'
     : null;
+}
+
+/** Holds the typed text itself: kept in the screen, every letter would redraw the list and the open pull request. */
+function PullListSearch({ inputRef, compact, clears, onQuery }: {
+  inputRef: RefObject<HTMLInputElement | null>;
+  compact: boolean;
+  /** Each new count empties the box. */
+  clears: number;
+  onQuery: (query: string) => void;
+}) {
+  const [text, setText] = useState('');
+  useEffect(() => setText(''), [clears]);
+  useEffect(() => {
+    const timeout = window.setTimeout(() => startTransition(() => onQuery(text.trim())), 250);
+    return () => window.clearTimeout(timeout);
+  }, [text, onQuery]);
+  return <PullSearchBar inputRef={inputRef} value={text} compact={compact} onChange={setText} />;
 }
 
 /** Toolbar width under which the search placeholder shortens. */
@@ -441,7 +458,7 @@ function PullsContent({
   const [monitorError, setMonitorError] = useState<string | null>(null);
   const [monitoringIds, setMonitoringIds] = useState<number[]>([]);
   const [toast, setToast] = useState<{ id: number; text: string } | null>(null);
-  const [search, setSearch] = useState('');
+  const [searchClears, setSearchClears] = useState(0);
   const [query, setQuery] = useState('');
   /** Ordinary searches filter loaded pages; a complete #number can look beyond them. */
   const exactNumber = exactPullNumber(query);
@@ -609,13 +626,8 @@ function PullsContent({
   }, [loadList, singlePullRequest, scopedWorkspaceId]);
 
   useEffect(() => {
-    const timeout = window.setTimeout(() => setQuery(search.trim()), 250);
-    return () => window.clearTimeout(timeout);
-  }, [search]);
-
-  useEffect(() => {
     if (singlePullRequest || loading || error !== null || scopedRepository === undefined || exactNumber === null
-      || search.trim() !== query || hasExactNumber) return;
+      || hasExactNumber) return;
     let cancelled = false;
     setNumberLookup({ repo: scopedRepository, number: exactNumber, loading: true, error: null });
     void bridge.lookupPullRequest(scopedRepository, exactNumber)
@@ -628,11 +640,11 @@ function PullsContent({
         if (!cancelled) setNumberLookup({ repo: scopedRepository, number: exactNumber, loading: false, error: errorMessage(failure) });
       });
     return () => { cancelled = true; };
-  }, [singlePullRequest, loading, error, scopedRepository, exactNumber, search, query, hasExactNumber, bridge]);
+  }, [singlePullRequest, loading, error, scopedRepository, exactNumber, hasExactNumber, bridge]);
 
   const selectTab = useCallback((next: PullTab) => {
     setTab(next);
-    setSearch('');
+    setSearchClears(count => count + 1);
     setQuery('');
   }, []);
 
@@ -1117,7 +1129,7 @@ function PullsContent({
             <PaneIcon />
           </Button>
         </header>
-        <PullSearchBar inputRef={searchInput} value={search} compact={compact} onChange={setSearch} />
+        <PullListSearch inputRef={searchInput} compact={compact} clears={searchClears} onQuery={setQuery} />
         <div className="pulls-list__rows" id={rowsId} role="tabpanel" aria-labelledby={`${rowsId}-${tab}`}>
           {loading && <div className="hp-loading">Loading…</div>}
           {!loading && syncError && (

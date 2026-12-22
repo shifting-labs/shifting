@@ -1088,6 +1088,7 @@ export async function runListSearch(): Promise<string> {
     detailFor(31215, 'Closed work', 'lukasz', 'closed'),
   ];
   let listReads = 0;
+  let numberReads = 0;
   const lookups: { repo: string; number: number; result: ReturnType<typeof Promise.withResolvers<PullRequestDto>> }[] = [];
   const originalBridge = window.bridge;
   const bridge = {
@@ -1097,8 +1098,11 @@ export async function runListSearch(): Promise<string> {
       following: 0, bio: null, location: null, company: null, email: null }),
     fetchPrs: async () => {
       listReads++;
-      return { pullRequests: page.map(detail => remotePullRequest(detail, 'bob')),
-        page: 0, pageSize: 50, totalPullRequests: page.length, openPullRequests: 2, hasMore: false };
+      return { pullRequests: page.map(detail => {
+        const row = remotePullRequest(detail, 'bob');
+        // The screen looks through every row's number each time it draws.
+        return Object.defineProperty(row, 'number', { enumerable: true, get: () => { numberReads++; return detail.number; } });
+      }), page: 0, pageSize: 50, totalPullRequests: page.length, openPullRequests: 2, hasMore: false };
     },
     onPullRequestsSynced: () => () => {},
     lookupPullRequest: (repo, number) => {
@@ -1165,7 +1169,15 @@ export async function runListSearch(): Promise<string> {
       await settle();
       assert(host.querySelector('.pulls-tab[aria-selected="true"]')?.textContent === label, `The displayed ${hint} must select ${label}`);
     }
+    await settle();
+    const drawn = numberReads;
+    changeInput(fixtureElement<HTMLInputElement>('.pulls-search input', host), 'r');
+    await settle();
+    assert(drawn > 0 && numberReads === drawn, 'Typing must not redraw the screen before the search runs');
+    debounce.tick(); await settle();
+    assert(numberReads > drawn, 'The search must redraw the screen once typing pauses');
     await pickTab('Review');
+    assert(fixtureElement<HTMLInputElement>('.pulls-search input', host).value === '', 'Selecting a filter must empty the search box');
     assert(titles().join('|') === 'Requested of bob', `Review must open on the requested pull request, not ${titles().join('|')}`);
     const reads = listReads;
 
