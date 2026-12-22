@@ -821,7 +821,7 @@
 .markdown-body [src$="#gh-dark-mode-only"] { display: none; }
 .markdown-body hr { height: 1px; margin: var(--space-5) 0; border: 0; background: var(--border); }
 .md-details { margin: var(--space-3) 0; }
-.md-details > summary { color: var(--foreground); cursor: pointer; font-weight: 500; }
+.md-details > summary { color: var(--foreground); cursor: pointer; }
 .md-details > .markdown-body { padding: var(--card-pad-y) 0 0 var(--space-4); }
 /* Slate's callout: a full border and a tint with its leading icon, never a bar down one side. */
 .md-alert { margin: var(--space-3-5) 0; border: 1px solid color-mix(in oklab, var(--info) 35%, transparent); border-radius: var(--radius-lg); background: var(--info-subtle); padding: var(--card-pad-y) var(--space-3-5); }
