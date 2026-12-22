@@ -16,6 +16,7 @@ package io.github.shiftinglabs.shifting.remote.server;
 import com.google.common.cache.Cache;
 import com.google.common.cache.CacheBuilder;
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import com.google.common.collect.Iterators;
 import com.google.common.net.HostAndPort;
@@ -28,6 +29,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestParam;
 
 import java.security.MessageDigest;
@@ -35,16 +37,20 @@ import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.util.Base64;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
+import static com.google.common.collect.ImmutableMap.toImmutableMap;
 import static java.nio.charset.StandardCharsets.US_ASCII;
 import static java.util.Objects.requireNonNull;
 
 /**
  * Signing in on the server's own page, while sign-up is open. Shifting opens {@code /sign-in} with its key's hash; the person picks
- * their Google account; Google's answer comes back to {@code /sign-in/google}, and the page hands Shifting a code for that key in
- * a {@code shifting://join} link, as an invite's. With it, Shifting makes the person's account, or asks to join it.
+ * Google or GitHub, and their account there; the answer comes back to {@code /sign-in/google} or {@code /sign-in/github}, and the
+ * page hands Shifting a code for that key in a {@code shifting://join} link, as an invite's. With it, Shifting makes the person's
+ * account, or asks to join it.
  */
 @Controller
 public class SignInController
@@ -55,25 +61,29 @@ public class SignInController
 
     private final RemoteServerProperties properties;
     private final Devices devices;
-    private final GoogleSignIn google;
+    /** Those this server is registered with, by their name in addresses. */
+    private final ImmutableMap<String, SignInProvider> providers;
     private final Limits limits;
     private final SecureRandom random = new SecureRandom();
-    /** Sign-ins while the person picks their Google account, by their state: each comes back once, within 10 minutes. */
+    /** Sign-ins while the person picks their account, by their state: each comes back once, within 10 minutes. */
     private final Cache<String, Started> started = CacheBuilder.newBuilder().expireAfterWrite(Duration.ofMinutes(10)).maximumSize(10_000).build();
 
-    public SignInController(RemoteServerProperties properties, Devices devices, GoogleSignIn google, Limits limits)
+    public SignInController(RemoteServerProperties properties, Devices devices, GoogleSignIn google, GitHubSignIn github, Limits limits)
     {
         this.properties = requireNonNull(properties, "properties is null");
         this.devices = requireNonNull(devices, "devices is null");
-        this.google = requireNonNull(google, "google is null");
+        providers = Stream.of(google, github).filter(SignInProvider::isSetUp)
+                .collect(toImmutableMap(provider -> provider.name().toLowerCase(Locale.ROOT), provider -> provider));
         this.limits = requireNonNull(limits, "limits is null");
     }
 
-    /** A sign-in under way: the hash of the key it's for, and its PKCE verifier. */
-    private record Started(String keyHash, String verifier) {}
+    /** A sign-in under way: whom it's with, the hash of the key it's for, and its PKCE verifier. */
+    private record Started(String with, String keyHash, String verifier) {}
 
+    /** Where a person picks whom to sign in with, and, once they have, the way there. */
     @GetMapping("/sign-in")
-    public ResponseEntity<String> start(@RequestParam(name = "key", defaultValue = "") String keyHash, HttpServletRequest request)
+    public ResponseEntity<String> start(@RequestParam(name = "key", defaultValue = "") String keyHash, @RequestParam(name = "with", defaultValue = "") String with,
+            HttpServletRequest request)
     {
         if (!properties.anyoneMaySignUp()) {
             return ResponseEntity.notFound().build();
@@ -81,34 +91,41 @@ public class SignInController
         if (!KEY_HASH.matcher(keyHash).matches()) {
             return page(HttpStatus.BAD_REQUEST, SignInPage.ended());
         }
+        Optional<SignInProvider> provider = Optional.ofNullable(providers.get(with));
+        if (provider.isEmpty()) {
+            return page(HttpStatus.OK, SignInPage.choose(properties.host(), keyHash, providers));
+        }
         if (!limits.maySignIn(address(request))) {
             return page(HttpStatus.TOO_MANY_REQUESTS, SignInPage.tooMany());
         }
         String state = randomText();
         String verifier = randomText();
-        started.put(state, new Started(keyHash, verifier));
-        return ResponseEntity.status(HttpStatus.FOUND).location(google.page(state, sha256(verifier), returnAddress())).build();
+        started.put(state, new Started(with, keyHash, verifier));
+        return ResponseEntity.status(HttpStatus.FOUND).location(provider.get().page(state, sha256(verifier), returnAddress(with))).build();
     }
 
-    @GetMapping("/sign-in/google")
-    public ResponseEntity<String> google(@RequestParam("state") Optional<String> state, @RequestParam("code") Optional<String> code)
+    /** Where Google or GitHub sends the person back. */
+    @GetMapping("/sign-in/{with}")
+    public ResponseEntity<String> back(@PathVariable("with") String with, @RequestParam("state") Optional<String> state, @RequestParam("code") Optional<String> code)
     {
-        if (!properties.anyoneMaySignUp()) {
+        Optional<SignInProvider> provider = Optional.ofNullable(providers.get(with));
+        if (!properties.anyoneMaySignUp() || provider.isEmpty()) {
             return ResponseEntity.notFound().build();
         }
-        Optional<Started> signIn = state.map(started::getIfPresent);
+        // A state comes back once, and only from where it was sent, so one provider's answer never passes for the other's.
+        Optional<Started> signIn = state.map(started::getIfPresent).filter(found -> found.with().equals(with));
         state.ifPresent(started::invalidate);
         if (signIn.isEmpty()) {
             return page(HttpStatus.BAD_REQUEST, SignInPage.ended());
         }
         String again = "/sign-in?key=" + signIn.get().keyHash();
-        // Google comes back without a code when the person cancels.
+        // It comes back without a code when the person cancels.
         if (code.isEmpty()) {
             return page(HttpStatus.OK, SignInPage.cancelled(again));
         }
-        Optional<String> email = google.email(code.get(), signIn.get().verifier(), returnAddress());
+        Optional<String> email = provider.get().email(code.get(), signIn.get().verifier(), returnAddress(with));
         if (email.isEmpty()) {
-            return page(HttpStatus.BAD_GATEWAY, SignInPage.unconfirmed(again));
+            return page(HttpStatus.BAD_GATEWAY, SignInPage.unconfirmed(provider.get(), again));
         }
         return switch (devices.signIn(email.get(), signIn.get().keyHash())) {
             case Code(String made) -> page(HttpStatus.OK, SignInPage.signedIn(email.get(), "shifting://join?server=" + properties.host() + "&invite=" + made));
@@ -126,11 +143,11 @@ public class SignInController
         return Limits.forwarded(ImmutableList.copyOf(Iterators.forEnumeration(request.getHeaders("X-Forwarded-For"))));
     }
 
-    /** Where Google sends the person back: this server's own address, over HTTPS unless it's this computer's. */
-    private String returnAddress()
+    /** Where a provider sends the person back: this server's own address, over HTTPS unless it's this computer's. */
+    private String returnAddress(String with)
     {
         boolean loopback = LOOPBACK.contains(HostAndPort.fromString(properties.host()).getHost());
-        return (loopback ? "http://" : "https://") + properties.host() + "/sign-in/google";
+        return (loopback ? "http://" : "https://") + properties.host() + "/sign-in/" + with;
     }
 
     private static ResponseEntity<String> page(HttpStatus status, SignInPage page)

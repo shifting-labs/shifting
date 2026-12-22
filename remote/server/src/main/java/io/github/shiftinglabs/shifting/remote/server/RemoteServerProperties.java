@@ -26,8 +26,8 @@ import static java.util.Objects.requireNonNull;
 /**
  * How the server runs: the name devices sign into their hellos, the admin's email, whether it sits behind its proxy, how long
  * a new connection has to say hello, how often it pings, how long a silent connection lasts, Apple's push key, if this server
- * holds it, and who may make an account: the people admins invite, or anyone who signs in with Google, up to a number of
- * accounts, whose devices may each send so many messages and megabytes a minute.
+ * holds it, and who may make an account: the people admins invite, or anyone who signs in with Google or GitHub, up to a number
+ * of accounts, whose devices may each send so many messages and megabytes a minute.
  */
 @ConfigurationProperties("shifting.server")
 public record RemoteServerProperties(
@@ -45,7 +45,9 @@ public record RemoteServerProperties(
         @DefaultValue("3000") int messagesPerMinute,
         @DefaultValue("120") int megabytesPerMinute,
         @DefaultValue("") String googleClientId,
-        @DefaultValue("") String googleClientSecret)
+        @DefaultValue("") String googleClientSecret,
+        @DefaultValue("") String githubClientId,
+        @DefaultValue("") String githubClientSecret)
 {
     public enum Signup
     {
@@ -71,8 +73,10 @@ public record RemoteServerProperties(
         checkArgument(maxAccounts > 0, "SHIFTING_SERVER_MAX_ACCOUNTS must be positive");
         checkArgument(messagesPerMinute > 0, "SHIFTING_SERVER_MESSAGES_PER_MINUTE must be positive");
         checkArgument(megabytesPerMinute > 0, "SHIFTING_SERVER_MEGABYTES_PER_MINUTE must be positive");
-        checkArgument(signup == Signup.INVITE || !googleClientId.isBlank() && !googleClientSecret.isBlank(),
-                "Open sign-up signs people in with Google: set SHIFTING_GOOGLE_CLIENT_ID and SHIFTING_GOOGLE_CLIENT_SECRET");
+        checkArgument(googleClientId.isBlank() == googleClientSecret.isBlank(), "Set both of SHIFTING_GOOGLE_CLIENT_ID and SHIFTING_GOOGLE_CLIENT_SECRET, or neither");
+        checkArgument(githubClientId.isBlank() == githubClientSecret.isBlank(), "Set both of SHIFTING_GITHUB_CLIENT_ID and SHIFTING_GITHUB_CLIENT_SECRET, or neither");
+        checkArgument(signup == Signup.INVITE || !googleClientId.isBlank() || !githubClientId.isBlank(),
+                "Open sign-up signs people in with Google or GitHub: set the client ID and secret of one of them, or of both");
     }
 
     /** Anyone may sign up, so people here don't know each other, and each has limits. */

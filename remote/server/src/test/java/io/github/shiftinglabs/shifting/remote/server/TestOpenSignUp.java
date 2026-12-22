@@ -98,12 +98,13 @@ import static org.assertj.core.api.Assertions.assertThat;
         "shifting.server.max-accounts=2",
         "shifting.server.messages-per-minute=" + TestOpenSignUp.MESSAGES,
         "shifting.server.megabytes-per-minute=1",
-        "shifting.server.google-client-id=" + TestOpenSignUp.CLIENT,
+        "shifting.server.google-client-id=google-client",
         "shifting.server.google-client-secret=secret",
+        "shifting.server.github-client-id=github-client",
+        "shifting.server.github-client-secret=secret",
         "shifting.server.tick=100"})
 class TestOpenSignUp
 {
-    static final String CLIENT = "test-client.apps.googleusercontent.com";
     static final int MESSAGES = 40;
     private static final String JANE = "jane@example.com";
     private static final String SAM = "sam@example.com";
@@ -166,6 +167,21 @@ class TestOpenSignUp
     @TestConfiguration
     static class StandIns
     {
+        /** GitHub, where a person picks the same email as at Google. */
+        @Bean
+        @Primary
+        GitHubSignIn standInGitHub(RemoteServerProperties properties, StandInGoogle google)
+        {
+            return new GitHubSignIn(properties)
+            {
+                @Override
+                public Optional<String> email(String code, String verifier, String returnAddress)
+                {
+                    return google.email(code, verifier, returnAddress);
+                }
+            };
+        }
+
         @Bean
         @Primary
         TestClock testClock()
@@ -229,8 +245,9 @@ class TestOpenSignUp
         TestDevice first = new TestDevice();
         first.connect(port).join(signIn(first, JANE), TestServerSocket.HOST);
 
+        // The same email is the same person, whoever they sign in with.
         TestDevice second = new TestDevice();
-        String code = signIn(second, "JANE@example.com");
+        String code = signIn(second, "github", "JANE@example.com");
         Invitation invitation = (Invitation) new TestDevice().connect(port).check(code);
         assertThat(invitation.nextDevice()).isTrue();
         TestDevice early = second.twin().connect(port);
@@ -494,7 +511,7 @@ class TestOpenSignUp
         clock.advance(Duration.ofMinutes(1));
         new TestDevice().connect(port, "2001:db8:1:2::1");
 
-        String page = "/sign-in?key=" + Devices.keyHash(mac.keys.getPublic().getEncoded());
+        String page = page(mac) + "&with=google";
         for (int index = 0; index < Limits.SIGN_INS_AN_HOUR; index++) {
             assertThat(get(page, "10.0.0.1, 203.0.113.7").statusCode()).isEqualTo(302);
         }
@@ -502,6 +519,8 @@ class TestOpenSignUp
         assertThat(refused.statusCode()).isEqualTo(429);
         assertThat(refused.body()).contains("Too many sign-ins from your network");
         assertThat(get(page, "203.0.113.8").statusCode()).isEqualTo(302);
+        // Looking at the page starts nothing, so it isn't counted.
+        assertThat(get(page(mac), "10.0.0.2, 203.0.113.7").statusCode()).isEqualTo(200);
     }
 
     @Test
@@ -602,7 +621,7 @@ class TestOpenSignUp
         impostor.send(new Hello(impostor.hello(TestServerSocket.HOST)));
         assertThat(impostor.closeCode()).isEqualTo(4401);
         google.picked.set(JANE);
-        assertThat(callBack(start(new TestDevice())).body()).contains("This account is blocked").doesNotContain("shifting://");
+        assertThat(callBack(start(new TestDevice(), "google")).body()).contains("This account is blocked").doesNotContain("shifting://");
         assertThat(run(0, "people")).contains(JANE + "  suspended");
 
         assertThat(run(0, "unsuspend", JANE)).startsWith("Unsuspended");
@@ -624,7 +643,7 @@ class TestOpenSignUp
         jane.connect(port).join(signIn(jane, JANE), TestServerSocket.HOST);
 
         google.picked.set("sam@example.com");
-        HttpResponse<String> full = callBack(start(new TestDevice()));
+        HttpResponse<String> full = callBack(start(new TestDevice(), "google"));
         assertThat(full.statusCode()).isEqualTo(200);
         assertThat(full.body()).contains("Sign-up is full for now").doesNotContain("shifting://");
 
@@ -668,21 +687,29 @@ class TestOpenSignUp
         }
 
         TestDevice mac = new TestDevice();
-        String again = "href=\"/sign-in?key=" + Devices.keyHash(mac.keys.getPublic().getEncoded()) + "\">Try again</a>";
-        Map<String, String> cancelled = start(mac);
+        HttpResponse<String> choice = get(page(mac));
+        assertThat(choice.statusCode()).isEqualTo(200);
+        assertThat(choice.body()).contains("<title>Sign in to test.example</title>", "New here? Either one makes your account.").doesNotContain("class=\"tile");
+        assertThat(get(page(mac) + "&with=elsewhere").body()).isEqualTo(choice.body());
+        assertThat(get("/sign-in/elsewhere?state=unknown&code=4/0Ab").statusCode()).isEqualTo(404);
+
+        String again = "href=\"" + page(mac) + "\">Try again</a>";
+        Map<String, String> cancelled = start(mac, "google");
         HttpResponse<String> back = get("/sign-in/google?state=" + cancelled.get("state") + "&error=access_denied");
         assertThat(back.body()).contains("You’re not signed in", again);
-        // Each sign-in comes back once.
+        // Each sign-in comes back once, and only from where it was sent.
         assertThat(get("/sign-in/google?state=" + cancelled.get("state") + "&code=4/0Ab").statusCode()).isEqualTo(400);
+        assertThat(get("/sign-in/github?state=" + start(mac, "google").get("state") + "&code=4/0Ab").statusCode()).isEqualTo(400);
 
-        // Google vouched for no email.
-        HttpResponse<String> unconfirmed = callBack(start(mac));
+        // Nobody vouched for an email.
+        HttpResponse<String> unconfirmed = callBack(start(mac, "google"));
         assertThat(unconfirmed.statusCode()).isEqualTo(502);
-        assertThat(unconfirmed.body()).contains("Google didn’t confirm your email", again);
+        assertThat(unconfirmed.body()).contains("Google didn’t confirm your email", "choose another Google account", again);
+        assertThat(callBack(start(mac, "github")).body()).contains("GitHub didn’t confirm your email", "primary email is verified on GitHub", again);
 
         // An email can hold what HTML can't.
         google.picked.set("jane&o'hara@example.com");
-        assertThat(callBack(start(mac)).body()).contains("As jane&amp;o&#39;hara@example.com. Shifting opens by itself").doesNotContain("jane&o'hara");
+        assertThat(callBack(start(mac, "google")).body()).contains("As jane&amp;o&#39;hara@example.com. Shifting opens by itself").doesNotContain("jane&o'hara");
     }
 
     /** Moves the clock to the next minute or hour, so a test's counts all land in one. */
@@ -755,12 +782,18 @@ class TestOpenSignUp
                 column -> column.getValue() instanceof byte[] bytes ? Base64.getEncoder().encodeToString(bytes) : column.getValue()));
     }
 
-    /** Signs in through the page as the Google account with this email, for this device's key: the code the page hands Shifting. */
     private String signIn(TestDevice device, String email)
             throws Exception
     {
+        return signIn(device, "google", email);
+    }
+
+    /** Signs in through the page with the account there that has this email, for this device's key: the code the page hands Shifting. */
+    private String signIn(TestDevice device, String with, String email)
+            throws Exception
+    {
         google.picked.set(email);
-        HttpResponse<String> back = callBack(start(device));
+        HttpResponse<String> back = callBack(start(device, with));
         assertThat(back.statusCode()).isEqualTo(200);
         assertThat(back.headers().firstValue("Cache-Control")).hasValue("no-store");
         Matcher link = LINK.matcher(back.body());
@@ -768,35 +801,42 @@ class TestOpenSignUp
         return link.group(1);
     }
 
-    /** Opens the sign-in page for this device's key, which sends the browser to Google: what it asks Google for. */
-    private Map<String, String> start(TestDevice device)
+    /** The page to sign in on for this device's key. */
+    private static String page(TestDevice device)
+    {
+        return "/sign-in?key=" + Devices.keyHash(device.keys.getPublic().getEncoded());
+    }
+
+    /** Opens the page and picks whom to sign in with, which sends the browser there: what it asks them for. */
+    private Map<String, String> start(TestDevice device, String with)
             throws Exception
     {
-        HttpResponse<String> started = get("/sign-in?key=" + Devices.keyHash(device.keys.getPublic().getEncoded()));
+        assertThat(get(page(device)).body()).contains("href=\"" + page(device) + "&amp;with=" + with + "\"");
+        HttpResponse<String> started = get(page(device) + "&with=" + with);
         assertThat(started.statusCode()).isEqualTo(302);
-        URI google = URI.create(started.headers().firstValue("Location").orElseThrow());
-        assertThat(google.getHost()).isEqualTo("accounts.google.com");
-        Map<String, String> query = Arrays.stream(google.getRawQuery().split("&"))
+        String there = started.headers().firstValue("Location").orElseThrow();
+        assertThat(there).startsWith(with.equals("google") ? "https://accounts.google.com/o/oauth2/v2/auth?" : "https://github.com/login/oauth/authorize?");
+        Map<String, String> query = Arrays.stream(URI.create(there).getRawQuery().split("&"))
                 .map(field -> field.split("=", 2))
                 .collect(toImmutableMap(field -> field[0], field -> URLDecoder.decode(field[1], UTF_8)));
         assertThat(query).containsAllEntriesOf(ImmutableMap.of(
-                "client_id", CLIENT,
-                "redirect_uri", "https://test.example/sign-in/google",
+                "client_id", with + "-client",
+                "redirect_uri", "https://test.example/sign-in/" + with,
                 "response_type", "code",
-                "scope", "openid email",
+                "scope", with.equals("google") ? "openid email" : "user:email",
                 "code_challenge_method", "S256"));
         return query;
     }
 
-    /** Google sends the browser back with a code; the verifier the server gives Google must hash to the challenge it sent. */
+    /** The browser comes back with a code; the verifier the server gives with it must hash to the challenge it sent. */
     private HttpResponse<String> callBack(Map<String, String> asked)
             throws Exception
     {
-        HttpResponse<String> back = get("/sign-in/google?state=" + asked.get("state") + "&code=4/0Ab");
+        HttpResponse<String> back = get(URI.create(asked.get("redirect_uri")).getPath() + "?state=" + asked.get("state") + "&code=4/0Ab");
         String verifier = google.verifiers.getLast();
         assertThat(Base64.getUrlEncoder().withoutPadding().encodeToString(MessageDigest.getInstance("SHA-256").digest(verifier.getBytes(US_ASCII))))
                 .isEqualTo(asked.get("code_challenge"));
-        assertThat(google.returnAddresses.getLast()).isEqualTo("https://test.example/sign-in/google");
+        assertThat(google.returnAddresses.getLast()).isEqualTo(asked.get("redirect_uri"));
         return back;
     }
 
