@@ -29,7 +29,22 @@ class TestAgentStreamRegistry
     {
         AgentStreamRegistry streams = new AgentStreamRegistry();
         streams.start();
-        AtomicBoolean cancelled = new AtomicBoolean();
+        AtomicBoolean open = open(streams);
+        assertThat(open).isTrue();
+
+        streams.stop();
+
+        assertThat(open).isFalse();
+        assertThat(streams.getPhase()).isGreaterThan(WebServerGracefulShutdownLifecycle.SMART_LIFECYCLE_PHASE);
+
+        // A screen reconnecting while the server still answers would otherwise hold the shutdown again.
+        assertThat(open(streams)).isFalse();
+    }
+
+    private static AtomicBoolean open(AgentStreamRegistry streams)
+            throws Exception
+    {
+        AtomicBoolean open = new AtomicBoolean(true);
         streams.open(subscriber -> subscriber.onSubscribe(new Flow.Subscription()
         {
             @Override
@@ -38,13 +53,9 @@ class TestAgentStreamRegistry
             @Override
             public void cancel()
             {
-                cancelled.set(true);
+                open.set(false);
             }
         }));
-
-        streams.stop();
-
-        assertThat(cancelled).isTrue();
-        assertThat(streams.getPhase()).isGreaterThan(WebServerGracefulShutdownLifecycle.SMART_LIFECYCLE_PHASE);
+        return open;
     }
 }

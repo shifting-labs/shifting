@@ -49,6 +49,10 @@ public final class AgentStreamRegistry
         events.subscribe(subscriber);
         streams.add(subscriber);
         emitter.onCompletion(() -> streams.remove(subscriber));
+        if (!running) {
+            // A reconnect that arrives while the backend stops comes after stop() ended the open streams.
+            subscriber.close();
+        }
         return emitter;
     }
 
