@@ -28,7 +28,6 @@ import io.github.shiftinglabs.shifting.agent.spi.AgentLaneId;
 import io.github.shiftinglabs.shifting.agent.spi.BridgeResolver;
 import io.github.shiftinglabs.shifting.agent.spi.TaskJiraBridge;
 import io.github.shiftinglabs.shifting.agent.spi.TaskPublicationBridge.Prepared;
-import io.github.shiftinglabs.shifting.app.agent.runtime.ReviewFixTurns;
 import io.github.shiftinglabs.shifting.app.jira.JiraContextReader;
 import io.github.shiftinglabs.shifting.app.jira.JiraTicketReference;
 import io.github.shiftinglabs.shifting.core.domain.JiraIssueSource;
@@ -87,10 +86,7 @@ public class TaskJiraBridgeResolver
     {
         TaskId id = TaskId.valueOf(taskId);
         return publications.getObject().offered(id).filter(task -> task.workspaceId().isPresent())
-                .flatMap(task -> turns.findActive(id)
-                        .filter(turn -> turn.developmentOrigin().isEmpty() && turn.cancellationRequestedAt().isEmpty()
-                                && !ReviewFixTurns.isFixTurn(turn) && !turn.idempotencyKey().startsWith(AgentTurn.ASSISTANT_CONTINUATION_PREFIX))
-                        .flatMap(turn -> bridge(task, turn)));
+                .flatMap(task -> turns.findActive(id).filter(TaskTurnWords::attended).flatMap(turn -> bridge(task, turn)));
     }
 
     private Optional<TaskJiraBridge> bridge(AgentTask selected, AgentTurn activeTurn)

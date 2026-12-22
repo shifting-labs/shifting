@@ -74,12 +74,17 @@ public class TaskTurnWords
         if (words.filter(said -> UserWords.names(said, action)).isEmpty()) {
             return Optional.empty();
         }
-        Optional<AgentTurn> turn = turns.findActive(taskId).filter(active -> active.id().equals(turnId) && active.cancellationRequestedAt().isEmpty());
-        if (turn.isEmpty() || turn.orElseThrow().developmentOrigin().isPresent() || ReviewFixTurns.isFixTurn(turn.orElseThrow())
-                || turn.orElseThrow().idempotencyKey().startsWith(AgentTurn.ASSISTANT_CONTINUATION_PREFIX) || wrapsItem(taskId, turnId)) {
+        if (turns.findActive(taskId).filter(active -> active.id().equals(turnId) && attended(active)).isEmpty() || wrapsItem(taskId, turnId)) {
             return Optional.empty();
         }
         return words.filter(said -> messages(taskId, turnId).anyMatch(message -> request.test(message) && UserWords.unsaid(message, said).isEmpty()));
+    }
+
+    /** Whether the user started this turn, not Shifting for them, and has not stopped it. */
+    static boolean attended(AgentTurn turn)
+    {
+        return turn.developmentOrigin().isEmpty() && turn.cancellationRequestedAt().isEmpty() && !ReviewFixTurns.isFixTurn(turn)
+                && !turn.idempotencyKey().startsWith(AgentTurn.ASSISTANT_CONTINUATION_PREFIX);
     }
 
     /** Whether the text is part of a message the user sent in that turn, as a reply they dictated is. */
