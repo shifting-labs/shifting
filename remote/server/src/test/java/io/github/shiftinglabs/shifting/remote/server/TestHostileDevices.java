@@ -359,7 +359,7 @@ class TestHostileDevices
         jane.send(new Chat(send(conversation, "Too much")));
         sam.send(new Chat(send(conversation, "Slow down")));
         assertThat(jane.talk(ChatFrame.Messages.class, page -> page.messages().getLast().text().equals("Slow down"))).isNotNull();
-        clock.advance(Duration.ofMinutes(1));
+        aMinutePasses(jane, sam);
         jane.send(new Chat(send(conversation, "Better")));
         assertThat(sam.talk(ChatFrame.Messages.class, page -> !page.messages().getLast().from().login().equals("sam-example")).messages().getLast().text()).isEqualTo("Better");
 
@@ -370,7 +370,7 @@ class TestHostileDevices
         limits.toldInChat(janes, Limits.CHAT_TOLD_A_MINUTE);
         assertThat(limits.mayChat(janes, lookup, 100)).isFalse();
         assertThat(limits.mayChat(janes, new ChatFrame.Read(conversation, 1), 100)).isTrue();
-        clock.advance(Duration.ofMinutes(1));
+        aMinutePasses(jane, sam);
         assertThat(limits.mayChat(janes, lookup, 100)).isTrue();
         // Nor does anyone's phone ring for everything one person writes, and it does for the others.
         assertThat(limits.mayRing(janes, account(1003))).isFalse();
@@ -652,6 +652,18 @@ class TestHostileDevices
         mac.send(mac.member(phone, clock.millis()));
         await(() -> devices.admitted(phone.id).isPresent());
         return phone;
+    }
+
+    /** A minute and a bit, in steps that each device answers a ping in: the server cuts off whoever says nothing for a minute. */
+    private void aMinutePasses(TestDevice... connected)
+            throws InterruptedException
+    {
+        for (int index = 0; index < 3; index++) {
+            clock.advance(Duration.ofSeconds(26));
+            for (TestDevice device : connected) {
+                device.pinged();
+            }
+        }
     }
 
     private static void await(BooleanSupplier done)
