@@ -1311,6 +1311,13 @@ server; the task's agent starts the connector itself, so every agent can use it.
 composer of the workspace used last with the email or event named and that
 server picked.
 
+An attended development task can also send an email without that server picked,
+from any signed-in account. Only the root agent gets this one tool, which reads
+no mail. The backend checks the sender and addresses, then shows the sender,
+recipients, subject and full text for a one-time approval that neither the
+user's words nor the Assistant can stand in for. After approval it checks the
+task, turn and account again and sends exactly what was shown.
+
 Home's Slack cards come from Slack pages. A Slack page is Slack's own web app,
 signed in as the user, so Shifting registers no Slack app. Main follows
 each page's own live stream through Electron's debugger, network events only,

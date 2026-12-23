@@ -295,7 +295,9 @@ images off; attachments wait in a private temporary folder.
 Each signed-in account is also listed in **Settings → MCP servers** as
 **Google Workspace · email**, running the same connector as that account, so a
 task can use Gmail, Calendar, Docs, Drive, Sheets, Slides and Chat when the user
-picks it. **Ask about this** opens the task composer with that server picked.
+picks it. **Ask about this** opens the task composer with that server picked. A
+development task can send an email without it, through `send_email`, after the
+user allows the exact message.
 
 The connector at the pinned revision returns no profile photos or calendar
 colours, sends no notice to guests when an event is changed or deleted, and

@@ -45,6 +45,7 @@ import io.github.shiftinglabs.shifting.agent.spi.RelatedWorkspaceBridge;
 import io.github.shiftinglabs.shifting.agent.spi.ReviewBridge;
 import io.github.shiftinglabs.shifting.agent.spi.ReviewThreadReply;
 import io.github.shiftinglabs.shifting.agent.spi.TaskJiraBridge;
+import io.github.shiftinglabs.shifting.agent.spi.TaskMailBridge;
 import io.github.shiftinglabs.shifting.agent.spi.TaskPublicationBridge;
 import io.github.shiftinglabs.shifting.agent.spi.TaskPublicationBridge.IssueRequest;
 import io.github.shiftinglabs.shifting.agent.spi.TaskPublicationBridge.PullRequestRequest;
@@ -72,6 +73,7 @@ import java.util.stream.Stream;
 
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.base.Preconditions.checkState;
+import static com.google.common.collect.ImmutableList.toImmutableList;
 import static io.github.shiftinglabs.shifting.agent.spi.ProviderApprovalRequest.Decision.ALLOW_ONCE;
 import static io.github.shiftinglabs.shifting.agent.spi.ProviderApprovalRequest.Decision.DENY;
 import static io.github.shiftinglabs.shifting.core.domain.Failures.message;
@@ -230,6 +232,13 @@ public final class TaskToolCatalog
     private static final ImmutableMap<String, Object> JIRA_BODY = ImmutableMap.of("type", "string", "minLength", 1, "maxLength", TaskJiraBridge.MAXIMUM_COMMENT);
     private static final String JIRA_COMMENT_SCHEMA = json(ToolSchemas.object(ImmutableMap.of("body", JIRA_BODY), "body"));
     private static final String NAMED_JIRA_COMMENT_SCHEMA = json(ToolSchemas.object(ImmutableMap.of("ticket", JIRA_TICKET, "body", JIRA_BODY), "ticket", "body"));
+    private static final ImmutableMap<String, Object> MAIL_ADDRESS = ImmutableMap.of("type", "string", "minLength", 3, "maxLength", TaskMailBridge.MAXIMUM_ADDRESS);
+    private static final String MAIL_SCHEMA = json(ToolSchemas.object(ImmutableMap.of(
+            "from", MAIL_ADDRESS,
+            "to", ImmutableMap.of("type", "array", "minItems", 1, "maxItems", TaskMailBridge.MAXIMUM_RECIPIENTS, "items", MAIL_ADDRESS),
+            "cc", ImmutableMap.of("type", "array", "maxItems", TaskMailBridge.MAXIMUM_RECIPIENTS, "items", MAIL_ADDRESS),
+            "subject", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", TaskMailBridge.MAXIMUM_SUBJECT),
+            "body", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", TaskMailBridge.MAXIMUM_BODY)), "to", "subject", "body"));
     private static final String THREADS_DESCRIPTION = "Without threads, list the open review threads on this task's pull request; with threads, reply to, resolve, "
             + "or both, up to " + TaskPublicationBridge.MAXIMUM_THREADS + " of them by commentId as the user. "
             + "List them before you reply: the list ends with how to word a reply, and a long one is refused. "
@@ -331,6 +340,7 @@ public final class TaskToolCatalog
     private final BridgeResolver<RelatedWorkspaceBridge> relatedWork;
     private final BridgeResolver<TaskPullRequestReplacementBridge> pullRequestReplacements;
     private final BridgeResolver<TaskJiraBridge> taskJira;
+    private final BridgeResolver<TaskMailBridge> taskMail;
     private final BridgeResolver<TaskPublicationBridge> taskPublications;
     private final BridgeResolver<TaskPullRequestEditBridge> pullRequestEdits;
     private final BridgeResolver<DevelopmentResultBridge> developments;
@@ -343,7 +353,8 @@ public final class TaskToolCatalog
             BridgeResolver<WorkItemBridge> workItems,
             BridgeResolver<PullRequestCiBridge> pullRequestChecks, CiMemoryReader ciMemory, BridgeResolver<LocalReviewBridge> localReviews, BridgeResolver<MemoryBridge> memories,
             BridgeResolver<RelatedWorkspaceBridge> relatedWork, BridgeResolver<TaskPullRequestReplacementBridge> pullRequestReplacements,
-            BridgeResolver<TaskJiraBridge> taskJira, BridgeResolver<TaskPublicationBridge> taskPublications, BridgeResolver<TaskPullRequestEditBridge> pullRequestEdits,
+            BridgeResolver<TaskJiraBridge> taskJira, BridgeResolver<TaskMailBridge> taskMail, BridgeResolver<TaskPublicationBridge> taskPublications,
+            BridgeResolver<TaskPullRequestEditBridge> pullRequestEdits,
             BridgeResolver<DevelopmentResultBridge> developments, DraftPullRequestPublisher draftPullRequests, Function<AgentTask, List<McpServer>> mcpServers)
     {
         this.reviews = requireNonNull(reviews, "reviews is null");
@@ -358,6 +369,7 @@ public final class TaskToolCatalog
         this.relatedWork = requireNonNull(relatedWork, "relatedWork is null");
         this.pullRequestReplacements = requireNonNull(pullRequestReplacements, "pullRequestReplacements is null");
         this.taskJira = requireNonNull(taskJira, "taskJira is null");
+        this.taskMail = requireNonNull(taskMail, "taskMail is null");
         this.taskPublications = requireNonNull(taskPublications, "taskPublications is null");
         this.pullRequestEdits = requireNonNull(pullRequestEdits, "pullRequestEdits is null");
         this.developments = requireNonNull(developments, "developments is null");
@@ -495,6 +507,10 @@ public final class TaskToolCatalog
                 tools.add(jiraCommentTool(bridge, approvals));
                 instructions.add(TaskJiraBridge.STATUS_INSTRUCTION);
                 instructions.add(TaskJiraBridge.COMMENT_INSTRUCTION);
+            });
+            taskMail.resolve(taskId).ifPresent(bridge -> {
+                tools.add(mailTool(bridge, approvals));
+                instructions.add(TaskMailBridge.INSTRUCTION);
             });
             pullRequestReplacements.resolve(taskId).ifPresent(bridge -> {
                 tools.add(replacementTool(bridge, approvals));
@@ -916,6 +932,28 @@ public final class TaskToolCatalog
             return authorized(jiraTicket(bridge, input).comment().apply(body), approvals, "Comment on Jira ticket", TaskJiraBridge.COMMENT,
                     "The Jira comment is too long to approve", 64 * 1024, "Approval expired. Nothing was posted.", "Not approved. Nothing was posted.");
         });
+    }
+
+    private static Tool mailTool(TaskMailBridge bridge, AgentApprovalHandler approvals)
+    {
+        return Tool.withSchema(TaskMailBridge.SEND, "Send a plain-text email from the user's connected Google account after Allow once", MAIL_SCHEMA, arguments -> {
+            JsonNode input = object(arguments);
+            checkArgument(Stream.of("to", "subject", "body").allMatch(input::has)
+                    && Streams.stream(input.fieldNames()).allMatch(ImmutableSet.of("from", "to", "cc", "subject", "body")::contains),
+                    "Give to, subject and body, and optionally from and cc");
+            TaskMailBridge.Mail mail = new TaskMailBridge.Mail(input.has("from") ? Optional.of(text(input, "from", TaskMailBridge.MAXIMUM_ADDRESS)) : Optional.empty(),
+                    addresses(input.get("to")), input.has("cc") ? addresses(input.get("cc")) : ImmutableList.of(),
+                    text(input, "subject", TaskMailBridge.MAXIMUM_SUBJECT), text(input, "body", TaskMailBridge.MAXIMUM_BODY));
+            return authorized(bridge.prepare().apply(mail), approvals, "Send email", TaskMailBridge.SEND, "The email is too long to approve", 64 * 1024,
+                    "Approval expired. Nothing was sent.", "Not approved. Nothing was sent.");
+        });
+    }
+
+    private static List<String> addresses(JsonNode addresses)
+    {
+        checkArgument(addresses.isArray() && addresses.size() <= TaskMailBridge.MAXIMUM_RECIPIENTS && Streams.stream(addresses).allMatch(JsonNode::isTextual),
+                "List at most %s email addresses", TaskMailBridge.MAXIMUM_RECIPIENTS);
+        return Streams.stream(addresses).map(JsonNode::textValue).collect(toImmutableList());
     }
 
     // Root-only, like every write Shifting makes for the user: a child reports to the root instead.

@@ -60,6 +60,7 @@ import io.github.shiftinglabs.shifting.agent.spi.PullRequestLookupBridge;
 import io.github.shiftinglabs.shifting.agent.spi.RelatedWorkspaceBridge;
 import io.github.shiftinglabs.shifting.agent.spi.ReviewBridge;
 import io.github.shiftinglabs.shifting.agent.spi.TaskJiraBridge;
+import io.github.shiftinglabs.shifting.agent.spi.TaskMailBridge;
 import io.github.shiftinglabs.shifting.agent.spi.TaskPublicationBridge;
 import io.github.shiftinglabs.shifting.agent.spi.TaskPullRequestEditBridge;
 import io.github.shiftinglabs.shifting.agent.spi.TaskPullRequestReplacementBridge;
@@ -274,6 +275,7 @@ public class AgentConfiguration
             BridgeResolver<RelatedWorkspaceBridge> relatedWork,
             BridgeResolver<TaskPullRequestReplacementBridge> pullRequestReplacements,
             BridgeResolver<TaskJiraBridge> taskJira,
+            BridgeResolver<TaskMailBridge> taskMail,
             BridgeResolver<TaskPublicationBridge> taskPublications,
             BridgeResolver<TaskPullRequestEditBridge> pullRequestEdits,
             BridgeResolver<DevelopmentResultBridge> developmentResults,
@@ -312,6 +314,7 @@ public class AgentConfiguration
                         .relatedWork(relatedWork)
                         .pullRequestReplacements(pullRequestReplacements)
                         .taskJira(taskJira)
+                        .taskMail(taskMail)
                         .taskPublications(taskPublications)
                         .pullRequestEdits(pullRequestEdits)
                         .developments(developmentResults)
