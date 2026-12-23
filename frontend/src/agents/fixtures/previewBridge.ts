@@ -210,6 +210,7 @@ export function createPreviewBridge(
     },
     // Not recorded: the creation screen polls this on a timer, which would make command logs timing-dependent.
     getAgentTaskStartup: async () => ({ phase: null }),
+    stopAgentTaskStart: async () => false,
     updateAgentTaskDefaults: async (taskId, id, expectedVersion, defaults) => {
       record('updateAgentTaskDefaults', taskId, id, expectedVersion, defaults);
       if (expectedVersion !== previewVersion) {

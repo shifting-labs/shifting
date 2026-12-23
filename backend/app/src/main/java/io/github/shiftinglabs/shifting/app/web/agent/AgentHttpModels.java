@@ -209,4 +209,7 @@ public final class AgentHttpModels
 
     /** The creation step an in-flight create request is in, or empty once that request has returned. */
     public record StartupProgressResponse(Optional<String> phase) {}
+
+    /** Whether the agent already had the message when the start was stopped, so its task stays. */
+    public record StartupStopResponse(boolean sent) {}
 }

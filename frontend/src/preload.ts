@@ -722,6 +722,7 @@ const bridge: Bridge = {
   createAgentTask: invoke('agent:tasks:create'),
   getAgentTask: invoke('agent:tasks:get'),
   getAgentTaskStartup: invoke('agent:tasks:startup'),
+  stopAgentTaskStart: invoke('agent:tasks:startup:stop'),
   updateAgentTaskDefaults: invoke('agent:task:defaults'),
   listAgentTaskPullRequests: invoke('agent:task:pull-requests'),
   listAgentTaskChanges: invoke('agent:tasks:changes'),

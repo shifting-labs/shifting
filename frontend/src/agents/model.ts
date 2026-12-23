@@ -56,6 +56,7 @@ export type AgentBridgePort = Pick<Bridge,
   | 'fetchWorkspaceIssue'
   | 'getAgentTask'
   | 'getAgentTaskStartup'
+  | 'stopAgentTaskStart'
   | 'readAgentHistory'
   | 'readAgentPendingApprovals'
   | 'startAgentTurn'

@@ -57,6 +57,13 @@ it('shows a new task first message and startup progress while creation is still 
   expect(result).toContain('before creation responds, then open the accepted task once');
 }, deadline(30_000));
 
+it('stops a first message that is still starting without sending it again in Chromium', async () => {
+  const result = await fixture.run<string>({
+    body: "const results = await window.webContents.executeJavaScript('ComposerPerformanceTests.firstMessageStop()');",
+  });
+  expect(result).toContain('never sends them again by itself');
+}, deadline(30_000));
+
 it('shows submission failures without waiting for reconciliation and safely retries lost responses in Chromium', async () => {
   const results = await fixture.run<ScenarioResult[]>({
     body: "const results = await window.webContents.executeJavaScript('ComposerPerformanceTests.sendFailures()');",

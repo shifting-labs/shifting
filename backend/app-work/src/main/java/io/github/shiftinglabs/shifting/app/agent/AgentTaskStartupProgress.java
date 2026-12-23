@@ -18,6 +18,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 import static java.util.Objects.requireNonNull;
@@ -50,6 +51,8 @@ public final class AgentTaskStartupProgress
     }
 
     private final Map<TaskId, Phase> phases = new ConcurrentHashMap<>();
+    /** A stop can arrive before the request it is for, so its mark waits here; one that comes too late stays, and matches no later start. */
+    private final Set<TaskId> stopped = ConcurrentHashMap.newKeySet();
 
     public void record(TaskId taskId, Phase phase)
     {
@@ -61,8 +64,28 @@ public final class AgentTaskStartupProgress
         return Optional.ofNullable(phases.get(requireNonNull(taskId, "taskId is null")));
     }
 
+    /** Marks a start its user no longer wants; the start ends itself at its next check. */
+    public void stop(TaskId taskId)
+    {
+        stopped.add(requireNonNull(taskId, "taskId is null"));
+    }
+
+    public boolean isStopped(TaskId taskId)
+    {
+        return stopped.contains(requireNonNull(taskId, "taskId is null"));
+    }
+
+    public void checkNotStopped(TaskId taskId)
+    {
+        if (isStopped(taskId)) {
+            throw new AgentTaskStartStoppedException();
+        }
+    }
+
     public void clear(TaskId taskId)
     {
-        phases.remove(requireNonNull(taskId, "taskId is null"));
+        requireNonNull(taskId, "taskId is null");
+        phases.remove(taskId);
+        stopped.remove(taskId);
     }
 }

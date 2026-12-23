@@ -52,6 +52,7 @@ import io.github.shiftinglabs.shifting.agent.spi.AgentLaneId;
 import io.github.shiftinglabs.shifting.agent.spi.AgentPermissionPolicy;
 import io.github.shiftinglabs.shifting.agent.spi.AgentProviderStatus;
 import io.github.shiftinglabs.shifting.app.agenda.ItemTaskStarter;
+import io.github.shiftinglabs.shifting.app.agent.AgentTaskStartStoppedException;
 import io.github.shiftinglabs.shifting.app.agent.AgentTaskStartupProgress;
 import io.github.shiftinglabs.shifting.app.agent.InteractiveAgentTaskStarter;
 import io.github.shiftinglabs.shifting.app.agent.InteractiveTaskNaming;
@@ -113,6 +114,7 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.io.IOException;
 import java.nio.file.Files;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -124,6 +126,7 @@ import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static com.google.common.collect.ImmutableMap.toImmutableMap;
 import static com.google.common.collect.ImmutableSet.toImmutableSet;
+import static com.google.common.util.concurrent.Uninterruptibles.sleepUninterruptibly;
 import static io.github.shiftinglabs.shifting.app.utils.ContextText.ellipsize;
 import static io.github.shiftinglabs.shifting.core.domain.Checks.checkText;
 import static java.util.Comparator.comparing;
@@ -336,7 +339,14 @@ public class AgentController
                 request.workItemId(),
                 uploads,
                 files);
-        AgentTask task = request.itemSettings().map(item -> itemStarter.startConfigured(start, item)).orElseGet(() -> taskStarter.start(start));
+        AgentTask task;
+        try {
+            task = request.itemSettings().map(item -> itemStarter.startConfigured(start, item)).orElseGet(() -> taskStarter.start(start));
+        }
+        catch (AgentTaskStartStoppedException stopped) {
+            deleteStopped(taskId);
+            throw stopped;
+        }
         InteractiveAgentHttpContract.TaskResponse response = taskResponse(task);
         sendTiming.debug("send-timing phase=task.request.end epochMs={} taskId={} turnId=-", System.currentTimeMillis(), taskId);
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
@@ -376,6 +386,41 @@ public class AgentController
     public AgentHttpModels.StartupProgressResponse taskStartup(@PathVariable String taskId)
     {
         return new AgentHttpModels.StartupProgressResponse(startupProgress.current(TaskId.valueOf(taskId)).map(Enum::name));
+    }
+
+    /** Stops a task that is still starting. Nothing of it stays unless the agent already has its message; then that turn is stopped. */
+    @PostMapping("/tasks/{taskId}/startup/stop")
+    public AgentHttpModels.StartupStopResponse stopTaskStartup(@PathVariable String taskId, @RequestHeader("Idempotency-Key") String idempotencyKey)
+    {
+        TaskId id = TaskId.valueOf(taskId);
+        boolean sent = taskStarter.stop(id, checkText(idempotencyKey, "Idempotency-Key"));
+        // The stopped request removes what it saved. Until then, sending again for the same issue would open that task.
+        for (int attempt = 0; !sent && attempt < 50 && taskService.find(id).isPresent(); attempt++) {
+            sleepUninterruptibly(Duration.ofMillis(100));
+        }
+        return new AgentHttpModels.StartupStopResponse(sent);
+    }
+
+    /**
+     * Removes what a stopped start had saved. Development automation settles the cancelled turn on its own thread, which can move the
+     * task between two steps of the removal, so a refused removal is tried again. The user is back at the composer by now: a task that
+     * still cannot be removed stays in the list.
+     */
+    private void deleteStopped(TaskId taskId)
+    {
+        for (int attempt = 1; ; attempt++) {
+            try {
+                taskService.find(taskId).ifPresent(this::delete);
+                return;
+            }
+            catch (RuntimeException failure) {
+                if (attempt == 20 || !(failure instanceof AgentConflictException)) {
+                    log.warn("Could not remove task {} after its start was stopped", taskId, failure);
+                    return;
+                }
+            }
+            sleepUninterruptibly(Duration.ofMillis(100));
+        }
     }
 
     @GetMapping("/tasks/{taskId}")
@@ -444,6 +489,13 @@ public class AgentController
         catch (AgentTaskNotFoundException alreadyGone) {
             return ResponseEntity.noContent().build();
         }
+        delete(task);
+        return ResponseEntity.noContent().build();
+    }
+
+    private void delete(AgentTask task)
+    {
+        TaskId id = task.id();
         String correlationId = UUID.randomUUID().toString();
         log.info("Deleting task {} with branch {} (correlation {})", id, task.taskWorktree().map(TaskWorktree::generatedBranch).orElse("none"), correlationId);
         if (task.developmentContinuationUnfinished()) {
@@ -454,7 +506,6 @@ public class AgentController
             completionService.delete(id);
         });
         log.info("Deleted task {} (correlation {})", id, correlationId);
-        return ResponseEntity.noContent().build();
     }
 
     /**

@@ -3643,6 +3643,8 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   getAgentTask: (taskId: string, workspaceId: string) => Promise<AgentTaskDto>;
   /** Polled while createAgentTask is in flight; the task may not exist yet, so it takes no workspace. */
   getAgentTaskStartup: (taskId: string) => Promise<AgentTaskStartupDto>;
+  /** Stops a task that is still starting; true when the agent already has its message, so the task stays with that turn stopped. */
+  stopAgentTaskStart: (taskId: string, idempotencyKey: string) => Promise<boolean>;
   /** Version-checked, so a stale screen cannot overwrite a change it never saw. */
   updateAgentTaskDefaults: (
     taskId: string,

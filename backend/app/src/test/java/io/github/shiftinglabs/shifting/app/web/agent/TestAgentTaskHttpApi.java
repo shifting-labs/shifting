@@ -21,6 +21,7 @@ import com.google.common.collect.ImmutableSet;
 import io.github.shiftinglabs.codej.McpServer;
 import io.github.shiftinglabs.shifting.agent.core.AgentTask;
 import io.github.shiftinglabs.shifting.agent.core.AgentTaskDefaults;
+import io.github.shiftinglabs.shifting.agent.core.AgentTurn;
 import io.github.shiftinglabs.shifting.agent.core.CreateAgentTaskCommand;
 import io.github.shiftinglabs.shifting.agent.core.RepositoryIdentity;
 import io.github.shiftinglabs.shifting.agent.core.StartAgentTurnCommand;
@@ -30,6 +31,7 @@ import io.github.shiftinglabs.shifting.agent.core.TaskWorktree;
 import io.github.shiftinglabs.shifting.agent.spi.AgentLaneId;
 import io.github.shiftinglabs.shifting.agent.spi.AgentPermissionPolicy;
 import io.github.shiftinglabs.shifting.agent.spi.DevelopmentResultReport;
+import io.github.shiftinglabs.shifting.app.agent.RepositorySignIn;
 import io.github.shiftinglabs.shifting.app.workitem.GoalReferenceReader;
 import io.github.shiftinglabs.shifting.app.workspace.WorkspaceCodeSyncResult;
 import io.github.shiftinglabs.shifting.app.workspace.WorkspaceHostingRead;
@@ -52,6 +54,7 @@ import io.github.shiftinglabs.shifting.core.hosting.HostingServer;
 import io.github.shiftinglabs.shifting.integration.jira.JiraDtos;
 import io.github.shiftinglabs.shifting.integration.jira.JiraIssue;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
@@ -67,10 +70,16 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.StreamSupport;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -79,6 +88,9 @@ import static org.mockito.Mockito.when;
 class TestAgentTaskHttpApi
         extends AbstractTestAgentHttpApi
 {
+    @Autowired
+    private RepositorySignIn signIn;
+
     @Test
     void aSelectedMcpServerReachesTheAgentAndLeavesTheNextTurnWhenDeselected()
             throws Exception
@@ -305,6 +317,107 @@ class TestAgentTaskHttpApi
 
         assertThat(get("/agent/tasks/" + taskId + "/startup").getBody().required("phase").isNull()).isTrue();
         assertThat(get("/agent/tasks/" + UUID.randomUUID() + "/startup").getBody().required("phase").isNull()).isTrue();
+    }
+
+    @Test
+    void stoppingDuringTheFetchAnswersAtOnceAndNeverMakesTheTask()
+            throws Exception
+    {
+        CountDownLatch fetching = new CountDownLatch(1);
+        CountDownLatch fetched = new CountDownLatch(1);
+        when(provisioning.synchronizeCode(workspaceId)).thenAnswer(ignored -> {
+            fetching.countDown();
+            fetched.await(30, TimeUnit.SECONDS);
+            return new WorkspaceCodeSyncResult(true, ImmutableSet.of());
+        });
+        Map<String, Object> request = createTaskBody("codex");
+        CompletableFuture<ResponseEntity<JsonNode>> start = createInBackground(request);
+        assertThat(fetching.await(30, TimeUnit.SECONDS)).isTrue();
+
+        assertThat(stopStart(request).required("sent").asBoolean()).isFalse();
+        assertThat(start).as("the fetch still runs").isNotDone();
+        fetched.countDown();
+        assertStoppedWithNothingLeft(request, start.get(30, TimeUnit.SECONDS));
+
+        // The same words start again as a new task.
+        when(provisioning.synchronizeCode(workspaceId)).thenReturn(new WorkspaceCodeSyncResult(true, ImmutableSet.of()));
+        assertThat(post("/agent/tasks", createTaskBody("codex"), null).getStatusCode()).isEqualTo(HttpStatus.CREATED);
+    }
+
+    @Test
+    void aStopThatOvertakesItsStartStillEndsIt()
+            throws Exception
+    {
+        Map<String, Object> request = createTaskBody("codex");
+        assertThat(stopStart(request).required("sent").asBoolean()).isFalse();
+        assertStoppedWithNothingLeft(request, post("/agent/tasks", request, null));
+        verify(provisioning, never()).synchronizeCode(workspaceId);
+    }
+
+    @Test
+    void stoppingWhileTheRepositoryWaitsForItsSignInRemovesTheSavedTask()
+            throws Exception
+    {
+        signIn.save(workspaceId, "sleep 60", 12);
+        Map<String, Object> request = createTaskBody("codex");
+        CompletableFuture<ResponseEntity<JsonNode>> start = createInBackground(request);
+        await().atMost(30, TimeUnit.SECONDS)
+                .until(() -> get("/agent/tasks/" + request.get("taskId") + "/startup").getBody().required("phase").asText().equals("SIGN_IN"));
+        Path worktree = tasks.get(TaskId.valueOf(request.get("taskId").toString())).worktree();
+        assertThat(worktree).isDirectory();
+
+        assertThat(stopStart(request).required("sent").asBoolean()).isFalse();
+        // The same issue can be started again as soon as Stop answers, so the saved task is gone by then.
+        assertThat(tasks.find(TaskId.valueOf(request.get("taskId").toString()))).isEmpty();
+        assertStoppedWithNothingLeft(request, start.get(30, TimeUnit.SECONDS));
+        assertThat(worktree).doesNotExist();
+    }
+
+    @Test
+    void stoppingOnceTheAgentHasTheMessageStopsThatTurnAndKeepsTheTask()
+            throws Exception
+    {
+        driver.holdNextTurn();
+        Map<String, Object> request = createTaskBody("codex");
+        assertThat(post("/agent/tasks", request, null).getStatusCode()).isEqualTo(HttpStatus.CREATED);
+
+        assertThat(stopStart(request).required("sent").asBoolean()).isTrue();
+        TaskId taskId = TaskId.valueOf(request.get("taskId").toString());
+        AgentTurn first = turns.findTurnByIdempotencyKey(taskId, request.get("idempotencyKey").toString()).orElseThrow();
+        assertThat(first.cancellationRequestedAt()).isPresent();
+        awaitCondition(() -> turns.get(first.id()).state().terminal());
+        assertThat(get("/agent/tasks/" + taskId + "?workspaceId=" + workspaceId).getStatusCode()).isEqualTo(HttpStatus.OK);
+    }
+
+    private CompletableFuture<ResponseEntity<JsonNode>> createInBackground(Map<String, Object> request)
+    {
+        return CompletableFuture.supplyAsync(() -> {
+            try {
+                return post("/agent/tasks", request, null);
+            }
+            catch (Exception e) {
+                throw new CompletionException(e);
+            }
+            // Its own thread: from the shared pool, this test's thread could pick the request up itself while it waits for another answer.
+        }, Thread::startVirtualThread);
+    }
+
+    private JsonNode stopStart(Map<String, Object> request)
+            throws Exception
+    {
+        ResponseEntity<JsonNode> response = post("/agent/tasks/" + request.get("taskId") + "/startup/stop", ImmutableMap.of(), request.get("idempotencyKey").toString());
+        assertThat(response.getStatusCode()).as("stop response: %s", response.getBody()).isEqualTo(HttpStatus.OK);
+        return response.getBody();
+    }
+
+    private void assertStoppedWithNothingLeft(Map<String, Object> request, ResponseEntity<JsonNode> response)
+            throws Exception
+    {
+        assertThat(response.getStatusCode()).as("create response: %s", response.getBody()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(response.getBody().path("message").asText()).isEqualTo("The task was stopped before it started");
+        assertThat(get("/agent/tasks/" + request.get("taskId") + "?workspaceId=" + workspaceId).getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
+        Process branches = new ProcessBuilder("git", "-C", repository.toString(), "for-each-ref", "--format=%(refname:short)", "refs/heads/").start();
+        assertThat(new String(branches.getInputStream().readAllBytes(), UTF_8).lines()).containsExactly("main");
     }
 
     @Test

@@ -1819,7 +1819,9 @@ contribution is your work, not only the agent's.
 While a task starts, one line under your message names the step it is on and how
 long it has taken. Click the line to see every step. You can already type:
 **Run next** lines up a message for after the first turn, and words you have not
-sent move to the task when it opens. If the start fails, the page says why;
+sent move to the task when it opens. **Stop** ends the start and gives your words
+back; nothing of the task stays. If the agent already has your message, the task
+opens with that turn stopped. If the start fails, the page says why;
 **Try again** sends the same message, and **Edit message** takes you back to it.
 
 While a task works, **Steer** adds guidance to the turn, **Run next** lines up
@@ -2479,8 +2481,9 @@ GitLab activity comes from your watched GitLab projects.
    before sending leaves the ticket unassigned. **Refresh tickets** updates
    the workspace's saved tickets. A failed refresh keeps them visible.
 
-Starting development moves a **To Do** ticket to **In Progress**. If Jira requires
-fields or a workflow choice, change its status first and retry. After the task
+Starting development moves a **To Do** ticket to **In Progress**; stopping the
+start doesn't move it back. If Jira requires fields or a workflow choice, change
+its status first and retry. After the task
 publishes its PR, Shifting posts a link on Jira and says the work is still
 in progress and waiting for review. In **Start task**, you can turn this off or
 request a separate comment when the PR merges or closes. Repeated pushes do not add

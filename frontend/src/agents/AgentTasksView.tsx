@@ -256,6 +256,9 @@ export function useAgentTaskCreation({ workspaceId, repository, initialLaunch, b
   const [autoStarting, setAutoStarting] = useState(autoStart);
   const busy = operation !== null;
   const busyRef = useRef(false);
+  /** The request in flight, and whether the user stopped it. */
+  const sending = useRef<{ taskId: string; idempotencyKey: string; stopped: boolean } | null>(null);
+  const [stopping, setStopping] = useState(false);
   const imagesRef = useRef<DraftImage[]>([]);
   const mountedRef = useRef(true);
   const creationScope = useRef(0);
@@ -274,6 +277,8 @@ export function useAgentTaskCreation({ workspaceId, repository, initialLaunch, b
     setOperation(null);
     setStartup(null);
     setTrouble(null);
+    setStopping(false);
+    sending.current = null;
     typed.current = { input: NO_EARLY_INPUT };
     setEarly(NO_EARLY_INPUT);
     setMcpServerIds([]);
@@ -473,6 +478,36 @@ export function useAgentTaskCreation({ workspaceId, repository, initialLaunch, b
     }
   }, [addInput, bridge, imagesAccepted]);
 
+  /** Back to the composer with the words as they were; whatever the stopped request still answers no longer matters here. */
+  const leaveStart = useCallback(() => {
+    if (sending.current !== null) submissions.settled(sending.current.taskId);
+    sending.current = null;
+    creationScope.current += 1;
+    busyRef.current = false;
+    setOperation(null);
+    setAutoStarting(false);
+    setTrouble(null);
+    setStopping(false);
+    returnEarly();
+  }, [returnEarly, submissions]);
+  const stop = useCallback(async () => {
+    const request = sending.current;
+    // A decided start that has not sent anything yet has nothing to stop but itself.
+    if (request === null) { leaveStart(); return; }
+    request.stopped = true;
+    setStopping(true);
+    try {
+      // Once the agent has the message the task stays, and opens when its request answers.
+      if (!await bridge().stopAgentTaskStart(request.taskId, request.idempotencyKey) && sending.current === request) leaveStart();
+    }
+    catch (failure) {
+      if (sending.current !== request) return;
+      request.stopped = false;
+      setStopping(false);
+      setTrouble({ label: 'Still starting', note: `It could not be stopped: ${errorMessage(failure)}`, over: false });
+    }
+  }, [bridge, leaveStart]);
+
   const create = useCallback(async () => {
     if (busyRef.current || selection === null || automation === null || blocker !== null || draft.trim() === '') return;
     const message = withAbout(about, draft.trim());
@@ -497,6 +532,8 @@ export function useAgentTaskCreation({ workspaceId, repository, initialLaunch, b
       connectionId: sourceJira.connectionId, cloudId: sourceJira.cloudId, issueId: sourceJira.id,
       key: sourceJira.key, title: sourceJira.title, body: sourceJira.body, updatedAt: sourceJira.updatedAt, ...(replaces === undefined ? {} : { replaces }),
     }, workItemId, itemLaunch?.itemSettings, itemLaunch?.browserNotes);
+    const flight = { taskId: request.taskId, idempotencyKey: request.idempotencyKey, stopped: false };
+    sending.current = flight;
     const pageIds = splitPages(message).pages.flatMap(page => pageDrafts.current.get(savedPath(page) ?? '') ?? []);
     const sent = pageIds.length === 0 ? request : { ...request, draftPageIds: pageIds };
     // The create call blocks until the first turn is running; the backend names the step it is in meanwhile.
@@ -520,7 +557,7 @@ export function useAgentTaskCreation({ workspaceId, repository, initialLaunch, b
       // The work's new attempt shows wherever its work is read.
       if (workItemId !== undefined) window.dispatchEvent(new CustomEvent(GOALS_CHANGED, { detail: workspaceId }));
       // The backend finishes its accepted request even after the user leaves its composer.
-      await deliverEarlyInput(bridge(), task, typedMeanwhile);
+      await deliverEarlyInput(bridge(), task, typedMeanwhile, !flight.stopped);
       if (!isCurrent()) return;
       if (task.workspaceId === workspaceId) setTasks((current) => [task, ...current.filter((existing) => existing.id !== task.id)]);
       setDraft('');
@@ -544,6 +581,11 @@ export function useAgentTaskCreation({ workspaceId, repository, initialLaunch, b
       await acceptCreatedTask(await bridge().createAgentTask(sent));
     }
     catch (failure) {
+      // Sending it again, as an unclear answer asks for below, would start the very task the user stopped.
+      if (flight.stopped) {
+        if (isCurrent()) leaveStart();
+        return;
+      }
       const unavailable = agentProviderUnavailableFrom(failure);
       if (unavailable !== null) {
         if (!isCurrent()) return;
@@ -568,18 +610,22 @@ export function useAgentTaskCreation({ workspaceId, repository, initialLaunch, b
       }
       catch {
         // Still unresolved: keep the exact request for a safe retry.
-        if (isCurrent()) setTrouble({ label: 'The task did not start', note: reason, over: true });
+        if (!isCurrent()) return;
+        if (flight.stopped) leaveStart();
+        else setTrouble({ label: 'The task did not start', note: reason, over: true });
       }
     }
     finally {
       watching = false;
       clearInterval(watch);
       if (isCurrent()) {
+        sending.current = null;
         busyRef.current = false;
+        setStopping(false);
         setOperation(null);
       }
     }
-  }, [about, blocker, bridge, changeEarly, clearImages, clearPageDrafts, draft, images, issue, sourceJira, laneId, onOpenCreatedTask, onOpenTask, replaces, savedAutomation, selection, submissions,
+  }, [about, blocker, bridge, changeEarly, clearImages, clearPageDrafts, draft, images, issue, leaveStart, sourceJira, laneId, onOpenCreatedTask, onOpenTask, replaces, savedAutomation, selection, submissions,
     automation, setTasks, workItemId, workspaceId, mcpServerIds, itemLaunch, direct]);
 
   // A decided start reaches the composer that opens for it, or one already open on the same work; saying it was taken keeps a composer
@@ -601,7 +647,7 @@ export function useAgentTaskCreation({ workspaceId, repository, initialLaunch, b
 
   const workItem = useTaskWorkItem(workspaceId, { itemId: workItemId });
   const start: TaskStart | null = operation !== 'sending' && !autoStarting && trouble === null ? null : {
-    phase: startup, trouble, early, onEarlyChange: changeEarly,
+    phase: startup, trouble, early, onEarlyChange: changeEarly, stopping, onStop: () => { void stop(); },
     onRetry: blocker === null ? () => { void create(); } : undefined,
     onEdit: () => { setTrouble(null); returnEarly(); },
   };

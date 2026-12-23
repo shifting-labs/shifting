@@ -680,7 +680,7 @@ export async function runReferenceRetry() {
   const live = () => bridge;
   function Composer() {
     const creation = useAgentTaskCreation({ workspaceId, bridge: live, onOpenTask: id => opened.push(id) });
-    return <AgentHomeView {...creation.composer} repository="example/repository" tasks={creation.tasks} error={creation.error}
+    return <AgentHomeView {...creation.composer} repository="example/repository" tasks={creation.tasks} error={creation.error} start={creation.start}
       onOpenTask={() => {}} onOpenReview={() => {}} onShowAll={() => {}} />;
   }
   const host = document.createElement('main');
@@ -702,7 +702,10 @@ export async function runReferenceRetry() {
     pending[0](new Error('Creation unavailable'));
     await until(() => pending.length === 2, 'Creation retries its uncertain request before returning the draft');
     pending[1](new Error('Creation unavailable'));
-    await until(() => host.querySelector('textarea[aria-label="Describe a task"]') !== null, 'Failed creation restores the composer');
+    const edit = () => [...host.querySelectorAll('button')].find(button => button.textContent === 'Edit message');
+    await until(() => edit() !== undefined, 'Failed creation offers the message for editing');
+    edit()?.click();
+    await until(() => host.querySelector('textarea[aria-label="Describe a task"]') !== null, 'Edit message restores the composer');
     assert(element<HTMLTextAreaElement>('textarea', host).value === `@backport ${selected.title} #52 retain this context`
       && host.querySelector('.agt-compose__reference')?.textContent?.includes(selected.title), 'Failed creation restores the inline title without exposing its URL');
     failing = false;

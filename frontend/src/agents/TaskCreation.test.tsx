@@ -52,7 +52,7 @@ const props = {
 };
 
 const starting = (overrides: Partial<TaskStart> = {}): Partial<typeof props> => ({
-  busy: true, start: { phase: null, trouble: null, early: NO_EARLY_INPUT, onEarlyChange: () => {}, onRetry: () => {}, onEdit: () => {}, ...overrides },
+  busy: true, start: { phase: null, trouble: null, early: NO_EARLY_INPUT, onEarlyChange: () => {}, stopping: false, onStop: () => {}, onRetry: () => {}, onEdit: () => {}, ...overrides },
 });
 
 describe('asking Artifacts from Home', () => {
@@ -134,6 +134,16 @@ describe.each(['Home', 'Tasks'])('first-message feedback on %s', (surface) => {
     expect(markup).toContain('aria-label="Remove from queue"');
     expect(markup).toContain('>And open a PR</textarea>');
     expect(markup).not.toMatch(/aria-label="Run next"[^>]*disabled/);
+  });
+
+  it('offers Stop until the start ends, and says when it is stopping', () => {
+    const stop = /<button[^>]*aria-label="Stop starting this task"[^>]*>/;
+    expect(render(starting({ phase: 'REPOSITORY' })).match(stop)?.[0]).not.toContain('disabled');
+    const markup = render(starting({ phase: 'SIGN_IN', stopping: true }));
+    expect(markup.match(stop)?.[0]).toContain('disabled');
+    expect(markup).toMatch(/role="status"[^>]*>Stopping</);
+    expect(markup).not.toContain('task-bar__asks');
+    expect(render(starting({ trouble: { label: 'The task did not start', note: 'No', over: true } }))).not.toMatch(stop);
   });
 
   it('keeps a start that failed on its page with the reason and what to do', () => {

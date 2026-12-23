@@ -20,6 +20,7 @@ import io.github.shiftinglabs.shifting.agent.core.AgentResourceService;
 import io.github.shiftinglabs.shifting.agent.core.AgentTask;
 import io.github.shiftinglabs.shifting.agent.core.AgentTaskNotFoundException;
 import io.github.shiftinglabs.shifting.agent.core.AgentTaskService;
+import io.github.shiftinglabs.shifting.agent.core.AgentTurn;
 import io.github.shiftinglabs.shifting.agent.core.AgentTurnService;
 import io.github.shiftinglabs.shifting.agent.core.SendTiming;
 import io.github.shiftinglabs.shifting.agent.core.SentWords;
@@ -99,6 +100,21 @@ public class InteractiveAgentTaskStarter
         return start(start, Optional.of(new Admission(persistAdmission, authorizeTurn, beforeEffect)));
     }
 
+    /**
+     * Ends a start its user no longer wants. Until the agent has the first message, {@link #start} fails with
+     * {@link AgentTaskStartStoppedException} and sends nothing; the caller removes the task if it was saved by then.
+     *
+     * @param idempotencyKey the start's own key, so only its first turn is ever stopped
+     * @return whether the agent already has the message, in which case that turn is stopped and the task stays
+     */
+    public boolean stop(TaskId taskId, String idempotencyKey)
+    {
+        startupProgress.stop(taskId);
+        // The lookup waits for a turn being accepted right now, so a turn is either found here or refused by the mark above.
+        firstTurn(taskId, idempotencyKey).map(AgentTurn::id).ifPresent(turnService::cancelActive);
+        return reachedAgent(taskId, idempotencyKey);
+    }
+
     private AgentTask start(InteractiveTaskStart start, Optional<Admission> admission)
     {
         requireNonNull(start, "start is null");
@@ -120,7 +136,7 @@ public class InteractiveAgentTaskStarter
         TaskId taskId = start.taskId();
         List<StoreAgentAttachmentCommand> uploads = start.uploads();
         try {
-            boolean replay = initialTurnExists(taskId, start.idempotencyKey());
+            boolean replay = firstTurn(taskId, start.idempotencyKey()).isPresent();
             if (!replay && !uploads.isEmpty()) {
                 uploads.forEach(resourceService::validateAttachment);
                 modelSettings.requireImageInput(start.laneId(), start.defaults().model(), uploads.stream().map(StoreAgentAttachmentCommand::mediaType).collect(toImmutableList()));
@@ -140,13 +156,17 @@ public class InteractiveAgentTaskStarter
                             .or(() -> jiraSource.map(accepted -> prepared -> issueDevelopment.persistTask(prepared, accepted, start.message())))
                             .or(() -> start.workItemId().map(id -> prepared -> workItems.persistAttempt(prepared, id)))
                             // Core still prepares resources and rolls them back on refusal; this replaces only its default task insert.
-                            .or(() -> admission.map(ignored -> taskStore::insert))
+                            .or(() -> Optional.of(taskStore::insert))
                             .map(writer -> admission.<Consumer<AgentTask>>map(guard -> prepared -> guard.persist().accept(() -> {
                                 source.ifPresent(value -> issueDevelopment.requireCurrent(start.workspaceId(), value));
                                 jiraSource.ifPresent(value -> issueDevelopment.requireCurrent(start.workspaceId(), value));
                                 guard.beforeEffect().run();
                                 writer.accept(prepared);
-                            })).orElse(writer)));
+                            })).orElse(writer))
+                            .map(writer -> prepared -> {
+                                startupProgress.checkNotStopped(taskId);
+                                writer.accept(prepared);
+                            }));
             if (!replay && !uploads.isEmpty()) {
                 startupProgress.record(taskId, AgentTaskStartupProgress.Phase.ATTACHMENTS);
             }
@@ -166,12 +186,10 @@ public class InteractiveAgentTaskStarter
                     start.message(),
                     attachments,
                     start.idempotencyKey()).withDevelopmentAutomation(start.initialAutomation());
-            if (admission.isPresent()) {
-                turnService.start(command, admission.orElseThrow().authorizeTurn());
-            }
-            else {
-                turnService.start(command);
-            }
+            turnService.start(command, () -> {
+                startupProgress.checkNotStopped(taskId);
+                admission.map(Admission::authorizeTurn).ifPresent(Runnable::run);
+            });
             AgentTask task = taskService.get(taskId);
             if (!replay) {
                 // A task is named, and its prompt filed, by the user's words, never by notes it reads before them.
@@ -186,6 +204,15 @@ public class InteractiveAgentTaskStarter
             }
             return task;
         }
+        catch (RuntimeException failure) {
+            // A stop ends the sign-in or the launch it interrupts with their own errors.
+            if (startupProgress.isStopped(taskId) && !(failure instanceof AgentTaskStartStoppedException) && !reachedAgent(taskId, start.idempotencyKey())) {
+                AgentTaskStartStoppedException stopped = new AgentTaskStartStoppedException();
+                stopped.addSuppressed(failure);
+                throw stopped;
+            }
+            throw failure;
+        }
         finally {
             // The screen polling this is about to get the answer or the error; a phase must not outlive either.
             startupProgress.clear(taskId);
@@ -194,14 +221,19 @@ public class InteractiveAgentTaskStarter
 
     private record Admission(Consumer<Runnable> persist, Runnable authorizeTurn, Runnable beforeEffect) {}
 
-    private boolean initialTurnExists(TaskId taskId, String idempotencyKey)
+    private Optional<AgentTurn> firstTurn(TaskId taskId, String idempotencyKey)
     {
         try {
-            return turnService.findTurnByIdempotencyKey(taskId, idempotencyKey).isPresent();
+            return turnService.findTurnByIdempotencyKey(taskId, idempotencyKey);
         }
-        catch (AgentTaskNotFoundException ignored) {
-            return false;
+        catch (AgentTaskNotFoundException notSavedYet) {
+            return Optional.empty();
         }
+    }
+
+    private boolean reachedAgent(TaskId taskId, String idempotencyKey)
+    {
+        return firstTurn(taskId, idempotencyKey).flatMap(AgentTurn::startedAt).isPresent();
     }
 
     private static String attachmentDigest(List<StoreAgentAttachmentCommand> uploads)

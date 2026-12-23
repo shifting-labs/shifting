@@ -15,7 +15,7 @@ import { Button } from '@shifting/ui/slate';
 import { Check, CircleDashed, CircleQuestionMark, CircleX, ListEnd } from 'lucide-react';
 import { useEffect, useState, type CSSProperties, type JSX, type ReactNode } from 'react';
 import { Chevron } from '../Chevron';
-import Composer from '../Composer';
+import Composer, { StopButton } from '../Composer';
 import { laneLabel } from '../settings/model';
 import type { AgentTaskDto, AgentTaskStartupPhase, ModelOptionDto, ModelProviderDto } from '../types';
 import { useNow } from '../useNow';
@@ -47,6 +47,9 @@ export type TaskStart = {
   trouble: StartTrouble | null;
   early: EarlyInput;
   onEarlyChange: (early: EarlyInput) => void;
+  /** The user stopped it, and it has not ended yet. */
+  stopping: boolean;
+  onStop: () => void;
   /** Sends the same message again; absent while something else has to change first. */
   onRetry?: () => void;
   /** Goes back to the composer with everything the user typed. */
@@ -80,12 +83,13 @@ export function startupSteps(phase: AgentTaskStartupPhase | null, provider: stri
 
 /**
  * Lines up what was typed while the task started, in order. Whatever cannot be lined up joins the words still in the field in the
- * task's own composer, so nothing typed is lost. `typed` is read as it goes, since the user can type until the task opens.
+ * task's own composer, so nothing typed is lost. After a stop that is all of it: nothing may run behind the turn the user stopped.
+ * `typed` is read as it goes, since the user can type until the task opens.
  */
-export async function deliverEarlyInput(bridge: AgentBridgePort, task: AgentTaskDto, typed: { input: EarlyInput }): Promise<void> {
+export async function deliverEarlyInput(bridge: AgentBridgePort, task: AgentTaskDto, typed: { input: EarlyInput }, lineUp = true): Promise<void> {
   let sent = 0;
   try {
-    for (; sent < typed.input.messages.length; sent++) {
+    for (; lineUp && sent < typed.input.messages.length; sent++) {
       await requestTaskFix(bridge, new Map(), 'early', task.id, task.workspaceId, typed.input.messages[sent], 'early:');
     }
   }
@@ -107,7 +111,7 @@ function useReached(phase: AgentTaskStartupPhase | null, over: boolean) {
   return reached;
 }
 
-function StartLine({ start: { phase, trouble, onRetry, onEdit }, provider, images, onOpenSettings }: {
+function StartLine({ start: { phase, trouble, stopping, onRetry, onEdit }, provider, images, onOpenSettings }: {
   start: TaskStart; provider: string; images: number; onOpenSettings?: () => void;
 }): JSX.Element {
   const over = trouble?.over === true;
@@ -126,7 +130,7 @@ function StartLine({ start: { phase, trouble, onRetry, onEdit }, provider, image
   }
   const steps = startupSteps(phase, provider, images);
   const done = steps.filter(step => step.state === 'completed').length;
-  const signIn = phase === 'SIGN_IN';
+  const signIn = phase === 'SIGN_IN' && !stopping;
   const since = (at: number) => formatDuration(now - at);
   const took = (step: AgentTaskStartupPhase): string | null => {
     const index = reached.findLastIndex(each => each.phase === step);
@@ -140,7 +144,7 @@ function StartLine({ start: { phase, trouble, onRetry, onEdit }, provider, image
       <summary className="agt-starting__line">
         {signIn && <Glyph icon={CircleQuestionMark} className="is-warn" />}
         <span role="status" className={`agt-starting__label${signIn ? '' : ' slate-shimmer'}`}>
-          {trouble?.label ?? steps.find(step => step.state === 'in-progress')?.label ?? 'Starting'}</span>
+          {stopping ? 'Stopping' : trouble?.label ?? steps.find(step => step.state === 'in-progress')?.label ?? 'Starting'}</span>
         <span className="agt-starting__time">{since(reached[0].at)}</span>
         <span className={`agt-plan-line is-${signIn ? 'waiting' : 'running'}`} role="img" aria-label={`${done} of ${steps.length} steps done`}
           style={{ '--steps': steps.length, '--done': done } as CSSProperties} />
@@ -172,7 +176,7 @@ export function StartingAgentTask({ start, draft, images = [], laneId, providers
   sourceAttachment?: ReactNode;
   onOpenSettings?: () => void;
 }): JSX.Element {
-  const { phase, trouble, early, onEarlyChange } = start;
+  const { phase, trouble, early, stopping, onEarlyChange, onStop } = start;
   const { words, pages } = splitPages(draft.trim());
   const pictureNames = new Set(pages.flatMap(page => page.kind === 'picture' ? [page.name] : []));
   const shownImages = images.filter(image => !pictureNames.has(image.name));
@@ -183,7 +187,7 @@ export function StartingAgentTask({ start, draft, images = [], laneId, providers
   const lineUp = (): void => onEarlyChange({ messages: [...early.messages, early.draft.trim()], draft: '' });
   return (
     <div className="agt-screen">
-      <TaskBar status={trouble?.over ? null : phase === 'SIGN_IN' ? 'needs-you' : 'running'}
+      <TaskBar status={trouble?.over ? null : phase === 'SIGN_IN' && !stopping ? 'needs-you' : 'running'}
         title={<h1 className="task-bar__title is-provisional" title={title}>{title}</h1>} />
       <div className="agt-transcript" aria-label="Starting task conversation">
         <div>
@@ -209,6 +213,8 @@ export function StartingAgentTask({ start, draft, images = [], laneId, providers
           <Composer variant="thin" autoFocus aria-label="Message the agent" placeholder="Line up the next message" value={early.draft}
             onChange={event => onEarlyChange({ ...early, draft: event.target.value })} onSubmit={lineUp} submitEnabled={early.draft.trim() !== ''}
             submitContent={<><ListEnd size={14} aria-hidden="true" />Run next</>} submitLabel="Run next" submitTitle="Runs after the first turn finishes"
+            trailingActions={!trouble?.over && <StopButton variant="thin" label="Stop starting this task" title="Stops the start and brings your message back"
+              disabled={stopping} onStop={onStop} />}
             end={<ComposerModelControls models={models} model={selection?.model ?? null} effort={selection?.effort} serviceTier={selection?.serviceTier}
               disabled modelLabel="Model and effort" />} />
         </div>

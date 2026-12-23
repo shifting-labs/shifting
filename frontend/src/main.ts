@@ -82,6 +82,7 @@ import {
   parsePullRequestTaskLink,
   parseAgentTaskActivity,
   parseAgentTaskChanges,
+  parseAgentTaskStartStop,
   parseAgentTaskStartup,
   parseAgentTasks,
   parseAgentTurn,
@@ -1135,6 +1136,8 @@ function registerIpc(): void {
   ipcMain.handle('agent:tasks:startup', (_event, taskId: string) =>
     backendJson(taskUrl(taskId, '/startup'))
       .then((progress) => parseAgentTaskStartup(progress)));
+  ipcMain.handle('agent:tasks:startup:stop', (_event, taskId: string, idempotencyKey: string) =>
+    backendJson(taskUrl(taskId, '/startup/stop'), jsonInit('POST', {}, { 'Idempotency-Key': idempotencyKey })).then(parseAgentTaskStartStop));
   ipcMain.handle('agent:task:defaults', (
     _event,
     taskId: string,

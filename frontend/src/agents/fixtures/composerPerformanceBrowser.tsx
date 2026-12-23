@@ -548,6 +548,77 @@ export async function firstMessageFailures(): Promise<{ name: string; error?: st
   return results;
 }
 
+/** Stop while a task starts: the words come back at once, and only a new click sends them again. */
+export async function firstMessageStop(): Promise<string> {
+  for (const reached of [false, true]) {
+    const name = reached ? 'the agent has the message' : 'nothing was sent';
+    const bridge = createPreviewBridge('workspace-1');
+    const live = () => bridge;
+    const requests: Parameters<Bridge['createAgentTask']>[0][] = [];
+    const stops: string[] = [];
+    const queued: string[] = [];
+    let opened: string | null = null;
+    let answer = { resolve: (_task: AgentTaskDto): void => {}, reject: (_failure: Error): void => {} };
+    bridge.listAgentTasks = async () => [];
+    bridge.getAgentTaskStartup = async () => ({ phase: 'REPOSITORY' });
+    bridge.queueAgentInput = async input => { queued.push(input.message); return {} as Awaited<ReturnType<Bridge['queueAgentInput']>>; };
+    bridge.createAgentTask = input => {
+      requests.push(input);
+      return new Promise<AgentTaskDto>((resolve, reject) => { answer = { resolve, reject }; });
+    };
+    bridge.stopAgentTaskStart = async (taskId, key) => { stops.push(`${taskId} ${key}`); return reached; };
+    window.bridge = { ...bridge, ...workspaceBridge } as unknown as Bridge;
+    const { host, root, dispose } = createFixtureRoot();
+    const Creation = () => {
+      const creation = useAgentTaskCreation({ workspaceId: 'workspace-1', bridge: live, onOpenTask: id => { opened = id; } });
+      return <AgentTaskList {...creation.composer} tasks={creation.tasks} error={creation.error} start={creation.start} loading={creation.loading} onOpenTask={() => {}} />;
+    };
+    const composer = () => host.querySelector<HTMLTextAreaElement>('textarea[aria-label="Describe a task"]');
+    const send = () => host.querySelector<HTMLButtonElement>('[aria-label="Send — creates the task"]');
+    const stop = () => host.querySelector<HTMLButtonElement>('[aria-label="Stop starting this task"]');
+    try {
+      flushSync(() => root.render(<Creation />));
+      await until(() => composer() !== null, `${name}: load the composer`);
+      changeInput(element<HTMLTextAreaElement>('textarea[aria-label="Describe a task"]', host, `${name}: the composer must exist`), 'Fix the header');
+      await until(() => send()?.disabled === false, `${name}: enable the first send`);
+      send()?.click();
+      await until(() => stop() !== null, `${name}: a starting task must offer Stop`);
+      changeInput(element<HTMLTextAreaElement>('textarea[aria-label="Message the agent"]', host, `${name}: the starting composer must exist`), 'Then run the tests');
+      await until(() => host.querySelector<HTMLButtonElement>('[aria-label="Run next"]')?.disabled === false, `${name}: enable Run next`);
+      host.querySelector<HTMLButtonElement>('[aria-label="Run next"]')?.click();
+      await until(() => host.querySelector('.agt-queue__text') !== null, `${name}: line up the next message`);
+      stop()?.click();
+      const [first] = requests;
+      await until(() => stops.length === 1, `${name}: Stop must reach the backend`);
+      assert(stops[0] === `${first.taskId} ${first.idempotencyKey}`, `${name}: Stop must name its own start`);
+      if (reached) {
+        await until(() => host.querySelector('.agt-starting [role="status"]')?.textContent === 'Stopping' && stop()?.disabled === true, `${name}: the page must say it is stopping`);
+        answer.resolve(previewTask('workspace-1', first.taskId));
+        await until(() => opened === first.taskId, `${name}: a task whose agent has the message must open`);
+        const handed: string[] = [];
+        const Opened = () => { usePreparedAgentInput(opened, text => { handed.push(text); }); return null; };
+        flushSync(() => root.render(<Opened />));
+        await until(() => handed.join() === 'Then run the tests', `${name}: the lined-up message must wait in the task's composer`);
+        assert(queued.length === 0, `${name}: nothing may run behind the stopped turn`);
+      }
+      else {
+        // Its request is still open, as during a long fetch.
+        await until(() => composer() !== null, `${name}: Stop must bring the composer back at once`);
+        assert(composer()?.value === 'Fix the header\n\nThen run the tests', `${name}: everything typed must come back: ${composer()?.value}`);
+        answer.reject(new Error('The task was stopped before it started'));
+        await until(() => send()?.disabled === false, `${name}: the words must be sendable again`);
+        assert(Number(requests.length) === 1 && opened === null && host.querySelector('[role="alert"]') === null,
+          `${name}: a stopped start must not be sent again, open or show an error`);
+        send()?.click();
+        await until(() => Number(requests.length) === 2, `${name}: the next click must send`);
+        assert(requests[1].taskId !== first.taskId && requests[1].idempotencyKey !== first.idempotencyKey, `${name}: sending again must start a new task`);
+      }
+    }
+    finally { dispose(); }
+  }
+  return 'Stop brings every word back at once and never sends them again by itself, or opens the task whose agent already has them';
+}
+
 export async function sendAfterNavigation(): Promise<{ name: string; error?: string }[]> {
   const results: { name: string; error?: string }[] = [];
   for (const failure of ['Request rejected', UNCONFIRMED_REQUEST, 'This message was already sent']) {

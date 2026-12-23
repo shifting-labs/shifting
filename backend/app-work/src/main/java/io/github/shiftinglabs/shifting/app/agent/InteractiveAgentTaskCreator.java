@@ -188,6 +188,7 @@ public final class InteractiveAgentTaskCreator
                     defaults.effort(),
                     defaults.serviceTier());
             SendTiming.mark("task.readiness.end", taskId, "-");
+            progress.checkNotStopped(taskId);
             progress.record(taskId, Phase.REPOSITORY);
             SendTiming.mark("task.repository.begin", taskId, "-");
             if (!provisioning.synchronizeCode(workspaceId).successful()) {
@@ -205,6 +206,7 @@ public final class InteractiveAgentTaskCreator
             SendTiming.mark("task.workspace_lock.wait", taskId, "-");
             return withLock(workspaceLock, () -> {
                 SendTiming.mark("task.workspace_lock.acquired", taskId, "-");
+                progress.checkNotStopped(taskId);
                 String login = hosting.viewerLogin(workspaceId).orElseThrow(() -> new AgentUnavailableException("Select a hosting account for this workspace"));
                 RepositoryIdentity repository = repositoryIdentity(workspace.selectedRepository());
                 String commit = head.output().strip();

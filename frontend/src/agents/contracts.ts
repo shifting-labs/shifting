@@ -817,6 +817,11 @@ export function parseAgentTaskStartup(value: unknown, path = 'startup'): AgentTa
   return { phase: STARTUP_PHASES.find((known) => known === phase) ?? null };
 }
 
+/** Whether the agent already had the message of a start that was stopped. */
+export function parseAgentTaskStartStop(value: unknown): boolean {
+  return flag(object(value, 'startupStop').sent, 'startupStop.sent');
+}
+
 export function parseAgentAttachment(value: unknown, path = 'attachment') {
   const source = object(value, path);
   const size = (field: string): number => {

@@ -18,6 +18,7 @@ import io.github.shiftinglabs.shifting.agent.core.AgentResourceService;
 import io.github.shiftinglabs.shifting.agent.core.AgentTask;
 import io.github.shiftinglabs.shifting.agent.core.AgentTaskDefaults;
 import io.github.shiftinglabs.shifting.agent.core.AgentTaskService;
+import io.github.shiftinglabs.shifting.agent.core.AgentTurn;
 import io.github.shiftinglabs.shifting.agent.core.AgentTurnService;
 import io.github.shiftinglabs.shifting.agent.core.RepositoryIdentity;
 import io.github.shiftinglabs.shifting.agent.core.TaskId;
@@ -59,8 +60,9 @@ class TestInteractiveTaskAdmission
     private final AgentTaskService tasks = mock(AgentTaskService.class);
     private final AgentTaskStore taskStore = mock(AgentTaskStore.class);
     private final AgentTurnService turns = mock(AgentTurnService.class);
+    private final AgentTaskStartupProgress progress = new AgentTaskStartupProgress();
     private final InteractiveAgentTaskStarter starter = new InteractiveAgentTaskStarter(creator, mock(IssueDevelopmentService.class), work, tasks, taskStore, turns,
-            mock(AgentResourceService.class), mock(ModelSettingsService.class), mock(AgentTaskStartupProgress.class, withSettings().mockMaker(MockMakers.INLINE)),
+            mock(AgentResourceService.class), mock(ModelSettingsService.class), progress,
             mock(RecentTouchRecorder.class),
             mock(InteractiveTaskNaming.class));
     private final TaskId id = TaskId.random();
@@ -126,7 +128,24 @@ class TestInteractiveTaskAdmission
                 .hasMessage("Work revision changed");
         verify(work, never()).persistAttempt(any(), anyString());
         verify(turns, never()).start(any(), any());
-        verify(turns, never()).start(any());
+    }
+
+    @Test
+    void onlyAStoppedStartTheAgentNeverSawIsReportedForRemoval()
+    {
+        AgentTurn turn = mock(AgentTurn.class, withSettings().mockMaker(MockMakers.INLINE));
+        when(turns.findTurnByIdempotencyKey(id, "companion:request")).thenReturn(Optional.of(turn));
+        when(turns.start(any(), any())).thenAnswer(ignored -> {
+            progress.stop(id);
+            throw new IllegalStateException("The agent closed");
+        });
+
+        when(turn.startedAt()).thenReturn(Optional.empty());
+        assertThatThrownBy(() -> starter.start(input)).isInstanceOf(AgentTaskStartStoppedException.class);
+        when(turn.startedAt()).thenReturn(Optional.of(Instant.EPOCH));
+        assertThatThrownBy(() -> starter.start(input)).hasMessage("The agent closed");
+        // The mark ended with its start, so it stops nothing later.
+        assertThat(progress.isStopped(id)).isFalse();
     }
 
     @Test
@@ -143,7 +162,7 @@ class TestInteractiveTaskAdmission
         doAnswer(call -> {
             seen.add(Files.readString(worktree.resolve(".shifting-pages/run-42.txt")));
             return null;
-        }).when(turns).start(any());
+        }).when(turns).start(any(), any());
         starter.start(withPage);
         assertThat(seen).containsExactly("npm ERR! 403");
     }

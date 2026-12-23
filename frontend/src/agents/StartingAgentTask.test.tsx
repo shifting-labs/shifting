@@ -62,6 +62,11 @@ describe('deliverEarlyInput', () => {
     expect(prepared.mock.calls).toEqual([['task-1', 'Second\n\nThird\n\nTyping']]);
   });
 
+  it('runs nothing behind a turn the user stopped', async () => {
+    await deliverEarlyInput({} as AgentBridgePort, task, { input: { messages: ['Then run the tests'], draft: 'Typing' } }, false);
+    expect(prepared.mock.calls).toEqual([['task-1', 'Then run the tests\n\nTyping']]);
+  });
+
   it('leaves the task’s composer alone when nothing was typed', async () => {
     await deliver({ messages: [], draft: '  ' }, () => {});
     expect(prepared).not.toHaveBeenCalled();
