@@ -102,8 +102,10 @@ public class AppNoticeService
     // Marks a notice that opens an Artifacts conversation, whose id the notice's task id holds; the app reads the same prefix.
     private static final String ARTIFACT_NOTICE = "artifact:";
     // A rule whose record lets it move up, and a rule's finished work asking what the user makes of it; the app reads the same prefixes.
-    // The move-up card belongs to no task or repository, so it names the rules in their place.
+    // The move-up card belongs to no task or repository, so it names the rules in their place, and its task names the step and the rule's
+    // job, which the app words its question by: rule:<id>:suggest:REVIEW.
     private static final String RULE_NOTICE = "rule:";
+    private static final String SUGGEST = ":suggest";
     private static final String ACTIVATE = ":activate";
     private static final String ACT = ":act";
     private static final String RULE_RESULT_NOTICE = "rule-result:";
@@ -228,17 +230,19 @@ public class AppNoticeService
         automaticResults().forEach(alerts::add);
         for (AgentRuleView rule : rules.movable()) {
             alerts.add(new AppNotice(RULE_NOTICE + rule.id() + ":" + rule.keptObserving().orElse(rule.recordSince()).toEpochMilli(), AppNotice.Kind.QUESTION,
-                    RULE_NOTICE + rule.id(), RULES, Optional.empty(), Optional.empty(), lineExcerpt(rule.rule().name(), 160), Optional.empty(), Optional.empty(), Optional.empty(),
-                    Optional.empty(), "Agreed " + rule.agreed() + " of " + rule.answered() + " times. Move it to Suggest?", "Rules", RULES, Optional.empty(),
+                    RULE_NOTICE + rule.id() + SUGGEST + ":" + rule.rule().action(), RULES, Optional.empty(), Optional.empty(),
+                    lineExcerpt(rule.rule().name(), 160), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+                    "Agreed " + rule.agreed() + " of " + rule.answered() + " times. Move it to Suggest?", "Rules", RULES, Optional.empty(),
                     rules.record(rule.id()).stream().findFirst().map(RuleRun::occurredAt).orElse(rule.recordSince()), Optional.empty())
                     .delivered(AssistantReport.Delivery.PASSIVE, "Rule suggestions are optional; work is not blocked."));
         }
         for (AgentRuleService.ActivationOffer offer : rules.activatable()) {
             AgentRuleView rule = offer.rule();
             boolean watching = rule.mode() == AgentRule.Mode.OBSERVE;
-            // Like a move up, but its task names the step, so the card asks to activate: rule:<id>:activate, or :act for one that only watched.
+            // Like a move up, but it asks to activate: rule:<id>:activate, or :act for one that only watched.
             String step = RULE_NOTICE + rule.id() + (watching ? ACT : ACTIVATE);
-            alerts.add(new AppNotice(step + ":" + rule.keptObserving().orElse(rule.recordSince()).toEpochMilli(), AppNotice.Kind.QUESTION, step, RULES,
+            alerts.add(new AppNotice(step + ":" + rule.keptObserving().orElse(rule.recordSince()).toEpochMilli(), AppNotice.Kind.QUESTION,
+                    step + ":" + rule.rule().action(), RULES,
                     Optional.empty(), Optional.empty(), lineExcerpt(rule.rule().name(), 160), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
                     (watching ? "Agreed " : "Used as written ") + offer.agreed() + " of " + offer.answered() + " times. Activate it?", "Rules", RULES,
                     Optional.empty(), offer.latest(), Optional.empty())

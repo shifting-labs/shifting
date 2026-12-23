@@ -5387,7 +5387,7 @@ export async function showViewPreview(name: 'files-bar' | 'files-sent' | 'files-
     const view = name === 'upfront-request' ? upFrontFixture({ ...fixture, waiting: [QUEUE_REVIEW, ...of(QUEUE_MERGE.item.title)] })
       : name === 'upfront-checks' ? upFrontFixture({ ...fixture, waiting: of('Expire catalog entries after their last read') })
         : upFrontFixture({ question: false, notices: [name === 'upfront-approval' ? { ...NOTICES[0], occurredAt: ago(6), expiresAt }
-          : name === 'upfront-moveup' ? { ...notice('rule:fix-checks', 'QUESTION', 'rule:fix-checks', 'Fix failed checks'), message: 'Agreed 12 of 12 times. Move it to Suggest?' }
+          : name === 'upfront-moveup' ? { ...notice('rule:builtin-hand-off-chores:act', 'QUESTION', 'rule:builtin-hand-off-chores:act:FIX', 'Hand off chores'), message: 'Agreed 10 of 11 times. Activate it?' }
             : name === 'upfront-stuck' ? { ...notice('stuck:preview', 'STUCK', 'task-stuck', 'Close files after a failed export'), message: 'This turn has shown nothing new for 18 minutes.' }
               : delivered], results: { [delivered.id]: digestOf(delivered.id, { report: delivered.message }) } });
     const { dispose } = view;

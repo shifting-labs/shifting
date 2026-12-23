@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { Fragment, useContext, useState, type ComponentProps, type ReactNode } from 'react';
-import { ArrowUpRight, Check, ChevronRight, CircleAlert, CircleCheck, CircleQuestionMark, CircleX, CornerDownRight, FolderPen, Loader, MessageCircleQuestion,
+import { ArrowUpRight, ChevronRight, CircleAlert, CircleCheck, CircleQuestionMark, CircleX, CornerDownRight, FolderPen, Loader, MessageCircleQuestion,
   MessageSquareText, RotateCcw, Sparkle, TriangleAlert, UserRound, type LucideIcon } from 'lucide-react';
 import { ActivityTimeline, Button, Choice, ChoiceGroup, DecisionRequest, QuestionContext, TimelineDecision, TimelineItem, type ContextLogLine } from '@shifting/ui/slate';
 import { relativeTime } from '@shifting/ui/relativeTime';
@@ -402,14 +402,6 @@ export function Delivered({ changed, checked, notChecked = [], onAsk }: {
   );
 }
 
-const LEVELS = [
-  { name: 'Watch', about: 'Only notes what it would have done' },
-  { name: 'Suggest', about: 'Prepares the work for you to check' },
-  { name: 'Act', about: 'Acts without asking' },
-] as const;
-
-type LevelName = typeof LEVELS[number]['name'];
-
 /**
  * An agent's answers, each over what it means when the agent said. A click picks one; the card's main button sends it. A single answer is
  * the one way forward the agent proposes: nothing to pick, the main button agrees to it.
@@ -441,27 +433,12 @@ export function Answers({ options, label, value, recommended, disabled, who, onP
   );
 }
 
-/** How often it was right, as a number when its record counts, over the three levels with where it is and where it would go. */
-export function MoveUp({ record, from, to, about = {} }: {
-  record: string;
-  from: LevelName;
-  to: LevelName;
-  /** What a level means here, where it differs. */
-  about?: Partial<Record<LevelName, string>>;
-}) {
-  const counted = /(\d+) of (\d+) times/.exec(record);
+/** What a rule or a kind of decision does now, and what it would do once the user says yes. */
+export function MoveUp({ now, yes, then }: { now: string; yes: string; then: string }) {
   return (
-    <div className="home-levels">
-      {record !== '' && (counted === null ? <p>{record}</p>
-        : <div className="home-levels__record" title={record}><span className="home-levels__count">{counted[1]}/{counted[2]}</span><span>{record}</span></div>)}
-      <div className="home-levels__steps" role="list" aria-label="Levels">
-        {LEVELS.map(level => (
-          <div key={level.name} role="listitem" className={level.name === to ? 'is-next' : undefined} aria-current={level.name === from ? 'step' : undefined}>
-            <span className="home-levels__name">{level.name}{level.name === from ? <small>Now</small> : level.name === to ? <Check size={16} aria-hidden="true" /> : null}</span>
-            <span className="home-levels__about">{about[level.name] ?? level.about}</span>
-          </div>
-        ))}
-      </div>
-    </div>
+    <dl className="home-levels">
+      <div><dt>Now</dt><dd>{now}</dd></div>
+      <div className="is-next"><dt>{yes}</dt><dd>{then}</dd></div>
+    </dl>
   );
 }

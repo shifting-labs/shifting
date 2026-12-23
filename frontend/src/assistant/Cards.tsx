@@ -50,6 +50,7 @@ import type { AgendaTargetDto, AgentPendingApprovalDto, AssistantDecisionLevel, 
 import { useAsyncAction } from '../useAsyncAction';
 import { useNow, useTimeLeft } from '../useNow';
 import { firstSentence, type ResultDigest } from './results';
+import { ruleAsk } from './ruleAsk';
 import { clearLater, clearingTitle, receiptOf, settle, undoClear, useSettled, type Receipt } from './settled';
 import { usePointTarget } from './pointTargets';
 
@@ -466,7 +467,7 @@ const HELD: Record<string, (label: string) => [string, string]> = {
   post: label => [label.replace(/^Post/, 'Posting'), label.replace(/^Post now$/, 'Posted').replace(/^Post/, 'Posted')],
   fix: () => ['Requesting fixes', 'Fix requested'], 're-review': () => ['Starting re-review', 'Re-review started'], 'fix-ci': () => ['Asking to fix CI', 'Fixing CI'],
   push: () => ['Asking to push', 'Asked to push'], close: () => ['Asking to close', 'Asked to close'], retry: () => ['Retrying', 'Retried'],
-  'move-up': label => [`${label}…`, label.replace(/^Move/, 'Moved')], keep: label => [`${label}…`, label], dismiss: () => ['Dismissing', 'Dismissed'],
+  'move-up': () => ['Turning it on', 'Turned on'], keep: label => [`${label}…`, label], dismiss: () => ['Dismissing', 'Dismissed'],
 };
 
 export const heldWords = (action: CardAction): HoldWords => {
@@ -1137,73 +1138,56 @@ function RepliesCard({ notice, onOpen, onClear }: NoticeCardProps) {
 }
 
 /**
- * A rule whose record lets it do more: from Watch, move it up to Suggest or keep it watching for now; from Suggest, or from Watch for a rule
- * that only acts, review and activate it in Settings, where the click that authorizes it stays, or not now.
+ * A rule whose record lets it do more: from Watch, let it start preparing work or keep it watching for now; from Suggest, or from Watch for
+ * a rule that only acts, activate it in Settings, where the click that authorizes it stays, or not for now.
  */
 function RuleCard({ notice, onClear }: NoticeCardProps) {
   const home = useHoldScope() !== null;
-  // `rule:<id>` asks to move up to Suggest, `rule:<id>:activate` to activate, and `rule:<id>:act` to activate one that has no Suggest.
-  const [rule, step] = notice.taskId.slice(RULE_NOTICE.length).split(':');
+  const asks = ruleAsk(notice);
+  if (asks === null) return null;
+  const { rule, activates, question, stands, record } = asks;
   const answer = (choose: (id: string) => Promise<unknown>) => async () => { await choose(rule); onClear(); };
-  if (step === 'activate' || step === 'act') {
-    // The notice asks, "Used as written 9 of 10 times. Activate it?"; the record is the evidence, the question is the card.
-    const used = notice.message.replace(/\s*Activate it\?\s*$/, '');
-    const watched = step === 'act';
-    const where = watched ? 'Rule · Watching' : 'Rule · Suggesting';
-    const review = async () => { window.location.hash = `${settingsRoute('rules')}?activate=${encodeURIComponent(rule)}`; };
-    return (
-      <CardRow strip="decide" id={notice.id} verdict={`${notice.title} is ready to activate.`} source={where}
-        request={moveUp(notice, where, `${notice.title} is ready to activate.`,
-          <MoveUp record={used} from={watched ? 'Watch' : 'Suggest'} to="Act" about={watched ? { ...RULE_LEVELS, Suggest: 'This rule has no such step' } : RULE_LEVELS} />)}
-        state={<StatePill text={noticeLabel(notice)} tone="accent" />}
-        actions={<ActionBar primary={{ id: 'activate', label: 'Review and activate', icon: CircleArrowUp, run: review }}
-          secondary={[{ id: 'keep', label: 'Not now', run: answer(id => window.bridge.keepAgentRuleObserving(id)) }]} />}>
-        {!home && used !== '' && <EvidenceLine icon={Activity}>{used}</EvidenceLine>}
-      </CardRow>
-    );
-  }
-  // The notice asks, "Agreed 12 of 12 times. Move it to Suggest?"; the record is the evidence, the question is the card.
-  const record = notice.message.replace(/\s*Move it to Suggest\?\s*$/, '');
+  const review = async () => { window.location.hash = `${settingsRoute('rules')}?activate=${encodeURIComponent(rule)}`; };
   return (
-    <CardRow strip="decide" id={notice.id} verdict={`${notice.title} is ready to move up to Suggest.`} source="Rule · Watching"
-      request={moveUp(notice, 'Rule · Watching', `${notice.title} is ready to move up to Suggest.`, <MoveUp record={record} from="Watch" to="Suggest" about={RULE_LEVELS} />)}
+    <CardRow strip="decide" id={notice.id} verdict={question} source={`Rule: ${notice.title} · ${stands}`}
+      request={moveUp(notice, `Rule · ${stands}`, question, <><span className="home-levels__count">{asks.agreed}/{asks.answered}</span> <span className="home-levels__record">{record}</span></>,
+        <MoveUp now={asks.now} yes={activates ? 'If you activate it' : 'If you say yes'} then={asks.then} />)}
       state={<StatePill text={noticeLabel(notice)} tone="accent" />}
-      actions={<ActionBar primary={{ id: 'move-up', label: 'Move to Suggest', icon: CircleArrowUp, run: answer(id => window.bridge.moveAgentRuleUp(id)) }}
-        secondary={[{ id: 'keep', label: 'Keep watching', run: answer(id => window.bridge.keepAgentRuleObserving(id)) }]} />}>
-      {!home && record !== '' && <EvidenceLine icon={Activity}>{record}</EvidenceLine>}
+      actions={<ActionBar primary={activates ? { id: 'activate', label: 'Activate in Settings', icon: CircleArrowUp, run: review }
+        : { id: 'move-up', label: 'Let it start', icon: CircleArrowUp, run: answer(id => window.bridge.moveAgentRuleUp(id)) }}
+        secondary={[{ id: 'keep', label: stands === 'only watching now' ? 'Keep watching' : 'Keep asking me', run: answer(id => window.bridge.keepAgentRuleObserving(id)) }]} />}>
+      {!home && <EvidenceLine icon={Activity}>{record}</EvidenceLine>}
     </CardRow>
   );
 }
 
-/** A rule's or Decide for me's card on Home: what moves up and where it stands, the ask, then its record over the levels. */
-const moveUp = (notice: AppNotice, where: string, ask: string, levels: ReactNode): AgentRequest => ({ mark: MOVE_UP.icon, kind: MOVE_UP.label, title: notice.title,
-  facts: <span>{where}</span>, ask: { icon: MOVE_UP.icon, tone: 'needs', text: ask },
-  event: { icon: Activity, action: 'Its record lets it do more', at: notice.occurredAt, body: levels } });
+/** A rule's or Decide for me's card on Home: what would do more and where it stands, the question, then its record over what yes changes. */
+const moveUp = (notice: AppNotice, where: string, question: string, record: ReactNode, change: ReactNode): AgentRequest => ({ mark: MOVE_UP.icon, kind: MOVE_UP.label,
+  title: notice.title, facts: <span>{where}</span>, ask: { icon: MOVE_UP.icon, tone: 'needs', text: question },
+  event: { icon: Activity, action: record, at: notice.occurredAt, body: change } });
 
-/** A rule acts only once the user activates it, in Settings. */
-const RULE_LEVELS = { Act: 'Only after you activate it' };
+const DECIDE_LEVELS: readonly AssistantDecisionLevel[] = ['WATCH', 'SUGGEST', 'ACT'];
+const DECIDE_DOES: Record<AssistantDecisionLevel, string> = {
+  WATCH: 'It only notes what it would pick. You decide.', SUGGEST: 'It shows its pick on the card. You decide.', ACT: 'It decides these for you.',
+};
 
-const DECISION_LEVELS: readonly AssistantDecisionLevel[] = ['WATCH', 'SUGGEST', 'ACT'];
-const LEVEL_NAMES = { WATCH: 'Watch', SUGGEST: 'Suggest', ACT: 'Act' } as const satisfies Record<AssistantDecisionLevel, string>;
-const DECIDE_LEVELS = { Watch: 'Only notes what it would pick', Suggest: 'Shows its pick on the card', Act: 'Decides these for you' };
-
-/** A kind of decision whose record lets the Assistant do more for the user: move it up, or keep it where it is for now. */
+/** A kind of decision whose record lets the Assistant do more for the user: let it, or keep it where it is for now. */
 function DecideCard({ notice, onClear }: NoticeCardProps) {
   const home = useHoldScope() !== null;
   // The notice names the kind and the level it would move to: `decide:REVIEW_REPLIES:ACT`.
   const [kind, next] = notice.taskId.slice(DECIDE_NOTICE.length).split(':');
-  const to = DECISION_LEVELS.find(level => level === next);
-  const from = to === undefined ? undefined : DECISION_LEVELS[DECISION_LEVELS.indexOf(to) - 1];
+  const to = DECIDE_LEVELS.find(level => level === next);
+  const from = to === undefined ? undefined : DECIDE_LEVELS[DECIDE_LEVELS.indexOf(to) - 1];
   if (to === undefined || from === undefined) return null;
   const answer = (level: AssistantDecisionLevel) => async () => { await window.bridge.moveAssistantDecision?.(kind, level); onClear(); };
   // The notice asks, "Agreed with you 5 times in a row. Let it decide these for you?"; the record is the evidence, the question is the card.
   const record = notice.message.replace(/\s*(?:Let it decide these for you|Show its pick on these cards)\?\s*$/, '');
+  const question = to === 'ACT' ? `Should the Assistant decide “${notice.title}” for you?` : `Should the Assistant show you its pick for “${notice.title}”?`;
   return (
-    <CardRow strip="decide" id={notice.id} verdict={`${notice.title} is ready to move up to ${LEVEL_NAMES[to]}.`} source="Decide for me"
-      request={moveUp(notice, 'Decide for me', `${notice.title} is ready to move up to ${LEVEL_NAMES[to]}.`,
-        <MoveUp record={record} from={LEVEL_NAMES[from]} to={LEVEL_NAMES[to]} about={DECIDE_LEVELS} />)}
+    <CardRow strip="decide" id={notice.id} verdict={question} source="Decide for me"
+      request={moveUp(notice, 'Decide for me', question, record, <MoveUp now={DECIDE_DOES[from]} yes="If you say yes" then={DECIDE_DOES[to]} />)}
       state={<StatePill text={noticeLabel(notice)} tone="accent" />}
-      actions={<ActionBar primary={{ id: 'move-up', label: `Move to ${LEVEL_NAMES[to]}`, icon: CircleArrowUp, run: answer(to) }}
+      actions={<ActionBar primary={{ id: 'move-up', label: to === 'ACT' ? 'Let it decide' : 'Show its pick', icon: CircleArrowUp, run: answer(to) }}
         secondary={[{ id: 'keep', label: 'Not now', run: answer(from) }]} />}>
       {!home && record !== '' && <EvidenceLine icon={Activity}>{record}</EvidenceLine>}
     </CardRow>

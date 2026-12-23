@@ -29,17 +29,17 @@ const render = (decide: AppNotice) => renderToStaticMarkup(<NoticeCard notice={d
 
 it('asks to move a kind of decision up one level, with its record as the evidence', () => {
   const html = render(notice());
-  expect(html).toContain('Review replies is ready to move up to Act.');
+  expect(html).toContain('Should the Assistant decide “Review replies” for you?');
   expect(html).toContain('Agreed with you 5 times in a row.');
   expect(html).not.toContain('Let it decide these for you?');
-  expect(html).toContain('Move to Act');
+  expect(html).toContain('Let it decide');
   expect(html).toContain('Not now');
   expect(noticeLabel(notice())).toBe('Move up?');
   expect(noticeAction(notice())).toBe('Answer');
   expect(inDecision(notice())).toBe(true);
 
   expect(render(notice({ id: 'decide:COMMAND:SUGGEST:0', taskId: 'decide:COMMAND:SUGGEST', title: 'Commands',
-    message: 'Agreed with you 5 times in a row. Show its pick on these cards?' }))).toContain('Commands is ready to move up to Suggest.');
+    message: 'Agreed with you 5 times in a row. Show its pick on these cards?' }))).toContain('Should the Assistant show you its pick for “Commands”?');
   // A kind already at the bottom, or a level the app does not know, asks nothing.
   expect(render(notice({ taskId: 'decide:COMMAND:WATCH' }))).toBe('');
   expect(render(notice({ taskId: 'decide:COMMAND:LATER' }))).toBe('');

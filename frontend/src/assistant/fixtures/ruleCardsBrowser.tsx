@@ -69,7 +69,7 @@ const MOVE: AssistantItemDto = { ...INVITE, id: 'cal-2', calendar: { ...EVENT, k
   description: '', meet: false, remindMinutes: null, about: null, mail: { to: ['dana@example.net'], subject: 'Design review moves to 4 pm', body: 'I have to step out.' } } };
 
 const MOVE_UP: AppNotice = { delivery: 'INTERRUPT', deliveryReason: 'A decision needs your attention.', report: null,
-  id: `rule:${RULE}:1793001600000`, kind: 'QUESTION', taskId: `rule:${RULE}`, workspaceId: 'rules', turnId: null, reviewId: null,
+  id: `rule:${RULE}:1793001600000`, kind: 'QUESTION', taskId: `rule:${RULE}:suggest:REVIEW`, workspaceId: 'rules', turnId: null, reviewId: null,
   title: 'Review PRs that need me', pullRequest: null, pullRequestTitle: null, changes: null,
   message: 'Agreed 10 of 12 times. Move it to Suggest?', repository: 'Rules', laneId: 'rules', occurredAt: '2026-11-04T09:00:00Z',
 };
@@ -438,20 +438,20 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
       }
       finally { card.dispose(); }
     }],
-    ['moves a rule up or keeps it watching from its card, and says why a move was refused', async () => {
+    ['lets a rule start preparing work or keeps it watching from its card, and says why a yes was refused', async () => {
       const card = render({ ...MOVE_UP, delivery: 'PASSIVE' });
       try {
         const text = card.host.textContent ?? '';
-        assert(text.includes('Review PRs that need me is ready to move up to Suggest.') && text.includes('Agreed 10 of 12 times.') && !text.includes('Move it to Suggest?')
-          && text.includes('Move up?') && card.host.querySelector('[data-strip="decide"]') !== null, `The card names the rule, its record as evidence, and waits in Decide: ${text}`);
-        button('Move to Suggest', card.host).click();
+        assert(text.includes('Should “Review PRs that need me” start preparing work for you?') && text.includes('Rule: Review PRs that need me · only watching now')
+          && text.includes('10 of the last 12 times, you reviewed the pull request yourself.') && !text.includes('Suggest') && text.includes('Move up?') && card.host.querySelector('[data-strip="decide"]') !== null, `The card names the rule, its record as evidence, and waits in Decide: ${text}`);
+        button('Let it start', card.host).click();
         await settle();
-        assert(calls.at(-1) === `up ${RULE}` && card.cleared() === 1, `Move to Suggest moves the rule up and clears the card: ${calls.join(' | ')}`);
+        assert(calls.at(-1) === `up ${RULE}` && card.cleared() === 1, `Let it start moves the rule up to Suggest and clears the card: ${calls.join(' | ')}`);
         button('Keep watching', card.host).click();
         await settle();
         assert(calls.at(-1) === `keep ${RULE}` && card.cleared() === 2, `Keep watching keeps it and clears the card: ${calls.join(' | ')}`);
         refused = true;
-        button('Move to Suggest', card.host).click();
+        button('Let it start', card.host).click();
         await settle();
         const alert = card.host.querySelector('[role="alert"]')?.textContent ?? '';
         assert(alert.includes('does not let it move up yet') && card.cleared() === 2, `A refused move says why and keeps the card: ${alert}`);
@@ -462,34 +462,35 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
       }
     }],
     ['opens a well-used rule at its Activate dialog in Settings from its card, or asks again later', async () => {
-      const card = render({ ...MOVE_UP, id: `rule:${RULE}:activate:1793001600000`, taskId: `rule:${RULE}:activate`, delivery: 'PASSIVE',
+      const card = render({ ...MOVE_UP, id: `rule:${RULE}:activate:1793001600000`, taskId: `rule:${RULE}:activate:REVIEW`, delivery: 'PASSIVE',
         message: 'Used as written 9 of 10 times. Activate it?' });
       const hash = window.location.hash;
       try {
         const text = card.host.textContent ?? '';
-        assert(text.includes('Review PRs that need me is ready to activate.') && text.includes('Used as written 9 of 10 times.') && !text.includes('Activate it?'),
-          `The card names the rule, with its record as evidence: ${text}`);
+        assert(text.includes('Should “Review PRs that need me” start working by itself?') && text.includes('9 of the last 10 times, you used its review as written.')
+          && text.includes('asks you to check its work now') && !text.includes('Activate it?'), `The card asks about the rule by its name, with its record as evidence: ${text}`);
         const before = calls.length;
-        button('Review and activate', card.host).click();
+        button('Activate in Settings', card.host).click();
         await settle();
         assert(window.location.hash === `#/settings/agents/rules?activate=${RULE}` && calls.length === before && card.cleared() === 0,
-          `Review and activate opens the rule in Settings and authorizes nothing itself: ${window.location.hash} ${calls.join(' | ')}`);
-        button('Not now', card.host).click();
+          `Activate in Settings opens the rule there and authorizes nothing itself: ${window.location.hash} ${calls.join(' | ')}`);
+        button('Keep asking me', card.host).click();
         await settle();
-        assert(calls.at(-1) === `keep ${RULE}` && card.cleared() === 1, `Not now asks again later and clears the card: ${calls.join(' | ')}`);
+        assert(calls.at(-1) === `keep ${RULE}` && card.cleared() === 1, `Keep asking me asks again later and clears the card: ${calls.join(' | ')}`);
       }
       finally {
         window.location.hash = hash;
         card.dispose();
       }
     }],
-    ['says a rule that only acts would go from watching to acting', async () => {
-      const card = render({ ...MOVE_UP, id: `rule:${RULE}:act:1793001600000`, taskId: `rule:${RULE}:act`, delivery: 'PASSIVE', message: 'Agreed 9 of 10 times. Activate it?' });
+    ['asks about a built-in rule that only acts in its own words', async () => {
+      const card = render({ ...MOVE_UP, id: 'rule:builtin-hand-off-chores:act:1793001600000', taskId: 'rule:builtin-hand-off-chores:act:FIX', title: 'Hand off chores',
+        delivery: 'PASSIVE', message: 'Agreed 9 of 10 times. Activate it?' });
       try {
         const text = card.host.textContent ?? '';
-        assert(text.includes('is ready to activate.') && text.includes('Agreed 9 of 10 times.') && text.includes('Rule · Watching') && !text.includes('Suggesting'),
-          `The card says the rule only watched so far: ${text}`);
-        assert(button('Review and activate', card.host) !== null, 'Its step is the same Activate dialog');
+        assert(text.includes('Should an agent start fixing failed checks and conflicts on your pull requests by itself?') && text.includes('Rule: Hand off chores · only watching now')
+          && text.includes('9 of the last 10 times, you pushed to the branch yourself.'), `The card says what the rule would do and that it only watched so far: ${text}`);
+        assert(button('Activate in Settings', card.host) !== null && button('Keep watching', card.host) !== null, 'Yes is the same Activate dialog, and no keeps it watching');
       }
       finally {
         card.dispose();

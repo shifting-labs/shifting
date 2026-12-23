@@ -18,7 +18,7 @@ import { Choices, HoldStatus } from '../assistant/Cards';
 import type { WaitingCard } from '../assistant/model';
 import type { ResultDigest } from '../assistant/results';
 import type { AppNotice } from '../notices/contracts';
-import { Delivered, FailedChecks, MergeFacts, MoveUp } from './HomeCard';
+import { Delivered, FailedChecks, MergeFacts } from './HomeCard';
 import { handoffChip } from './SlackHandoffTalk';
 import { BACK_MS, HOLD_MS, HoldContext, LINGER_MS, holdState, shownHolds, undoSeconds, type Held } from './hold';
 import type { AgendaItemDto, AgentRuleRunDto, AssistantFinishedDto, EventReadDto, PullDecisionDto, SlackCardDto, SlackHandoffDto, WaitingDto } from '../types';
@@ -486,15 +486,6 @@ describe('A question’s options', () => {
 });
 
 describe('A card’s own facts on Home', () => {
-  it('shows a record as a number only when it counts, between where the rule is and where it would go', () => {
-    const html = renderToStaticMarkup(<MoveUp record="Agreed 12 of 12 times." from="Watch" to="Suggest" about={{ Act: 'Only after you activate it' }} />);
-    expect(html).toContain('<span class="home-levels__count">12/12</span>');
-    expect(html).toContain('aria-current="step"><span class="home-levels__name">Watch<small>Now</small>');
-    expect(html).toContain('class="is-next"><span class="home-levels__name">Suggest');
-    expect(html).toContain('Only after you activate it');
-    expect(renderToStaticMarkup(<MoveUp record="Agreed with you 5 times in a row." from="Suggest" to="Act" />)).not.toContain('home-levels__count');
-  });
-
   it('leaves out what is not stored', () => {
     expect(renderToStaticMarkup(<><MergeFacts facts={[]} /><FailedChecks checks={[]} /><Delivered checked={[]} /></>)).toBe('');
     const checks = renderToStaticMarkup(<FailedChecks checks={['catalog-tests']} onAsk={() => {}} onLog={() => {}} />);
