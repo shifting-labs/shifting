@@ -201,15 +201,17 @@ private struct SheetFrame<Content: View>: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
       Capsule().fill(Slate.input).frame(width: 36, height: 5).frame(maxWidth: .infinity).accessibilityHidden(true)
-      // As tall as its content, and scrolling once that passes 70 points below the top of the screen.
+      // As tall as its content, and scrolling once that passes 70 points below the top of the screen. As wide as the sheet, so what
+      // reaches past the content's sides isn't cut.
       ScrollView {
         VStack(alignment: .leading, spacing: 12) { content }
+          .padding(.horizontal, 16)
           .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
       }
       .scrollBounceBehavior(.basedOnSize)
       .frame(maxHeight: height)
     }
-    .padding(EdgeInsets(top: 8, leading: 16, bottom: 24, trailing: 16))
+    .padding(EdgeInsets(top: 8, leading: 0, bottom: 24, trailing: 0))
     // Only the sheet casts the shadow; on the whole view every bordered row inside would cast its own.
     .background {
       RoundedRectangle(cornerRadius: Slate.cardRadius).fill(Slate.popover).shadow(color: .black.opacity(0.12), radius: 12, y: -4)
