@@ -49,11 +49,12 @@ struct ChatFindAll: View {
         ChatHits(query: query, none: listed.isEmpty && friends.isEmpty ? String(localized: "No chat or message has these words.") : nil) { hit, conversation in
           let from = hit.message.from
           let who = from.id == conversation.me?.id ? String(localized: "You: ") : conversation.topic == nil ? "" : "\(from.login): "
+          let words = state.kept(hit.message, in: conversation)?.words ?? who + ChatFind.excerpt(hit.message, query, lead: 20)
           Button {
             chats.jump = ChatJump(hit, query: query)
             shell.push(ChatsRoute.chat(conversation.id))
           } label: {
-            ChatListRow(name: state.place(of: conversation), preview: who + ChatFind.excerpt(hit.message, query, lead: 20), query: query, time: ChatTime.listed(Date(milliseconds: hit.message.sentAt))) {
+            ChatListRow(name: state.place(of: conversation), preview: words, query: query, time: ChatTime.listed(Date(milliseconds: hit.message.sentAt))) {
               Avatar(repository: "", login: conversation.topic == nil ? conversation.other?.login ?? from.login : from.login, size: 36)
             }
           }
@@ -85,7 +86,7 @@ struct ChatFindPage: View {
           // A group's search is over its details.
           shell.back(conversation.topic == nil ? 1 : 2)
         } label: {
-          ChatHitRow(message: hit.message, text: ChatFind.excerpt(hit.message, query, lead: 60), query: query, under: conversation.topic.map { String(localized: "In \($0.tab)") })
+          ChatHitRow(message: hit.message, text: chats.state.kept(hit.message, in: conversation)?.words ?? ChatFind.excerpt(hit.message, query, lead: 60), query: query, under: conversation.topic.map { String(localized: "In \($0.tab)") })
         }
         .buttonStyle(.plain)
       }
@@ -118,7 +119,7 @@ struct ChatPinsPage: View {
               chats.jump = ChatJump(conversation: id, to: pin.message)
               dismiss()
             } label: {
-              ChatHitRow(message: pin.message, text: pin.message.words,
+              ChatHitRow(message: pin.message, text: chats.state.kept(pin.message, in: conversation)?.words ?? pin.message.words,
                          under: pin.by.id == conversation?.me?.id ? String(localized: "Pinned by you") : String(localized: "Pinned by \(pin.by.login)"))
             }
             .buttonStyle(.plain)

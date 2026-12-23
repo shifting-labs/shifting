@@ -23,7 +23,7 @@ export function ServerRow({ status, children }: { status: RemoteServerStatus; ch
   return <div className="chat-server">
     <span className="chat-tile is-square"><Server size={16} aria-hidden="true" /></span>
     <span className="chat-two"><span className="chat-cut">{status.host}</span>
-      <span className="chat-muted chat-small">{hasNoChat(status) ? 'Has no chat · ' : status.account?.mostDevices === undefined ? 'Your own server · ' : ''}{status.state === 'connected' ? <span className="chat-good">Connected</span> : 'Not connected'}</span></span>
+      <span className="chat-muted chat-small">{hasNoChat(status) ? 'Has no chat · ' : status.account?.mostDevices === undefined ? 'Your own server · ' : ''}{status.state === 'connected' ? <span className="chat-good">Connected</span> : status.closeCode === 4423 ? 'Suspended' : 'Not connected'}</span></span>
     {children}
   </div>;
 }

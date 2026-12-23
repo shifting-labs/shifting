@@ -529,12 +529,13 @@ public struct HelperResponse: Encodable, Sendable {
   }
 }
 
-/// Where chat with the Remote server stands: `off`, `connecting`, `connected`, or `unsupported` by a server without it; and the
-/// frames that arrived, one a line, of which a long one may go on in the next answer. A new `run` means some may be missing, as
-/// after each connect: a line cut short before it never ends, and the window asks the server for what it missed.
+/// Where chat with the Remote server stands: `off`, `connecting`, `connected`, `unsupported` by a server without it, or `suspended`
+/// while an admin keeps this account off it; and the frames that arrived, one a line, of which a long one may go on in the next
+/// answer. A new `run` means some may be missing, as after each connect: a line cut short before it never ends, and the window asks
+/// the server for what it missed.
 public struct HelperChat: Encodable, Equatable, Sendable {
   public enum State: String, Encodable, Sendable {
-    case off, connecting, connected, unsupported
+    case off, connecting, connected, unsupported, suspended
   }
 
   public let state: State

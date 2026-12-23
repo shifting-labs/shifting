@@ -10,6 +10,8 @@ services:
       SHIFTING_SERVER_HOST: ${SHIFTING_SERVER_HOST:?Set SHIFTING_SERVER_HOST to this server's IP address}
       SHIFTING_SERVER_ADMIN: ${SHIFTING_SERVER_ADMIN:?Set SHIFTING_SERVER_ADMIN to the admin's email}
       SHIFTING_SERVER_TLS: self
+      # Where people on the server can write to its admins; empty for nowhere.
+      SHIFTING_SERVER_CONTACT: ${SHIFTING_SERVER_CONTACT:-}
       # Notifications to closed phones, if this server holds Apple's push key; without it they come through iCloud.
       # SHIFTING_APNS_KEY_FILE: /run/apns.p8
       # SHIFTING_APNS_KEY_ID: your key's ID

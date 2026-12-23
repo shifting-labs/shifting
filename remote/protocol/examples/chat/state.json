@@ -1,5 +1,9 @@
 {
   "frame" : {
+    "admins" : [
+      1001,
+      1003
+    ],
     "blocked" : [
       {
         "github" : {
@@ -9,6 +13,7 @@
         "shared" : 0
       }
     ],
+    "contact" : "admins@example.com",
     "friends" : [
       {
         "github" : {
@@ -23,6 +28,7 @@
         "askedAt" : 2000000000000,
         "id" : "3F2504E0-4F89-41D3-9A0C-0305E82C3301",
         "note" : "Hi, about example/harbor#482.",
+        "offensive" : false,
         "person" : {
           "github" : {
             "id" : 1002,
@@ -41,10 +47,81 @@
     },
     "outgoing" : [],
     "privacy" : {
+      "cover" : true,
       "findable" : true,
       "messages" : "shared",
       "receipts" : true,
       "requests" : "anyone"
+    },
+    "reported" : [
+      {
+        "message" : "3F2504E0-4F89-41D3-9A0C-0305E82C3340",
+        "standing" : "left"
+      }
+    ],
+    "reports" : {
+      "done" : [
+        {
+          "about" : {
+            "id" : 1006,
+            "login" : "kim-example"
+          },
+          "at" : 1999990000000,
+          "by" : {
+            "id" : 1003,
+            "login" : "sam-example"
+          },
+          "id" : "3F2504E0-4F89-41D3-9A0C-0305E82C3351",
+          "suspended" : true,
+          "verdict" : "suspend"
+        }
+      ],
+      "waiting" : [
+        {
+          "about" : {
+            "id" : 1005,
+            "login" : "lee-example"
+          },
+          "by" : [
+            {
+              "at" : 2000000120000,
+              "github" : {
+                "id" : 1002,
+                "login" : "jane-example"
+              },
+              "note" : "Second time this week.",
+              "reason" : "insult"
+            }
+          ],
+          "groups" : 2,
+          "id" : "3F2504E0-4F89-41D3-9A0C-0305E82C3350",
+          "joinedAt" : 1990000000000,
+          "said" : [
+            {
+              "from" : {
+                "id" : 1002,
+                "login" : "jane-example"
+              },
+              "sentAt" : 2000000000000,
+              "text" : "I can review it today."
+            },
+            {
+              "from" : {
+                "id" : 1005,
+                "login" : "lee-example"
+              },
+              "sentAt" : 2000000060000,
+              "text" : "Stop reviewing here."
+            }
+          ],
+          "subject" : "message",
+          "suspended" : false,
+          "where" : {
+            "group" : "example/harbor",
+            "topic" : "General"
+          }
+        }
+      ]
     }
   },
   "type" : "chat"

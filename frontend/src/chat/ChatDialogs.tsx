@@ -23,10 +23,10 @@ import { cleaned, joinCode, joinRoute, routeOf, topicsOf } from './model';
 import { findItems, itemIcon, type Item } from './useItemPicker';
 import '../css/confirm-dialog.css';
 
-/** A small dialog that starts in its field, and does its one thing with Enter too. */
+/** A small dialog that starts in its field, or at its first choice, and does its one thing with Enter too. */
 export function ChatDialog({ title, input, confirm, onConfirm, busy = false, error, onClose, children }: {
   title: string;
-  input: RefObject<HTMLInputElement | null>;
+  input?: RefObject<HTMLInputElement | null>;
   confirm: string;
   /** Null until there's enough to do it. */
   onConfirm: (() => void) | null;

@@ -491,7 +491,7 @@ export function RemoteServerContents({ status, now, macName, busy, retrying, act
           </TileRow>
           : status.closeCode === 4423
             ? <TileRow tile={<Tile tone="bad"><Ban {...icon} /></Tile>} title={shown}
-              sub={hosted ? <>Your account is blocked. If that’s a mistake, <ContactLink />.</> : 'Your account is blocked by whoever runs this server.'}>
+              sub={hosted ? <>Your account is blocked. If that’s a mistake, <ContactLink />.</> : 'An admin suspended your account.'}>
               <Outline disabled={busy} onClick={() => void act.retry()}>Try again</Outline>{plainRemove}
             </TileRow>
             : <TileRow tile={<Tile tone="bad"><CircleX {...icon} /></Tile>} title={shown}

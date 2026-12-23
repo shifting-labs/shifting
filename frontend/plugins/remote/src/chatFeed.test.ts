@@ -143,6 +143,18 @@ it('notifies of what reaches the person in a group, muted or not, and of the res
   feed.close();
 });
 
+it('says nothing of someone blocked in a group, and doesn’t say words it covers', async () => {
+  const { feed, notify, says, connected } = connect();
+  const topic = (last: number) => talk({ members: [{ github: JANE, read: 0 }], topic: { group: '3f2504e0-4f89-41d3-9a0c-0305e82c3320', name: 'General', last } });
+  const reaching = (number: number, more: object = {}) => messages(number, SAM, { reaches: [JANE.id], ...more });
+  await connected('one');
+  await says({ ...people, blocked: [{ github: SAM, shared: 0 }] }, topic(1), reaching(1), { kind: 'caughtUp' }, topic(2), reaching(2));
+  expect(notify).not.toHaveBeenCalled();
+  await says(people, topic(3), reaching(3, { offensive: true }), topic(4), reaching(4), { ...people, privacy: { ...people.privacy, cover: false } }, topic(5), reaching(5, { offensive: true }));
+  expect(notify.mock.calls.map(([message, , showText]) => [message.number, showText])).toEqual([[3, false], [4, true], [5, true]]);
+  feed.close();
+});
+
 it('shows chat as off without a helper, and stops looking until it’s asked', async () => {
   const { feed, helper, updates } = connect();
   helper.mockRejectedValue(new Error('This build does not include the iPhone connection helper.'));

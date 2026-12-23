@@ -27,4 +27,6 @@ public interface ChatGroupMemberRepository
     List<ChatGroupMemberEntity> findByGroupIdOrderByJoinedAtAscAdminDescIdAsc(String groupId);
 
     long countByGroupId(String groupId);
+
+    int countByAccountId(String accountId);
 }

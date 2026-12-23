@@ -38,7 +38,7 @@ enum ChatSample {
     var state = ChatState()
     state.link = .connected
     state.caughtUp = true
-    state.people = ChatPeople(privacy: ChatPrivacy(messages: .shared, requests: .anyone, findable: true, receipts: true),
+    state.people = ChatPeople(privacy: ChatPrivacy(messages: .shared, requests: .anyone, findable: true, receipts: true, cover: true),
                               notifications: ChatNotifications(direct: true, mentions: true, groups: false, showText: false),
                               friends: [ChatPerson(github: kenji, shared: 3), ChatPerson(github: mira, shared: 2), ChatPerson(github: ana, shared: 1)],
                               incoming: [
@@ -46,7 +46,8 @@ enum ChatSample {
                                             note: "Hi! I maintain the S3 backend for harbor/mirror. Would love to sync on #470 before 1.8.", askedAt: ago(120, now)),
                                 ChatRequest(id: id(9202), person: ChatPerson(github: leo, shared: 0),
                                             note: "Saw your talk on retry budgets. I have a question about the jitter part.", askedAt: ago(24 * 60, now)),
-                              ], outgoing: [], blocked: [ChatPerson(github: ads, shared: 0), ChatPerson(github: spam, shared: 0)])
+                              ], outgoing: [], blocked: [ChatPerson(github: ads, shared: 0), ChatPerson(github: spam, shared: 0)],
+                              admins: [mira.id, dana.id], contact: "admins@example.com")
     state.groups[group] = ChatGroup(id: group, name: "harbor/mirror", general: general, people: [
       .init(github: mira, admin: true), .init(github: dana, admin: true), .init(github: kenji, admin: false), .init(github: sam, admin: false), .init(github: ana, admin: false),
       .init(github: leo, admin: false),

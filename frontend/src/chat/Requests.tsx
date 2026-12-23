@@ -12,15 +12,17 @@
  * limitations under the License.
  */
 import { useState, type ReactNode } from 'react';
-import { ExternalLink } from 'lucide-react';
+import { Ban, Ellipsis, ExternalLink, Flag } from 'lucide-react';
 import type { ChatRequest } from '@shifting/remote/contracts';
 import { ago } from '@shifting/ui/relativeTime';
 import { Button } from '@shifting/ui/slate';
 import Avatar from '../Avatar';
+import { RowMenu, type OpenRowMenu, type RowMenuItem } from '../WorkRowMenu';
 import { useChat, useChatAct } from './chatStore';
 import { BackToChats, blocking, RequestButtons } from './DirectChat';
-import { chatRoute, inCommon, messageRequests, other, person } from './model';
+import { canReport, chatRoute, inCommon, keptWords, messageRequests, other, person } from './model';
 import { openProfile, PersonCard } from './PersonCard';
+import { Kept, ReportDialog, type Reported } from './Report';
 import { AskedDialog, type Asked } from './Talk';
 
 /** Who asks to be your friend, who writes without being one, and whom you asked; the person picked shows beside them. */
@@ -29,6 +31,8 @@ export default function Requests() {
   const { act, error } = useChatAct();
   const [picked, setPicked] = useState<number | null>(null);
   const [asked, setAsked] = useState<Asked | null>(null);
+  const [menu, setMenu] = useState<OpenRowMenu | null>(null);
+  const [reported, setReported] = useState<Reported | null>(null);
   const { incoming = [], outgoing = [] } = state.people ?? {};
   const messages = messageRequests(state);
   const everyone = [...incoming.map(request => request.person.github), ...messages.map(other), ...outgoing.map(request => request.person.github)];
@@ -42,7 +46,10 @@ export default function Requests() {
     {words}
     <div className="chat-request__actions">{actions}</div>
   </article>;
-  const block = (github: ChatRequest['person']['github']) => <Button type="button" variant="ghost" size="sm" onClick={() => setAsked(blocking(github))}>Block</Button>;
+  const more = (about: Reported) => <Button type="button" variant="ghost" size="icon-sm" aria-label={`More about ${about.person.login}`} title="More" aria-haspopup="menu"
+    onClick={event => setMenu(menu !== null ? null : { label: about.person.login, anchor: event.currentTarget, items: [
+      ...(canReport(state.people, about.person, about.message?.id) ? [{ label: 'Report', icon: <Flag aria-hidden="true" />, run: () => setReported(about) }, 'separator'] satisfies RowMenuItem[] : []),
+      { label: 'Block', icon: <Ban aria-hidden="true" />, destructive: true, run: () => setAsked(blocking(about.person)) }] })}><Ellipsis size={16} aria-hidden="true" /></Button>;
 
   return <>
     <section className="chat-requests" aria-label="Requests">
@@ -51,11 +58,11 @@ export default function Requests() {
       {everyone.length === 0 && <p className="chat-muted">Nobody’s waiting.</p>}
       {incoming.length > 0 && <div className="chat-group">
         <h2>Friend requests <span className="chat-muted">{incoming.length}</span></h2>
-        {incoming.map(request => box(request.id, request.person.github, [inCommon(request.person.shared), ago(request.askedAt)],
-          request.note !== undefined && <p className="chat-note">{request.note}</p>, <>
-            <Button type="button" size="sm" onClick={() => void act({ kind: 'answer', request: request.id, choice: 'accept' })}>Accept</Button>
-            <Button type="button" variant="outline" size="sm" onClick={() => void act({ kind: 'answer', request: request.id, choice: 'decline' })}>Decline</Button>
-            {block(request.person.github)}</>))}
+        {incoming.map(({ id, person: { github, shared }, note, askedAt, offensive }) => box(id, github, [inCommon(shared), ago(askedAt)],
+          note !== undefined && <Covered why={keptWords(state.people, { members: [] }, { id, from: github, text: note, sentAt: askedAt, offensive })}><p className="chat-note">{note}</p></Covered>, <>
+            <Button type="button" size="sm" onClick={() => void act({ kind: 'answer', request: id, choice: 'accept' })}>Accept</Button>
+            <Button type="button" variant="outline" size="sm" onClick={() => void act({ kind: 'answer', request: id, choice: 'decline' })}>Decline</Button>
+            {more({ person: github })}</>))}
       </div>}
       {messages.length > 0 && <div className="chat-group">
         <div className="chat-two"><h2>Message requests <span className="chat-muted">{messages.length}</span></h2>
@@ -64,8 +71,8 @@ export default function Requests() {
           const last = conversation.messages.at(-1);
           // The whole of it reads in the chat.
           return box(conversation.id, other(conversation), last === undefined ? [] : [ago(last.sentAt)],
-            last !== undefined && <a className="chat-note" href={chatRoute(other(conversation))}><span>{last.deleted ? 'Message deleted' : last.text}</span></a>,
-            <><RequestButtons id={conversation.id} act={act} />{block(other(conversation))}</>);
+            last !== undefined && <Covered why={keptWords(state.people, conversation, last)}><a className="chat-note" href={chatRoute(other(conversation))}><span>{last.deleted ? 'Message deleted' : last.text}</span></a></Covered>,
+            <><RequestButtons id={conversation.id} act={act} />{more({ person: other(conversation), ...(last === undefined || last.deleted ? {} : { message: last }) })}</>);
         })}
       </div>}
       {outgoing.length > 0 && <div className="chat-group">
@@ -80,6 +87,14 @@ export default function Requests() {
         <Button type="button" variant="outline" size="sm" onClick={() => openProfile(chosen.login)}><ExternalLink size={14} aria-hidden="true" />Open GitHub profile</Button>
       </PersonCard>
     </aside>}
+    <RowMenu menu={menu} onClose={() => setMenu(null)} />
     <AskedDialog asked={asked} act={act} onClose={() => setAsked(null)} />
+    {reported !== null && <ReportDialog reported={reported} onClose={() => setReported(null)} />}
   </>;
+}
+
+/** Someone's words, once you ask to see them if they're kept from you, and again when that's for another reason. */
+function Covered({ why, children }: { why: string | null; children: ReactNode }) {
+  const [shown, setShown] = useState<string | null>(null);
+  return why === null || why === shown ? children : <Kept why={why} className="chat-note" onShow={() => setShown(why)} />;
 }

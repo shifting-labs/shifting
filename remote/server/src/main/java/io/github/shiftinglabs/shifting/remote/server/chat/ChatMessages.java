@@ -23,9 +23,12 @@ import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame;
 import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame.React;
 import io.github.shiftinglabs.shifting.remote.protocol.GitHubUser;
 import io.github.shiftinglabs.shifting.remote.server.chat.entity.ChatConversationEntity;
+import io.github.shiftinglabs.shifting.remote.server.chat.entity.ChatFriendEntity;
 import io.github.shiftinglabs.shifting.remote.server.chat.entity.ChatMessageEntity;
+import io.github.shiftinglabs.shifting.remote.server.chat.entity.ChatPersonEntity;
 import io.github.shiftinglabs.shifting.remote.server.chat.entity.ChatReachEntity;
 import io.github.shiftinglabs.shifting.remote.server.chat.entity.ChatReactionEntity;
+import io.github.shiftinglabs.shifting.remote.server.chat.repository.ChatFriendRepository;
 import io.github.shiftinglabs.shifting.remote.server.chat.repository.ChatMessageRepository;
 import io.github.shiftinglabs.shifting.remote.server.chat.repository.ChatReachRepository;
 import io.github.shiftinglabs.shifting.remote.server.chat.repository.ChatReactionRepository;
@@ -59,20 +62,22 @@ import static java.util.Objects.requireNonNull;
 class ChatMessages
 {
     /** Whom GitHub shows in place of someone who's gone; a group keeps the place of their messages. */
-    private static final GitHubUser GHOST = new GitHubUser(10137, "ghost");
+    static final GitHubUser GHOST = new GitHubUser(10137, "ghost");
     /** A thread's summary shows at most this many of the people in it. */
     private static final int SHOWN_IN_THREAD = 3;
     /** Words typed are looked for as they are, not as SQL's own marks. */
     private static final Escaper LIKE = Escapers.builder().addEscape('!', "!!").addEscape('%', "!%").addEscape('_', "!_").build();
 
     private final AccountRepository accounts;
+    private final ChatFriendRepository friends;
     private final ChatMessageRepository messages;
     private final ChatReactionRepository reactions;
     private final ChatReachRepository reaches;
 
-    ChatMessages(AccountRepository accounts, ChatMessageRepository messages, ChatReactionRepository reactions, ChatReachRepository reaches)
+    ChatMessages(AccountRepository accounts, ChatFriendRepository friends, ChatMessageRepository messages, ChatReactionRepository reactions, ChatReachRepository reaches)
     {
         this.accounts = requireNonNull(accounts, "accounts is null");
+        this.friends = requireNonNull(friends, "friends is null");
         this.messages = requireNonNull(messages, "messages is null");
         this.reactions = requireNonNull(reactions, "reactions is null");
         this.reaches = requireNonNull(reaches, "reaches is null");
@@ -81,6 +86,13 @@ class ChatMessages
     Optional<GitHubUser> github(String accountId)
     {
         return accounts.findById(accountId).flatMap(AccountEntity::getGitHub);
+    }
+
+    /** What a push to someone shows of a message: its start, if they want its text and their app wouldn't cover it. */
+    Optional<String> pushed(ChatPersonEntity them, String fromId, String text)
+    {
+        boolean covered = them.privacy().cover() && OffensiveWords.in(text) && !friends.existsById(ChatFriendEntity.id(them.getAccountId(), fromId));
+        return them.notifications().showText() && !covered ? Optional.of(Chats.preview(text)) : Optional.empty();
     }
 
     /** What changed in a conversation since the change a device holds, or its newest page when it holds none or too much changed. */
@@ -176,7 +188,8 @@ class ChatMessages
         return page.stream()
                 .map(message -> new ChatFrame.Message(
                         UUID.fromString(message.getId()), message.getNumber(), message.getChange(), github.apply(message.getFromId()).orElse(GHOST), message.getText(),
-                        message.getReplyTo(), message.getThread().map(UUID::fromString), replies(replied.getOrDefault(message.getId(), ImmutableList.of()), github),
+                        OffensiveWords.in(message.getText()), message.getReplyTo(), message.getThread().map(UUID::fromString),
+                        replies(replied.getOrDefault(message.getId(), ImmutableList.of()), github),
                         reached.getOrDefault(message.getId(), ImmutableList.of()).stream()
                                 .flatMap(reach -> github.apply(reach.getAccountId()).stream())
                                 .map(GitHubUser::id)

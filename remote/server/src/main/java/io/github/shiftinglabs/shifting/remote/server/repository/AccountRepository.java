@@ -34,6 +34,8 @@ public interface AccountRepository
 
     List<AccountEntity> findTop50ByGithubLoginStartingWithIgnoreCaseOrderByGithubLogin(String prefix);
 
+    List<AccountEntity> findByAdminTrueOrderByJoinedAt();
+
     boolean existsByAdminTrue();
 
     long countByAdminTrue();

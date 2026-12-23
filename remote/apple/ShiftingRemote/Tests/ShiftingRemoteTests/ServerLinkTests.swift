@@ -982,6 +982,10 @@ private final class Household {
   try await eventually { link.drainChat(bytes: 0).chat.state == .connected }
   let next = link.drainChat(bytes: 1000)
   #expect(next.chat.frames.isEmpty && next.chat.run != first.chat.run)
+
+  // Someone an admin suspended hears so in chat too.
+  connected.socket.end(code: 4423)
+  try await eventually { link.drainChat(bytes: 0).chat.state == .suspended }
 }
 
 @Test func aPrivateAddressPinsTheWholeHashAndAnotherKeyIsFinal() async throws {

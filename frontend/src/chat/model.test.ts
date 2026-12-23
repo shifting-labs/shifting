@@ -12,9 +12,9 @@
  * limitations under the License.
  */
 import { expect, it } from 'vitest';
-import { NO_CHAT, type ChatConversation, type ChatMessage, type ChatState } from '@shifting/remote/contracts';
+import { NO_CHAT, type ChatConversation, type ChatMessage, type ChatPeople, type ChatState } from '@shifting/remote/contracts';
 import { topicAbout } from './links';
-import { CHAT_ROUTE, chatList, cleaned, conversationWith, dayLabel, friendsWithout, groupLink, joinCode, listTime, logRows, peopleHere, person, placeOf, preview, topicsOf, typedLogin, waitingCount, wordsOf, type ListFilter } from './model';
+import { canReport, CHAT_ROUTE, chatList, cleaned, conversationWith, dayLabel, friendsWithout, groupLink, joinCode, keptWords, listTime, logRows, peopleHere, person, placeOf, preview, topicsOf, typedLogin, waitingCount, wordsOf, type ListFilter } from './model';
 import type { ReviewLine } from './reviewLines';
 
 const JANE = { id: 1002, login: 'jane-example' };
@@ -38,9 +38,9 @@ it('lists chats newest first, apart from requests, and friends you have none wit
   expect(friendsWithout(held, '').map(each => each.github.login)).toEqual(['lee-example']);
   // Two unread, and one request; a muted chat adds nothing.
   expect(waitingCount(held)).toBe(3);
-  expect(preview(talk(SAM, [message(1, NOON, JANE, { text: 'Thanks,\nmerged' })]))).toBe('You: Thanks, merged');
-  expect(preview(talk(SAM, [message(1, NOON, SAM, { text: '', deleted: true })]))).toBe('Message deleted');
-  expect(preview(talk(SAM, [message(1, NOON, SAM, { event: 'added', text: 'lee-example, jane-example' })]))).toBe('sam-example added lee-example, you');
+  expect(preview(null, talk(SAM, [message(1, NOON, JANE, { text: 'Thanks,\nmerged' })]))).toBe('You: Thanks, merged');
+  expect(preview(null, talk(SAM, [message(1, NOON, SAM, { text: '', deleted: true })]))).toBe('Message deleted');
+  expect(preview(null, talk(SAM, [message(1, NOON, SAM, { event: 'added', text: 'lee-example, jane-example' })]))).toBe('sam-example added lee-example, you');
 });
 
 it('lists a group once, for all its topics, and what calls for you in it', () => {
@@ -49,7 +49,7 @@ it('lists a group once, for all its topics, and what calls for you in it', () =>
   const held = state(talk(SAM, [message(1, NOON - 5 * MINUTE)]), topic('general', 'General', [message(1, NOON - 9 * MINUTE, LEE, { event: 'joined', text: 'sam-example' })], { unread: 1 }),
     topic('pull', 'harbor/mirror#482 Cap the wait', [message(1, NOON - MINUTE, SAM, { text: 'Merged' })], { unread: 4, mentions: 1 }), topic('new', 'Release 1.8', []));
   held.groups = { harbor: { id: 'harbor', name: 'harbor/mirror', general: 'general', people: [{ github: { id: 1009, login: 'max-example' }, admin: true }], muted: false, pinned: false, listed: true } };
-  const rows = (show: ListFilter, typed = '') => chatList(held, show, typed).map(each => [each.name, each.unread, preview(each.latest)]);
+  const rows = (show: ListFilter, typed = '') => chatList(held, show, typed).map(each => [each.name, each.unread, preview(held.people, each.latest)]);
   expect(rows('all')).toEqual([['harbor/mirror', 5, 'sam-example: Merged'], ['sam-example', 0, 'Message 1']]);
   expect([rows('people'), rows('groups'), rows('unread'), rows('all', 'release')].map(each => each.map(([name]) => name))).toEqual([['sam-example'], ['harbor/mirror'], ['harbor/mirror'], ['harbor/mirror']]);
   expect(topicsOf(held, held.groups.harbor).map(each => each.id)).toEqual(['general', 'new', 'pull']);
@@ -59,11 +59,29 @@ it('lists a group once, for all its topics, and what calls for you in it', () =>
   // Muted, only what reaches you counts.
   for (const each of Object.values(held.conversations)) each.muted = true;
   expect([rows('groups')[0][1], waitingCount(held)]).toEqual([1, 1]);
-  expect(preview(held.conversations.general)).toBe('lee-example joined with a link from sam-example');
-  expect(preview(held.conversations.new)).toBe('No messages yet');
+  expect(preview(held.people, held.conversations.general)).toBe('lee-example joined with a link from sam-example');
+  expect(preview(held.people, held.conversations.new)).toBe('No messages yet');
   // Its topics aren't chats with someone, and the people in it can be written to.
   expect(conversationWith(held, JANE.id)).toBeUndefined();
   expect(person(held, 1009)).toEqual({ github: { id: 1009, login: 'max-example' } });
+});
+
+it('keeps from you what you reported, who you blocked in a group, and a stranger’s offensive words, and says why', () => {
+  const topic = { topic: { group: 'harbor', name: 'General', last: 9 }, members: [{ github: JANE }] };
+  const known = { ...state().people as ChatPeople, friends: [{ github: LEE, shared: 0 }], blocked: [{ github: SAM, shared: 2 }], reported: [{ message: 'message-3', standing: 'left' as const }, { message: 'message-4', standing: 'waiting' as const }] };
+  const kept = (from: typeof SAM, more: Partial<ChatMessage> = {}, number = 1, where = topic) => keptWords(known, where, message(number, NOON, from, more));
+  expect([kept(SAM), kept(SAM, {}, 3), kept(LEE, {}, 4)]).toEqual(['You blocked them.', 'You reported this message. An admin looked and left it.', 'You reported this message. An admin will look at it.']);
+  const stranger = { id: 1009, login: 'max-example' };
+  expect([kept(stranger, { offensive: true }), kept(stranger), kept(LEE, { offensive: true }), kept(JANE, { offensive: true }), kept(SAM, { deleted: true })]).toEqual(['This may be offensive.', null, null, null, null]);
+  expect(keptWords({ ...known, privacy: { ...known.privacy, cover: false } }, topic, message(1, NOON, stranger, { offensive: true }))).toBeNull();
+  // With them alone what they wrote stays: they can't write more, and it's your chat.
+  expect(kept(SAM, {}, 1, talk(SAM, []) as never)).toBeNull();
+  expect(preview(known, { ...talk(JANE, [message(1, NOON)]), ...topic, members: [{ github: JANE }] })).toBe('sam-example: You blocked them.');
+
+  // Reports need an admin who isn't the one reported, and one message is reported once.
+  expect([canReport(known, SAM), canReport({ ...known, admins: [SAM.id] }, SAM), canReport({ ...known, admins: [SAM.id, LEE.id] }, SAM), canReport({ ...known, admins: [LEE.id] }, SAM, 'message-4')]).toEqual([false, false, true, false]);
+  const report = { id: 'one', about: SAM, joinedAt: 0, groups: 1, suspended: false, subject: 'person' as const, said: [], by: [{ github: LEE, reason: 'spam' as const, at: 1 }] };
+  expect(waitingCount({ ...state(), people: { ...known, reports: { waiting: [report], done: [] } } })).toBe(1);
 });
 
 it('reads a group’s link wherever it stands, and a topic’s pull request from its name', () => {

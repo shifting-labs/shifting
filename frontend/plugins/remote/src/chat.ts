@@ -17,13 +17,36 @@ import type { RemoteGitHubUser } from './contracts';
 // a ChatState and apply the same events to it, so both see the same conversations.
 
 export type ChatWho = 'friends' | 'shared' | 'anyone';
-/** Who may message a person, who may ask to be their friend, whether a search finds them, and whether others see what they've read. */
-export type ChatPrivacy = { messages: ChatWho; requests: Exclude<ChatWho, 'friends'>; findable: boolean; receipts: boolean };
+/**
+ * Who may message a person, who may ask to be their friend, whether a search finds them, whether others see what they've read, and whether
+ * offensive messages from people who aren't their friends are covered, which they are unless this says no.
+ */
+export type ChatPrivacy = { messages: ChatWho; requests: Exclude<ChatWho, 'friends'>; findable: boolean; receipts: boolean; cover?: boolean };
 /** Direct messages; what reaches you in a group by naming or answering you, or in a thread you're in; every other message of groups you didn't mute. */
 export type ChatNotifications = { direct: boolean; mentions: boolean; groups: boolean; showText: boolean };
 /** Someone here, and how many repositories you share. */
 export type ChatPerson = { github: RemoteGitHubUser; shared: number };
-export type ChatRequest = { id: string; person: ChatPerson; note?: string; askedAt: number };
+export type ChatRequest = { id: string; person: ChatPerson; note?: string; askedAt: number; offensive?: boolean };
+export type ChatReason = 'spam' | 'insult' | 'sexual' | 'other';
+/** A message you reported that's still there: an admin hasn't looked yet, left it, or suspended who wrote it. */
+export type ChatReported = { message: string; standing: 'waiting' | 'left' | 'suspended' };
+/**
+ * What people reported, as the server's admins read it: a message, `deleted` since or not, someone's friend request, or just the person. `said`
+ * is what it's about, last, after what came before it. `where` is for a message in a group.
+ */
+export type ChatReport = {
+  id: string;
+  about: RemoteGitHubUser;
+  joinedAt: number;
+  groups: number;
+  suspended: boolean;
+  subject: 'message' | 'deleted' | 'request' | 'person';
+  where?: { group: string; topic: string };
+  said: { from: RemoteGitHubUser; text: string; sentAt: number }[];
+  by: { github: RemoteGitHubUser; reason: ChatReason; note?: string; at: number }[];
+};
+export type ChatVerdict = 'delete' | 'suspend' | 'dismiss';
+export type ChatJudged = { id: string; about: RemoteGitHubUser; verdict: ChatVerdict; by: RemoteGitHubUser; at: number; suspended: boolean };
 export type ChatMatch = ChatPerson & { askable: boolean };
 export type ChatPeople = {
   privacy: ChatPrivacy;
@@ -32,6 +55,13 @@ export type ChatPeople = {
   incoming: ChatRequest[];
   outgoing: ChatRequest[];
   blocked: ChatPerson[];
+  /** The GitHub user IDs of the server's admins, who judge what's reported. */
+  admins?: number[];
+  /** Where to email them. */
+  contact?: string;
+  reported?: ChatReported[];
+  /** For an admin alone, the newest first. */
+  reports?: { waiting: ChatReport[]; done: ChatJudged[] };
 };
 /** A message as it stands: its place in the conversation, and the conversation's change that last touched it. */
 export type ChatMessage = {
@@ -40,6 +70,8 @@ export type ChatMessage = {
   change: number;
   from: RemoteGitHubUser;
   text: string;
+  /** Its words may be. */
+  offensive?: boolean;
   replyTo?: string;
   /** The message whose thread it's in. */
   thread?: string;
@@ -104,6 +136,10 @@ export type ChatAction =
   | { kind: 'answer'; request: string; choice: 'accept' | 'decline' }
   | { kind: 'cancel'; request: string }
   | { kind: 'unfriend' | 'block' | 'unblock'; githubID: number }
+  /** A message, or a person, to the server's admins. */
+  | { kind: 'report'; message?: string; githubID?: number; reason: ChatReason; note?: string; block: boolean }
+  /** An admin's word on a report; `letIn` ends a suspension. */
+  | { kind: 'judge'; report: string; verdict: ChatVerdict | 'letIn' }
   /** To a conversation, or to a person you have none with yet. */
   | { kind: 'send'; id: string; conversation?: string; githubID?: number; text: string; replyTo?: string; thread?: string }
   | { kind: 'edit'; id: string; text: string }
@@ -155,7 +191,7 @@ export type ChatFrame =
 export type ChatSearched = { query: string; in?: string; page: number; hits: ChatHit[]; more: boolean };
 /** Words of yours the server hasn't sent back yet; `unsent` once it should have. */
 export type ChatOutgoing = { id: string; conversation?: string; githubID?: number; text: string; replyTo?: string; thread?: string; sentAt: number; unsent: boolean };
-export type ChatLink = 'unknown' | 'off' | 'connecting' | 'connected' | 'unsupported';
+export type ChatLink = 'unknown' | 'off' | 'connecting' | 'connected' | 'unsupported' | 'suspended';
 
 /** What happens to a chat: a frame, or this Mac's own part. A `run` starts with each connection, after which the server says what was missed. */
 export type ChatEvent = ChatFrame
@@ -300,6 +336,16 @@ export function applyChat(state: ChatState, event: ChatEvent): ChatState {
   }
 }
 
+/** Why a message is kept from this person until they ask to see it: what became of their report of it, their block of someone in a group, or its words. */
+export function hiddenBy(people: ChatPeople | null, { topic, members }: Pick<ConversationFrame, 'topic' | 'members'>, message: Pick<ChatMessage, 'id' | 'from'> & Partial<ChatMessage>):
+  ChatReported['standing'] | 'blocked' | 'offensive' | null {
+  const { id } = message.from;
+  if (people === null || message.deleted === true || message.event !== undefined || id === members[0]?.github.id) return null;
+  const is = (each: ChatPerson) => each.github.id === id;
+  return people.reported?.find(each => each.message === message.id)?.standing ?? (topic !== undefined && people.blocked.some(is) ? 'blocked'
+    : message.offensive === true && people.privacy.cover !== false && !people.friends.some(is) ? 'offensive' : null);
+}
+
 function each<T extends { id: string }>(all: Record<string, T>, change: (held: T) => T | null): Record<string, T> {
   return Object.fromEntries(Object.values(all).flatMap(held => {
     const next = change(held);
@@ -389,7 +435,7 @@ const fields = (shape: Record<string, Check>, strict = false): Check => value =>
 };
 
 const emoji = pattern(/^[^\p{Cc}\p{Z}]{1,32}$/u);
-const privacy = { messages: oneOf('friends', 'shared', 'anyone'), requests: oneOf('shared', 'anyone'), findable: flag, receipts: flag };
+const privacy = { messages: oneOf('friends', 'shared', 'anyone'), requests: oneOf('shared', 'anyone'), findable: flag, receipts: flag, cover: maybe(flag) };
 const notifications = { direct: flag, mentions: flag, groups: flag, showText: flag };
 const person = { githubID: whole(1) };
 const group = { group: uuid };
@@ -399,6 +445,7 @@ const name: Check = value => kept(words(MOST_NAME)(value), value === (value as s
 const code = { code: pattern(CHAT_CODE) };
 const comment = pattern(/^https:\/\/github\.com\/[A-Za-z0-9_.-]{1,100}\/[A-Za-z0-9_.-]{1,100}\/pull\/[1-9]\d{0,9}#discussion_r[1-9]\d{0,18}$/);
 const conversation = { conversation: uuid };
+const reason = oneOf('spam', 'insult', 'sexual', 'other');
 const ACTIONS: Record<ChatAction['kind'], Record<string, Check>> = {
   settings: { privacy: fields(privacy, true), notifications: fields(notifications, true) },
   find: { query: pattern(CHAT_QUERY) },
@@ -408,6 +455,8 @@ const ACTIONS: Record<ChatAction['kind'], Record<string, Check>> = {
   unfriend: person,
   block: person,
   unblock: person,
+  report: { message: maybe(uuid), githubID: maybe(whole(1)), reason, note: maybe(words(MOST_NOTE)), block: flag },
+  judge: { report: uuid, verdict: oneOf('delete', 'suspend', 'dismiss', 'letIn') },
   send: { id: uuid, conversation: maybe(uuid), githubID: maybe(whole(1)), text: words(MOST_TEXT), replyTo: maybe(uuid), thread: maybe(uuid) },
   edit: { id: uuid, text: words(MOST_TEXT) },
   delete: { id: uuid },
@@ -436,14 +485,21 @@ const ACTIONS: Record<ChatAction['kind'], Record<string, Check>> = {
 const user = fields({ id: whole(1), login: pattern(/^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/) });
 const someone = { github: user, shared: whole(0) };
 const message = fields({ id: uuid, number: whole(1), change: whole(1), from: user,
-  text: value => value === '' ? value : words(MOST_TEXT)(value), replyTo: maybe(uuid), thread: maybe(uuid),
+  text: value => value === '' ? value : words(MOST_TEXT)(value), offensive: maybe(flag), replyTo: maybe(uuid), thread: maybe(uuid),
   replies: maybe(fields({ count: whole(1), lastNumber: whole(1), lastAt: whole(0), people: list(user) })), reaches: list(whole(1)), posted: maybe(comment),
   event: maybe(oneOf('joined', 'added', 'left', 'removed', 'renamed', 'pinned')), sentAt: whole(0), editedAt: maybe(whole(0)), deleted: flag,
   reactions: list(fields({ emoji, people: list(user) })) });
-const requests = list(fields({ id: uuid, person: fields(someone), note: maybe(words(MOST_NOTE)), askedAt: whole(0) }));
+const requests = list(fields({ id: uuid, person: fields(someone), note: maybe(words(MOST_NOTE)), askedAt: whole(0), offensive: maybe(flag) }));
+const reports = fields({
+  waiting: list(fields({ id: uuid, about: user, joinedAt: whole(0), groups: whole(0), suspended: flag,
+    subject: oneOf('message', 'deleted', 'request', 'person'), where: maybe(fields({ group: name, topic: name })),
+    said: list(fields({ from: user, text: words(MOST_TEXT), sentAt: whole(0) })), by: list(fields({ github: user, reason, note: maybe(words(MOST_NOTE)), at: whole(0) })) })),
+  done: list(fields({ id: uuid, about: user, verdict: oneOf('delete', 'suspend', 'dismiss'), by: user, at: whole(0), suspended: flag })),
+});
 const FRAMES: Record<ChatFrame['kind'], Record<string, Check>> = {
   found: { query: pattern(CHAT_QUERY), people: list(fields({ ...someone, askable: flag })) },
-  state: { privacy: fields(privacy), notifications: fields(notifications), friends: list(fields(someone)), incoming: requests, outgoing: requests, blocked: list(fields(someone)) },
+  state: { privacy: fields(privacy), notifications: fields(notifications), friends: list(fields(someone)), incoming: requests, outgoing: requests, blocked: list(fields(someone)),
+    admins: maybe(list(whole(1))), contact: maybe(pattern(/^[^@\s]+@[^@\s]+$/)), reported: maybe(list(fields({ message: uuid, standing: oneOf('waiting', 'left', 'suspended') }))), reports: maybe(reports) },
   conversation: { id: uuid, status: oneOf('open', 'request', 'waiting', 'hidden'), members: list(fields({ github: user, read: maybe(whole(0)) })),
     topic: maybe(fields({ ...group, name, last: whole(0) })), unread: whole(0), mentions: whole(0), muted: flag, pinned: flag },
   messages: { ...conversation, thread: maybe(uuid), gap: flag, before: maybe(whole(1)), messages: list(message) },
@@ -469,7 +525,8 @@ function checked<T>(shapes: Record<string, Record<string, Check>>, value: unknow
 /** One thing the window asks for, or null when the server would turn it away. */
 export function checkedChatAction(value: unknown): ChatAction | null {
   const action = checked<ChatAction>(ACTIONS, value, true);
-  return action?.kind === 'send' && (action.conversation === undefined) === (action.githubID === undefined) ? null : action;
+  return action?.kind === 'send' && (action.conversation === undefined) === (action.githubID === undefined)
+    || action?.kind === 'report' && (action.message === undefined) === (action.githubID === undefined) ? null : action;
 }
 
 /** One frame the server says, or null for one this version doesn't read. */

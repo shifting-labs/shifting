@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { ArrowDown, Check, Copy, Ellipsis, MessagesSquare, Pencil, Pin, PinOff, Reply, SmilePlus, Trash2, UserMinus, UserPlus, X } from 'lucide-react';
+import { ArrowDown, Check, Copy, Ellipsis, Flag, MessagesSquare, Pencil, Pin, PinOff, Reply, SmilePlus, Trash2, UserMinus, UserPlus, X } from 'lucide-react';
 import { CHAT_PAGE, MOST_PINS, MOST_TEXT, NEWEST, type ChatAction, type ChatConversation, type ChatMessage, type ChatPin, type RemoteGitHubUser } from '@shifting/remote/contracts';
 import { badgeCount, clock, plural } from '@shifting/ui/displayText';
 import { Button, Message, MessageAction, MessageActions, MessageDivider, MessageList, Reaction, Reactions, SystemMessage, ThreadSummary } from '@shifting/ui/slate';
@@ -29,8 +29,9 @@ import { useChat, useChatAct } from './chatStore';
 import { GitHubReplyLine } from './githubReplies';
 import { arrived, jumpToMessage, useJump } from './jump';
 import LinkCards from './LinkCards';
-import { cleaned, eventText, listTime, logRows, wordsOf, type LogRow } from './model';
+import { canReport, cleaned, eventText, keptWords, listTime, logRows, wordsOf, type LogRow } from './model';
 import { usePreviews, useReads } from './previews';
+import { Kept, ReportDialog } from './Report';
 import { mentions, ReviewRow, reviewLines } from './reviewLines';
 import { markIn } from './search';
 import { useItemPicker } from './useItemPicker';
@@ -83,6 +84,7 @@ export function Talk({ name, conversation, githubID, under, empty, instead, peop
   const [menu, setMenu] = useState<OpenRowMenu | null>(null);
   const [reacting, setReacting] = useState<{ message: ChatMessage; anchor: HTMLElement } | null>(null);
   const [asked, setAsked] = useState<Asked | null>(null);
+  const [reporting, setReporting] = useState<ChatMessage | null>(null);
   // The threads opened here, and the last message there was as each was: what's up to there isn't new any more.
   const [opened, setOpened] = useState<Record<string, number>>({});
   const { act, error } = useChatAct();
@@ -244,6 +246,7 @@ export function Talk({ name, conversation, githubID, under, empty, instead, peop
       ? { label: 'Unpin message', icon: <PinOff aria-hidden="true" />, run: () => void act({ kind: 'pin', id: message.id, pinned: false }) }
       : { label: 'Pin message', icon: <Pin aria-hidden="true" />, run: () => void act({ kind: 'pin', id: message.id, pinned: true }),
         disabled: conversation.pins.length < MOST_PINS ? undefined : `${MOST_PINS} messages are pinned here already. Unpin one first.` }] satisfies RowMenuItem[]),
+    ...(message.from.id !== you.id && canReport(state.people, message.from, message.id) ? [{ label: 'Report message', icon: <Flag aria-hidden="true" />, run: () => setReporting(message) }] : []),
     ...(message.from.id === you.id ? [
       { label: 'Edit', icon: <Pencil aria-hidden="true" />, run: () => { setReplyTo(null); setEditing({ id: message.id, text: message.text }); input.current?.focus(); } },
     ] satisfies RowMenuItem[] : []),
@@ -258,8 +261,10 @@ export function Talk({ name, conversation, githubID, under, empty, instead, peop
     react: (message, anchor) => setReacting(reacting === null ? { message, anchor } : null), menu: (message, anchor) => menu === null ? messageMenu(message, anchor) : setMenu(null) };
   const acts = useRef(actions);
   acts.current = actions;
+  const whyKept = (message: LogRow['message'] | undefined) => conversation === undefined || message === undefined ? null : keptWords(state.people, conversation, message);
   const row = (each: LogRow) => each.line !== undefined ? <Fragment key={each.message.id}><Dividers row={each} /><ReviewRow line={each.line} you={you.login} /></Fragment> : <MessageRow key={each.message.id} row={each} you={you} now={now}
     quoted={each.message.replyTo === undefined ? undefined : byID.get(each.message.replyTo) ?? null}
+    kept={whyKept(each.message)} quotedKept={whyKept(byID.get(each.message.replyTo ?? ''))}
     read={each.message.id === lastMine?.id && theirRead >= lastMine.number}
     open={menu !== null && menu.anchor.closest(`[id="${each.message.id}"]`) !== null || reacting?.message.id === each.message.id}
     picked={openThread === each.message.id} newReply={each.message.replies !== undefined && openThread !== each.message.id
@@ -268,7 +273,7 @@ export function Talk({ name, conversation, githubID, under, empty, instead, peop
   const [root, ...replies] = rows;
 
   return <PeopleInChat.Provider value={named}>
-    {under === undefined && conversation !== undefined && conversation.pins.length > 0 && <PinBar key={conversation.pins[0].message.id} pins={conversation.pins} onOpen={message => jumpToMessage(conversation.id, message)} />}
+    {under === undefined && conversation !== undefined && conversation.pins.length > 0 && <PinBar key={conversation.pins[0].message.id} pins={conversation.pins} whyKept={whyKept} onOpen={message => jumpToMessage(conversation.id, message)} />}
     <div className="chat-log" ref={log} onScroll={event => { markRead(); setAway(Math.abs(event.currentTarget.scrollTop) > event.currentTarget.clientHeight); }}>
       <MessageList aria-label={under === undefined ? `Messages ${conversation?.topic === undefined ? 'with' : 'in'} ${name}` : 'Replies in the thread'}>
         {under !== undefined && <>{row(root)}{under.replies !== undefined && <MessageDivider>{plural(under.replies.count, 'reply', 'replies')}</MessageDivider>}</>}
@@ -298,16 +303,17 @@ export function Talk({ name, conversation, githubID, under, empty, instead, peop
     {reacting !== null && <ReactionMenu anchor={reacting.anchor} mine={reacting.message.reactions.find(each => each.people.some(someone => someone.id === you.id))?.emoji}
       onPick={(emoji, on) => void act({ kind: 'react', id: reacting.message.id, emoji, on })} onClose={() => setReacting(null)} />}
     <AskedDialog asked={asked} act={act} onClose={() => setAsked(null)} />
+    {reporting !== null && <ReportDialog reported={{ person: reporting.from, message: reporting }} onClose={() => setReporting(null)} />}
   </PeopleInChat.Provider>;
 }
 
 /** What's pinned here, one at a time: a click goes to it and shows the one pinned before it. */
-function PinBar({ pins, onOpen }: { pins: ChatPin[]; onOpen: (message: ChatMessage) => void }) {
+function PinBar({ pins, whyKept, onOpen }: { pins: ChatPin[]; whyKept: (message: ChatMessage) => string | null; onOpen: (message: ChatMessage) => void }) {
   const [next, setNext] = useState(0);
   const at = next % pins.length;
   const { message } = pins[at];
   return <button type="button" className="chat-pin" title="Go to this message" onClick={() => { onOpen(message); setNext(at + 1); }}>
-    <Pin size={14} aria-hidden="true" /><span className="chat-muted">Pinned</span><span className="chat-cut">{wordsOf(message)}</span>
+    <Pin size={14} aria-hidden="true" /><span className="chat-muted">Pinned</span><span className="chat-cut">{whyKept(message) ?? wordsOf(message)}</span>
     {pins.length > 1 && <span className="chat-pin__at chat-muted chat-small">{at + 1} of {pins.length}</span>}
   </button>;
 }
@@ -346,6 +352,9 @@ type RowProps = {
   now: number;
   /** What it answers; null when that isn't held here. */
   quoted: LogRow['message'] | null | undefined;
+  /** Why it's kept from you, and why what it answers is. */
+  kept: string | null;
+  quotedKept: string | null;
   read: boolean;
   open: boolean;
   /** Its thread is open beside it. */
@@ -373,7 +382,10 @@ const Dividers = ({ row }: { row: LogRow }) => <>
   {row.isNew && <MessageDivider tone="new">New</MessageDivider>}
 </>;
 
-function MessageRowView({ row, you, now, quoted, read, open, picked, newReply, canAct, acts }: RowProps) {
+function MessageRowView({ row, you, now, quoted, kept, quotedKept, read, open, picked, newReply, canAct, acts }: RowProps) {
+  // What it was shown in spite of: once it's kept for another reason, such as a report, it's hidden again.
+  const [shown, setShown] = useState<string | null>(null);
+  const why = kept === shown ? null : kept;
   const { message, outgoing } = row;
   const sent = outgoing === undefined ? message as ChatMessage : null;
   const mine = message.from.id === you.id;
@@ -393,7 +405,7 @@ function MessageRowView({ row, you, now, quoted, read, open, picked, newReply, c
         }}>Try again</button>
         <button type="button" className="slate-msg-link" onClick={() => void window.bridge.discardChatMessage(outgoing.id)}>Discard</button>
       </>}
-      actionsOpen={open} actions={sent === null || sent.deleted ? undefined : <MessageActions>
+      actionsOpen={open} actions={sent === null || sent.deleted || why !== null ? undefined : <MessageActions>
         {canAct && <><MessageAction icon={<SmilePlus aria-hidden="true" />} label="Add reaction" aria-haspopup="menu" onClick={event => acts.current.react(sent, event.currentTarget)} />
           <MessageAction icon={<Reply aria-hidden="true" />} label="Reply" onClick={() => acts.current.reply(message)} />
           {acts.current.open !== undefined && <MessageAction icon={<MessagesSquare aria-hidden="true" />} label="Reply in thread" onClick={() => acts.current.open?.(message.id)} />}</>}
@@ -406,9 +418,9 @@ function MessageRowView({ row, you, now, quoted, read, open, picked, newReply, c
       })}</Reactions>}
       thread={sent?.replies === undefined || acts.current.open === undefined ? undefined : <ThreadSummary count={sent.replies.count} lastReply={listTime(sent.replies.lastAt, now)} isNew={newReply}
         avatars={sent.replies.people.map(each => <Avatar key={each.id} login={each.login} size={20} />)} onClick={() => acts.current.open?.(message.id)} />}>
-      {message.deleted === true ? <div className="chat-bubble is-gone">Message deleted</div> : <><div className="chat-bubble">
+      {message.deleted === true ? <div className="chat-bubble is-gone">Message deleted</div> : why !== null ? <Kept why={why} className="chat-bubble is-gone" onShow={() => setShown(why)} /> : <><div className="chat-bubble">
         {quoted !== undefined && <button type="button" className="chat-quote" disabled={goTo === undefined} title={goTo && 'Go to this message'} onClick={goTo}><span>{quoted === null ? 'An earlier message' : quoted.from.login}</span>
-          {quoted !== null && <span className="chat-cut">{wordsOf(quoted)}</span>}</button>}
+          {quoted !== null && <span className="chat-cut">{quotedKept ?? wordsOf(quoted)}</span>}</button>}
         <MarkdownBody typed body={message.text} /></div><LinkCards text={message.text} /></>}
       {read && <span className="chat-read"><Check size={12} aria-hidden="true" />Read</span>}
     </Message>
@@ -418,7 +430,7 @@ function MessageRowView({ row, you, now, quoted, read, open, picked, newReply, c
 
 /** A long chat draws again on every keystroke; a row whose message, neighbors and state are the same doesn't. ponytail: a thread's "Last reply" day turns with its next change. */
 const MessageRow = memo(MessageRowView, (one, next) => one.row.message === next.row.message && one.row.day === next.row.day && one.row.isNew === next.row.isNew
-  && one.row.continued === next.row.continued && one.row.outgoing === next.row.outgoing && one.quoted === next.quoted && one.read === next.read && one.open === next.open
+  && one.row.continued === next.row.continued && one.row.outgoing === next.row.outgoing && one.quoted === next.quoted && one.kept === next.kept && one.quotedKept === next.quotedKept && one.read === next.read && one.open === next.open
   && one.picked === next.picked && one.newReply === next.newReply && one.canAct === next.canAct && one.you.id === next.you.id);
 
 /** GitHub's reactions in a row over the page; the one you chose takes it back. */

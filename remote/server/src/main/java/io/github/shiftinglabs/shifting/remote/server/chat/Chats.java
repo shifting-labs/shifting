@@ -29,6 +29,7 @@ import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame.Find;
 import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame.Found;
 import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame.FromServer;
 import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame.Hide;
+import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame.Judge;
 import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame.Message.Event;
 import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame.Mute;
 import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame.OfGroups;
@@ -40,6 +41,7 @@ import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame.Posted;
 import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame.Privacy;
 import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame.React;
 import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame.Read;
+import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame.Report;
 import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame.Repositories;
 import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame.Request;
 import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame.Search;
@@ -48,6 +50,7 @@ import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame.Settings;
 import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame.Unblock;
 import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame.Unfriend;
 import io.github.shiftinglabs.shifting.remote.protocol.GitHubUser;
+import io.github.shiftinglabs.shifting.remote.server.RemoteServerProperties;
 import io.github.shiftinglabs.shifting.remote.server.chat.entity.ChatBlockEntity;
 import io.github.shiftinglabs.shifting.remote.server.chat.entity.ChatConversationEntity;
 import io.github.shiftinglabs.shifting.remote.server.chat.entity.ChatFriendEntity;
@@ -92,8 +95,8 @@ import static java.util.function.Function.identity;
 
 /**
  * Chat between the people on this server, by the GitHub users their admins named: friend requests, friends, blocks, each person's
- * settings, their direct conversations, and their {@link ChatGroups groups}. The server reads and keeps all of it, unlike envelopes. Someone without a GitHub user
- * here has no chat.
+ * settings, their direct conversations, their {@link ChatGroups groups}, and what they {@link ChatReports report}. The server reads and keeps
+ * all of it, unlike envelopes. Someone without a GitHub user here has no chat.
  *
  * <p>A first message to someone who isn't a friend opens a request: it waits under their Requests, and its sender can't write more
  * until they accept or write back. A message their privacy or a block keeps from them is withheld: its sender sees it sent, and they
@@ -124,11 +127,13 @@ public class Chats
     private final ChatReactionRepository reactions;
     private final ChatMessages talk;
     private final ChatGroups groups;
+    private final ChatReports reports;
+    private final RemoteServerProperties properties;
     private final Clock clock;
 
     public Chats(AccountRepository accounts, ChatPersonRepository people, ChatFriendRepository friends, ChatRequestRepository requests, ChatBlockRepository blocks,
             ChatConversationRepository conversations, ChatMemberRepository members, ChatMessageRepository messages, ChatReactionRepository reactions, ChatMessages talk,
-            ChatGroups groups, Clock clock)
+            ChatGroups groups, ChatReports reports, RemoteServerProperties properties, Clock clock)
     {
         this.accounts = requireNonNull(accounts, "accounts is null");
         this.people = requireNonNull(people, "people is null");
@@ -141,6 +146,8 @@ public class Chats
         this.reactions = requireNonNull(reactions, "reactions is null");
         this.talk = requireNonNull(talk, "talk is null");
         this.groups = requireNonNull(groups, "groups is null");
+        this.reports = requireNonNull(reports, "reports is null");
+        this.properties = requireNonNull(properties, "properties is null");
         this.clock = requireNonNull(clock, "clock is null");
     }
 
@@ -203,7 +210,7 @@ public class Chats
         final ImmutableList.Builder<ChatFrame> answers = ImmutableList.builder();
         final ImmutableList.Builder<Tell> tells = ImmutableList.builder();
         final ImmutableList.Builder<Alert> alerts = ImmutableList.builder();
-        private final ImmutableSet.Builder<String> changed = ImmutableSet.builder();
+        final ImmutableSet.Builder<String> changed = ImmutableSet.builder();
 
         Handled handled()
         {
@@ -215,7 +222,8 @@ public class Chats
     @Transactional(readOnly = true)
     public Optional<ChatFrame.State> state(String accountId)
     {
-        if (chatting(accountId).isEmpty()) {
+        Optional<AccountEntity> account = chatting(accountId);
+        if (account.isEmpty()) {
             return Optional.empty();
         }
         long now = clock.millis();
@@ -236,7 +244,11 @@ public class Chats
                 friendIds.stream().map(known::get).filter(Objects::nonNull).collect(toImmutableList()),
                 incoming.stream().flatMap(request -> request(request, known.get(request.getFromId()))).collect(toImmutableList()),
                 outgoing.stream().flatMap(request -> request(request, known.get(request.getToId()))).collect(toImmutableList()),
-                blockedIds.stream().map(known::get).filter(Objects::nonNull).collect(toImmutableList())));
+                blockedIds.stream().map(known::get).filter(Objects::nonNull).collect(toImmutableList()),
+                reports.admins().stream().map(admin -> admin.getGitHub().orElseThrow().id()).collect(toImmutableList()),
+                Optional.of(properties.contact()).filter(contact -> !contact.isEmpty()),
+                reports.reported(accountId),
+                account.filter(AccountEntity::isAdmin).map(admin -> reports.reports(accountId))));
     }
 
     /** What a device of this person says. Someone without a GitHub user here says nothing. */
@@ -244,10 +256,14 @@ public class Chats
     public Handled handle(String accountId, ChatFrame frame)
     {
         Out out = new Out();
-        if (chatting(accountId).isEmpty()) {
+        Optional<AccountEntity> account = chatting(accountId);
+        if (account.isEmpty()) {
             return out.handled();
         }
         long now = clock.millis();
+        if (frame instanceof Delete delete) {
+            reports.deleted(delete.id(), out);
+        }
         if (frame instanceof Send send && resent(accountId, send, out) || groups.talk(accountId, frame, now, out)) {
             return out.handled();
         }
@@ -295,16 +311,13 @@ public class Chats
                 friends.deleteById(ChatFriendEntity.id(friend.getId(), accountId));
                 retell(accountId, friend.getId(), out);
             });
-            case Block block -> other(accountId, block.githubId())
-                    .filter(blocked -> !blocks.existsById(ChatBlockEntity.id(accountId, blocked.getId())))
-                    .ifPresent(blocked -> {
-                        blocks.save(new ChatBlockEntity(accountId, blocked.getId(), now));
-                        retell(accountId, blocked.getId(), out);
-                    });
+            case Block block -> other(accountId, block.githubId()).ifPresent(blocked -> block(accountId, blocked.getId(), now, out));
             case Unblock unblock -> other(accountId, unblock.githubId()).ifPresent(blocked -> {
                 blocks.deleteById(ChatBlockEntity.id(accountId, blocked.getId()));
                 retell(accountId, blocked.getId(), out);
             });
+            case Report report -> report(accountId, report, now, out);
+            case Judge judge -> reports.judge(account.get(), judge, now, message -> takeBack(message, out), out);
             case Send send -> send(accountId, send, now, out);
             case Edit edit -> own(accountId, edit.id()).ifPresent(message -> change(message, () -> message.edit(edit.text(), now), out));
             case Delete delete -> own(accountId, delete.id()).ifPresent(message -> change(message, () -> talk.delete(message), out));
@@ -355,6 +368,7 @@ public class Chats
     {
         Out out = new Out();
         long now = clock.millis();
+        reports.forget(accountId, out);
         groups.forget(accountId, now, out);
         // Its topics gone, only their direct conversations are left.
         List<String> conversationIds = members.findByAccountId(accountId).stream().map(ChatMemberEntity::getConversationId).collect(toImmutableList());
@@ -373,6 +387,35 @@ public class Chats
             conversations.deleteAllByIdInBatch(conversationIds);
         }
         return out.handled();
+    }
+
+    /** Takes out the reports that were done long ago. */
+    @Transactional
+    public void tidy()
+    {
+        reports.tidy(clock.millis());
+    }
+
+    private void block(String accountId, String otherId, long now, Out out)
+    {
+        if (!blocks.existsById(ChatBlockEntity.id(accountId, otherId))) {
+            blocks.save(new ChatBlockEntity(accountId, otherId, now));
+            retell(accountId, otherId, out);
+        }
+    }
+
+    /** A report of someone else, or of a message of theirs that this person sees, and with it a block. */
+    private void report(String accountId, Report report, long now, Out out)
+    {
+        Optional<ChatMessageEntity> message = report.message().flatMap(id -> messages.findById(id.toString()))
+                .filter(reported -> !reported.isDeleted() && reported.getEvent().isEmpty() && !reported.isWithheld() && !reported.getFromId().equals(accountId))
+                .filter(reported -> members.existsById(ChatMemberEntity.id(reported.getConversationId(), accountId)));
+        message.map(ChatMessageEntity::getFromId).or(() -> report.githubId().flatMap(id -> other(accountId, id)).map(AccountEntity::getId)).ifPresent(aboutId -> {
+            reports.report(accountId, aboutId, message, report, now, out);
+            if (report.block()) {
+                block(accountId, aboutId, now, out);
+            }
+        });
     }
 
     /**
@@ -488,7 +531,7 @@ public class Chats
         ChatPersonEntity them = person(otherId);
         if (!withheld && open && !seat.theirs().isMuted() && them.notifications().direct()) {
             out.alerts.add(new Alert(otherId, UUID.fromString(conversationId), send.id(), login(accountId), Optional.empty(),
-                    them.notifications().showText() ? Optional.of(preview(send.text())) : Optional.empty()));
+                    talk.pushed(them, accountId, send.text())));
         }
     }
 
@@ -599,6 +642,14 @@ public class Chats
     private Optional<ChatMessageEntity> own(String accountId, UUID id)
     {
         return messages.findById(id.toString()).filter(message -> message.getFromId().equals(accountId) && message.getEvent().isEmpty() && !message.isDeleted());
+    }
+
+    /** Takes back a message, in a group's topic or a direct conversation. */
+    private void takeBack(ChatMessageEntity message, Out out)
+    {
+        if (!groups.takeBack(message, out)) {
+            change(message, () -> talk.delete(message), out);
+        }
     }
 
     /** One change to a message: it takes the conversation's next change, and whoever sees it hears it as it stands. */
@@ -755,7 +806,8 @@ public class Chats
 
     private static Stream<Request> request(ChatRequestEntity request, Person person)
     {
-        return Stream.ofNullable(person).map(someone -> new Request(UUID.fromString(request.getId()), someone, request.getNote(), request.getAskedAt()));
+        return Stream.ofNullable(person).map(someone -> new Request(UUID.fromString(request.getId()), someone, request.getNote(), request.getAskedAt(),
+                request.getNote().filter(OffensiveWords::in).isPresent()));
     }
 
     /** Requests for this person to answer, the latest first. */

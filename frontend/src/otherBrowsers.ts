@@ -46,8 +46,10 @@ export async function openInOtherBrowser(url: unknown, browserPath: unknown): Pr
   await new Promise<void>((resolve, reject) => execFile('/usr/bin/open', ['-a', browser.path, address], error => error ? reject(error) : resolve()));
 }
 
-/** Opens the address outside Shifting: in the default browser, or, when Shifting is it, in the first other browser found. */
+/** Opens the address outside Shifting: in the default browser, or, when Shifting is it, in the first other browser found. An email address starts an email. */
 export async function openOutside(url: unknown): Promise<void> {
+  // No `?`, so nothing but who it goes to is filled in.
+  if (typeof url === 'string' && /^mailto:[^\s?&]+@[^\s?&]+$/.test(url)) return shell.openExternal(url);
   const address = webAddress(url);
   const other = otherBrowsers()[0];
   if (app.isDefaultProtocolClient('https') && other) return openInOtherBrowser(address, other.path);

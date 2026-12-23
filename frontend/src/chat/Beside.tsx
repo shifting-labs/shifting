@@ -18,7 +18,7 @@ import { Button } from '@shifting/ui/slate';
 import Avatar from '../Avatar';
 import { useChat } from './chatStore';
 import { jumpToHit, jumpToMessage } from './jump';
-import { dayAndTime, routeOf, topicShort, wordsOf } from './model';
+import { dayAndTime, keptWords, routeOf, topicShort, wordsOf } from './model';
 import { excerpt, FindField, Marked, rowKeys, useSearch } from './search';
 import { useNear } from './useNear';
 
@@ -53,7 +53,7 @@ export function SearchPanel({ within, onClose }: { within: string; onClose: () =
       {found.hits.map(hit => {
         const where = state.conversations[hit.conversation];
         return where !== undefined && <Hit key={hit.message.id} message={hit.message} active={picked === hit.message.id} onClick={() => pick(hit, where)}
-          under={where.topic && `In ${topicShort(where.topic.name)}`}><Marked text={excerpt(hit.message, found.query, 60)} query={found.query} /></Hit>;
+          under={where.topic && `In ${topicShort(where.topic.name)}`}>{keptWords(state.people, where, hit.message) ?? <Marked text={excerpt(hit.message, found.query, 60)} query={found.query} />}</Hit>;
       })}
       {found.query !== '' && !found.waiting && found.trouble === null && found.hits.length === 0 && <p className="chat-hits__none">No message has these words.</p>}
       <div ref={end} />
@@ -64,6 +64,7 @@ export function SearchPanel({ within, onClose }: { within: string; onClose: () =
 /** Everything pinned in a chat or a topic, the last pinned first. */
 export function PinsPanel({ conversation, onClose }: { conversation: ChatConversation | undefined; onClose: () => void }) {
   const [picked, setPicked] = useState<string | null>(null);
+  const people = useChat(state => state.people);
   const pins = conversation?.pins ?? [];
   const you = conversation?.members[0]?.github.id;
   return <aside className="chat-side chat-beside" aria-label="Pinned messages">
@@ -73,7 +74,7 @@ export function PinsPanel({ conversation, onClose }: { conversation: ChatConvers
         setPicked(message.id);
         jumpToMessage(conversation?.id ?? '', message);
         if (coversChat()) onClose();
-      }}>{wordsOf(message)}</Hit>)}
+      }}>{(conversation && keptWords(people, conversation, message)) ?? wordsOf(message)}</Hit>)}
       {pins.length === 0 && <p className="chat-hits__none">Nothing is pinned here. To pin a message for everyone in this chat, point at it and open its menu.</p>}
     </div>
   </aside>;

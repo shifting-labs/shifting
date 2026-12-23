@@ -41,6 +41,12 @@ struct ChatSettingsPage: View {
             notifications(people)
           }
           .disabled(off)
+          GroupedSection(header: String(localized: "Rules")) {
+            GroupedRow(title: String(localized: "No insults, threats, hate, sexual content or spam. Admins can suspend your account."))
+            if let mail = people.contact.flatMap({ URL(string: "mailto:\($0)") }) {
+              Button { UIApplication.shared.open(mail) } label: { GroupedRow(title: String(localized: "Email the admins"), chevron: true) }.buttonStyle(.plain)
+            }
+          }
         }
         GroupedSection(footer: String(localized: "Your Mac and other devices keep theirs.")) {
           Button { chats.turnOff() } label: { GroupedRow(title: String(localized: "Turn off chat on this iPhone")) }.buttonStyle(.plain).disabled(chats.isSample)
@@ -62,6 +68,7 @@ struct ChatSettingsPage: View {
     switch link {
     case .connected: String(localized: "Connected")
     case .unsupported: String(localized: "Has no chat")
+    case .suspended: String(localized: "Suspended")
     default: chats.host == nil ? String(localized: "Not joined yet") : String(localized: "Connecting…")
     }
   }
@@ -76,6 +83,9 @@ struct ChatSettingsPage: View {
       })
       toggle(String(localized: "Find me by GitHub username"), people.privacy.findable) { on in change { $0.privacy.findable = on } }
       toggle(String(localized: "Show when you’ve read a message"), people.privacy.receipts) { on in change { $0.privacy.receipts = on } }
+      if let cover = people.privacy.cover {
+        toggle(String(localized: "Cover offensive messages"), note: String(localized: "From people who aren’t friends"), cover) { on in change { $0.privacy.cover = on } }
+      }
       if !people.blocked.isEmpty {
         Button { overlays.sheet { ChatBlockedSheet() } } label: { GroupedRow(title: String(localized: "Blocked"), value: "\(people.blocked.count)", chevron: true) }.buttonStyle(.plain)
       }

@@ -30,9 +30,9 @@ private func id(_ number: Int) -> UUID {
 }
 
 private func message(_ number: Int, change: Int? = nil, from: GitHubUser = sam, text: String? = nil, replyTo: UUID? = nil, thread: UUID? = nil, replies: ChatMessage.Replies? = nil, reaches: [Int64] = [],
-                     event: ChatMessage.Event? = nil, sentAt: Date = Date(timeIntervalSince1970: 1), deleted: Bool = false) -> ChatMessage
+                     event: ChatMessage.Event? = nil, sentAt: Date = Date(timeIntervalSince1970: 1), deleted: Bool = false, offensive: Bool? = nil) -> ChatMessage
 {
-  ChatMessage(id: id(number), number: number, change: change ?? number, from: from, text: text ?? "Message \(number)", replyTo: replyTo, thread: thread, replies: replies, reaches: reaches, event: event,
+  ChatMessage(id: id(number), number: number, change: change ?? number, from: from, text: text ?? "Message \(number)", offensive: offensive, replyTo: replyTo, thread: thread, replies: replies, reaches: reaches, event: event,
               sentAt: Int64(sentAt.timeIntervalSince1970 * 1000), deleted: deleted)
 }
 
@@ -46,8 +46,8 @@ private func page(_ messages: [ChatMessage], in conversation: UUID = talk, threa
   .messages(ChatPage(conversation: conversation, thread: thread, messages: messages, gap: gap, before: before))
 }
 
-private func people(_ notifications: ChatNotifications = ChatNotifications(direct: true, mentions: true, groups: false, showText: true), friends: [ChatPerson] = []) -> ChatPeople {
-  ChatPeople(privacy: ChatPrivacy(messages: .shared, requests: .anyone, findable: true, receipts: true), notifications: notifications, friends: friends, incoming: [], outgoing: [], blocked: [])
+private func people(_ notifications: ChatNotifications = ChatNotifications(direct: true, mentions: true, groups: false, showText: true), friends: [ChatPerson] = [], blocked: [ChatPerson] = []) -> ChatPeople {
+  ChatPeople(privacy: ChatPrivacy(messages: .shared, requests: .anyone, findable: true, receipts: true), notifications: notifications, friends: friends, incoming: [], outgoing: [], blocked: blocked)
 }
 
 private extension ChatState {
@@ -86,15 +86,17 @@ struct ChatFrameTests {
       "pin": .pin(uuid("11"), true), "pinChat": .pinChat(uuid("10"), true), "search": .search("ship 1.9", within: uuid("20"), page: 0),
       "posted": .posted(uuid("12"), "https://github.com/example/harbor/pull/482#discussion_r2100000001"), "react": .react(uuid("11"), "👍", on: true), "read": .read(uuid("10"), number: 2),
       "removePerson": .removePerson(uuid("20"), 1005), "rename": .rename(uuid("20"), "Harbor"),
+      "report": .report(lee, message: uuid("41"), .insult, note: "Second time this week.", block: true),
       "send": .send(ChatOutgoing(id: uuid("12"), conversation: uuid("10"), text: "Looks good. Can we ship it in 1.8?", replyTo: uuid("11"))),
-      "settings": .settings(ChatPrivacy(messages: .shared, requests: .anyone, findable: true, receipts: true), ChatNotifications(direct: true, mentions: true, groups: false, showText: false)),
+      "settings": .settings(ChatPrivacy(messages: .shared, requests: .anyone, findable: true, receipts: true, cover: true), ChatNotifications(direct: true, mentions: true, groups: false, showText: false)),
       "unblock": .unblock(1005), "unfriend": .unfriend(1003), "unlink": .unlink(uuid("20")),
     ]
     let said: Set = ["found", "state", "conversation", "messages", "caughtUp", "group", "gone", "linked", "looked", "pins", "searched"]
     let names = try FileManager.default.contentsOfDirectory(atPath: Self.examples.path).map { $0.replacing(".json", with: "") }
-    // The Mac's chat alone says which repositories people share.
-    #expect(Set(names) == said.union(asked.keys).union(["repositories"]))
-    for name in names where name != "repositories" {
+    // The Mac's chat alone says which repositories people share, and shows admins what's reported.
+    let onMac: Set = ["repositories", "judge"]
+    #expect(Set(names) == said.union(asked.keys).union(onMac))
+    for name in names where !onMac.contains(name) {
       let example = try Data(contentsOf: Self.examples.appending(path: "\(name).json"))
       if let action = asked[name] {
         #expect(try JSONSerialization.jsonObject(with: Data(action.line.utf8)) as? NSDictionary == JSONSerialization.jsonObject(with: example) as? NSDictionary, "\(name)")
@@ -310,8 +312,10 @@ struct ChatListTests {
     #expect(held.friendsWithoutChat(typed: "").map(\.github.login) == ["lee-example"])
     // Two unread, and one request; a muted chat adds nothing.
     #expect(held.waiting == 3)
-    #expect(state([(standing(), [message(1, from: jane, text: "Thanks,\nmerged")])]).conversations[talk]?.preview == "You: Thanks, merged")
-    #expect(state([(standing(), [message(1, text: "", deleted: true)])]).conversations[talk]?.preview == "Message deleted")
+    func preview(_ message: ChatMessage) -> String? {
+      state([(standing(), [message])]).list(.all, typed: "").first?.preview
+    }
+    #expect(preview(message(1, from: jane, text: "Thanks,\nmerged")) == "You: Thanks, merged" && preview(message(1, text: "", deleted: true)) == "Message deleted")
   }
 
   @Test func listsAGroupOnceForAllItsTopicsAndWhatCallsForYouInIt() {
@@ -326,16 +330,38 @@ struct ChatListTests {
       ]).after(.group(ChatGroup(id: harbor, name: "harbor/mirror", general: general, people: [.init(github: GitHubUser(id: 1009, login: "max-example"), admin: true)], muted: muted)))
     }
     let open = held(muted: false)
-    #expect(open.list(.all, typed: "").map { "\($0.name) \($0.unread) \($0.latest.preview)" } == ["harbor/mirror 5 sam-example: Merged", "sam-example 0 Message 1"])
+    #expect(open.list(.all, typed: "").map { "\($0.name) \($0.unread) \($0.preview)" } == ["harbor/mirror 5 sam-example: Merged", "sam-example 0 Message 1"])
     #expect(open.list(.people, typed: "").map(\.name) == ["sam-example"] && open.list(.groups, typed: "").map(\.name) == ["harbor/mirror"])
     #expect(open.list(.all, typed: "release").map { "\($0.name) \($0.named?.topic?.name ?? "")" } == ["harbor/mirror Release 1.8"] && open.list(.all, typed: "harbor").first?.named == nil)
     #expect([talk, general, pull].compactMap { open.conversations[$0] }.map(open.place) == ["sam-example", "harbor/mirror · General", "harbor/mirror · #482"])
     #expect(open.groups[harbor].map(open.topics)?.map(\.id) == [general, release, pull])
     // Muted, only what reaches you counts.
     #expect(held(muted: true).list(.groups, typed: "").first?.unread == 1 && held(muted: true).waiting == 1)
-    #expect(open.conversations[general]?.preview == "lee-example joined with a link from sam-example" && open.conversations[release]?.preview == "No messages yet")
+    #expect([general, release].compactMap { open.conversations[$0] }.map(open.preview) == ["lee-example joined with a link from sam-example", "No messages yet"])
     // Its topics aren't chats with someone, and the people in it can be written to.
     #expect(open.conversation(with: jane.id) == nil && open.person(1009)?.github.login == "max-example")
+  }
+
+  /// The Mac's `model.test.ts` holds its own rules to the same.
+  @Test func keepsFromYouWhatYouReportedBlockedOrMayFindOffensive() {
+    let max = GitHubUser(id: 1009, login: "max-example")
+    var held = state([(standing(topic: .init(group: id(900), name: "General", last: 1)), [message(1)]), (standing(id(1)), [])])
+    held.people = people(friends: [ChatPerson(github: lee, shared: 0)], blocked: [ChatPerson(github: sam, shared: 2)])
+    held.people?.reported = [ChatReported(message: id(3), standing: .left), ChatReported(message: id(4), standing: .waiting)]
+    func kept(_ message: ChatMessage, in conversation: UUID = talk) -> ChatKept? {
+      held.kept(message, in: held.conversations[conversation])
+    }
+    #expect([kept(message(1)), kept(message(3)), kept(message(4, from: lee))] == [.blocked, .reported(.left), .reported(.waiting)])
+    #expect(kept(message(1, from: max, offensive: true)) == .offensive && kept(message(1, from: max)) == nil && kept(message(1, from: lee, offensive: true)) == nil)
+    #expect(kept(message(1, from: jane, offensive: true)) == nil && kept(message(1, deleted: true)) == nil && kept(message(1), in: id(1)) == nil)
+    #expect(held.list(.all, typed: "").isEmpty == false && held.preview(held.conversations[talk] ?? .init(standing: standing())) == "sam-example: You blocked them.")
+    held.people?.privacy.cover = false
+    #expect(kept(message(1, from: max, offensive: true)) == nil)
+
+    // Reports need an admin who isn't the one reported, and one message is reported once.
+    #expect(!held.canReport(sam.id))
+    held.people?.admins = [sam.id]
+    #expect(!held.canReport(sam.id) && held.canReport(lee.id) && !held.canReport(lee.id, message: id(4)) && held.canReport(lee.id, message: id(5)))
   }
 
   @Test func findsPeopleYouKnowHereWhoCannotBeSearchedFor() {
@@ -671,6 +697,7 @@ struct ChatsTests {
     #expect(told(topic(muted: false), of: news(message(4))) == nil && told(everything, topic(muted: false), of: news(message(4))) == 4)
     #expect(told(everything, topic(muted: true), of: news(message(4))) == nil && told(everything, topic(muted: false), of: news(message(4, thread: id(1)))) == nil)
     #expect(told(everything, topic(muted: false), of: news(message(4, reaches: [jane.id]))) == nil && told(everything, topic(muted: false), of: news(message(4, event: .joined))) == nil)
+    #expect(told(.state(people(blocked: [ChatPerson(github: sam, shared: 0)])), topic(muted: false), of: news(message(4, reaches: [jane.id]))) == nil)
   }
 
   @Test func aNotificationNamesItsChat() {

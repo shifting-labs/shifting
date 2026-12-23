@@ -13,6 +13,7 @@
           },
           "id" : "3F2504E0-4F89-41D3-9A0C-0305E82C3312",
           "number" : 3,
+          "offensive" : false,
           "posted" : "https://github.com/example/harbor/pull/482#discussion_r2100000001",
           "reaches" : [
             1003

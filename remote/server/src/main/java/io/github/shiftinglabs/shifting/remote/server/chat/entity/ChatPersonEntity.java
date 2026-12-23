@@ -24,6 +24,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import lombok.AccessLevel;
 import lombok.Getter;
+import org.hibernate.annotations.ColumnDefault;
 
 import java.util.List;
 import java.util.Set;
@@ -59,6 +60,10 @@ public class ChatPersonEntity
     private boolean receipts;
 
     @Column(nullable = false)
+    @ColumnDefault("true")
+    private boolean cover;
+
+    @Column(nullable = false)
     private boolean direct;
 
     @Column(nullable = false)
@@ -81,7 +86,7 @@ public class ChatPersonEntity
 
     public Privacy privacy()
     {
-        return new Privacy(messages, requests, findable, receipts);
+        return new Privacy(messages, requests, findable, receipts, cover);
     }
 
     public Notifications notifications()
@@ -95,6 +100,7 @@ public class ChatPersonEntity
         this.requests = privacy.requests();
         this.findable = privacy.findable();
         this.receipts = privacy.receipts();
+        this.cover = privacy.cover();
         this.direct = notifications.direct();
         this.mentions = notifications.mentions();
         this.groups = notifications.groups();

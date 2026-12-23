@@ -26,11 +26,12 @@ import DirectChat, { ChatPane } from './DirectChat';
 import GroupChat from './GroupChat';
 import JoinGroup from './JoinGroup';
 import { CHAT_ROUTE, routeOf } from './model';
+import Reports from './Reports';
 import Requests from './Requests';
 import TurnOnChat from './TurnOnChat';
 import '../css/chat.css';
 
-/** Your chats at `#/chats`: the list, and beside it the chat, the requests, a group a link leads to, or nothing picked yet. */
+/** Your chats at `#/chats`: the list, and beside it the chat, the requests, the reports, a group a link leads to, or nothing picked yet. */
 export default function ChatsPage() {
   const link = useChat(state => state.link);
   const unnamed = useChat(state => state.link === 'connected' && state.people === null);
@@ -40,15 +41,25 @@ export default function ChatsPage() {
   if (link === 'unknown') return null;
   if (link === 'off') return <TurnOnChat />;
   if (link === 'unsupported') return <p className="chat-none">Your server is too old for chat. Its admin updates it to the latest version.</p>;
+  if (link === 'suspended') return <Suspended />;
   if (unnamed) return <Unnamed />;
   return <div className="chat-page">
     <ChatList target={target} onAdd={() => setAsking('friend')} onNewGroup={() => setAsking('group')} onJoin={() => setAsking('link')} />
     {target === undefined ? <ChatPane label="Chat"><p className="chat-none"><MessageSquare size={20} aria-hidden="true" />Pick a chat</p></ChatPane>
-      : target === 'requests' ? <Requests /> : target.startsWith('topic/') ? <GroupChat topicID={target.slice('topic/'.length)} />
+      : target === 'requests' ? <Requests /> : target === 'reports' ? <Reports /> : target.startsWith('topic/') ? <GroupChat topicID={target.slice('topic/'.length)} />
         : target.startsWith('join/') ? <JoinGroup code={target.slice('join/'.length)} /> : <DirectChat key={target} githubID={Number(target)} />}
     {asking === 'friend' && <AddFriend onClose={close} />}
     {asking === 'group' && <NewGroup onClose={close} />}
     {asking === 'link' && <JoinWithLink onClose={close} />}
+  </div>;
+}
+
+/** An admin keeps this account off the server: whom to write to, and another try once they let it back in. */
+function Suspended() {
+  const contact = useChat(state => state.people?.contact);
+  return <div className="chat-none">
+    <p>An admin suspended your account.{contact !== undefined && ` If that’s a mistake, write to ${contact}.`}</p>
+    <Button type="button" variant="outline" onClick={() => void window.bridge.retryRemoteServer().catch(() => undefined)}>Try again</Button>
   </div>;
 }
 

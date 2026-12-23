@@ -26,6 +26,22 @@ struct KnownPerson: Equatable, Identifiable {
   }
 }
 
+/// Why a message is kept from you until you ask to see it: what became of your report of it, your block of someone in a group, or its words.
+enum ChatKept: Equatable {
+  case reported(ChatReported.Standing), blocked, offensive
+
+  /// In the message's place.
+  var words: String {
+    switch self {
+    case .reported(.waiting): String(localized: "You reported this message. An admin will look at it.")
+    case .reported(.left): String(localized: "You reported this message. An admin looked and left it.")
+    case .reported(.suspended): String(localized: "You reported this message. An admin suspended their account.")
+    case .blocked: String(localized: "You blocked them.")
+    case .offensive: String(localized: "This may be offensive.")
+    }
+  }
+}
+
 /// A person or a group in the list. A group opens at General, and stands for all its topics: the one written in last, and what's
 /// unread in any. `named` is the topic the name typed is of, when it isn't the group's.
 struct ListedChat: Identifiable {
@@ -33,6 +49,8 @@ struct ListedChat: Identifiable {
   let name: String
   var group: ChatGroup?
   let latest: ChatConversation
+  /// Its last words on one line, in a group with who said them.
+  let preview: String
   let unread: Int
   var named: ChatConversation?
 
@@ -76,16 +94,6 @@ extension ChatConversation {
   /// One nobody wrote in yet is new when it's a topic, so it comes first; a direct one comes last.
   fileprivate var lastAt: Int64 {
     messages.last?.sentAt ?? (topic == nil ? 0 : .max)
-  }
-
-  /// A chat's last words on one line, in a group with who said them.
-  var preview: String {
-    guard let last = messages.last else { return topic == nil ? "" : String(localized: "No messages yet") }
-    if last.event != nil {
-      return last.eventText(you: me)
-    }
-    let words = last.words
-    return last.from.id == me?.id ? String(localized: "You: \(words)") : topic == nil ? words : "\(last.from.login): \(words)"
   }
 }
 
@@ -137,6 +145,39 @@ extension ChatState {
     return (groups.values.flatMap(\.people).first { $0.github.id == id }?.github ?? conversation(with: id)?.other).map { KnownPerson(github: $0) }
   }
 
+  /// Why a message is kept from you, by the same rules as the Mac's `hiddenBy`; nil for one you see as it is.
+  func kept(_ message: ChatMessage, in conversation: ChatConversation?) -> ChatKept? {
+    let from = message.from.id
+    guard let people, !message.deleted, message.event == nil, from != conversation?.me?.id else { return nil }
+    if let reported = people.reported?.first(where: { $0.message == message.id }) {
+      return .reported(reported.standing)
+    }
+    if conversation?.topic != nil, people.blocked.contains(where: { $0.github.id == from }) {
+      return .blocked
+    }
+    return covers(message.offensive, from: from) ? .offensive : nil
+  }
+
+  /// Whether words that may be offensive are covered, coming from this person.
+  func covers(_ offensive: Bool?, from person: Int64) -> Bool {
+    offensive == true && people?.privacy.cover != false && people?.friends.contains { $0.github.id == person } == false
+  }
+
+  /// Whether you can report someone, or that message of theirs: to an admin who isn't them, and once.
+  func canReport(_ person: Int64, message: UUID? = nil) -> Bool {
+    people?.admins?.contains { $0 != person } == true && people?.reported?.contains { $0.message == message } != true
+  }
+
+  /// A chat's last words on one line, in a group with who said them.
+  func preview(_ conversation: ChatConversation) -> String {
+    guard let last = conversation.messages.last else { return conversation.topic == nil ? "" : String(localized: "No messages yet") }
+    if last.event != nil {
+      return last.eventText(you: conversation.me)
+    }
+    let words = kept(last, in: conversation)?.words ?? last.words
+    return last.from.id == conversation.me?.id ? String(localized: "You: \(words)") : conversation.topic == nil ? words : "\(last.from.login): \(words)"
+  }
+
   /// Message requests, which wait with the friend requests instead of in the list.
   var messageRequests: [ChatConversation] {
     conversations.values.filter { $0.standing.status == .request }.sorted { $0.lastAt > $1.lastAt }
@@ -151,12 +192,12 @@ extension ChatState {
   func list(_ filter: ChatFilter, typed: String) -> [ListedChat] {
     let name = typed.trimmingCharacters(in: .whitespaces)
     let people = filter == .groups ? [] : direct.filter { $0.standing.status != .request }
-      .map { ListedChat(conversation: $0, name: $0.other?.login ?? "", latest: $0, unread: $0.standing.unread) }
+      .map { ListedChat(conversation: $0, name: $0.other?.login ?? "", latest: $0, preview: preview($0), unread: $0.standing.unread) }
     let grouped = filter == .people ? [] : groups.values.compactMap { group -> ListedChat? in
       let topics = topics(of: group)
       guard let general = topics.first, general.id == group.general else { return nil }
-      let latest = topics.filter { !$0.messages.isEmpty }.max { $0.lastAt < $1.lastAt }
-      return ListedChat(conversation: general, name: group.name, group: group, latest: latest ?? general, unread: topics.reduce(0) { $0 + $1.calls })
+      let latest = topics.filter { !$0.messages.isEmpty }.max { $0.lastAt < $1.lastAt } ?? general
+      return ListedChat(conversation: general, name: group.name, group: group, latest: latest, preview: preview(latest), unread: topics.reduce(0) { $0 + $1.calls })
     }
     return (people + grouped).compactMap { chat -> ListedChat? in
       guard filter != .unread || chat.unread > 0 else { return nil }

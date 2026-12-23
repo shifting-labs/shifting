@@ -28,7 +28,7 @@ struct ChatsHome: View {
     let state = chats.state
     // What the Macs name, known from the app's start; the connection's own address comes seconds later and outlives the last Mac.
     let hasServer = chats.isSample || !sync.serverAddresses.isEmpty && !chats.hasNoChat
-    let listed = chats.isOn && hasServer && state.link != .unsupported && !chats.isUnnamed
+    let listed = chats.isOn && hasServer && ![.unsupported, .suspended].contains(state.link) && !chats.isUnnamed
     Group {
       if finding, listed {
         ChatFindAll { withAnimation(.easeOut(duration: 0.2)) { finding = false } }.transition(.opacity)
@@ -63,6 +63,12 @@ struct ChatsHome: View {
         } else if state.link == .unsupported {
           SlateEmpty(icon: "server", title: String(localized: "Your server is too old for chat")) {
             Text("Its admin updates it to the latest version.").slateText(.muted).foregroundStyle(Slate.mutedForeground)
+          }
+        } else if state.link == .suspended {
+          SlateEmpty(icon: "circle-slash", title: String(localized: "An admin suspended your account")) {
+            if let contact = state.people?.contact {
+              Text("If that’s a mistake, write to \(contact).").slateText(.muted).foregroundStyle(Slate.mutedForeground).multilineTextAlignment(.center)
+            }
           }
         } else if chats.isUnnamed {
           SlateEmpty(icon: "at-sign", title: String(localized: "Chat needs your GitHub username")) {
@@ -183,7 +189,7 @@ extension Chats {
 extension ChatListRow where Face == ChatListFace {
   /// A chat, or the topic of it that has the words searched for.
   init(chat: ListedChat, query: String? = nil) {
-    self.init(name: chat.name, preview: chat.named?.topic.map { ChatLink.topic($0.name)?.short ?? $0.name } ?? chat.latest.preview, query: query,
+    self.init(name: chat.name, preview: chat.named?.topic.map { ChatLink.topic($0.name)?.short ?? $0.name } ?? chat.preview, query: query,
               time: chat.latest.messages.last.map { ChatTime.listed(Date(milliseconds: $0.sentAt)) }, unread: chat.unread, muted: chat.muted) { ChatListFace(chat: chat) }
   }
 }
@@ -284,6 +290,7 @@ private struct TurnOnChat: View {
         Text("Who can message you").slateText(.caption).foregroundStyle(Slate.mutedForeground)
         ChatChoiceList(options: ChatWho.allCases.map { choice in (choice.label, choice.detail, (who ?? .shared) == choice, { who = choice }) })
       }
+      Text("By turning on chat you agree: no insults, threats, hate, sexual content or spam.").slateCaption()
       Button("Turn on chat") {
         chats.turnOn(who: who)
       }

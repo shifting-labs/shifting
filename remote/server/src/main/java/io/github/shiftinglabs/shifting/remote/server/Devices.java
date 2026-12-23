@@ -16,6 +16,7 @@ package io.github.shiftinglabs.shifting.remote.server;
 import com.google.common.cache.Cache;
 import com.google.common.cache.CacheBuilder;
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import io.github.shiftinglabs.shifting.remote.protocol.AccountEntry;
 import io.github.shiftinglabs.shifting.remote.protocol.GitHubUser;
@@ -942,10 +943,13 @@ public class Devices
         return pushTokens.findById(phoneId.toString()).filter(token -> token.getExpiresAt() > now).map(PushTokenEntity::pushToken);
     }
 
-    /** The same, for a chat message to someone: each phone of theirs that had chat on when it last connected. */
+    /** The same, for a chat message to someone who isn't suspended: each phone of theirs that had chat on when it last connected. */
     @Transactional(readOnly = true)
     public Map<UUID, PushToken> chatPushTokens(String accountId)
     {
+        if (accounts.findById(accountId).filter(account -> !account.isSuspended()).isEmpty()) {
+            return ImmutableMap.of();
+        }
         return pushTokens.forChat(accountId, clock.millis()).stream().collect(toImmutableMap(token -> UUID.fromString(token.getPhoneId()), PushTokenEntity::pushToken));
     }
 

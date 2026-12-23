@@ -24,6 +24,9 @@ struct ChatMessageRow: View {
   let you: GitHubUser
   /// The message it answers; nil inside when that isn't held here.
   var quoted: ChatRow??
+  /// Why it's kept from you, and why the message it answers is.
+  var kept: String?
+  var quotedKept: String?
   /// The other person has read up to here.
   var read = false
   /// Its thread has replies you haven't seen.
@@ -44,6 +47,12 @@ struct ChatMessageRow: View {
 
   /// As wide as the face, which grows with the text.
   @ScaledMetric private var face: CGFloat = 32
+  /// What it was shown in spite of: once it's kept for another reason, such as a report, it's hidden again.
+  @State private var shown: String?
+
+  private var hidden: String? {
+    kept == shown ? nil : kept
+  }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
@@ -110,7 +119,9 @@ struct ChatMessageRow: View {
           }
         }
         if let message = row.message, !message.deleted {
-          ChatCards(text: message.text, from: message.from.login)
+          if hidden == nil {
+            ChatCards(text: message.text, from: message.from.login)
+          }
           if !message.reactions.isEmpty {
             reactions(message)
           }
@@ -128,12 +139,16 @@ struct ChatMessageRow: View {
     .background { Slate.warningSubtle.opacity(0.6).padding(.horizontal, -16).padding(.top, 4).padding(.bottom, -8).opacity(lit ? 1 : 0) }
     .contentShape(Rectangle())
     .onLongPressGesture(minimumDuration: 0.4) {
-      guard row.message?.deleted == false else { return }
+      guard row.message?.deleted == false, hidden == nil else { return }
       UIImpactFeedbackGenerator(style: .light).impactOccurred()
       hold()
     }
     .accessibilityElement(children: .contain)
-    .accessibilityAction(named: "Reply, react and more") { hold() }
+    .accessibilityActions {
+      if hidden == nil {
+        Button("Reply, react and more", action: hold)
+      }
+    }
   }
 
   @ViewBuilder private var edited: some View {
@@ -144,14 +159,16 @@ struct ChatMessageRow: View {
 
   /// The words with what they answer; none for a message that is only a link whose card shows.
   @ViewBuilder private var bubble: some View {
-    let gone = row.message?.deleted == true
+    let gone = row.message?.deleted == true || hidden != nil
     let cards = gone ? [] : ChatCards.links(in: row.text)
     let text = gone ? "" : ChatLink.without(commentsShown(cards), in: row.text)
     if gone || quoted != nil || !text.isEmpty {
       let shape = UnevenRoundedRectangle(topLeadingRadius: mine ? 14 : 4, bottomLeadingRadius: 14, bottomTrailingRadius: mine ? 4 : 14, topTrailingRadius: 14)
       WidthFraction(fraction: typeSize.isAccessibilitySize ? 1 : 0.78, edge: mine ? .trailing : .leading) {
         VStack(alignment: .leading, spacing: 4) {
-          if gone {
+          if let hidden {
+            ChatKeptText(why: hidden) { shown = hidden }
+          } else if gone {
             Text("Message deleted").slateText(.muted).foregroundStyle(Slate.mutedForeground)
           } else if let quoted {
             quote(quoted)
@@ -189,7 +206,7 @@ struct ChatMessageRow: View {
 
   @ViewBuilder private func quote(_ quoted: ChatRow?) -> some View {
     if let message = quoted?.message {
-      Button { go(message) } label: { quote(message.from.login, message.words) }.buttonStyle(.plain)
+      Button { go(message) } label: { quote(message.from.login, quotedKept ?? message.words) }.buttonStyle(.plain)
     } else {
       quote(quoted?.from.login, quoted.map { ChatText.words($0.text) } ?? String(localized: "An earlier message"))
     }
@@ -284,6 +301,20 @@ struct ChatMessageRow: View {
     if let message = row.message, !message.deleted {
       ChatPostedLine(message: message, you: you.id)
     }
+  }
+}
+
+/// In the place of words kept from you: why, and a tap to read them anyway.
+struct ChatKeptText: View {
+  let why: String
+  let show: () -> Void
+
+  var body: some View {
+    Button(action: show) {
+      Text("\(Text(why).foregroundStyle(Slate.mutedForeground))  \(Text("Show").fontWeight(.medium).foregroundStyle(Slate.foreground))")
+        .slateText(.muted).multilineTextAlignment(.leading).contentShape(Rectangle().inset(by: -12))
+    }
+    .buttonStyle(.plain)
   }
 }
 
@@ -385,6 +416,9 @@ struct ChatMessageSheet: View {
       action("copy", String(localized: "Copy text")) {
         UIPasteboard.general.string = message.text
         overlays.show(toast: String(localized: "Copied"))
+      }
+      if chats.state.canReport(message.from.id, message: message.id), message.from.id != you {
+        action("flag", String(localized: "Report message")) { overlays.sheet { ChatReportSheet(person: message.from, message: message) } }
       }
       if message.from.id == you {
         action("pencil", String(localized: "Edit"), edit)

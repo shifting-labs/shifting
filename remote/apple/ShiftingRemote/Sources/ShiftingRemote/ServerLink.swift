@@ -650,8 +650,9 @@ public final class ServerLink: @unchecked Sendable {
     queue.sync {
       let taken = Data(chatLines.prefix(budget))
       chatLines = Data(chatLines.dropFirst(taken.count))
-      let state: HelperChat.State = !chat ? .off : !isConnected ? .connecting : chatSpoken ? .connected : .unsupported
-      return (HelperChat(state: state, run: chatRun, frames: taken), !chatLines.isEmpty)
+      let chatState: HelperChat.State = !chat ? .off : isConnected ? chatSpoken ? .connected : .unsupported
+        : state == .refused(ServerFrame.CloseCode.suspended.rawValue) ? .suspended : .connecting
+      return (HelperChat(state: chatState, run: chatRun, frames: taken), !chatLines.isEmpty)
     }
   }
 

@@ -51,7 +51,8 @@ it('reads every example of the protocol, and sends only what the server takes', 
   const send = { kind: 'send', id: id(1), conversation: TALK, text: 'Hi' };
   expect(checkedChatAction({ ...send, text: 'Two\nlines\tand 👍' })).not.toBeNull();
   for (const refused of [{ ...send, githubID: 1003 }, { kind: 'send', id: id(1), text: 'Hi' }, { ...send, text: ' \n' }, { ...send, text: 'a'.repeat(8001) }, { ...send, text: 'be\u0007ep' },
-    { ...send, text: '\ud83d' }, { ...send, id: 'one' }, { ...send, later: 1 }, { kind: 'ask', githubID: 0 }, { kind: 'ask', githubID: 1003, note: '' }, { kind: 'read', conversation: TALK, number: 0 },
+    { ...send, text: '\ud83d' }, { ...send, id: 'one' }, { ...send, later: 1 }, { kind: 'report', reason: 'spam', block: true }, { kind: 'report', message: id(1), githubID: 1003, reason: 'spam', block: true },
+    { kind: 'report', message: id(1), reason: 'rude', block: true }, { kind: 'judge', report: id(1), verdict: 'ban' }, { kind: 'ask', githubID: 0 }, { kind: 'ask', githubID: 1003, note: '' }, { kind: 'read', conversation: TALK, number: 0 },
     { kind: 'find', query: 'a b' }, { kind: 'react', id: id(1), emoji: '👍 ', on: true }, { kind: 'settings', privacy: { messages: 'shared', requests: 'friends', findable: true, receipts: true },
       notifications: { direct: true, mentions: true, groups: false, showText: false } },
     { kind: 'rename', id: TALK, name: ' Harbor' }, { kind: 'rename', id: TALK, name: 'Har\nbor' }, { kind: 'addPeople', group: TALK, githubIDs: [] }, { kind: 'link', group: TALK, days: 31 },

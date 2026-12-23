@@ -394,6 +394,9 @@ public class ServerSocket
             tidiedAt = now;
             devices.tidy();
             mailboxes.tidy(now);
+            synchronized (chatLock) {
+                chats.tidy();
+            }
             devices.emptyLog();
         }
     }

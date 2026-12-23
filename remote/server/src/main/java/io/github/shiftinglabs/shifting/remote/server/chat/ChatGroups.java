@@ -69,6 +69,7 @@ import static com.google.common.collect.ImmutableList.toImmutableList;
 import static com.google.common.collect.ImmutableMap.toImmutableMap;
 import static com.google.common.collect.ImmutableSet.toImmutableSet;
 import static java.util.Objects.requireNonNull;
+import static java.util.function.Function.identity;
 
 /**
  * Groups: people an admin added from their friends, or who came by the group's link, and topics everyone in it reads and writes. A
@@ -187,10 +188,7 @@ class ChatGroups
             });
             case ChatFrame.Delete delete -> message(delete.id())
                     .filter(message -> message.getFromId().equals(accountId) || member(topic.getGroupId().orElseThrow(), accountId).orElseThrow().isAdmin())
-                    .ifPresent(message -> {
-                        talk.delete(message);
-                        changed(topic, message, out);
-                    });
+                    .ifPresent(message -> takeBack(message, out));
             case ChatFrame.React react -> message(react.id()).filter(message -> talk.react(accountId, message, react, now)).ifPresent(message -> changed(topic, message, out));
             case ChatFrame.Pin pin -> message(pin.id()).filter(message -> talk.pin(message, accountId, pin.pinned(), now)).ifPresent(message -> {
                 if (pin.pinned()) {
@@ -218,6 +216,17 @@ class ChatGroups
             default -> throw new IllegalStateException("Not about a topic: " + frame);
         }
         return true;
+    }
+
+    /** Takes back a message in a topic, which everyone hears; false when it's in no topic. */
+    boolean takeBack(ChatMessageEntity message, Out out)
+    {
+        Optional<ChatConversationEntity> topic = conversations.findById(message.getConversationId()).filter(conversation -> conversation.getGroupId().isPresent());
+        topic.ifPresent(in -> {
+            talk.delete(message);
+            changed(in, message, out);
+        });
+        return topic.isPresent();
     }
 
     /** What a person set of a group for themselves; false when it's no group of theirs. */
@@ -484,19 +493,24 @@ class ChatGroups
         alert(accountId, kept, topic, logins.keySet(), reached, out);
     }
 
-    /** The phones of whoever it reaches hear it, and of whoever hears every message of the groups they didn't mute, unless it's in a thread. */
+    /**
+     * The phones of whoever it reaches hear it, and of whoever hears every message of the groups they didn't mute, unless it's in a thread or
+     * they blocked its sender.
+     */
     private void alert(String accountId, ChatMessageEntity message, ChatConversationEntity topic, Set<String> inGroup, Set<String> reached, Out out)
     {
         ChatGroupEntity group = group(topic);
         String from = talk.github(accountId).orElseThrow().login();
         Set<String> muted = membersOf(group).stream().filter(ChatGroupMemberEntity::isMuted).map(ChatGroupMemberEntity::getAccountId)
                 .collect(toImmutableSet());
-        Map<String, Notifications> settings = people.findAllById(inGroup).stream().collect(toImmutableMap(ChatPersonEntity::getAccountId, ChatPersonEntity::notifications));
+        Map<String, ChatPersonEntity> settings = people.findAllById(inGroup).stream().collect(toImmutableMap(ChatPersonEntity::getAccountId, identity()));
         for (String id : inGroup) {
-            Notifications wants = settings.getOrDefault(id, Notifications.DEFAULT);
-            if (!id.equals(accountId) && (reached.contains(id) ? wants.mentions() : wants.groups() && !muted.contains(id) && message.getThread().isEmpty())) {
+            ChatPersonEntity them = settings.getOrDefault(id, new ChatPersonEntity(id));
+            Notifications wants = them.notifications();
+            if (!id.equals(accountId) && (reached.contains(id) ? wants.mentions() : wants.groups() && !muted.contains(id) && message.getThread().isEmpty() &&
+                    !blocks.existsById(ChatBlockEntity.id(id, accountId)))) {
                 out.alerts.add(new Alert(id, UUID.fromString(topic.getId()), UUID.fromString(message.getId()), from, Optional.of(group.getName()),
-                        wants.showText() ? Optional.of(Chats.preview(message.getText())) : Optional.empty()));
+                        talk.pushed(them, accountId, message.getText())));
             }
         }
     }

@@ -11,13 +11,14 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import type { ChatConversation, ChatGroup, ChatMessage, ChatOutgoing, ChatPerson, ChatState, RemoteGitHubUser } from '@shifting/remote/contracts';
+import { hiddenBy, type ChatConversation, type ChatGroup, type ChatMessage, type ChatOutgoing, type ChatPeople, type ChatPerson, type ChatState, type RemoteGitHubUser } from '@shifting/remote/contracts';
 import { clock, plural, shortDate } from '@shifting/ui/displayText';
 import { topicAbout, withNumbers } from './links';
 import type { ReviewLine } from './reviewLines';
 
-export const CHAT_ROUTE = /^#\/chats(?:\/(requests|[1-9]\d*|topic\/[0-9a-f-]{36}|join\/[A-Za-z0-9_-]{22}))?$/;
+export const CHAT_ROUTE = /^#\/chats(?:\/(requests|reports|[1-9]\d*|topic\/[0-9a-f-]{36}|join\/[A-Za-z0-9_-]{22}))?$/;
 export const REQUESTS_ROUTE = '#/chats/requests';
+export const REPORTS_ROUTE = '#/chats/reports';
 /** A direct chat is named by who it's with, so one with no messages yet has an address too. */
 export const chatRoute = (person: RemoteGitHubUser): string => `#/chats/${person.id}`;
 
@@ -56,10 +57,10 @@ export const inCommon = (shared: number): string => shared === 0 ? 'No repositor
 export const messageRequests = (state: ChatState): ChatConversation[] =>
   Object.values(state.conversations).filter(conversation => conversation.status === 'request').sort(newestFirst);
 
-/** What waits for you: what calls for you in each chat, and each request. */
+/** What waits for you: what calls for you in each chat, each request, and for an admin each report. */
 export function waitingCount(state: ChatState): number {
   return Object.values(state.conversations).reduce((sum, conversation) => sum + (conversation.status === 'request' ? 1 : calls(conversation)),
-    state.people?.incoming.length ?? 0);
+    (state.people?.incoming.length ?? 0) + (state.people?.reports?.waiting.length ?? 0));
 }
 
 const lastAt = (conversation: ChatConversation): number => conversation.messages.at(-1)?.sentAt ?? (conversation.topic === undefined ? 0 : Infinity);
@@ -122,13 +123,31 @@ export function peopleHere(state: ChatState, login: string): { github: RemoteGit
   return [...people.values()];
 }
 
+const KEPT = {
+  waiting: 'You reported this message. An admin will look at it.',
+  left: 'You reported this message. An admin looked and left it.',
+  suspended: 'You reported this message. An admin suspended their account.',
+  blocked: 'You blocked them.',
+  offensive: 'This may be offensive.',
+};
+
+/** What stands in the place of a message that's kept from you, or null: you see it as it is. */
+export function keptWords(people: ChatPeople | null, conversation: Pick<ChatConversation, 'topic' | 'members'>, message: LogRow['message']): string | null {
+  const why = hiddenBy(people, conversation, message);
+  return why === null ? null : KEPT[why];
+}
+
+/** Whether you can report someone, or that message of theirs: to an admin who isn't them, and once. */
+export const canReport = (people: ChatPeople | null, { id }: RemoteGitHubUser, message?: string): boolean =>
+  people?.admins?.some(admin => admin !== id) === true && !people.reported?.some(each => each.message === message);
+
 /** A chat's last words on one line, in a group with who said them. */
-export function preview(conversation: ChatConversation): string {
+export function preview(people: ChatPeople | null, conversation: ChatConversation): string {
   const last = conversation.messages.at(-1);
   if (last === undefined) return conversation.topic === undefined ? '' : 'No messages yet';
   const you = conversation.members[0]?.github;
   if (last.event !== undefined) return eventText(last, you);
-  const words = wordsOf(last);
+  const words = keptWords(people, conversation, last) ?? wordsOf(last);
   return last.from.id === you?.id ? `You: ${words}` : conversation.topic === undefined ? words : `${last.from.login}: ${words}`;
 }
 

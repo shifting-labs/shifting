@@ -85,8 +85,8 @@ const ALL_SETTINGS_ENTRIES: SettingsEntry[] = [
   { section: 'remote-access', group: 'App', label: 'iPhone access', slug: 'iphone', rows: ['Remote access', 'iCloud', 'Pair an iPhone', 'Paired iPhones', 'Mac name'] },
   { section: 'remote-server', group: 'App', label: 'Remote server', slug: 'remote', rows: ['Invite or setup line', 'Add this Mac', 'Server address', 'Your email',
     'Waiting for you', 'Your devices', 'People', 'Invite someone', 'Invite codes'] },
-  { section: 'chat', group: 'App', label: 'Chat', slug: 'chat', rows: ['Turn on chat', 'Who can message you', 'Who can send you friend requests',
-    'Let people find you by GitHub username', 'Show when you’ve read a message', 'Blocked', 'Direct messages', 'Show message text in notifications'] },
+  { section: 'chat', group: 'App', label: 'Chat', slug: 'chat', rows: ['Turn on chat', 'Rules', 'Email the admins', 'Who can message you', 'Who can send you friend requests',
+    'Let people find you by GitHub username', 'Show when you’ve read a message', 'Cover offensive messages from people who aren’t friends', 'Blocked', 'Direct messages', 'Show message text in notifications'] },
   { section: 'browser', group: 'App', label: 'Browser', slug: 'browser', rows: ['Default web browser', 'Sign-in spaces', 'Links open in', 'Saved passwords', 'Offer to save passwords', 'Import passwords', 'Passkeys', 'Site permissions', 'Save files to', 'Ask where to save each file', 'History', 'Clear browsing data', 'Full screen behavior', 'Page zoom', 'Sleep unused pages'] },
   { section: 'shortcuts', group: 'App', label: 'Keyboard shortcuts', slug: 'shortcuts', rows: ['Navigation', 'Home', 'Workspaces', 'Circles', 'Recent', 'Pull requests', 'Assistant', 'Find', 'Task overview', 'Editor', 'Jira', 'Mail'] },
   {

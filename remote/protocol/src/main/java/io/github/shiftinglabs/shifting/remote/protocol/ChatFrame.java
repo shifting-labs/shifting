@@ -46,6 +46,8 @@ import static java.util.Objects.requireNonNull;
         @JsonSubTypes.Type(value = ChatFrame.Unfriend.class, name = "unfriend"),
         @JsonSubTypes.Type(value = ChatFrame.Block.class, name = "block"),
         @JsonSubTypes.Type(value = ChatFrame.Unblock.class, name = "unblock"),
+        @JsonSubTypes.Type(value = ChatFrame.Report.class, name = "report"),
+        @JsonSubTypes.Type(value = ChatFrame.Judge.class, name = "judge"),
         @JsonSubTypes.Type(value = ChatFrame.State.class, name = "state"),
         @JsonSubTypes.Type(value = ChatFrame.Send.class, name = "send"),
         @JsonSubTypes.Type(value = ChatFrame.Edit.class, name = "edit"),
@@ -96,6 +98,8 @@ public sealed interface ChatFrame
     int MAX_SEARCH = 100;
     /** Messages in one {@link Searched}. */
     int MAX_HITS = 30;
+    /** Messages before the reported one that a report shows. */
+    int MAX_BEFORE = 5;
     Pattern REPOSITORY = Pattern.compile("[a-z0-9_.-]{1,100}/[a-z0-9_.-]{1,100}");
     /** The start of a GitHub username. */
     Pattern QUERY = Pattern.compile("[A-Za-z0-9-]{1,39}");
@@ -143,10 +147,13 @@ public sealed interface ChatFrame
         }
     }
 
-    /** Who may message a person, who may ask to be their friend, whether a search finds them, and whether others see what they've read. */
-    record Privacy(Who messages, Who requests, boolean findable, boolean receipts)
+    /**
+     * Who may message a person, who may ask to be their friend, whether a search finds them, whether others see what they've read, and
+     * whether offensive messages from people who aren't their friends are covered.
+     */
+    record Privacy(Who messages, Who requests, boolean findable, boolean receipts, boolean cover)
     {
-        public static final Privacy DEFAULT = new Privacy(Who.SHARED, Who.ANYONE, true, true);
+        public static final Privacy DEFAULT = new Privacy(Who.SHARED, Who.ANYONE, true, true, true);
 
         public Privacy
         {
@@ -273,11 +280,63 @@ public sealed interface ChatFrame
     }
 
     /**
+     * Device to server: its person reports a message they see, or someone here, to the server's admins, who then read a copy of it and of
+     * up to {@link #MAX_BEFORE} messages before it, or of the friend request that waits. Reports of one message are one to the admins.
+     * With {@code block}, its person also blocks whoever it's about.
+     */
+    @JsonInclude(JsonInclude.Include.NON_ABSENT)
+    record Report(Optional<UUID> message, @JsonProperty("githubID") Optional<Long> githubId, Reason reason, Optional<String> note, boolean block)
+            implements ChatFrame
+    {
+        public Report
+        {
+            checkArgument(requireNonNull(message, "message is null").isPresent() != requireNonNull(githubId, "githubId is null").isPresent(),
+                    "A report is about a message or a GitHub user");
+            checkArgument(githubId.orElse(1L) > 0, "Invalid GitHub user ID");
+            requireNonNull(reason, "reason is null");
+            checkNote(note);
+        }
+
+        /** Spam or a scam; insults, threats or hate; sexual content; or something else. */
+        public enum Reason
+        {
+            @JsonProperty("spam") SPAM,
+            @JsonProperty("insult") INSULT,
+            @JsonProperty("sexual") SEXUAL,
+            @JsonProperty("other") OTHER
+        }
+    }
+
+    /** An admin's device to server: what they decided on a report of someone else. Someone suspended is let back in by any report of them. */
+    record Judge(UUID report, Verdict verdict)
+            implements ChatFrame
+    {
+        public Judge
+        {
+            requireNonNull(report, "report is null");
+            requireNonNull(verdict, "verdict is null");
+        }
+
+        /** Delete the message; suspend the account, which ends every report of it; dismiss the report; or let the account back in. */
+        public enum Verdict
+        {
+            @JsonProperty("delete") DELETE,
+            @JsonProperty("suspend") SUSPEND,
+            @JsonProperty("dismiss") DISMISS,
+            @JsonProperty("letIn") LET_IN
+        }
+    }
+
+    /**
      * Server to each of a person's chat devices, on connecting and whenever it changes: their settings, their friends, the requests
      * waiting for their answer, the ones they asked that weren't accepted yet, and who they blocked. A request they asked stays
-     * waiting to them for a week however it was answered, unless accepted.
+     * waiting to them for a week however it was answered, unless accepted. Then the GitHub user IDs of this server's {@code admins},
+     * who judge reports; where to email them; the messages this person {@code reported} that are still there; and, for an admin, the
+     * {@code reports}.
      */
-    record State(Privacy privacy, Notifications notifications, List<Person> friends, List<Request> incoming, List<Request> outgoing, List<Person> blocked)
+    record State(Privacy privacy, Notifications notifications, List<Person> friends, List<Request> incoming, List<Request> outgoing, List<Person> blocked,
+            @JsonInclude(JsonInclude.Include.NON_EMPTY) List<Long> admins, @JsonInclude(JsonInclude.Include.NON_ABSENT) Optional<String> contact,
+            @JsonInclude(JsonInclude.Include.NON_EMPTY) List<Reported> reported, @JsonInclude(JsonInclude.Include.NON_ABSENT) Optional<Reports> reports)
             implements FromServer
     {
         public State
@@ -290,6 +349,111 @@ public sealed interface ChatFrame
             blocked = ImmutableList.copyOf(blocked);
             checkArgument(friends.size() <= MAX_LISTED && incoming.size() <= MAX_LISTED && outgoing.size() <= MAX_LISTED && blocked.size() <= MAX_LISTED,
                     "Too many people");
+            admins = admins == null ? ImmutableList.of() : ImmutableList.copyOf(admins);
+            requireNonNull(contact, "contact is null").ifPresent(ServerFrame::checkEmail);
+            reported = reported == null ? ImmutableList.of() : ImmutableList.copyOf(reported);
+            requireNonNull(reports, "reports is null");
+        }
+    }
+
+    /** A message a person reported, and what an admin did: nothing yet, left it, or suspended whoever wrote it. */
+    record Reported(UUID message, Standing standing)
+    {
+        public Reported
+        {
+            requireNonNull(message, "message is null");
+            requireNonNull(standing, "standing is null");
+        }
+
+        public enum Standing
+        {
+            @JsonProperty("waiting") WAITING,
+            @JsonProperty("left") LEFT,
+            @JsonProperty("suspended") SUSPENDED
+        }
+    }
+
+    /** To an admin: the reports waiting for one and those that are done, the newest first, but none about themself. */
+    record Reports(List<Waiting> waiting, List<Done> done)
+    {
+        /** Of the waiting ones, and of the done ones. */
+        public static final int MOST = 100;
+
+        public Reports
+        {
+            waiting = ImmutableList.copyOf(waiting);
+            done = ImmutableList.copyOf(done);
+        }
+
+        /**
+         * One message, or one person, that people reported: who it's about, since when they're here, in how many groups, and whether they're
+         * suspended already; the group and topic a message was in, unless it was direct; the words as they were, the reported ones last; and
+         * who reported it, first come first.
+         */
+        @JsonInclude(JsonInclude.Include.NON_ABSENT)
+        public record Waiting(UUID id, GitHubUser about, long joinedAt, int groups, boolean suspended, Subject subject, Optional<Where> where, List<Said> said, List<By> by)
+        {
+            public Waiting
+            {
+                requireNonNull(id, "id is null");
+                requireNonNull(about, "about is null");
+                requireNonNull(subject, "subject is null");
+                requireNonNull(where, "where is null");
+                said = ImmutableList.copyOf(said);
+                checkArgument(said.size() <= MAX_BEFORE + 1, "Too many messages");
+                by = ImmutableList.copyOf(by);
+                checkArgument(!by.isEmpty(), "A report has someone behind it");
+            }
+
+            /** A message, one that's deleted since, a friend request with its note, or a person without any words of theirs. */
+            public enum Subject
+            {
+                @JsonProperty("message") MESSAGE,
+                @JsonProperty("deleted") DELETED,
+                @JsonProperty("request") REQUEST,
+                @JsonProperty("person") PERSON
+            }
+        }
+
+        public record Where(String group, String topic)
+        {
+            public Where
+            {
+                checkName(group);
+                checkName(topic);
+            }
+        }
+
+        public record Said(GitHubUser from, String text, long sentAt)
+        {
+            public Said
+            {
+                requireNonNull(from, "from is null");
+                checkText(text, MAX_TEXT);
+            }
+        }
+
+        @JsonInclude(JsonInclude.Include.NON_ABSENT)
+        public record By(GitHubUser github, Report.Reason reason, Optional<String> note, long at)
+        {
+            public By
+            {
+                requireNonNull(github, "github is null");
+                requireNonNull(reason, "reason is null");
+                checkNote(note);
+            }
+        }
+
+        /** What an admin decided about whom, and whether that person is suspended now. */
+        public record Done(UUID id, GitHubUser about, Judge.Verdict verdict, GitHubUser by, long at, boolean suspended)
+        {
+            public Done
+            {
+                requireNonNull(id, "id is null");
+                requireNonNull(about, "about is null");
+                checkArgument(requireNonNull(verdict, "verdict is null") != Judge.Verdict.LET_IN, "Letting someone in ends no report");
+                requireNonNull(by, "by is null");
+            }
         }
     }
 
@@ -303,9 +467,9 @@ public sealed interface ChatFrame
         }
     }
 
-    /** A friend request: from or to whom, depending on the list it's in. */
+    /** A friend request: from or to whom, depending on the list it's in, and whether its note may be {@code offensive}. */
     @JsonInclude(JsonInclude.Include.NON_ABSENT)
-    record Request(UUID id, Person person, Optional<String> note, long askedAt)
+    record Request(UUID id, Person person, Optional<String> note, long askedAt, boolean offensive)
     {
         public Request
         {
@@ -608,11 +772,13 @@ public sealed interface ChatFrame
      * A message as it stands: its number in its conversation, the conversation's change that last touched it, and who reacted how. In a
      * group's topic also the message whose {@code thread} it's in, the {@code replies} in its own, the GitHub user IDs of the people it
      * {@code reaches} by naming or answering them or in a thread they're in, the review comment its sender {@code posted} it as on GitHub,
-     * and the {@code event} it tells of instead of words.
+     * and the {@code event} it tells of instead of words. One whose words may be {@code offensive} is covered by an app whose person wants
+     * that and isn't its sender's friend.
      */
     @JsonInclude(JsonInclude.Include.NON_ABSENT)
-    record Message(UUID id, long number, long change, GitHubUser from, String text, Optional<UUID> replyTo, Optional<UUID> thread, Optional<Replies> replies,
-            List<Long> reaches, Optional<String> posted, Optional<Event> event, long sentAt, Optional<Long> editedAt, boolean deleted, List<Reaction> reactions)
+    record Message(UUID id, long number, long change, GitHubUser from, String text, boolean offensive, Optional<UUID> replyTo, Optional<UUID> thread,
+            Optional<Replies> replies, List<Long> reaches, Optional<String> posted, Optional<Event> event, long sentAt, Optional<Long> editedAt, boolean deleted,
+            List<Reaction> reactions)
     {
         public Message
         {

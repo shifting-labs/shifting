@@ -29,7 +29,7 @@ import static java.util.Objects.requireNonNull;
  * holds it, and who may make an account: the people admins invite, whoever signs in with Google or GitHub and has an invite code, or
  * anyone who signs in, up to a number of accounts, whose devices may each send so many messages and megabytes a minute. An invite
  * code's page has Shifting for Mac at the download address, and the page people sign in on links to the privacy address, where there
- * is one: a page that says what this server keeps about them.
+ * is one: a page that says what this server keeps about them. Chat's settings offer to email the contact address, where there is one.
  */
 @ConfigurationProperties("shifting.server")
 public record RemoteServerProperties(
@@ -45,6 +45,7 @@ public record RemoteServerProperties(
         @DefaultValue("invite") Signup signup,
         String download,
         @DefaultValue("") String privacy,
+        @DefaultValue("") String contact,
         @DefaultValue("500") int maxAccounts,
         @DefaultValue("3000") int messagesPerMinute,
         @DefaultValue("120") int megabytesPerMinute,
@@ -76,6 +77,7 @@ public record RemoteServerProperties(
         requireNonNull(signup, "signup is null");
         checkArgument(requireNonNull(download, "download is null").startsWith("https://"), "SHIFTING_SERVER_DOWNLOAD must be an https address");
         checkArgument(requireNonNull(privacy, "privacy is null").isEmpty() || privacy.startsWith("https://"), "SHIFTING_SERVER_PRIVACY must be an https address");
+        checkArgument(requireNonNull(contact, "contact is null").isEmpty() || EMAIL.matcher(contact).matches(), "SHIFTING_SERVER_CONTACT must be an email address");
         checkArgument(maxAccounts > 0, "SHIFTING_SERVER_MAX_ACCOUNTS must be positive");
         checkArgument(messagesPerMinute > 0, "SHIFTING_SERVER_MESSAGES_PER_MINUTE must be positive");
         checkArgument(megabytesPerMinute > 0, "SHIFTING_SERVER_MEGABYTES_PER_MINUTE must be positive");

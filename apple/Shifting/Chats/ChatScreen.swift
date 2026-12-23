@@ -117,6 +117,7 @@ private struct DirectChat: View {
       })
     }
     actions.append(.init(title: String(localized: "Open GitHub profile"), icon: "external-link") { ChatPerson.openProfile(login) })
+    actions += chats.reportActions(person.github, overlays)
     if friend {
       actions.append(.init(title: String(localized: "Remove friend"), destructive: true, icon: "user-minus") {
         overlays.alert(String(localized: "Remove \(login) as a friend?"), message: String(localized: "Your messages stay. They aren’t told."),
@@ -315,7 +316,9 @@ struct ChatTalk<Header: View, Instead: View>: View {
       .background(Slate.background)
     }
     .safeAreaInset(edge: .bottom, spacing: 0) {
-      if Instead.self != EmptyView.self, hasInstead {
+      if chats.state.link == .suspended {
+        ChatInstead(text: String(localized: "An admin suspended your account.")) {}
+      } else if Instead.self != EmptyView.self, hasInstead {
         instead
       } else {
         ChatComposer(conversation: conversation, person: person, under: under, people: people.filter { $0.id != me.id }, prompt: prompt, review: review, answering: $answering)
@@ -500,7 +503,9 @@ struct ChatTalk<Header: View, Instead: View>: View {
     let lastMine = direct?.messages.last { $0.from.id == me.id }
     let canThread = under == nil && conversation?.topic != nil
     let replies = row.message?.replies
-    return ChatMessageRow(row: row, you: me, quoted: row.replyTo.map { byID[$0] },
+    let quoted = row.replyTo.map { byID[$0] }
+    let kept = { (row: ChatRow?) in row?.message.flatMap { chats.state.kept($0, in: conversation)?.words } }
+    return ChatMessageRow(row: row, you: me, quoted: quoted, kept: kept(row), quotedKept: kept(quoted ?? nil),
                           read: lastMine.map { $0.id == row.id && direct?.standing.members.last?.read ?? 0 >= $0.number } == true,
                           newReply: replies.map { $0.lastNumber > max(readTo ?? .max, opened[row.id] ?? 0) && $0.people.first?.id != me.id } == true,
                           named: Set(people.map { $0.login.lowercased() }), canAct: conversation?.standing.status == .open,
@@ -556,7 +561,7 @@ private struct ChatPinBar: View {
         HStack(spacing: 8) {
           DesignIcon("pin", size: 14)
           Text("Pinned").fixedSize()
-          Text(message.words).foregroundStyle(Slate.foreground).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+          Text(chats.state.kept(message, in: conversation)?.words ?? message.words).foregroundStyle(Slate.foreground).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
         }
         .frame(minHeight: 36).contentShape(Rectangle().inset(by: -4))
       }

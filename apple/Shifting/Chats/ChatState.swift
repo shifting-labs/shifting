@@ -92,9 +92,9 @@ struct ChatConversation: Equatable, Identifiable {
 /// What this iPhone keeps of its chats, in memory: it starts from the server each time the app does, and catches up after each
 /// connection. The Mac's `chat.ts` keeps the same by the same rules.
 struct ChatState: Equatable {
-  /// Where chat stands: off, not connected, connected, or on a server that has no chat.
+  /// Where chat stands: off, not connected, connected, on a server that has no chat, or kept off it by an admin.
   enum Link: Equatable {
-    case off, connecting, connected, unsupported
+    case off, connecting, connected, unsupported, suspended
   }
 
   var link = Link.off

@@ -12,6 +12,7 @@
  * limitations under the License.
  */
 import { useState } from 'react';
+import { ShieldCheck } from 'lucide-react';
 import type { ChatNotifications, ChatPrivacy, RemoteServerStatus } from '@shifting/remote/contracts';
 import { Button } from '@shifting/ui/slate';
 import Avatar from '../Avatar';
@@ -35,6 +36,7 @@ export default function ChatSettings() {
   const [failure, setFailure] = useState<string | null>(null);
   usePoll(() => window.bridge.getRemoteServer(), 5_000, setStatus, link);
   const github = status?.account?.github;
+  const contact = people?.contact;
   const change = (privacy: Partial<ChatPrivacy>, notifications: Partial<ChatNotifications> = {}) => {
     if (people !== null) void act({ kind: 'settings', privacy: { ...people.privacy, ...privacy }, notifications: { ...people.notifications, ...notifications } });
   };
@@ -51,6 +53,9 @@ export default function ChatSettings() {
           {status.admin === true ? 'Invites and people' : 'Remote server'}</Button></ServerRow>}
         {github !== undefined && <div className="chat-server"><Avatar login={github.login} size={32} /><span className="chat-two"><span>{github.login}</span><span className="chat-muted chat-small">{status?.email}</span></span>
           <Button type="button" variant="ghost" size="sm" onClick={() => void window.bridge.turnChat(false).then(() => setFailure(null), reason => setFailure(errorMessage(reason)))}>Turn off chat</Button></div>}
+        <div className="chat-server"><span className="chat-tile is-square"><ShieldCheck size={16} aria-hidden="true" /></span>
+          <span className="chat-two"><span>Rules</span><span className="chat-muted chat-small">No insults, threats, hate, sexual content or spam. Admins can suspend your account.</span></span>
+          {contact !== undefined && <Button type="button" variant="outline" size="sm" onClick={() => void window.bridge.openExternal(`mailto:${contact}`).catch(reason => setFailure(errorMessage(reason)))}>Email the admins</Button>}</div>
       </SettingsCard>
       <p className="setw-footnote">Only members of this server can reach you. It keeps your messages, so a new device shows them all, and whoever runs it can read them.</p>
     </>}
@@ -63,6 +68,7 @@ export default function ChatSettings() {
           label={ASKERS.find(option => option.value === people.privacy.requests)?.label ?? ''} onSelect={requests => change({ requests: requests as ChatPrivacy['requests'] })} /></SettingsRow>
         <SettingsRow title="Let people find you by GitHub username"><Toggle label="Let people find you by GitHub username" on={people.privacy.findable} disabled={off} onChange={findable => change({ findable })} /></SettingsRow>
         <SettingsRow title="Show when you’ve read a message"><Toggle label="Show when you’ve read a message" on={people.privacy.receipts} disabled={off} onChange={receipts => change({ receipts })} /></SettingsRow>
+        {people.privacy.cover !== undefined && <SettingsRow title="Cover offensive messages from people who aren’t friends"><Toggle label="Cover offensive messages from people who aren’t friends" on={people.privacy.cover} disabled={off} onChange={cover => change({ cover })} /></SettingsRow>}
       </SettingsCard>
       {people.blocked.length > 0 && <>
         <h2 className="setw-section">Blocked</h2>

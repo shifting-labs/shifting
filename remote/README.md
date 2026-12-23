@@ -85,14 +85,14 @@ second. If you closed the app meanwhile, you get a notification.
 Nothing leaves your Mac until you turn a remote feature on. Each one shows what
 it moves before it moves anything, and turning it off deletes what moved. Chat is
 the exception: its messages stay with the people you wrote to, until you, or an
-admin of the group they're in, delete them, or the server's admin removes your
-account.
+admin of the group they're in, delete them, a server's admin deletes one that was
+reported, or the server's admin removes your account.
 
 | What you turn on | Where tasks run | What leaves your Mac | Who can read it |
 | --- | --- | --- | --- |
 | Nothing | your Mac | calls to GitHub and your model providers, and your private iCloud | you, and those services |
 | Messages through a server | your Mac | sealed messages, with device IDs, times and sizes, and which ones are status or notifications; when the Mac goes to sleep; your email, your account's number at Google or GitHub if you sign in with them, your GitHub username, and the Mac's name; your iPhone's push token, and a token for each Live Activity it shows, with that activity's phase, step count and start time | the server can't read messages; it sees who talks to whom, keeps a message, sealed, on its disk for up to a day until its device takes it, and keeps the push token a week after your iPhone last connects, and a Live Activity's token until it ends, 12 hours at most |
-| Chat with people on the server | your Mac | your chat messages, reactions and read marks; the chats and messages you pin; the words you search messages for, which it doesn't keep; your friends, requests and the people you block; your groups and their topics; the names of the public GitHub repositories you follow in Shifting, never of private ones, from which it counts how many you share with someone | whoever runs the server, which keeps them, not sealed; the people you write to, and everyone in a group, also who joins later; others on the server see your GitHub username and how many repositories you share, unless you turn that off |
+| Chat with people on the server | your Mac | your chat messages, reactions and read marks; the chats and messages you pin; the words you search messages for, which it doesn't keep; your friends, requests and the people you block; the messages and people you report, and why; your groups and their topics; the names of the public GitHub repositories you follow in Shifting, never of private ones, from which it counts how many you share with someone | whoever runs the server, which keeps them, not sealed; the people you write to, and everyone in a group, also who joins later; the server's admins, for a message someone reports and up to 5 before it; others on the server see your GitHub username and how many repositories you share, unless you turn that off |
 | Tasks on a server | the server, for the repositories you pick | those repositories' code; the tasks' prompts, steps and results; agent sign-ins; a GitHub token | whoever runs the server |
 | Work on your Cloud host | the server, for everything | everything the app works on; the computer keeps only its keys and settings | whoever runs the server |
 
@@ -167,6 +167,26 @@ server by their GitHub username; they accept, or write back. **New group** makes
 a group, and its link lets others on the server join it. Everyone in a chat sees
 the messages pinned in it; the chats you pin are only yours. **Settings → Chat**
 says who may write to you, what notifies you, and turns chat off.
+
+- **Block** is between two people: direct messages between them stop, and what
+  the other writes in groups is hidden from the one who blocked them.
+- **Report**, in the menu of a message, a request or a chat, tells the server's
+  admins, who find it under **Reports** in their Chats on the Mac: a copy of the
+  message and of up to 5 before it, and who reported it. They delete the message,
+  suspend whoever wrote it, or dismiss the report. The copy goes once they have
+  decided, and the rest of the report after 90 days. Nobody is told that they
+  were reported, and an admin sees no report about themself.
+- **Suspend** keeps someone off the server on all their devices, until an admin
+  lets them back in from the same page. On the server, that's
+  `docker compose exec server shifting-server suspend them@example.com`, and
+  `unsuspend`. An admin can't be suspended.
+- **Slurs and sexual words are covered** in messages from people who aren't your
+  friends, and left out of notifications, until you choose **Show**. The server
+  looks for whole words of a short list in English. A switch in **Settings →
+  Chat** turns that off for you.
+- **An address for your admins** goes in `.env` as `SHIFTING_SERVER_CONTACT`,
+  such as `admins@example.com`; then run `docker compose up -d` again. Everyone
+  on the server can see it, and **Settings → Chat** offers **Email the admins**.
 
 ### Turn on the Cloud host
 

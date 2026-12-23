@@ -12,20 +12,19 @@
  * limitations under the License.
  */
 import { useState, type ReactNode } from 'react';
-import { Ban, Bell, BellOff, ChevronLeft, Ellipsis, ExternalLink, EyeOff, Pin, PinOff, Search, UserMinus } from 'lucide-react';
-import type { ChatAction, ChatMessage, RemoteGitHubUser } from '@shifting/remote/contracts';
+import { Ban, Bell, BellOff, ChevronLeft, Ellipsis, ExternalLink, EyeOff, Flag, Pin, PinOff, Search, UserMinus } from 'lucide-react';
+import type { ChatAction, RemoteGitHubUser } from '@shifting/remote/contracts';
 import { Button } from '@shifting/ui/slate';
 import Avatar from '../Avatar';
 import { RowMenu, type OpenRowMenu, type RowMenuItem } from '../WorkRowMenu';
 import { PinsPanel, SearchPanel } from './Beside';
 import { useChat, useChatAct } from './chatStore';
 import InThisChat from './InThisChat';
-import { conversationWith, inCommon, person } from './model';
+import { canReport, conversationWith, inCommon, person } from './model';
 import { openProfile, useProfile } from './PersonCard';
+import { ReportDialog } from './Report';
 import { useFindHere } from './search';
 import { AskedDialog, Talk, type Asked } from './Talk';
-
-const NO_MESSAGES: ChatMessage[] = [];
 
 /** One conversation with a person: who they are, and what you both wrote. */
 export default function DirectChat({ githubID }: { githubID: number }) {
@@ -35,6 +34,7 @@ export default function DirectChat({ githubID }: { githubID: number }) {
   const profile = useProfile(who?.github.login);
   const [menu, setMenu] = useState<OpenRowMenu | null>(null);
   const [asked, setAsked] = useState<Asked | null>(null);
+  const [reporting, setReporting] = useState(false);
   const [side, setSide] = useState<'search' | 'pins' | null>(null);
   const { act, error } = useChatAct();
   useFindHere(() => { if (conversation !== undefined) setSide('search'); });
@@ -45,6 +45,7 @@ export default function DirectChat({ githubID }: { githubID: number }) {
   const blocked = state.people?.blocked.some(each => each.github.id === githubID) === true;
   const chatItems: RowMenuItem[] = [
     ...(conversation === undefined ? [] : [...keepItems(conversation, act), hideItem(conversation.id, act, true), 'separator'] satisfies RowMenuItem[]),
+    ...(canReport(state.people, who.github) ? [{ label: 'Report', icon: <Flag aria-hidden="true" />, run: () => setReporting(true) }] : []),
     ...(friend ? [{ label: 'Remove friend', icon: <UserMinus aria-hidden="true" />, destructive: true, run: () => setAsked({ title: `Remove ${login} as a friend?`,
       body: 'Your messages stay. They aren’t told.', confirm: 'Remove friend', action: { kind: 'unfriend', githubID } }) }] satisfies RowMenuItem[] : []),
     blocked ? { label: 'Unblock', icon: <Ban aria-hidden="true" />, run: () => void act({ kind: 'unblock', githubID }) }
@@ -69,9 +70,10 @@ export default function DirectChat({ githubID }: { githubID: number }) {
           : conversation?.status === 'waiting' ? <p className="chat-note">You can write more once {login} accepts your message.</p> : undefined} />
     <RowMenu menu={menu} onClose={() => setMenu(null)} />
     <AskedDialog asked={asked} act={act} onClose={() => setAsked(null)} />
+    {reporting && <ReportDialog reported={{ person: who.github }} onClose={() => setReporting(false)} />}
   </ChatPane>
   {side === 'search' && conversation !== undefined ? <SearchPanel within={conversation.id} onClose={() => setSide(null)} />
-    : side === 'pins' ? <PinsPanel conversation={conversation} onClose={() => setSide(null)} /> : <InThisChat messages={conversation?.messages ?? NO_MESSAGES} />}</>;
+    : side === 'pins' ? <PinsPanel conversation={conversation} onClose={() => setSide(null)} /> : conversation !== undefined && <InThisChat conversation={conversation} />}</>;
 }
 
 /** Opens what's beside a chat, or closes it again. */

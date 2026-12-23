@@ -19,6 +19,8 @@ struct ChatRequestsPage: View {
   @Environment(Chats.self) private var chats
   @Environment(Overlays.self) private var overlays
   @Environment(Shell.self) private var shell
+  /// Whose words were asked for, and what they were kept back for.
+  @State private var shown: [Int64: ChatKept] = [:]
 
   var body: some View {
     let incoming = chats.state.people?.incoming ?? []
@@ -31,7 +33,7 @@ struct ChatRequestsPage: View {
       if !incoming.isEmpty {
         section(String(localized: "Friend requests · \(incoming.count)")) {
           ForEach(incoming) { request in
-            card(request.person.github, "\(ChatText.inCommon(request.person.shared)) · \(Feed.age(Date(milliseconds: request.askedAt)))", note: request.note) {
+            card(request.person.github, "\(ChatText.inCommon(request.person.shared)) · \(Feed.age(Date(milliseconds: request.askedAt)))", note: request.note, kept: chats.state.covers(request.offensive, from: request.person.github.id) ? .offensive : nil) {
               Button("Accept") { chats.act(.answer(request.id, accept: true)) }.buttonStyle(SlateButtonStyle(wide: true))
               Button("Decline") { chats.act(.answer(request.id, accept: false)) }.buttonStyle(SlateButtonStyle(kind: .outline, wide: true))
             }
@@ -43,7 +45,9 @@ struct ChatRequestsPage: View {
           ForEach(messages) { conversation in
             if let person = conversation.other {
               let last = conversation.messages.last
-              card(person, last.map { Feed.age(Date(milliseconds: $0.sentAt)) } ?? "", note: last.map { $0.deleted ? String(localized: "Message deleted") : $0.text }, open: .chat(conversation.id)) {
+              card(person, last.map { Feed.age(Date(milliseconds: $0.sentAt)) } ?? "", note: last.map { $0.deleted ? String(localized: "Message deleted") : $0.text },
+                   kept: last.flatMap { chats.state.kept($0, in: conversation) }, message: last, open: .chat(conversation.id))
+              {
                 Button("Accept") { chats.act(.accept(conversation.id)) }.buttonStyle(SlateButtonStyle(wide: true))
                 Button("Delete") { chats.act(.hide(conversation.id)) }.buttonStyle(SlateButtonStyle(kind: .outline, wide: true))
               }
@@ -72,7 +76,7 @@ struct ChatRequestsPage: View {
   }
 
   /// Who it is, what they said and what to do about it. The whole of a message reads in its chat.
-  private func card(_ person: GitHubUser, _ facts: String, note: String?, open: ChatsRoute? = nil, @ViewBuilder actions: () -> some View) -> some View {
+  private func card(_ person: GitHubUser, _ facts: String, note: String?, kept: ChatKept? = nil, message: ChatMessage? = nil, open: ChatsRoute? = nil, @ViewBuilder actions: () -> some View) -> some View {
     SlateCard {
       VStack(alignment: .leading, spacing: 12) {
         HStack(spacing: 12) {
@@ -83,14 +87,15 @@ struct ChatRequestsPage: View {
           }
           .frame(maxWidth: .infinity, alignment: .leading)
           SlateIconButton(icon: "ellipsis", size: 16, color: Slate.mutedForeground, label: String(localized: "More about \(person.login)")) {
-            overlays.alert(person.login, actions: [
-              .init(title: String(localized: "Open GitHub profile"), icon: "external-link") { ChatPerson.openProfile(person.login) },
-              .init(title: String(localized: "Block"), destructive: true, icon: "user-x") { chats.askToBlock(person, overlays) },
-            ])
+            overlays.alert(person.login, actions: [.init(title: String(localized: "Open GitHub profile"), icon: "external-link") { ChatPerson.openProfile(person.login) }]
+              + chats.reportActions(person, message: message?.deleted == true ? nil : message, overlays)
+              + [.init(title: String(localized: "Block"), destructive: true, icon: "user-x") { chats.askToBlock(person, overlays) }])
           }
           .padding(.trailing, -12)
         }
-        if let note {
+        if let kept, shown[person.id] != kept {
+          ChatKeptText(why: kept.words) { shown[person.id] = kept }.chatNote()
+        } else if let note {
           let words = Text(note).slateText(.muted).foregroundStyle(Slate.foreground).multilineTextAlignment(.leading).lineLimit(open == nil ? nil : 3).chatNote()
           if let open {
             Button { shell.push(open) } label: { words }.buttonStyle(.plain)
@@ -255,8 +260,8 @@ struct ChatPersonSheet: View {
   }
 }
 
-private extension View {
-  /// What someone wrote with a request, in a quiet box.
+extension View {
+  /// What someone wrote, in a quiet box.
   func chatNote() -> some View {
     padding(.horizontal, 12).padding(.vertical, 10).frame(maxWidth: .infinity, alignment: .leading)
       .background(Slate.fill, in: RoundedRectangle(cornerRadius: Slate.controlRadius))

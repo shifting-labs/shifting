@@ -8,6 +8,7 @@
       "showText" : false
     },
     "privacy" : {
+      "cover" : true,
       "findable" : true,
       "messages" : "shared",
       "receipts" : true,

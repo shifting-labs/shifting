@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { applyChat, CHAT_REPOSITORY, checkedChatAction, NO_CHAT, receivedChat, type ChatAction, type ChatConversation, type ChatEvent, type ChatLink, type ChatMessage,
+import { applyChat, CHAT_REPOSITORY, checkedChatAction, hiddenBy, NO_CHAT, receivedChat, type ChatAction, type ChatConversation, type ChatEvent, type ChatLink, type ChatMessage,
   type ChatOutgoing, type ChatSnapshot, type ChatState, type ChatUpdate } from './chat';
 
 export type ChatFeedHost = {
@@ -32,7 +32,7 @@ const LOOK_MS = 30_000;
 /** A message the server hasn't sent back by now, while connected, didn't go: it gives no answer to one it won't take. */
 const ECHO_MS = 20_000;
 const MOST_REPOSITORIES = 1000;
-const LINKS: readonly unknown[] = ['off', 'connecting', 'connected', 'unsupported'] satisfies ChatLink[];
+const LINKS: readonly unknown[] = ['off', 'connecting', 'connected', 'unsupported', 'suspended'] satisfies ChatLink[];
 
 /**
  * Chat on this Mac's main side, which keeps the conversations while the app runs, with its window open or not: it takes what the
@@ -133,8 +133,8 @@ export class ChatFeed {
 
   /**
    * The newest message to tell of: from the other in a direct conversation that isn't muted; in a group, one that reaches this person,
-   * muted or not, or any other outside its threads when they asked for every message. What waited before this Mac first caught up only
-   * counts as unread.
+   * muted or not, or any other outside its threads when they asked for every message, but none of someone they blocked. What waited before
+   * this Mac first caught up only counts as unread.
    */
   private announce(before: ChatState, id: string, messages: ChatMessage[]): void {
     const { people, conversations } = this.state;
@@ -142,11 +142,11 @@ export class ChatFeed {
     if (!this.caughtUp || conversation === undefined || people === null || conversation.status !== 'open') return;
     const [me] = conversation.members;
     const { direct, mentions, groups } = people.notifications;
-    const wanted = (each: ChatMessage) => each.event === undefined && (conversation.topic === undefined ? direct && !conversation.muted
+    const wanted = (each: ChatMessage) => each.event === undefined && hiddenBy(people, conversation, each) !== 'blocked' && (conversation.topic === undefined ? direct && !conversation.muted
       : me !== undefined && each.reaches.includes(me.github.id) ? mentions : groups && !conversation.muted && each.thread === undefined);
     const seen = Math.max(before.conversations[id]?.latest ?? 0, me?.read ?? 0);
     const message = messages.findLast(each => each.number > seen && !each.deleted && each.from.id !== me?.github.id && wanted(each));
-    if (message !== undefined) this.host.notify(message, conversation, people.notifications.showText);
+    if (message !== undefined) this.host.notify(message, conversation, people.notifications.showText && hiddenBy(people, conversation, message) === null);
   }
 
   /** A connection asks for what this Mac missed, and says what it works in once that's known: GitHub may take its time. */

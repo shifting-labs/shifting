@@ -102,7 +102,7 @@ export default function GroupChat({ topicID }: { topicID: string }) {
     : side === 'search' ? <SearchPanel within={group.id} onClose={() => setSide(null)} />
       : side === 'pins' ? <PinsPanel key={topic.id} conversation={topic} onClose={() => setSide(null)} />
         : side === 'details' ? <GroupDetails group={group} you={you} admin={admin} onClose={() => setSide(null)} />
-          : <InThisChat messages={topic.messages} />}</>;
+          : <InThisChat conversation={topic} />}</>;
 }
 
 function TopicTab({ topic, active }: { topic: ChatConversation; active: boolean }) {

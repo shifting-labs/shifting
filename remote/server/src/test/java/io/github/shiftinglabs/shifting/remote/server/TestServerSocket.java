@@ -18,8 +18,15 @@ import io.github.shiftinglabs.shifting.remote.protocol.AccountEntry;
 import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame;
 import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame.Conversation.Member;
 import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame.Conversation.Status;
+import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame.Judge;
+import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame.Judge.Verdict;
 import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame.Notifications;
 import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame.Privacy;
+import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame.Report.Reason;
+import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame.Reported;
+import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame.Reported.Standing;
+import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame.Reports;
+import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame.Reports.Waiting.Subject;
 import io.github.shiftinglabs.shifting.remote.protocol.GitHubUser;
 import io.github.shiftinglabs.shifting.remote.protocol.SealingKey;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame;
@@ -64,6 +71,7 @@ import io.github.shiftinglabs.shifting.remote.server.chat.repository.ChatMessage
 import io.github.shiftinglabs.shifting.remote.server.chat.repository.ChatPersonRepository;
 import io.github.shiftinglabs.shifting.remote.server.chat.repository.ChatReachRepository;
 import io.github.shiftinglabs.shifting.remote.server.chat.repository.ChatReactionRepository;
+import io.github.shiftinglabs.shifting.remote.server.chat.repository.ChatReportRepository;
 import io.github.shiftinglabs.shifting.remote.server.chat.repository.ChatRequestRepository;
 import io.github.shiftinglabs.shifting.remote.server.entity.AccountEntity;
 import io.github.shiftinglabs.shifting.remote.server.entity.MacEntity;
@@ -143,6 +151,7 @@ import static org.assertj.core.api.Assertions.tuple;
         "shifting.server.host=" + TestServerSocket.HOST,
         "shifting.server.admin=" + TestServerSocket.ADMIN,
         "shifting.server.behind-proxy=true",
+        "shifting.server.contact=admins@example.com",
         "shifting.server.hello-timeout=2s",
         "shifting.server.tick=100"})
 @ExtendWith(OutputCaptureExtension.class)
@@ -155,6 +164,7 @@ class TestServerSocket
     private static final GitHubUser ADMIN_GITHUB = new GitHubUser(1001, "admin-example");
     private static final GitHubUser JANE_GITHUB = new GitHubUser(1002, "jane-example");
     private static final GitHubUser SAM_GITHUB = new GitHubUser(1003, "sam-example");
+    private static final GitHubUser LEE_GITHUB = new GitHubUser(1005, "lee-example");
     private static final Path DATA = temporaryFolder();
     private static final PushToken TOKEN = new PushToken(new byte[] {1, 2, 3}, "io.github.shifting-labs.shifting.iphone", PushToken.Environment.DEVELOPMENT);
     private static final String ACTIVITY_TOPIC = "io.github.shifting-labs.shifting.iphone.push-type.liveactivity";
@@ -215,6 +225,8 @@ class TestServerSocket
     private ChatMessageRepository chatMessages;
     @Autowired
     private ChatReactionRepository chatReactions;
+    @Autowired
+    private ChatReportRepository chatReports;
     @Autowired
     private JdbcTemplate jdbc;
     @Autowired
@@ -329,6 +341,7 @@ class TestServerSocket
         chatRequests.deleteAllInBatch();
         chatBlocks.deleteAllInBatch();
         chatReactions.deleteAllInBatch();
+        chatReports.deleteAll();
         chatReaches.deleteAllInBatch();
         chatMessages.deleteAllInBatch();
         chatMembers.deleteAllInBatch();
@@ -1324,7 +1337,8 @@ class TestServerSocket
         TestDevice jane = chatter(JANE, JANE_GITHUB);
         TestDevice sam = chatter(SAM, SAM_GITHUB);
         assertThat(sam.chat(any -> true))
-                .isEqualTo(new ChatFrame.State(Privacy.DEFAULT, Notifications.DEFAULT, ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), ImmutableList.of()));
+                .isEqualTo(new ChatFrame.State(Privacy.DEFAULT, Notifications.DEFAULT, ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), ImmutableList.of(),
+                        ImmutableList.of(), Optional.of("admins@example.com"), ImmutableList.of(), Optional.empty()));
 
         // A search finds people by the start of their username, letter case aside.
         jane.send(new Chat(new ChatFrame.Find("SAM")));
@@ -1416,7 +1430,7 @@ class TestServerSocket
         String jane = chatAccount(JANE, JANE_GITHUB);
         String sam = chatAccount(SAM, SAM_GITHUB);
         String lee = chatAccount("lee@example.com", new GitHubUser(1005, "lee-example"));
-        Privacy shared = new Privacy(Privacy.Who.FRIENDS, Privacy.Who.SHARED, true, true);
+        Privacy shared = new Privacy(Privacy.Who.FRIENDS, Privacy.Who.SHARED, true, true, true);
         chats.handle(sam, new ChatFrame.Settings(shared, Notifications.DEFAULT));
         chats.handle(sam, new ChatFrame.Repositories(ImmutableList.of("example/harbor", "example/lighthouse")));
         chats.handle(jane, new ChatFrame.Repositories(ImmutableList.of("example/harbor")));
@@ -1432,7 +1446,7 @@ class TestServerSocket
         assertThat(chatState(sam).incoming()).extracting(ChatFrame.Request::person).containsExactly(new ChatFrame.Person(JANE_GITHUB, 1));
 
         // Turned off, searches don't find him.
-        chats.handle(sam, new ChatFrame.Settings(new Privacy(Privacy.Who.FRIENDS, Privacy.Who.SHARED, false, true), Notifications.DEFAULT));
+        chats.handle(sam, new ChatFrame.Settings(new Privacy(Privacy.Who.FRIENDS, Privacy.Who.SHARED, false, true, true), Notifications.DEFAULT));
         assertThat(chats.handle(jane, new ChatFrame.Find("s")).answers()).containsExactly(new ChatFrame.Found("s", ImmutableList.of()));
 
         // Someone without a GitHub user here has no chat, and someone removed takes theirs along.
@@ -1461,7 +1475,7 @@ class TestServerSocket
         assertThat(started.unread()).isEqualTo(1);
         assertThat(started.members()).extracting(Member::github).containsExactly(SAM_GITHUB, JANE_GITHUB);
         ChatFrame.Message first = sam.talk(ChatFrame.Messages.class, any -> true).messages().getFirst();
-        assertThat(first).isEqualTo(new ChatFrame.Message(hi.id(), 1, 1, JANE_GITHUB, hi.text(), Optional.empty(), Optional.empty(), Optional.empty(),
+        assertThat(first).isEqualTo(new ChatFrame.Message(hi.id(), 1, 1, JANE_GITHUB, hi.text(), false, Optional.empty(), Optional.empty(), Optional.empty(),
                 ImmutableList.of(), Optional.empty(), Optional.empty(), first.sentAt(), Optional.empty(), false, ImmutableList.of()));
         assertThat(jane.talk(ChatFrame.Messages.class, any -> true).messages()).containsExactly(first);
 
@@ -1619,7 +1633,7 @@ class TestServerSocket
         String sam = chatAccount(SAM, SAM_GITHUB);
         GitHubUser leeGitHub = new GitHubUser(1005, "lee-example");
         String lee = chatAccount("lee@example.com", leeGitHub);
-        chats.handle(sam, new ChatFrame.Settings(new Privacy(Privacy.Who.ANYONE, Privacy.Who.ANYONE, true, true), Notifications.DEFAULT));
+        chats.handle(sam, new ChatFrame.Settings(new Privacy(Privacy.Who.ANYONE, Privacy.Who.ANYONE, true, true, true), Notifications.DEFAULT));
 
         // Jane's first message waits under Sam's requests, pushes nothing, and she can't add to it until he accepts or writes back.
         Chats.Handled asked = chats.handle(jane, send(SAM_GITHUB, "Hi Sam"));
@@ -1645,7 +1659,7 @@ class TestServerSocket
         assertThat(chats.handle(sam, new ChatFrame.CatchUp(ImmutableList.of())).answers()).filteredOn(ChatFrame.Conversation.class::isInstance).hasSize(1);
 
         // Taking messages from friends only, Lee's first message to Jane is withheld too; accepted friends talk freely.
-        chats.handle(jane, new ChatFrame.Settings(new Privacy(Privacy.Who.FRIENDS, Privacy.Who.ANYONE, true, true), Notifications.DEFAULT));
+        chats.handle(jane, new ChatFrame.Settings(new Privacy(Privacy.Who.FRIENDS, Privacy.Who.ANYONE, true, true, true), Notifications.DEFAULT));
         assertThat(chats.handle(lee, send(JANE_GITHUB, "Hi Jane")).tells()).extracting(Chats.Tell::accountId).containsOnly(lee);
         befriend(jane, lee);
         Chats.Handled friendly = chats.handle(lee, send(JANE_GITHUB, "Now we're friends"));
@@ -1653,7 +1667,7 @@ class TestServerSocket
         assertThat(texts(chats.handle(jane, new ChatFrame.CatchUp(ImmutableList.of())))).containsExactlyInAnyOrder("Hi Sam", "Are you there?", "Hi Jane", "Now we're friends");
 
         // A request hidden from the list stays hidden; someone removed takes their conversations along.
-        chats.handle(sam, new ChatFrame.Settings(new Privacy(Privacy.Who.ANYONE, Privacy.Who.ANYONE, true, true), Notifications.DEFAULT));
+        chats.handle(sam, new ChatFrame.Settings(new Privacy(Privacy.Who.ANYONE, Privacy.Who.ANYONE, true, true, true), Notifications.DEFAULT));
         UUID fromLee = told(chats.handle(lee, send(SAM_GITHUB, "One more?")), lee, ChatFrame.Conversation.class).getLast().id();
         assertThat(told(chats.handle(sam, new ChatFrame.Hide(fromLee)), sam, ChatFrame.Conversation.class).getLast().status()).isEqualTo(Status.HIDDEN);
         assertThat(chats.handle(sam, new ChatFrame.CatchUp(ImmutableList.of())).answers()).filteredOn(ChatFrame.Conversation.class::isInstance).hasSize(1);
@@ -1998,6 +2012,215 @@ class TestServerSocket
     }
 
     @Test
+    void anAdminHearsAReportWithTheWordsBeforeItAndDeletesWhatItsAboutForEveryone()
+            throws Exception
+    {
+        TestDevice admin = chatAdmin();
+        TestDevice jane = chatter(JANE, JANE_GITHUB);
+        TestDevice sam = chatter(SAM, SAM_GITHUB);
+        befriend(chatId(JANE_GITHUB), chatId(SAM_GITHUB));
+        assertThat(jane.chat(state -> !state.friends().isEmpty()).admins()).containsExactly(ADMIN_GITHUB.id());
+        UUID group = UUID.randomUUID();
+        jane.send(new Chat(new ChatFrame.NewGroup(group, "example/harbor", ImmutableList.of(SAM_GITHUB.id()))));
+        UUID general = sam.talk(ChatFrame.Group.class, any -> true).general();
+        for (int index = 1; index <= 6; index++) {
+            jane.send(new Chat(send(general, "Message " + index)));
+        }
+        ChatFrame.Send rude = send(general, "You only waste our time.");
+        sam.talk(ChatFrame.Messages.class, heard -> heard.messages().getLast().text().equals("Message 6"));
+        sam.send(new Chat(rude));
+        jane.talk(ChatFrame.Messages.class, heard -> heard.messages().getLast().id().equals(rude.id()));
+
+        // The admin, who isn't in the group, hears it with the five messages before it; Jane, that it waits. Sam hears nothing.
+        jane.send(new Chat(report(rude.id(), "Second time this week.", true)));
+        ChatFrame.State reported = jane.chat(state -> !state.reported().isEmpty());
+        assertThat(reported.reported()).containsExactly(new Reported(rude.id(), Standing.WAITING));
+        assertThat(reported.blocked()).extracting(ChatFrame.Person::github).containsExactly(SAM_GITHUB);
+        assertThat(reported.reports()).isEmpty();
+        Reports.Waiting waiting = admin.chat(state -> !state.reports().orElseThrow().waiting().isEmpty()).reports().orElseThrow().waiting().getFirst();
+        assertThat(waiting.about()).isEqualTo(SAM_GITHUB);
+        assertThat(waiting.groups()).isEqualTo(1);
+        assertThat(waiting.where()).contains(new Reports.Where("example/harbor", "General"));
+        assertThat(waiting.subject()).isEqualTo(Subject.MESSAGE);
+        assertThat(waiting.said()).extracting(Reports.Said::text).containsExactly("Message 2", "Message 3", "Message 4", "Message 5", "Message 6", rude.text());
+        assertThat(waiting.by()).extracting(Reports.By::github, Reports.By::reason, Reports.By::note)
+                .containsExactly(tuple(JANE_GITHUB, Reason.INSULT, Optional.of("Second time this week.")));
+        // Friends still, however Jane sees Sam, so nothing of what he hears changed.
+        assertThat(sam.chat(state -> !state.friends().isEmpty()).reported()).isEmpty();
+        assertThat(sam.pollChat(300)).isNull();
+
+        // Only an admin decides. Deleted, it's gone for everyone, and the words with it.
+        jane.send(new Chat(new Judge(waiting.id(), Verdict.DELETE)));
+        admin.send(new Chat(new Judge(waiting.id(), Verdict.DELETE)));
+        assertThat(sam.talk(ChatFrame.Messages.class, heard -> heard.messages().getLast().id().equals(rude.id()) && heard.messages().getLast().deleted())).isNotNull();
+        assertThat(jane.chat(any -> true).reported()).isEmpty();
+        Reports done = admin.chat(any -> true).reports().orElseThrow();
+        assertThat(done.waiting()).isEmpty();
+        assertThat(done.done()).extracting(Reports.Done::about, Reports.Done::verdict, Reports.Done::by, Reports.Done::suspended)
+                .containsExactly(tuple(SAM_GITHUB, Verdict.DELETE, ADMIN_GITHUB, false));
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM chat_report_line", Long.class)).isZero();
+    }
+
+    @Test
+    void someoneSuspendedIsOffTheServerOnEveryDeviceUntilAnAdminLetsThemBackIn()
+            throws Exception
+    {
+        TestDevice admin = chatAdmin();
+        TestDevice jane = chatter(JANE, JANE_GITHUB);
+        TestDevice sam = chatter(SAM, SAM_GITHUB);
+        befriend(chatId(JANE_GITHUB), chatId(SAM_GITHUB));
+        ChatFrame.Send first = send(JANE_GITHUB, "Join at fastcoin.example");
+        ChatFrame.Send second = send(JANE_GITHUB, "Last chance");
+        sam.send(new Chat(first));
+        sam.send(new Chat(second));
+        jane.talk(ChatFrame.Messages.class, heard -> heard.messages().getLast().id().equals(second.id()));
+        jane.send(new Chat(report(first.id(), "", false)));
+        jane.send(new Chat(report(second.id(), "", false)));
+        List<Reports.Waiting> waiting = admin.chat(state -> state.reports().orElseThrow().waiting().size() == 2).reports().orElseThrow().waiting();
+        assertThat(waiting).allSatisfy(report -> assertThat(report.where()).isEmpty());
+
+        // Suspending ends every report of them, and what they wrote stays.
+        admin.send(new Chat(new Judge(waiting.getFirst().id(), Verdict.SUSPEND)));
+        assertThat(sam.closeCode()).isEqualTo(4423);
+        assertThat(jane.chat(state -> state.reported().stream().anyMatch(known -> known.standing() == Standing.SUSPENDED)).reported())
+                .containsExactlyInAnyOrder(new Reported(first.id(), Standing.SUSPENDED), new Reported(second.id(), Standing.SUSPENDED));
+        Reports suspended = admin.chat(state -> state.reports().orElseThrow().waiting().isEmpty()).reports().orElseThrow();
+        assertThat(suspended.done()).singleElement().satisfies(done -> assertThat(done.suspended()).isTrue());
+        assertThat(texts(chats.handle(chatId(JANE_GITHUB), new ChatFrame.CatchUp(ImmutableList.of())))).containsExactly(first.text(), second.text());
+        TestDevice again = sam.twin().speaksChat().connect(port);
+        again.send(new Hello(again.hello(HOST)));
+        assertThat(again.closeCode()).isEqualTo(4423);
+        assertThat(devices.chatPushTokens(chatId(SAM_GITHUB))).isEmpty();
+
+        admin.send(new Chat(new Judge(suspended.done().getFirst().id(), Verdict.LET_IN)));
+        assertThat(admin.chat(any -> true).reports().orElseThrow().done()).singleElement().satisfies(done -> assertThat(done.suspended()).isFalse());
+        TestDevice back = sam.twin().speaksChat().connect(port);
+        back.greet(HOST);
+        assertThat(back.chat(any -> true).friends()).hasSize(1);
+    }
+
+    @Test
+    void aReportReachesTheOtherAdminsAloneAndGoesNinetyDaysAfterItsVerdict()
+    {
+        String jane = chatAccount(JANE, JANE_GITHUB);
+        String sam = chatAccount(SAM, SAM_GITHUB);
+        String lee = chatAccount("lee@example.com", LEE_GITHUB);
+        befriend(jane, sam);
+        befriend(lee, sam);
+
+        // With nobody to judge it, or only whoever it's about, there's no report.
+        chats.handle(jane, reportPerson(SAM_GITHUB, "Spam"));
+        String admin = chatAccount(ADMIN, ADMIN_GITHUB);
+        accounts.findById(admin).ifPresent(account -> {
+            account.admin(true);
+            accounts.save(account);
+        });
+        chats.handle(jane, reportPerson(ADMIN_GITHUB, "Spam"));
+        assertThat(chatReports.count()).isZero();
+
+        // What two people report is one report, whose words stay as they were; the same person's again changes nothing.
+        UUID group = UUID.randomUUID();
+        chats.handle(sam, new ChatFrame.NewGroup(group, "example/harbor", ImmutableList.of(JANE_GITHUB.id(), LEE_GITHUB.id())));
+        UUID topic = UUID.randomUUID();
+        chats.handle(sam, new ChatFrame.NewTopic(topic, group, "example/harbor#482"));
+        ChatFrame.Send first = send(topic, "Two ways to wait");
+        chats.handle(jane, first);
+        ChatFrame.Send rude = new ChatFrame.Send(UUID.randomUUID(), Optional.of(topic), Optional.empty(), "Nobody asked you.", Optional.empty(), Optional.of(first.id()));
+        chats.handle(sam, rude);
+        chats.handle(jane, report(rude.id(), "", false));
+        chats.handle(sam, new ChatFrame.Edit(rude.id(), "Thanks!"));
+        chats.handle(lee, report(rude.id(), "", false));
+        chats.handle(lee, report(rude.id(), "", false));
+        chats.handle(sam, report(rude.id(), "", false));
+        Reports.Waiting waiting = reports(admin).waiting().getFirst();
+        assertThat(waiting.said()).extracting(Reports.Said::text).containsExactly("Two ways to wait", "Nobody asked you.");
+        assertThat(waiting.by()).extracting(Reports.By::github).containsExactly(JANE_GITHUB, LEE_GITHUB);
+
+        // Someone who asked to be a friend is reported with their note; whoever left takes what they wrote and reported along.
+        GitHubUser kimGitHub = new GitHubUser(1006, "kim-example");
+        String kim = chatAccount("kim@example.com", kimGitHub);
+        chats.handle(kim, new ChatFrame.Ask(JANE_GITHUB.id(), Optional.of("Earn 3x this week")));
+        chats.handle(jane, reportPerson(kimGitHub, "A bot?"));
+        assertThat(reports(admin).waiting()).extracting(Reports.Waiting::about).containsExactly(kimGitHub, SAM_GITHUB);
+        assertThat(reports(admin).waiting()).extracting(Reports.Waiting::subject).containsExactly(Subject.REQUEST, Subject.MESSAGE);
+        assertThat(reports(admin).waiting().getFirst().said()).extracting(Reports.Said::text).containsExactly("Earn 3x this week");
+        devices.removePerson(JANE);
+        assertThat(reports(admin).waiting()).singleElement().satisfies(report -> {
+            assertThat(report.said()).extracting(Reports.Said::text).containsExactly("Nobody asked you.");
+            assertThat(report.by()).extracting(Reports.By::github).containsExactly(LEE_GITHUB);
+        });
+
+        // Another admin sees it too, but never one about themself, nor may they be suspended.
+        accounts.findById(sam).ifPresent(account -> {
+            account.admin(true);
+            accounts.save(account);
+        });
+        assertThat(reports(sam).waiting()).isEmpty();
+        assertThat(chatState(lee).admins()).containsExactlyInAnyOrder(ADMIN_GITHUB.id(), SAM_GITHUB.id());
+        chats.handle(sam, new Judge(waiting.id(), Verdict.DISMISS));
+        chats.handle(admin, new Judge(waiting.id(), Verdict.SUSPEND));
+        assertThat(chats.handle(sam, new ChatFrame.Delete(rude.id())).changed()).contains(admin);
+        assertThat(reports(admin).waiting()).extracting(Reports.Waiting::subject).containsExactly(Subject.DELETED);
+        chats.handle(admin, new Judge(waiting.id(), Verdict.DISMISS));
+        assertThat(reports(admin).waiting()).isEmpty();
+        assertThat(chatState(lee).reported()).containsExactly(new Reported(rude.id(), Standing.LEFT));
+
+        // A done one goes after 90 days, but someone still suspended can be let back in by theirs; a person reports at most thirty times a day.
+        chats.handle(lee, reportPerson(kimGitHub, "Again"));
+        chats.handle(admin, new Judge(reports(admin).waiting().getFirst().id(), Verdict.SUSPEND));
+        clock.advance(Duration.ofDays(91));
+        chats.tidy();
+        assertThat(chatState(lee).reported()).isEmpty();
+        assertThat(reports(admin).done()).extracting(Reports.Done::about).containsExactly(kimGitHub);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM chat_report_by", Long.class)).isZero();
+        for (int index = 0; index < 31; index++) {
+            GitHubUser other = new GitHubUser(2000 + index, "person-" + index);
+            chatAccount("person" + index + "@example.com", other);
+            chats.handle(lee, reportPerson(other, "Spam"));
+        }
+        assertThat(reports(admin).waiting()).hasSize(30);
+    }
+
+    @Test
+    void offensiveWordsAreMarkedAndAPushShowsThemOnlyFromAFriend()
+    {
+        String jane = chatAccount(JANE, JANE_GITHUB);
+        String sam = chatAccount(SAM, SAM_GITHUB);
+        String lee = chatAccount("lee@example.com", LEE_GITHUB);
+        befriend(jane, sam);
+        befriend(jane, lee);
+        UUID group = UUID.randomUUID();
+        UUID general = told(chats.handle(jane, new ChatFrame.NewGroup(group, "example/harbor", ImmutableList.of(SAM_GITHUB.id(), LEE_GITHUB.id()))), jane, ChatFrame.Group.class)
+                .getLast().general();
+        for (String person : List.of(jane, sam)) {
+            chats.handle(person, new ChatFrame.Settings(Privacy.DEFAULT, new Notifications(true, true, true, true)));
+        }
+
+        // Lee is Jane's friend and not Sam's. Plain words that sound rough are fine.
+        ChatFrame.Send fine = send(general, "Kill the process and abort the cockpit build");
+        assertThat(told(chats.handle(lee, fine), sam, ChatFrame.Messages.class).getLast().messages().getLast().offensive()).isFalse();
+        ChatFrame.Send offensive = send(general, "Free PORN at example.com");
+        Chats.Handled sent = chats.handle(lee, offensive);
+        assertThat(told(sent, sam, ChatFrame.Messages.class).getLast().messages().getLast().offensive()).isTrue();
+        assertThat(sent.alerts()).extracting(Chats.Alert::accountId, Chats.Alert::text)
+                .containsExactlyInAnyOrder(tuple(jane, Optional.of(offensive.text())), tuple(sam, Optional.empty()));
+        assertThat(told(chats.handle(lee, new ChatFrame.Edit(offensive.id(), "Free tea at example.com")), sam, ChatFrame.Messages.class).getLast().messages().getLast().offensive())
+                .isFalse();
+        chats.handle(lee, new ChatFrame.Ask(SAM_GITHUB.id(), Optional.of("Porn inside")));
+        assertThat(chatState(sam).incoming()).singleElement().satisfies(request -> assertThat(request.offensive()).isTrue());
+
+        // With covering off, the push shows it too. Someone who blocked its sender isn't pushed it, nor is it unread for them.
+        chats.handle(sam, new ChatFrame.Settings(new Privacy(Privacy.Who.ANYONE, Privacy.Who.ANYONE, true, true, false), new Notifications(true, true, true, true)));
+        assertThat(chats.handle(lee, send(general, "More porn")).alerts()).extracting(Chats.Alert::text).containsOnly(Optional.of("More porn"));
+        chats.handle(sam, new ChatFrame.Read(general, 100));
+        chats.handle(sam, new ChatFrame.Block(LEE_GITHUB.id()));
+        Chats.Handled blocked = chats.handle(lee, send(general, "@sam-example are you there?"));
+        assertThat(blocked.alerts()).extracting(Chats.Alert::accountId).containsExactly(jane);
+        assertThat(told(blocked, sam, ChatFrame.Conversation.class).getLast().unread()).isZero();
+        assertThat(told(blocked, jane, ChatFrame.Conversation.class).getLast().unread()).isPositive();
+    }
+
+    @Test
     void whatADeviceHearsFirstAsksTheDatabaseLittle()
     {
         String jane = chatAccount(JANE, JANE_GITHUB);
@@ -2037,6 +2260,32 @@ class TestServerSocket
         TestDevice mac = new TestDevice().speaksChat().connect(port);
         assertThat(mac.join(devices.invite(Optional.of(ADMIN), email, Optional.of(github)).orElseThrow().code(), HOST).features()).containsExactly(ChatFrame.FEATURE);
         return mac;
+    }
+
+    /** The first admin's Mac, speaking chat, with a GitHub user. */
+    private TestDevice chatAdmin()
+            throws Exception
+    {
+        TestDevice mac = new TestDevice().speaksChat().connect(port);
+        mac.join(devices.setupCode(), HOST);
+        mac.send(new Manage(Manage.Action.GITHUB, ADMIN, Optional.of(ADMIN_GITHUB)));
+        mac.chat(state -> state.reports().isPresent());
+        return mac;
+    }
+
+    private static ChatFrame.Report report(UUID message, String note, boolean block)
+    {
+        return new ChatFrame.Report(Optional.of(message), Optional.empty(), Reason.INSULT, Optional.of(note).filter(words -> !words.isEmpty()), block);
+    }
+
+    private static ChatFrame.Report reportPerson(GitHubUser person, String note)
+    {
+        return new ChatFrame.Report(Optional.empty(), Optional.of(person.id()), Reason.SPAM, Optional.of(note), false);
+    }
+
+    private Reports reports(String adminId)
+    {
+        return chatState(adminId).reports().orElseThrow();
     }
 
     /** Someone with a GitHub user and no devices, for the rules of chat alone. */

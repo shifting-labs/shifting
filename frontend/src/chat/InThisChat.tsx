@@ -13,12 +13,13 @@
  */
 import { useMemo, useRef, useState } from 'react';
 import { Link, MessageSquare } from 'lucide-react';
-import type { ChatMessage } from '@shifting/remote/contracts';
+import { hiddenBy, type ChatConversation } from '@shifting/remote/contracts';
 import { Button } from '@shifting/ui/slate';
 import { openGitHubReference, openWebLink } from '../githubReference';
 import { checkTotals } from '../pulls/MergeBox';
 import { CheckCounts } from '../pulls/PrChips';
 import { PullRequestStateIcon } from '../pulls/PullRequestStateIcon';
+import { useChat } from './chatStore';
 import { IssueIcon, linkedComment, pullState, stateWord } from './LinkCards';
 import { chatLinks, type ChatLink } from './links';
 import { usePreview, usePreviews } from './previews';
@@ -26,15 +27,16 @@ import { usePreview, usePreviews } from './previews';
 /** A group longer than this folds. */
 const SHOWN = 5;
 
-/** Everything the messages held here link, the last mentioned first; nothing when they link nothing. */
-export default function InThisChat({ messages }: { messages: readonly ChatMessage[] }) {
+/** Everything the messages held here link, but the ones kept from you, the last mentioned first; nothing when they link nothing. */
+export default function InThisChat({ conversation }: { conversation: ChatConversation }) {
+  const people = useChat(state => state.people);
   const links = useMemo(() => {
     const newest = new Map<string, ChatLink>();
-    for (const message of [...messages].reverse()) {
-      if (!message.deleted) for (const link of chatLinks(message.text)) if (!newest.has(link.key)) newest.set(link.key, link);
+    for (const message of [...conversation.messages].reverse()) {
+      if (!message.deleted && hiddenBy(people, conversation, message) === null) for (const link of chatLinks(message.text)) if (!newest.has(link.key)) newest.set(link.key, link);
     }
     return [...newest.values()];
-  }, [messages]);
+  }, [conversation, people]);
   // An address can say issue for a pull request, so an item moves to its own group once it's read.
   const previewOf = usePreviews();
   if (links.length === 0) return null;

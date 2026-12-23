@@ -20,12 +20,14 @@ enum ChatWho: String, Codable, CaseIterable {
   case friends, shared, anyone
 }
 
-/// Who may message a person, who may ask to be their friend, whether a search finds them, and whether others see what they've read.
+/// Who may message a person, who may ask to be their friend, whether a search finds them, whether others see what they've read, and
+/// whether offensive messages from people who aren't their friends are covered.
 struct ChatPrivacy: Codable, Equatable {
   var messages: ChatWho
   var requests: ChatWho
   var findable: Bool
   var receipts: Bool
+  var cover: Bool?
 }
 
 /// Direct messages; what reaches you in a group by naming or answering you, or in a thread you're in; every other message of groups
@@ -48,6 +50,22 @@ struct ChatRequest: Codable, Equatable, Identifiable {
   let person: ChatPerson
   var note: String?
   let askedAt: Int64
+  /// Its note may be.
+  var offensive: Bool?
+}
+
+enum ChatReason: String, Codable, CaseIterable {
+  case spam, insult, sexual, other
+}
+
+/// A message you reported that's still there: an admin hasn't looked yet, left it, or suspended who wrote it.
+struct ChatReported: Codable, Equatable {
+  enum Standing: String, Codable {
+    case waiting, left, suspended
+  }
+
+  let message: UUID
+  let standing: Standing
 }
 
 struct ChatMatch: Codable, Equatable {
@@ -64,6 +82,10 @@ struct ChatPeople: Codable, Equatable {
   var incoming: [ChatRequest]
   var outgoing: [ChatRequest]
   var blocked: [ChatPerson]
+  /// The GitHub user IDs of the server's admins, who judge what's reported, and where to email them.
+  var admins: [Int64]?
+  var contact: String?
+  var reported: [ChatReported]?
 }
 
 /// A message as it stands: its place in the conversation, and the conversation's change that last touched it.
@@ -92,6 +114,8 @@ struct ChatMessage: Codable, Equatable, Identifiable {
   let change: Int
   let from: GitHubUser
   let text: String
+  /// Its words may be.
+  var offensive: Bool?
   var replyTo: UUID?
   /// The message whose thread it's in.
   var thread: UUID?
@@ -286,6 +310,8 @@ enum ChatAction: Equatable {
   case answer(UUID, accept: Bool)
   case cancel(UUID)
   case unfriend(Int64), block(Int64), unblock(Int64)
+  /// A message, or without one a person, to the server's admins; `block` blocks them too.
+  case report(GitHubUser, message: UUID?, ChatReason, note: String?, block: Bool)
   case send(ChatOutgoing)
   case edit(UUID, String)
   case delete(UUID)
@@ -324,11 +350,18 @@ enum ChatAction: Equatable {
     return data.map { String(decoding: $0, as: UTF8.self) } ?? ""
   }
 
+  /// Without what an older server didn't say, which it would refuse.
+  private func said(_ privacy: ChatPrivacy) -> [String: Any] {
+    var said: [String: Any] = ["messages": privacy.messages.rawValue, "requests": privacy.requests.rawValue, "findable": privacy.findable, "receipts": privacy.receipts]
+    said["cover"] = privacy.cover
+    return said
+  }
+
   private var frame: [String: Any?] {
     switch self {
     case let .catchUp(seen): ["kind": "catchUp", "seen": seen.map { ["conversation": $0.conversation.uuidString, "change": $0.change] }]
     case let .settings(privacy, notifications):
-      ["kind": "settings", "privacy": ["messages": privacy.messages.rawValue, "requests": privacy.requests.rawValue, "findable": privacy.findable, "receipts": privacy.receipts],
+      ["kind": "settings", "privacy": said(privacy),
        "notifications": ["direct": notifications.direct, "mentions": notifications.mentions, "groups": notifications.groups, "showText": notifications.showText]]
     case let .find(query): ["kind": "find", "query": query]
     case let .ask(person, note): ["kind": "ask", "githubID": person, "note": note]
@@ -337,6 +370,8 @@ enum ChatAction: Equatable {
     case let .unfriend(person): ["kind": "unfriend", "githubID": person]
     case let .block(person): ["kind": "block", "githubID": person]
     case let .unblock(person): ["kind": "unblock", "githubID": person]
+    case let .report(person, message, reason, note, block):
+      ["kind": "report", "message": message?.uuidString, "githubID": message == nil ? person.id : nil, "reason": reason.rawValue, "note": note, "block": block]
     case let .send(message):
       ["kind": "send", "id": message.id.uuidString, "conversation": message.conversation?.uuidString, "githubID": message.person, "text": message.text,
        "replyTo": message.replyTo?.uuidString, "thread": message.thread?.uuidString]
