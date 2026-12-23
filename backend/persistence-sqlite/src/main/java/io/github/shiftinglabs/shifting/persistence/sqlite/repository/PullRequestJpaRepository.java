@@ -84,8 +84,8 @@ public interface PullRequestJpaRepository
     List<PullRequestEntity> findByHostingRepositoryIdAndHeadRefIn(long repositoryId, Set<String> headRefs);
 
     /** A path names one repository on each server; the most recently updated request wins. */
-    @Query("SELECT e FROM PullRequestEntity e WHERE LOWER(e.repo) = LOWER(:repo) AND e.number = :number ORDER BY e.updatedAt DESC, e.id DESC")
-    List<PullRequestEntity> findByPath(@Param("repo") String repo, @Param("number") int number);
+    @Query("SELECT e.id FROM PullRequestEntity e WHERE LOWER(e.repo) = LOWER(:repo) AND e.number = :number ORDER BY e.updatedAt DESC, e.id DESC LIMIT 1")
+    Optional<Long> findIdByPath(@Param("repo") String repo, @Param("number") int number);
 
     @Query("SELECT e FROM PullRequestEntity e WHERE LOWER(e.repo) = LOWER(:repo) AND e.headRef = :headRef ORDER BY e.number DESC")
     List<PullRequestEntity> findByPathAndHeadRef(@Param("repo") String repo, @Param("headRef") String headRef);

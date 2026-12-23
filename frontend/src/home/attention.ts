@@ -627,7 +627,7 @@ export function attentionActivityVersion(item: AttentionItem): string {
   const pr = item.pr;
   // Not pr.activityAt: it moves whenever a single CI job starts or finishes. What people do on the provider moves updatedAt instead.
   // pullRequestNews reads these fields by position.
-  return JSON.stringify(pr === null ? [item.updatedAt, item.title, item.body, item.commentCount, [...item.labels].sort(), item.issueState ?? 'open'] : [
+  return JSON.stringify(pr === null ? [item.updatedAt, item.title, item.commentCount, [...item.labels].sort(), item.issueState ?? 'open'] : [
     pr.updatedAt, pr.title, pr.state, pr.draft, pr.ciStatus, pr.mergeable, pr.mergeableState,
     pr.reviewDecision, pr.reviewRequestedAt, pr.headPushedAt, pr.commentCount, [...pr.labels].sort(),
   ]);
@@ -648,7 +648,7 @@ function seenThrough(item: AttentionItem): string {
 export function stillHandled(entry: HandledEntry, item: AttentionItem, now: number): boolean {
   if (entry.kind === 'snooze' && entry.until !== null) return now < entry.until;
   if (entry.seenActivityVersion === undefined) return Date.parse(item.updatedAt) <= Date.parse(entry.seenUpdatedAt);
-  const seen = withoutLegacyActivityAt(entry.seenActivityVersion);
+  const seen = withoutLegacyFields(entry.seenActivityVersion);
   const current = attentionActivityVersion(item);
   const pr = item.task || item.jira ? null : item.pr;
   return pr === null ? seen === current : !pullRequestNews(pr, seen, current, entry.seenUpdatedAt);
@@ -690,11 +690,11 @@ function versionFields(version: string): unknown[] | null {
   }
 }
 
-// ponytail: v0.5.1 pull-request versions led with activityAt, the only 13-field version. Dropping it keeps those marks; delete this once
-// they have aged out.
-function withoutLegacyActivityAt(version: string): string {
+// ponytail: v0.5.1 pull-request versions led with activityAt, the only 13-field version, and issue versions up to v0.6.7 held the
+// description third, the only 6-field one. Dropping those fields keeps their marks; delete this once they have aged out.
+function withoutLegacyFields(version: string): string {
   const fields = versionFields(version);
-  return fields?.length === 13 ? JSON.stringify(fields.slice(1)) : version;
+  return fields?.length === 13 ? JSON.stringify(fields.slice(1)) : fields?.length === 6 ? JSON.stringify(fields.toSpliced(2, 1)) : version;
 }
 
 export function visibleAttention(

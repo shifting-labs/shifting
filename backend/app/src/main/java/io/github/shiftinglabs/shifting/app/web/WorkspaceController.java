@@ -227,11 +227,11 @@ public class WorkspaceController
     @GetMapping("/{workspaceId}/issues/attention")
     public WorkspaceIssueHttpContract.Page attentionIssues(@PathVariable String workspaceId, WebRequest request)
     {
-        // Home re-reads every open issue on a timer; this page is built from stored rows alone.
+        // Home re-reads every open issue on a timer; this page is built from stored rows alone, without the issues' text.
         if (request.checkNotModified(writes.current(ISSUE_ATTENTION_TABLES))) {
             return null;
         }
-        return WorkspaceIssueHttpContract.page(workspaceId, issueDevelopment.attention(workspaceId), issueDevelopment);
+        return WorkspaceIssueHttpContract.pageWithoutBodies(workspaceId, issueDevelopment.attention(workspaceId), issueDevelopment);
     }
 
     @PatchMapping("/{workspaceId}/issues/{issueNumber}/epic")

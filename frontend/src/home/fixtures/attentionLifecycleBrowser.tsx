@@ -20,7 +20,8 @@ import { previewTask } from '../../agents/fixtures/previewBridge';
 import { assert, controlTimers, runScenarios, settle, until, element } from '../../fixtures/harness';
 import { jiraAttentionItem } from '../../jira/attention';
 import { jiraIssue } from '../../jira/fixtures/jira';
-import type { Bridge, ModelSettingsDto, PullRequestDto, WorkspaceDto, WorkspaceRelationshipsDto } from '../../types';
+import { workspaceFixture } from '../../workspaces/fixtures/workspace';
+import type { Bridge, ModelSettingsDto, PullRequestDto, RepositoryIssueSnapshotDto, WorkspaceDto, WorkspaceRelationshipsDto } from '../../types';
 import AttentionList from '../AttentionList';
 import HomePage from '../HomePage';
 import { ATTENTION_SEED, attentionActivityVersion, attentionKind, handledEntry, loadHandled, pullRequestItem, saveHandled, type AttentionItem } from '../attention';
@@ -421,28 +422,38 @@ async function retainedReminder(): Promise<void> {
 async function hoverCards(): Promise<void> {
   const pull = item(52);
   const task = taskAttentionItem(previewTask('ws-1', 'task-52'), null, { id: 'ws-1', name: 'octo/app', repository: 'octo/app' });
-  const f = mount([pull, jiraAttentionItem(jiraIssue), task]);
+  const issue: AttentionItem = { ...pull, key: 'octo/app#7@ws-1', sourceKey: 'github.com:issue:7', type: 'issue', number: 7, title: 'Uploads time out', pr: null, body: '', workspaceId: 'ws-1' };
+  const f = mount([pull, jiraAttentionItem(jiraIssue), task, issue]);
   let timers = controlTimers(2000);
   const reads: string[] = [];
+  const issueReads: string[] = [];
   window.bridge.findStoredPullRequestDescription = async (repo, number) => {
     reads.push(`${repo}#${number}`);
     return { body: 'Retries the upload **once** before failing.' };
   };
+  window.bridge.getWorkspace = async () => workspaceFixture();
+  window.bridge.fetchWorkspaceIssue = async (workspaceId, number) => {
+    issueReads.push(`${workspaceId}#${number}`);
+    return { number, body: 'Reproduce the **timeout** first.' } as RepositoryIssueSnapshotDto['issues'][number];
+  };
   try {
     await settle();
     const rows = [...f.host.querySelectorAll<HTMLElement>('[role="listitem"]')];
-    assert(rows.length === 3, 'Every item must list as a row');
+    assert(rows.length === 4, 'Every item must list as a row');
+    assert(issueReads.length === 0, 'Listing an issue must not read its text');
     // React reads enter and leave from mouseover and mouseout; a real pointer is not needed to rest on a row.
     rows.forEach(row => row.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })));
     await settle();
     assert(document.querySelector('.ref-card') === null, 'A hover card must wait for the pointer to rest two seconds');
-    assert(timers.tick() === 3, 'Each hover card must open after its 2000ms delay');
+    assert(timers.tick() === 4, 'Each hover card must open after its 2000ms delay');
     await settle();
     const cards = [...document.querySelectorAll('.ref-card')];
     const card = (label: string) => cards.find(candidate => candidate.getAttribute('aria-label') === label);
     assert(card('Pull request preview')?.textContent?.includes(pull.title) === true
       && card('Pull request preview')?.textContent?.includes('Retries the upload once before failing.') === true && reads.join() === 'octo/app#52',
     'Resting on a pull request must show the description stored for it, read once and only for it');
+    assert(card('Issue preview')?.textContent?.includes('Reproduce the timeout first.') === true && issueReads.join() === 'ws-1#7',
+      'Resting on an issue must read its text, which the list leaves out, once');
     assert(card('Jira ticket preview')?.textContent?.includes(jiraIssue.key) === true
       && card('Jira ticket preview')?.textContent?.includes('Keep partition filters in the remote query.') === true,
     'Resting on a ticket must show its description');
@@ -451,8 +462,8 @@ async function hoverCards(): Promise<void> {
     timers = controlTimers(1500);
     rows.forEach(row => row.dispatchEvent(new MouseEvent('mouseout', { bubbles: true, relatedTarget: document.body })));
     await settle();
-    assert(document.querySelectorAll('.ref-card').length === 3, 'A hover card must stay open for a second and a half after the pointer leaves');
-    assert(timers.tick() === 3, 'Each hover card must close after its 1500ms delay');
+    assert(document.querySelectorAll('.ref-card').length === 4, 'A hover card must stay open for a second and a half after the pointer leaves');
+    assert(timers.tick() === 4, 'Each hover card must close after its 1500ms delay');
     await settle();
     assert(document.querySelector('.ref-card') === null, 'Leaving a row must close its hover card');
     assert(f.opens === 0 && Object.keys(loadHandled()).length === 0, 'Hovering must neither open nor handle an item');

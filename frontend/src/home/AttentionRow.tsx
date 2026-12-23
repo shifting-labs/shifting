@@ -360,31 +360,38 @@ function previewItem(item: AttentionItem, summary: AttentionSummary): ReferenceC
   };
 }
 
+/** Lists carry no pull request or issue text, so a card reads it when it opens. An issue read on its own, as a reminder's is, has it already. */
+const readsDescription = (item: AttentionItem): boolean =>
+  item.pr !== null || (item.type === 'issue' && item.jira === undefined && item.workspaceId !== null && item.body === '');
+
 /**
- * A pull request's description as its last detail read stored it; undefined while reading and null when none has. The list
- * carries no PR bodies, and the detail read itself would reach the provider on a miss and mark the pull request viewed.
+ * The stored description of a pull request or an issue; undefined while reading and null when none is stored. A pull request's comes from
+ * its last detail read: the detail read itself would reach the provider on a miss and mark the pull request viewed.
  */
 function useStoredDescription(item: AttentionItem): string | null | undefined {
   const [description, setDescription] = useState<string | null>();
+  const reads = readsDescription(item);
   const pull = item.pr !== null;
   const { workspaceId, accountId } = item;
   useEffect(() => {
-    if (!pull) return;
+    if (!reads) return;
     let current = true;
-    Promise.resolve().then(() => window.bridge.findStoredPullRequestDescription(item.repo, item.number, pullRoute({ workspaceId, accountId })))
+    Promise.resolve().then(() => pull || workspaceId === null ? window.bridge.findStoredPullRequestDescription(item.repo, item.number, pullRoute({ workspaceId, accountId }))
+      : window.bridge.fetchWorkspaceIssue(workspaceId, item.number))
       .then(stored => { if (current) setDescription(stored?.body ?? null); })
       .catch(() => { if (current) setDescription(null); });
     return () => { current = false; };
     // An update may come with a newly stored description, so an open card reads again.
-  }, [pull, item.repo, item.number, item.updatedAt, workspaceId, accountId]);
+  }, [reads, pull, item.repo, item.number, item.updatedAt, workspaceId, accountId]);
   return description;
 }
 
 /** The item's description, or a task's last message. */
 function previewBody(item: AttentionItem, description: string | null | undefined): ReactNode {
-  if (item.pr !== null && description === undefined) return <span className="ref-card__muted">Loading description…</span>;
-  if (item.pr !== null && description === null) return <span className="ref-card__muted">Open the pull request to load its description.</span>;
-  const text = item.task !== undefined ? item.task.activity?.lastMessage?.text : item.jira !== undefined ? item.jira.body : item.pr !== null ? description : item.body;
+  const reads = readsDescription(item);
+  if (reads && description === undefined) return <span className="ref-card__muted">Loading description…</span>;
+  if (reads && description === null) return <span className="ref-card__muted">Open the {item.pr !== null ? 'pull request' : 'issue'} to load its description.</span>;
+  const text = item.task !== undefined ? item.task.activity?.lastMessage?.text : item.jira !== undefined ? item.jira.body : reads ? description : item.body;
   const markdown = previewMarkdown(text);
   if (markdown === '') return <span className="ref-card__muted">{item.task === undefined ? 'No description.' : 'No messages yet.'}</span>;
   const body = <MarkdownBody body={markdown} repository={item.jira === undefined && item.task === undefined ? item.repo : undefined} />;

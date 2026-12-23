@@ -150,9 +150,10 @@
 .slate-choice-badge svg { width: 14px; height: 14px; color: var(--brand-text); }
 
 /* Running text: a soft light sweeps across what's in progress; a running Loader spins in its own box, since Chromium redraws the whole page
-   every frame to turn an <svg> itself. Both stop under Reduce Motion. */
+   every frame to turn an <svg> itself. The light moves 20 times a second, not at the screen's 120: each move redraws the page. Both stop
+   under Reduce Motion. */
 .slate-shimmer { background-image: linear-gradient(100deg, currentColor 0%, currentColor 40%, color-mix(in oklch, currentColor 25%, transparent) 50%, currentColor 60%, currentColor 100%);
-  background-repeat: no-repeat; background-size: 250% 100%; -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; animation: slate-shimmer 2.2s linear infinite; }
+  background-repeat: no-repeat; background-size: 250% 100%; -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; animation: slate-shimmer 2.2s steps(44) infinite; }
 @keyframes slate-shimmer { from { background-position: 100% 0; } to { background-position: 0% 0; } }
 .slate-spin { display: inline-flex; flex: none; justify-self: start; animation: slate-spin 1s linear infinite; }
 @keyframes slate-spin { to { transform: rotate(360deg); } }

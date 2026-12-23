@@ -109,9 +109,7 @@ public class SqlitePrDetailStore
     @Transactional(readOnly = true)
     public Optional<Instant> findSyncedAt(String repo, int number)
     {
-        return pullRequestRepo.findByPath(repo, number).stream().findFirst()
-                .map(PullRequestEntity::getId)
-                .flatMap(detailRepo::findSyncedAtByPrId);
+        return pullRequestRepo.findIdByPath(repo, number).flatMap(detailRepo::findSyncedAtByPrId);
     }
 
     @Override
