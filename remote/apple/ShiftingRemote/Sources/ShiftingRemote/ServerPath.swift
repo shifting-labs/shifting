@@ -37,8 +37,6 @@ public final class ServerPath {
 
   /// The connection while one runs.
   public private(set) var link: ServerLink?
-  /// Phone access is on, so a server that is set runs; nil until a turn after the owner starts says which.
-  public private(set) var serving: Bool?
   private var peers: [ServerLink.Peer] = []
   private var sealingCreatedAt: Date?
   /// Where the connection goes, when not at the server's own address.
@@ -74,20 +72,12 @@ public final class ServerPath {
     self.onChat = onChat
   }
 
-  /// Phone access or chat is on, so a server that is set runs.
-  public var wanted: Bool {
-    serving == true || settings?.chat == true
-  }
-
-  /// Chat on or off with the server that is set. The owner starts one that isn't running yet; off, it stops unless phone access is on.
+  /// Chat on or off with the server that is set.
   public func configure(chat on: Bool) {
     guard var settings else { return }
     settings.chat = on
     save(settings)
     link?.update(chat: on)
-    if !on, serving == false {
-      stop()
-    }
   }
 
   /// Where chat stands, with as much of what arrived as one answer line holds.
@@ -99,16 +89,16 @@ public final class ServerPath {
     load()
   }
 
-  /// Phone access is on: the phones the active grants name are trusted, and a server that is set may run.
+  /// The phones the active grants name are trusted: none while phone access is off.
   public func trust(_ grants: [PairingGrant], now: Int64) {
     peers = Dictionary(grouping: grants.filter { $0.status == .active && $0.expiresAt > now }, by: \.phoneID).compactMap { phone, grants in
       grants.first.map { ServerLink.Peer(id: phone, name: $0.phoneName, publicKey: $0.phonePublicKey, grants: Set(grants.map(\.grantID)),
                                          expiresAt: grants.map(\.expiresAt).max() ?? $0.expiresAt) }
     }
-    serving = true
   }
 
-  /// Keeps the server running for the trusted phones; a weekly new sealing key goes to the server too.
+  /// Keeps a server that is set running, with or without phones, as chat and the account's other computers use it too; a weekly new
+  /// sealing key goes to the server too.
   public func serve(identity: DeviceIdentity, keys: [SealingKeyPair]) {
     guard let settings else { return }
     if let link {
@@ -123,8 +113,7 @@ public final class ServerPath {
   }
 
   /// A new server, joined with a code, or by asking to join the account with an email, with a sign-in's code where anyone may sign
-  /// up; or none: this computer leaves the old one first. While phone access is off, the new one waits for it, or for chat; while
-  /// it's on, the owner starts it.
+  /// up; or none: this computer leaves the old one first. The owner starts the new one.
   public func configure(host: String?, fingerprint: String?, code: String?, email: String?, name: String?) {
     guard let host, let name, let join = email.map({ ServerLink.Join.ask(email: $0, name: name, again: true, code: code) }) ?? code.map({ .code(code: $0, name: name) })
     else {
@@ -206,21 +195,10 @@ public final class ServerPath {
     }
   }
 
-  /// Stops the connection; what it's set to stays, so it starts again with phone access.
+  /// Stops the connection; what it's set to stays.
   public func stop() {
     link?.stop()
     link = nil
-  }
-
-  /// Phone access is off: no phone is trusted, and the server waits for it unless chat runs.
-  public func pause() {
-    serving = false
-    peers = []
-    if settings?.chat == true {
-      link?.trust(peers)
-    } else {
-      stop()
-    }
   }
 
   public func status() -> HelperServerStatus? {
@@ -234,8 +212,7 @@ public final class ServerPath {
     var status = HelperServerStatus(host: settings.host, fingerprint: fingerprint, email: settings.email, name: settings.name, joining: joining)
     status.chat = settings.chat == true
     switch link?.currentState ?? .stopped {
-    // Just after the owner starts, it doesn't know yet whether phone access is on.
-    case .stopped: status.state = serving == false && settings.chat != true ? "paused" : "connecting"
+    case .stopped: break
     case let .connecting(nextTry):
       status.state = "connecting"
       status.nextTryAt = nextTry.map { Int64($0.timeIntervalSince1970 * 1000) }

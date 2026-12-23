@@ -536,10 +536,10 @@ public struct HelperChat: Encodable, Equatable, Sendable {
   }
 }
 
-/// The Remote server a Mac uses and where joining it stands. `state` is `paused` while iPhone access is off; `connecting`, with the
-/// next try's time after a failure; `waiting` until a device of its account approves it, with the six digits once some compare;
-/// `connected`, with its account, and the people on an admin's Mac; `declined`, `expired` or `removed`; `wrongKey` when the
-/// server's key isn't the fingerprint's; or `refused` with the server's close code.
+/// The Remote server a Mac uses and where joining it stands. `state` is `connecting`, with the next try's time after a failure;
+/// `waiting` until a device of its account approves it, with the six digits once some compare; `connected`, with its account, and
+/// the people on an admin's Mac; `declined`, `expired` or `removed`; `wrongKey` when the server's key isn't the fingerprint's; or
+/// `refused` with the server's close code.
 public struct HelperServerStatus: Encodable, Equatable, Sendable {
   /// A device of the account comparing with this Mac: its name, the six digits both show, and whether this Mac's person said
   /// they match.
@@ -562,7 +562,7 @@ public struct HelperServerStatus: Encodable, Equatable, Sendable {
   public let name: String
   /// How it joins until the server welcomes this Mac: `code` with a setup line's or an invite's code, `ask` as a next device.
   public let joining: String?
-  public var state = "paused"
+  public var state = "connecting"
   public var admin: Bool?
   public var expiresAt: Int64?
   /// While waiting, where this Mac may start the account over: the account's devices by name, any of which can let it in.

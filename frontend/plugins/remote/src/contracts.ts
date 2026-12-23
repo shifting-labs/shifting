@@ -47,10 +47,10 @@ export type RemotePeople = {
 export type RemoteComparison = { name: string; digits: string; confirmed: boolean };
 
 /**
- * Where this Mac stands with its Remote server, as the helper reports it. `paused` while iPhone access is off; `connecting`, with
- * the next try's time after a failure; `waiting` for a device of the account to approve this Mac, with the six digits once some
- * compare; `connected`, with the account and, on an admin's Mac, the people; `declined`, `expired` or `removed`; `wrongKey` when
- * the server's key isn't the fingerprint's; `refused` with a close code.
+ * Where this Mac stands with its Remote server, as the helper reports it. `connecting`, with the next try's time after a failure;
+ * `waiting` for a device of the account to approve this Mac, with the six digits once some compare; `connected`, with the account
+ * and, on an admin's Mac, the people; `declined`, `expired` or `removed`; `wrongKey` when the server's key isn't the fingerprint's;
+ * `refused` with a close code.
  */
 export type RemoteServerStatus = {
   host: string;
@@ -60,7 +60,7 @@ export type RemoteServerStatus = {
   name: string;
   /** How this Mac joins until the server welcomes it: with a setup line's or an invite's code, or by asking its account. */
   joining?: 'code' | 'ask' | null;
-  state: 'paused' | 'connecting' | 'waiting' | 'connected' | 'declined' | 'expired' | 'removed' | 'wrongKey' | 'refused';
+  state: 'connecting' | 'waiting' | 'connected' | 'declined' | 'expired' | 'removed' | 'wrongKey' | 'refused';
   admin?: boolean;
   expiresAt?: number;
   /** While waiting, where this Mac may start the account over: the account's devices by name, any of which can let it in. */

@@ -15,13 +15,11 @@
 import { RemoteServerSettings, type RemoteHost } from '@shifting/remote/renderer';
 import { isClientWindow } from '../clientWindow';
 import { Dialog } from './primitives';
-import { settingsRoute } from './routes';
 
 // A Mac joins by the name it has for iPhone access. One without it, or working on its Cloud host as a client, goes by this computer's own.
 export const remoteHost = (): RemoteHost => ({
   bridge: window.bridge,
   macName: async () => (isClientWindow() ? null : (await window.bridge.readCompanion()).macName) ?? window.bridge.computerName(),
-  openIPhoneAccess: () => { window.location.hash = settingsRoute('remote-access'); },
   openExternal: url => window.bridge.openInAppBrowser(url),
   findGitHubUser: login => window.bridge.findGitHubUser(login),
   Dialog,

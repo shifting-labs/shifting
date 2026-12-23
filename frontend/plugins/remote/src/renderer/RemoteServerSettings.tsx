@@ -14,7 +14,7 @@
 
 import { SettingsCard, SettingsRow } from '@shifting/ui/settings';
 import { Button } from '@shifting/ui/slate';
-import { Ban, ChevronDown, CircleX, Clock, Cloud, Copy, LoaderCircle, Mail, Pause, Server, TriangleAlert, User, X } from 'lucide-react';
+import { Ban, ChevronDown, CircleX, Clock, Cloud, Copy, LoaderCircle, Mail, Server, TriangleAlert, User, X } from 'lucide-react';
 import { Fragment, useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import {
   EMAIL, GITHUB_LOGIN, addressText, parseAddress, type RemoteChoice, type RemoteGitHubUser, type RemoteInvitation, type RemotePeople, type RemotePeopleAction,
@@ -272,7 +272,7 @@ export function RemoteServerContents({ status, now, macName, busy, retrying, act
   /** The server anyone may sign up to, which Sign in uses; none leaves only servers of one's own. */
   signInServer?: string | null;
 }) {
-  const { Dialog, openIPhoneAccess, client = false } = useRemoteHost();
+  const { Dialog, client = false } = useRemoteHost();
   const here = client ? 'this computer' : 'this Mac';
   const Here = client ? 'This computer' : 'This Mac';
   const [form, setForm] = useState<'invite' | 'device' | null>(null);
@@ -427,13 +427,6 @@ export function RemoteServerContents({ status, now, macName, busy, retrying, act
         </SettingsCard>
       </form>;
     }
-  }
-  else if (status.state === 'paused') {
-    body = <SettingsCard>
-      <TileRow tile={<Tile><Pause {...icon} /></Tile>} title={shown} sub="Paused while iPhone access is off.">
-        <Outline onClick={openIPhoneAccess}>Open iPhone access</Outline>{remove}
-      </TileRow>
-    </SettingsCard>;
   }
   else if (status.state === 'connecting') {
     const left = status.nextTryAt === undefined ? 0 : Math.ceil((status.nextTryAt - now) / 1000);

@@ -517,16 +517,13 @@ export async function run() {
       button('Remote server').click();
       assert(window.location.hash === '#/settings/app/remote', 'Its button opens where they can join one');
     },
-    async 'counts down to the next try, opens iPhone access while paused, and fits real-length names'() {
+    async 'counts down to the next try, and fits real-length names'() {
       await mount({ ...server, state: 'connecting', nextTryAt: Date.now() + 5_500 });
       assert(/trying again in [56] s/.test(text()) && text().includes('Your iPhones still reach this Mac through iCloud meanwhile.'), 'It shows when it tries next');
       button('Try now').click();
       await until(() => calls.includes('retry'), 'Try now asks the helper to connect now');
       status = { ...server, state: 'connecting' };
       await until(() => text().includes('Can’t reach it · trying now'), 'A try in progress after a failure says so');
-      await mount({ ...server, host: 'shifting.engineering-infrastructure.example-company.com', state: 'paused' });
-      button('Open iPhone access').click(); await settle();
-      assert(window.location.hash === '#/settings/app/iphone', 'Open iPhone access goes to its settings');
 
       const long = 'jane.alexandra.montgomery-smithson@engineering.example-company.com';
       const name = 'Jane Alexandra Montgomery-Smithson’s MacBook Pro (16-inch, 2026)';

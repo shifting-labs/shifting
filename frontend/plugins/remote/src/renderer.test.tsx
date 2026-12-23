@@ -24,14 +24,14 @@ import { JoinReview, lookUpGitHubUser } from './renderer/RemoteServerSettings';
 
 const invoke = vi.fn();
 const host: RemoteHost = {
-  bridge: createRemoteBridge({ invoke, subscribe: () => () => undefined }), macName: vi.fn(), openIPhoneAccess: vi.fn(), openExternal: vi.fn(),
+  bridge: createRemoteBridge({ invoke, subscribe: () => () => undefined }), macName: vi.fn(), openExternal: vi.fn(),
   findGitHubUser: vi.fn(), Dialog: ({ title, children, confirmLabel }) => <>{title}{children}<button>{confirmLabel}</button></>,
 };
 const act: RemoteActions = { join: vi.fn(), leave: vi.fn(), retry: vi.fn(), check: vi.fn(), compare: vi.fn(), confirm: vi.fn(), decide: vi.fn(), manage: vi.fn(),
   openHost: vi.fn(), signIn: vi.fn(), startOver: vi.fn(), deleteAccount: vi.fn() };
 const now = Date.UTC(2026, 11, 10, 12);
 const at = (day: number) => Date.UTC(2026, 11, day, 12);
-const base: RemoteServerStatus = { host: 'shifting.example.com', email: 'jane@example.com', name: 'Studio Mac', state: 'paused' };
+const base: RemoteServerStatus = { host: 'shifting.example.com', email: 'jane@example.com', name: 'Studio Mac', state: 'connecting' };
 const TRAVEL = '0F8FAD5B-D9CB-469F-A165-70867728950E';
 
 function markup(content: ReactNode): string {
@@ -150,7 +150,6 @@ it('stays signed in while it can’t connect', () => {
   const trying = signedIn({ state: 'connecting', nextTryAt: now + 12_000 });
   expect(trying).toContain('Can’t reach it · trying again in 12 s Try now Sign out');
   expect(trying).not.toContain('iCloud');
-  expect(signedIn({ state: 'paused' })).toContain('Paused while iPhone access is off. Open iPhone access Sign out');
   expect(signedIn({ state: 'refused', closeCode: 4426 })).toContain('Update Shifting to connect again. Sign out');
   expect(signedIn({ state: 'refused', closeCode: 4423 })).toContain('Your account is blocked. If that’s a mistake, contact us . Try again Sign out');
 });
@@ -235,7 +234,6 @@ it('draws the states that stay as they were', () => {
   expect(page({ ...base, state: 'refused', closeCode: 4409 })).toContain('Another copy of Shifting on this Mac is using this server. Remove');
   expect(page({ ...base, state: 'refused', closeCode: 4401 })).toContain('That server didn’t accept this Mac. Remove');
   expect(page({ ...base, state: 'refused', closeCode: 4429 })).toContain('Too many requests from here. Ask again in an hour. Ask again Remove');
-  expect(page(base)).toContain('Paused while iPhone access is off. Open iPhone access Remove');
 });
 
 it('lets you approve your own next devices, once the digits show and the device says they match', () => {
