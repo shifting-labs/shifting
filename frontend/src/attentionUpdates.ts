@@ -48,3 +48,17 @@ export function applyAttentionUpdate(shown: ReadonlyMap<number, PullRequestDto>,
   }
   return rows;
 }
+
+/**
+ * Picks the rows `concerns` a reader from each push of the whole list, and says whether they changed since the last one. A push keeps
+ * unchanged rows as the same objects, so one that left these alone needs no new read. The first push, and one without rows, count as changed.
+ */
+export function pushedRows(concerns: (pr: PullRequestDto) => boolean): (event: Event) => { rows: PullRequestDto[] | null; changed: boolean } {
+  let last: PullRequestDto[] | null = null;
+  return event => {
+    const rows = (event as CustomEvent<PullRequestDto[] | null | undefined>).detail?.filter(concerns) ?? null;
+    const previous = last;
+    last = rows;
+    return { rows, changed: rows === null || previous === null || rows.length !== previous.length || rows.some((pr, index) => pr !== previous[index]) };
+  };
+}

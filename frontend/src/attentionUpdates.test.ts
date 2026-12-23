@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { expect, it } from 'vitest';
-import { applyAttentionUpdate, attentionUpdate, type SentAttention } from './attentionUpdates';
+import { applyAttentionUpdate, attentionUpdate, pushedRows, type SentAttention } from './attentionUpdates';
 import { pr } from './pulls/fixtures/pullRequest';
 import type { PullRequestDto } from './types';
 
@@ -54,4 +54,17 @@ it('reports a missed update instead of dropping rows it does not know', () => {
   const { update } = attentionUpdate([pr({ id: 1 }), pr({ id: 2 })], new Map([[1, JSON.stringify(pr({ id: 1 }))]]));
   expect(update).toEqual({ ids: [1, 2], changed: [pr({ id: 2 })] });
   expect(update && applyAttentionUpdate(new Map(), update)).toBeNull();
+});
+
+it('tells a reader of some rows whether a push changed them', () => {
+  const push = (detail?: PullRequestDto[]) => new CustomEvent('push', { detail });
+  const one = pr({ id: 1, number: 1 });
+  const two = pr({ id: 2, number: 2 });
+  const pushed = pushedRows(row => row.number === 1);
+  expect(pushed(push([one, two]))).toEqual({ rows: [one], changed: true });
+  expect(pushed(push([one, { ...two }]))).toEqual({ rows: [one], changed: false });
+  expect(pushed(push([{ ...one }, two])).changed).toBe(true);
+  expect(pushed(push([two])).changed).toBe(true);
+  expect(pushed(push([two])).changed).toBe(false);
+  expect(pushed(push())).toEqual({ rows: null, changed: true });
 });

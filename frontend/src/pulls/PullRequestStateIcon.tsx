@@ -13,6 +13,7 @@
  */
 import { useEffect, useState } from 'react';
 import { GitMerge, GitPullRequest, GitPullRequestClosed, GitPullRequestDraft } from 'lucide-react';
+import { pushedRows } from '../attentionUpdates';
 import type { PullRequestDto } from '../types';
 
 type StatePullRequest = (Pick<PullRequestDto, 'state' | 'draft'> & { queued?: boolean }) | null;
@@ -50,9 +51,17 @@ export function useStoredPullRequest(repo: string, number: number | null, worksp
         if (request === version) setPullRequest(pr);
       }).catch(() => {});
     };
+    const name = repo.toLowerCase();
+    const pushed = pushedRows(candidate => candidate.number === number && candidate.repo.toLowerCase() === name);
     const updated = (event: Event) => {
-      if (workspaceId !== undefined || accountId !== undefined) { reload(); return; }
-      const pr = (event as CustomEvent<PullRequestDto[] | undefined>).detail?.find(candidate => candidate.repo.toLowerCase() === repo.toLowerCase() && candidate.number === number);
+      const { rows, changed } = pushed(event);
+      const pr = rows?.[0];
+      if (workspaceId !== undefined || accountId !== undefined) {
+        // Another server can have a pull request with the same path and number, so a pushed row only says when to read this one again.
+        // One that the list leaves out is read on every push.
+        if (changed || pr === undefined) reload();
+        return;
+      }
       if (pr === undefined) return;
       version++;
       setPullRequest(pr);

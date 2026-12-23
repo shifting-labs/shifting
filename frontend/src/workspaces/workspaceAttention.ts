@@ -14,6 +14,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { linkTasks, type TaskAttention } from '../agents/attention';
+import { pushedRows } from '../attentionUpdates';
 import { useJiraAttention } from '../jira/attention';
 import { getCached, setCached } from '../dataCache';
 import {
@@ -68,15 +69,9 @@ export function useWorkspaceAttention(workspaceId: string, repository: string, t
         setLogin(snapshot.login);
       }).catch(() => {});
     };
-    // A push keeps unchanged rows as the same objects; one that leaves this repository's rows alone needs no full re-read.
     const repo = repository.toLowerCase();
-    let pushed: PullRequestDto[] | null = null;
-    const updated = (event: Event) => {
-      const rows = (event as CustomEvent<PullRequestDto[] | undefined>).detail?.filter(pr => pr.repo.toLowerCase() === repo) ?? null;
-      const previous = pushed;
-      pushed = rows;
-      if (rows === null || previous === null || rows.length !== previous.length || rows.some((pr, index) => pr !== previous[index])) reload();
-    };
+    const pushed = pushedRows(pr => pr.repo.toLowerCase() === repo);
+    const updated = (event: Event) => { if (pushed(event).changed) reload(); };
     reload();
     const stopSync = window.bridge.onPullRequestsSynced(reload);
     window.addEventListener('shifting:pr-attention-updated', updated);

@@ -24,7 +24,7 @@ import { pr } from '../../pulls/fixtures/pullRequest';
 import TodayList from '../TodayList';
 import { todayKeys, type TodayScope } from '../today';
 import type { TodayAgenda } from '../useTodayAgenda';
-import type { AgendaDto, AgendaItemDto, ItemStartChoice, AgendaTargetDto, PicksDto } from '../../types';
+import type { AgendaDto, AgendaItemDto, ItemStartChoice, AgendaTargetDto, PicksDto, PullRequestDto } from '../../types';
 import { workspaceReviewTaskRoute } from '../../workspaces/model';
 import { element, runScenarios, until, button as findButton } from '../../fixtures/harness';
 import { PREVIEW_CATALOG } from '../../agents/fixtures/previewBridge';
@@ -534,8 +534,39 @@ async function reviewStartsFromItsPick(): Promise<void> {
   }
 }
 
+/** The list is pushed whenever any pull request changes; a card reads its own row again only when that row did. */
+async function readsOnlyAChangedPullAgain(): Promise<void> {
+  const mounted = mount('global');
+  try {
+    await settle();
+    const { bridge } = window;
+    const reads: number[] = [];
+    window.bridge = { ...bridge, findStoredPullRequest: (repo, number, route) => { reads.push(number); return bridge.findStoredPullRequest(repo, number, route); } };
+    const readAfter = async (detail: PullRequestDto[]) => {
+      reads.length = 0;
+      window.dispatchEvent(new CustomEvent('shifting:pr-attention-updated', { detail }));
+      await settle();
+      return [...new Set(reads)].join();
+    };
+    // The open card is about 34.
+    const [own, other] = [34, 700].map(number => pr({ id: number, repo: 'owner/repo', number }));
+    const listed = [own, other];
+    await readAfter(listed);
+    const same = await readAfter([...listed]);
+    assert(same === '', `A push that changed no row reads nothing again: ${same}`);
+    const elsewhere = await readAfter([own, { ...other, ciStatus: 'FAILING' }]);
+    assert(elsewhere === '', `A change to a pull request no card shows reads nothing again: ${elsewhere}`);
+    const changed = await readAfter([{ ...own, ciStatus: 'FAILING' }, other]);
+    assert(changed === '34', `A changed pull request is read again: ${changed}`);
+    await readAfter([other]);
+    const unlisted = await readAfter([other]);
+    assert(unlisted === '34', `A pull request the list leaves out is always read again: ${unlisted}`);
+  }
+  finally { mounted.dispose(); }
+}
+
 export async function run(): Promise<{ name: string; error?: string }[]> {
-  return runScenarios([['picks are cards that fit', picksAreCardsThatFit], ['marks without opening', marksWithoutOpening],
+  return runScenarios([['reads only a changed pull request again', readsOnlyAChangedPullAgain], ['picks are cards that fit', picksAreCardsThatFit], ['marks without opening', marksWithoutOpening],
     ['starts work from its pick', startsWorkFromItsPick], ['configures remote sources', configuresRemoteSources], ['Up next and All caught up', upNextAndCaughtUp], ['the sheet changes the picks', sheetChangesThePicks],
     ['keeps, edits and discards the drafted lesson', keepsEditsAndDiscardsTheDraftedLesson], ['reruns checks and opens from its title', rerunsChecksAndOpensFromItsTitle],
     ['review starts from its pick', reviewStartsFromItsPick]]);
