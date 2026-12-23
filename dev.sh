@@ -181,6 +181,7 @@ echo "[dev] starting backend (Spring Boot prefers :9527, then an available OS-as
 # restores. The session makes the JVM a group leader for cleanup().
 JVM_ARGS=(--enable-native-access=ALL-UNNAMED -Xmx2000m -Xms64m -XX:MaxMetaspaceSize=256m -XX:ReservedCodeCacheSize=128m -XX:+ExitOnOutOfMemoryError
     -XX:G1PeriodicGCInterval=15000 -XX:-G1PeriodicGCInvokesConcurrent -XX:MinHeapFreeRatio=10 -XX:MaxHeapFreeRatio=30 -XX:GCTimeRatio=4 -XX:ParallelGCThreads=4 -XX:ConcGCThreads=1
+    -XX:MaxNewSize=256m -XX:-G1UseAdaptiveIHOP
     -XX:Tier4InvocationThreshold=15000 -XX:Tier4MinInvocationThreshold=1800 -XX:Tier4CompileThreshold=45000 -XX:Tier4BackEdgeThreshold=120000)
 JVM_ARGS+=(-Dshifting.build="$build")
 if [[ "$reset_data" == true ]]; then

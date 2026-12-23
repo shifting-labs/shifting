@@ -143,6 +143,11 @@ export function spawnBackend(): void {
     '-XX:GCTimeRatio=4',
     '-XX:ParallelGCThreads=4',
     '-XX:ConcGCThreads=1',
+    // Unbounded, the young space may take 1200 MB, more than this whole heap. G1 then always expects to run out of room and marks without end,
+    // about 3% of a core. With the cap and a fixed trigger it marks 2 times a minute under load instead of 14, in the same memory. The trigger
+    // alone lets the heap double, and the cap alone changes nothing.
+    '-XX:MaxNewSize=256m',
+    '-XX:-G1UseAdaptiveIHOP',
     // The optimizing compiler waits for three times its usual number of calls. By default it works through thousands of methods that only the
     // start keeps busy: about 9 s of processor time, and 50 to 120 MB it never gives back. What stays busy is still optimized.
     '-XX:Tier4InvocationThreshold=15000',
