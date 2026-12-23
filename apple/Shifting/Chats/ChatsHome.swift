@@ -21,14 +21,30 @@ struct ChatsHome: View {
   @Environment(Chats.self) private var chats
   @Environment(Shell.self) private var shell
   @Environment(Overlays.self) private var overlays
-  @State private var typed = ""
   @State private var filter = ChatFilter.all
+  @State private var finding = false
 
   var body: some View {
     let state = chats.state
     // What the Macs name, known from the app's start; the connection's own address comes seconds later and outlives the last Mac.
     let hasServer = chats.isSample || !sync.serverAddresses.isEmpty && !chats.hasNoChat
     let listed = chats.isOn && hasServer && state.link != .unsupported && !chats.isUnnamed
+    Group {
+      if finding, listed {
+        ChatFindAll { withAnimation(.easeOut(duration: 0.2)) { finding = false } }.transition(.opacity)
+      } else {
+        home(state, hasServer: hasServer, listed: listed).transition(.opacity)
+      }
+    }
+    .safeAreaInset(edge: .bottom, spacing: 0) { AreaDockBar(area: .chats, backdrop: Slate.background) {} }
+    .environment(\.quietSections, true)
+    .background(Slate.background)
+    .toolbar(.hidden, for: .navigationBar)
+    // One still on its way to a message further back would go there the next time its chat opens.
+    .onAppear { chats.jump = nil }
+  }
+
+  private func home(_ state: ChatState, hasServer: Bool, listed: Bool) -> some View {
     ScrollView {
       VStack(alignment: .leading, spacing: 16) {
         VStack(alignment: .leading, spacing: 4) {
@@ -61,7 +77,6 @@ struct ChatsHome: View {
       .padding(.horizontal, 16).padding(.bottom, 16)
     }
     .foldsAreas(shell)
-    .scrollDismissesKeyboard(.interactively)
     .areaBar(background: Slate.background) {
       // As tall as every home's `TopBar`, which holds one button at each side.
       HStack(spacing: 0) {
@@ -73,22 +88,24 @@ struct ChatsHome: View {
       .frame(maxWidth: .infinity, minHeight: 45, alignment: .trailing)
       .padding(.horizontal, 12).padding(.top, -Slate.headerLift).padding(.bottom, 4)
     }
-    .safeAreaInset(edge: .bottom, spacing: 0) { AreaDockBar(area: .chats, backdrop: Slate.background) {} }
-    .environment(\.quietSections, true)
-    .background(Slate.background)
-    .toolbar(.hidden, for: .navigationBar)
   }
 
   private func list(_ state: ChatState) -> some View {
-    let listed = state.list(filter, typed: typed)
-    let name = typed.trimmingCharacters(in: .whitespaces)
-    let friends = name.isEmpty || filter == .groups ? [] : state.friendsWithoutChat(typed: typed)
+    let listed = state.list(filter, typed: "")
+    let pinned = listed.filter(\.pinned)
     let requests = (state.people?.incoming ?? []).map(\.person.github.login) + state.messageRequests.compactMap { $0.other?.login }
     return VStack(alignment: .leading, spacing: 12) {
-      SlateSearchField(text: $typed, label: "Search chats", prompt: String(localized: "Search people, groups and topics"))
+      Button { withAnimation(.easeOut(duration: 0.2)) { finding = true } } label: {
+        HStack(spacing: 8) {
+          DesignIcon("search", size: 16)
+          Text("Search chats and messages").slateText(.muted)
+        }
+        .foregroundStyle(Slate.mutedForeground).padding(.horizontal, 12).slateField().contentShape(Rectangle())
+      }
+      .buttonStyle(.plain)
       SlateSegments(options: ChatFilter.allCases.map { ($0, $0.label) }, picked: $filter)
       VStack(alignment: .leading, spacing: 0) {
-        if !requests.isEmpty, name.isEmpty {
+        if !requests.isEmpty {
           Button { shell.push(ChatsRoute.requests) } label: {
             ChatListRow(name: state.people?.incoming.count == requests.count ? String(localized: "Friend requests") : String(localized: "Requests"),
                         preview: requests.count > 2 ? String(localized: "\(requests.prefix(2).joined(separator: ", ")) and \(requests.count - 2) more") : requests.formatted(.list(type: .and)),
@@ -96,40 +113,38 @@ struct ChatsHome: View {
           }
           .buttonStyle(.plain)
         }
-        ForEach(listed) { chat in
-          let last = chat.latest.messages.last
-          Button { shell.push(ChatsRoute.chat(chat.id)) } label: {
-            ChatListRow(name: chat.name, preview: chat.latest.preview, time: last.map { ChatTime.listed(Date(milliseconds: $0.sentAt)) }, unread: chat.unread,
-                        muted: chat.group?.muted ?? chat.conversation.standing.muted)
-            {
-              if chat.group == nil {
-                Avatar(repository: "", login: chat.name, size: 36)
-              } else {
-                ChatGroupFace(size: 36)
-              }
-            }
-          }
-          .buttonStyle(.plain)
-        }
-        if !friends.isEmpty {
-          Text("Friends").slateText(.caption).foregroundStyle(Slate.mutedForeground).padding(.top, 12).accessibilityAddTraits(.isHeader)
-          ForEach(friends, id: \.github.id) { friend in
-            Button { shell.push(ChatsRoute.person(friend.github.id)) } label: {
-              ChatListRow(name: friend.github.login, preview: ChatText.inCommon(friend.shared)) { Avatar(repository: "", login: friend.github.login, size: 36) }
-            }
-            .buttonStyle(.plain)
+        if !pinned.isEmpty {
+          ChatListLabel("Pinned")
+          ForEach(pinned, content: row)
+          if pinned.count < listed.count {
+            ChatListLabel("Recent")
           }
         }
-        if listed.isEmpty, friends.isEmpty, !state.catching {
-          none(name).padding(.top, requests.isEmpty ? 0 : 12)
+        ForEach(listed.filter { !$0.pinned }, content: row)
+        if listed.isEmpty, !state.catching {
+          none.padding(.top, requests.isEmpty ? 0 : 12)
         }
       }
     }
   }
 
-  @ViewBuilder private func none(_ name: String) -> some View {
-    if !name.isEmpty || filter == .unread {
-      Text(name.isEmpty ? "Nothing unread." : "Nothing by that name.").slateText(.muted).foregroundStyle(Slate.mutedForeground).frame(maxWidth: .infinity).padding(.top, 24)
+  /// A tap opens it, and a hold what can be done with it from here.
+  private func row(_ chat: ListedChat) -> some View {
+    let open = { shell.push(ChatsRoute.chat(chat.id)) }
+    let hold = {
+      UIImpactFeedbackGenerator(style: .light).impactOccurred()
+      overlays.alert(chat.name, actions: chats.keepActions(chat.group?.id ?? chat.id, pinned: chat.pinned, muted: chat.muted)
+        + (chat.group == nil ? [.init(title: String(localized: "Hide until the next message"), icon: "eye-off") { chats.act(.hide(chat.id)) }] : []))
+    }
+    return ChatListRow(chat: chat)
+      .onTapGesture(perform: open)
+      .onLongPressGesture(minimumDuration: 0.4, perform: hold)
+      .accessibilityAddTraits(.isButton).accessibilityAction(.default, open).accessibilityAction(named: "Pin, mute and more", hold)
+  }
+
+  @ViewBuilder private var none: some View {
+    if filter == .unread {
+      ChatNone(String(localized: "Nothing unread."))
     } else if filter == .groups {
       SlateEmpty(icon: "users", title: String(localized: "You’re in no group yet")) {
         Button("New group") { overlays.sheet { NewGroupSheet() } }.buttonStyle(SlateButtonStyle(kind: .outline))
@@ -149,14 +164,47 @@ struct ChatsHome: View {
     case .add: AddFriendPage()
     case let .group(id): GroupPage(id: id)
     case let .join(code): JoinPage(code: code)
+    case let .search(id): ChatFindPage(id: id)
+    case let .pins(id): ChatPinsPage(id: id)
     }
   }
 }
 
-/// A chat in the list: its face, name and time, then its last words and how many wait.
-private struct ChatListRow<Face: View>: View {
+extension Chats {
+  /// Pinning and muting a chat, a group by its own ID, as its row's menu and its own offer them.
+  func keepActions(_ id: UUID, pinned: Bool, muted: Bool) -> [Overlays.Action] {
+    [
+      .init(title: pinned ? String(localized: "Unpin") : String(localized: "Pin"), icon: pinned ? "pin-off" : "pin") { [self] in act(.pinChat(id, !pinned)) },
+      .init(title: muted ? String(localized: "Unmute") : String(localized: "Mute"), icon: muted ? "bell" : "bell-off") { [self] in act(.mute(id, !muted)) },
+    ]
+  }
+}
+
+extension ChatListRow where Face == ChatListFace {
+  /// A chat, or the topic of it that has the words searched for.
+  init(chat: ListedChat, query: String? = nil) {
+    self.init(name: chat.name, preview: chat.named?.topic.map { ChatLink.topic($0.name)?.short ?? $0.name } ?? chat.latest.preview, query: query,
+              time: chat.latest.messages.last.map { ChatTime.listed(Date(milliseconds: $0.sentAt)) }, unread: chat.unread, muted: chat.muted) { ChatListFace(chat: chat) }
+  }
+}
+
+struct ChatListFace: View {
+  let chat: ListedChat
+
+  var body: some View {
+    if chat.group == nil {
+      Avatar(repository: "", login: chat.name, size: 36)
+    } else {
+      ChatGroupFace(size: 36)
+    }
+  }
+}
+
+/// A chat in the list: its face, name and time, then its last words and how many wait. Those of a search are marked.
+struct ChatListRow<Face: View>: View {
   let name: String
   let preview: String
+  var query: String?
   var time: String?
   var unread = 0
   var bold = true
@@ -169,7 +217,7 @@ private struct ChatListRow<Face: View>: View {
       face
       VStack(alignment: .leading, spacing: 0) {
         HStack(spacing: 8) {
-          Text(name).slateText(.ui.weight(new ? .semibold : .medium)).foregroundStyle(Slate.foreground).lineLimit(1)
+          ChatMarked(text: name, query: query).slateText(.ui.weight(new ? .semibold : .medium)).foregroundStyle(Slate.foreground).lineLimit(1)
           if muted {
             DesignIcon("bell-off", size: 12).foregroundStyle(Slate.mutedForeground)
           }
@@ -179,7 +227,7 @@ private struct ChatListRow<Face: View>: View {
           }
         }
         HStack(spacing: 8) {
-          Text(preview).slateText(.muted).foregroundStyle(new ? Slate.foreground : Slate.mutedForeground).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+          ChatMarked(text: preview, query: query).slateText(.muted).foregroundStyle(new ? Slate.foreground : Slate.mutedForeground).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
           UnreadCount(unread, quiet: muted)
         }
       }

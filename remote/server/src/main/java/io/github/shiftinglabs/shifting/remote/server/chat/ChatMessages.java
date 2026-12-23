@@ -13,7 +13,12 @@
  */
 package io.github.shiftinglabs.shifting.remote.server.chat;
 
+import com.google.common.base.CharMatcher;
+import com.google.common.base.Splitter;
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.Streams;
+import com.google.common.escape.Escaper;
+import com.google.common.escape.Escapers;
 import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame;
 import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame.React;
 import io.github.shiftinglabs.shifting.remote.protocol.GitHubUser;
@@ -26,17 +31,24 @@ import io.github.shiftinglabs.shifting.remote.server.chat.repository.ChatReactio
 import io.github.shiftinglabs.shifting.remote.server.entity.AccountEntity;
 import io.github.shiftinglabs.shifting.remote.server.repository.AccountRepository;
 import org.springframework.data.domain.Limit;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Slice;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Component;
 
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static java.util.Objects.requireNonNull;
@@ -49,6 +61,8 @@ class ChatMessages
     private static final GitHubUser GHOST = new GitHubUser(10137, "ghost");
     /** A thread's summary shows at most this many of the people in it. */
     private static final int SHOWN_IN_THREAD = 3;
+    /** Words typed are looked for as they are, not as SQL's own marks. */
+    private static final Escaper LIKE = Escapers.builder().addEscape('!', "!!").addEscape('%', "!%").addEscape('_', "!_").build();
 
     private final AccountRepository accounts;
     private final ChatMessageRepository messages;
@@ -80,17 +94,70 @@ class ChatMessages
 
     ChatFrame.Messages page(String conversationId, List<ChatMessageEntity> page, boolean gap)
     {
-        return page(conversationId, Optional.empty(), page, gap, false);
+        return new ChatFrame.Messages(UUID.fromString(conversationId), Optional.empty(), heard(page), gap, Optional.empty());
     }
 
-    /** The page before a message that a device asked for, of the conversation or of one of its threads. */
-    ChatFrame.Messages older(String conversationId, Optional<UUID> thread, List<ChatMessageEntity> page)
+    /** The page a device asked for: what comes right before a message, in the conversation or in one of its threads. */
+    ChatFrame.Messages older(String conversationId, String accountId, ChatFrame.Older asked)
     {
-        return page(conversationId, thread, page, false, true);
+        Limit limit = Limit.of(ChatFrame.MAX_PAGE);
+        List<ChatMessageEntity> page = asked.thread()
+                .map(thread -> messages.inThread(conversationId, thread.toString(), asked.before(), limit))
+                .orElseGet(() -> messages.before(conversationId, accountId, asked.before(), limit));
+        return new ChatFrame.Messages(UUID.fromString(conversationId), asked.thread(), heard(page.reversed()), false, Optional.of(asked.before()));
     }
 
-    /** Messages of one conversation, in the order given, with who sent each, who reacted how, whom it reaches, and what its thread holds. */
-    private ChatFrame.Messages page(String conversationId, Optional<UUID> thread, List<ChatMessageEntity> page, boolean gap, boolean older)
+    /** A conversation's pinned messages, but the ones left out for whoever hears it. */
+    ChatFrame.Pins pins(String conversationId, Predicate<ChatMessageEntity> shown)
+    {
+        List<ChatMessageEntity> pinned = messages.pinned(conversationId).stream().filter(shown).collect(toImmutableList());
+        return new ChatFrame.Pins(UUID.fromString(conversationId), Streams.zip(pinned.stream(), heard(pinned).stream(), (message, heard) -> {
+            ChatMessageEntity.Pin pin = message.getPin().orElseThrow();
+            return new ChatFrame.Pins.Pinned(heard, github(pin.byId()).orElse(GHOST), pin.at());
+        }).collect(toImmutableList()));
+    }
+
+    /**
+     * Pins a message, or unpins it. Only one in no thread can be, and at most {@link ChatFrame#MAX_PINS} in a conversation. False when
+     * nothing changed.
+     */
+    boolean pin(ChatMessageEntity message, String accountId, boolean pinned, long now)
+    {
+        if (message.getPin().isPresent() == pinned || message.getThread().isPresent() || pinned && messages.pinned(message.getConversationId()).size() >= ChatFrame.MAX_PINS) {
+            return false;
+        }
+        if (pinned) {
+            message.pin(accountId, now);
+        }
+        else {
+            message.unpin();
+        }
+        return true;
+    }
+
+    /**
+     * The messages in these conversations that hold each of the query's words. ponytail: reads through all of them, about 0.2 s for half a
+     * million, and folds the case of A to Z only; a full-text index once a server outgrows that.
+     */
+    ChatFrame.Searched search(String accountId, ChatFrame.Search search, Collection<String> conversationIds)
+    {
+        List<String> words = Splitter.on(CharMatcher.whitespace()).omitEmptyStrings().splitToList(search.query());
+        Slice<ChatMessageEntity> found = messages.findBy((message, query, builder) -> builder.and(Stream.concat(
+                Stream.of(
+                        message.get("conversationId").in(conversationIds),
+                        builder.isFalse(message.get("deleted")),
+                        builder.isNull(message.get("event")),
+                        builder.or(builder.isFalse(message.get("withheld")), builder.equal(message.get("fromId"), accountId))),
+                words.stream().map(word -> builder.like(builder.lower(message.get("text")), "%" + LIKE.escape(word.toLowerCase(Locale.ROOT)) + "%", '!')))
+                .toArray(jakarta.persistence.criteria.Predicate[]::new)),
+                matches -> matches.slice(PageRequest.of(search.page(), ChatFrame.MAX_HITS, Sort.by(Sort.Direction.DESC, "sentAt", "number"))));
+        return new ChatFrame.Searched(search.query(), search.in(), search.page(), Streams.zip(found.stream(), heard(found.getContent()).stream(), (message, heard) ->
+                new ChatFrame.Searched.Hit(UUID.fromString(message.getConversationId()), heard, message.getThread().flatMap(messages::findById).map(ChatMessageEntity::getNumber)))
+                .collect(toImmutableList()), found.hasNext());
+    }
+
+    /** Messages in the order given, with who sent each, who reacted how, whom it reaches, and what its thread holds. */
+    private List<ChatFrame.Message> heard(List<ChatMessageEntity> page)
     {
         Map<String, Optional<GitHubUser>> known = new HashMap<>();
         Function<String, Optional<GitHubUser>> github = id -> known.computeIfAbsent(id, this::github);
@@ -98,7 +165,7 @@ class ChatMessages
         Map<String, List<ChatReactionEntity>> reacted = reactions.findByMessageIdInOrderByAt(ids).stream().collect(Collectors.groupingBy(ChatReactionEntity::getMessageId));
         Map<String, List<ChatReachEntity>> reached = reaches.findByMessageIdIn(ids).stream().collect(Collectors.groupingBy(ChatReachEntity::getMessageId));
         Map<String, List<ChatMessageRepository.Reply>> replied = messages.replies(ids).stream().collect(Collectors.groupingBy(ChatMessageRepository.Reply::getThread));
-        return new ChatFrame.Messages(UUID.fromString(conversationId), thread, page.stream()
+        return page.stream()
                 .map(message -> new ChatFrame.Message(
                         UUID.fromString(message.getId()), message.getNumber(), message.getChange(), github.apply(message.getFromId()).orElse(GHOST), message.getText(),
                         message.getReplyTo(), message.getThread().map(UUID::fromString), replies(replied.getOrDefault(message.getId(), ImmutableList.of()), github),
@@ -108,7 +175,7 @@ class ChatMessages
                                 .collect(toImmutableList()),
                         message.getPosted(), message.getEvent(), message.getSentAt(), message.getEditedAt(), message.isDeleted(),
                         reactions(reacted.getOrDefault(message.getId(), ImmutableList.of()), github)))
-                .collect(toImmutableList()), gap, older);
+                .collect(toImmutableList());
     }
 
     /** A person's one reaction to a message: set, replaced, or taken back. False when it stood so already. */

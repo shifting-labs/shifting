@@ -20,13 +20,20 @@
 .chat-list__tools { display: flex; gap: var(--space-0-5); margin-left: auto; }
 :is(.chat-list__tools, .chat-head) [aria-pressed="true"] { background: var(--muted); }
 .chat-list__find { display: flex; flex: none; flex-direction: column; align-items: flex-start; gap: var(--space-2); padding: var(--space-0-5) var(--space-3) var(--space-2); }
-.chat-list__find > .sh-input { width: 100%; box-sizing: border-box; }
+/* A search field, in the list and beside a chat; the words it found are marked. */
+.chat-find { position: relative; display: flex; flex: 1; align-items: center; align-self: stretch; min-width: 0; }
+.chat-find > svg { position: absolute; left: var(--space-2-5); color: var(--muted-foreground); pointer-events: none; }
+.chat-find > .sh-input { width: 100%; box-sizing: border-box; padding-inline: var(--space-8); }
+.chat-find > .sh-input::-webkit-search-cancel-button { display: none; }
+.chat-find > button { position: absolute; right: var(--space-1); }
+.chat-page mark { border-radius: 3px; background: color-mix(in oklab, var(--warning) 34%, transparent); color: inherit; }
+::highlight(chat-found) { background-color: color-mix(in oklab, var(--warning) 34%, transparent); }
 .chat-list__scroll { flex: 1; min-height: 0; overflow: auto; padding: var(--space-1) var(--space-2) var(--space-3); }
 .chat-list__label { padding: var(--space-3) var(--space-2-5) var(--space-1); color: var(--muted-foreground); font-size: var(--font-size-sm); font-weight: var(--font-weight-medium); line-height: 16px; }
 .chat-list__none { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); padding: var(--space-2) var(--space-2-5); color: var(--muted-foreground); }
 .chat-requests-row { display: flex; box-sizing: border-box; width: 100%; align-items: center; gap: var(--space-2-5); padding: var(--space-2) var(--space-2-5); border: 0; border-radius: var(--radius-md); background: none; color: inherit; font: inherit; text-align: left; text-decoration: none; cursor: pointer; }
 .chat-requests-row:hover, .chat-requests-row[aria-current="page"] { background: var(--muted); }
-.chat-requests-row:focus-visible, .chat-pick:focus-visible, .chat-request__who:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+:is(.chat-requests-row, .chat-pick, .chat-request__who, .chat-hit, .chat-pin, .chat-quote, .chat-event):focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 
 /* A chat */
 .chat-pane { display: flex; flex: 1; flex-direction: column; min-width: 0; min-height: 0; }
@@ -38,7 +45,25 @@
 .chat-log .markdown-body { padding: 0; font-size: inherit; line-height: inherit; }
 /* The box is as wide as the messages over it. */
 .chat-foot .agt-compose { width: 100%; max-width: none; margin: 0; }
-.chat-quote { display: flex; max-width: min(560px, 100%); flex-direction: column; width: fit-content; box-sizing: border-box; margin-bottom: var(--space-1); padding: var(--space-1) var(--space-2-5); border-radius: var(--radius-md); background: var(--muted); font-size: 13px; line-height: 18px; }
+.chat-quote { display: flex; max-width: min(560px, 100%); flex-direction: column; width: fit-content; box-sizing: border-box; margin-bottom: var(--space-1); padding: var(--space-1) var(--space-2-5); border: 0; border-radius: var(--radius-md); background: var(--muted); color: inherit; font: inherit; font-size: 13px; line-height: 18px; text-align: left; }
+button.chat-quote:enabled { cursor: pointer; }
+button.chat-quote:enabled:hover { background: var(--accent); }
+.chat-event { padding: 0; border: 0; border-radius: var(--radius-sm); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.chat-event:hover { color: var(--foreground); }
+/* What someone did on GitHub to a pull request the chat is about */
+.chat-did.is-success { color: var(--success-text); }
+.chat-did.is-destructive { color: var(--destructive); }
+.chat-did.is-merged { color: var(--merged-text); }
+.slate-sysmsg-text > .md-reference { display: inline-flex; align-items: center; gap: var(--space-1); padding: 0 var(--space-1-5); border-radius: var(--radius-sm); background: var(--muted); line-height: 20px; text-decoration: none; vertical-align: top; }
+.slate-sysmsg-text > .md-reference > svg { margin: 0; }
+/* What's pinned, under the chat's head */
+.chat-pin { display: flex; flex: none; align-items: center; gap: var(--space-2); min-height: 33px; padding: var(--space-1-5) var(--space-5); border: 0; border-bottom: 1px solid var(--border); background: none; color: inherit; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.chat-pin:hover { background: var(--muted); }
+.chat-pin > svg { flex: none; color: var(--muted-foreground); }
+.chat-pin__at { flex: none; margin-left: auto; font-variant-numeric: tabular-nums; }
+/* Floats over the last message while newer ones are further down */
+.chat-latest { position: relative; z-index: 1; display: flex; flex: none; height: 0; justify-content: center; }
+.chat-latest > button { position: absolute; bottom: var(--space-2); background: var(--popover); box-shadow: var(--shadow-md); }
 .chat-quote > .chat-cut, .chat-quote--composer .chat-cut { color: var(--muted-foreground); }
 .chat-quote--composer { width: 100%; max-width: none; flex-direction: row; align-items: center; gap: var(--space-2); margin: 0; }
 .chat-read { display: flex; align-items: center; gap: var(--space-1); color: var(--muted-foreground); font-size: var(--font-size-sm); line-height: 18px; }
@@ -89,6 +114,15 @@ a.chat-note:hover { background: var(--accent); }
 .chat-pane:has(+ .chat-beside) { min-width: 240px; }
 .chat-pane:has(+ .chat-beside) .chat-head { padding-right: max(var(--space-4), calc(var(--ask-bar-room, 0px) - 340px)); }
 .chat-thread .chat-foot { padding-inline: var(--space-4); }
+/* Messages out of their place, as a search found them or as they're pinned */
+.chat-hits { display: flex; flex: 1; flex-direction: column; min-height: 0; overflow: auto; padding: var(--space-2); }
+.chat-hits__none { padding: var(--space-2); color: var(--muted-foreground); }
+.chat-hit { display: flex; flex: none; align-items: flex-start; gap: var(--space-2-5); padding: var(--space-2); border: 0; border-radius: var(--radius-md); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.chat-hit:hover, .chat-hit[aria-current] { background: var(--accent); }
+.chat-hit__head { display: flex; align-items: baseline; gap: var(--space-2); font-weight: var(--font-weight-medium); }
+.chat-hit__head > time { flex: none; margin-left: auto; }
+.chat-hit__words { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; color: var(--muted-foreground); font-size: 13px; line-height: 18px; overflow-wrap: anywhere; }
+.chat-hit__words + .chat-small { margin-top: var(--space-1); }
 .chat-beside .chat-title { display: flex; align-items: center; gap: var(--space-2); min-height: 32px; padding: 0 var(--space-2); }
 .chat-beside .chat-title > h2 { flex: 1; padding: 0; font-size: 13px; font-weight: var(--font-weight-semibold); line-height: 20px; }
 .chat-member { display: flex; align-items: center; gap: var(--space-2); min-width: 0; min-height: 36px; padding: 0 var(--space-1) 0 var(--space-2); }

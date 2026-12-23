@@ -29,16 +29,20 @@ import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame.Find;
 import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame.Found;
 import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame.FromServer;
 import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame.Hide;
+import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame.Message.Event;
 import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame.Mute;
 import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame.OfGroups;
 import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame.Older;
 import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame.Person;
+import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame.Pin;
+import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame.PinChat;
 import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame.Posted;
 import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame.Privacy;
 import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame.React;
 import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame.Read;
 import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame.Repositories;
 import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame.Request;
+import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame.Search;
 import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame.Send;
 import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame.Settings;
 import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame.Unblock;
@@ -61,7 +65,6 @@ import io.github.shiftinglabs.shifting.remote.server.chat.repository.ChatReactio
 import io.github.shiftinglabs.shifting.remote.server.chat.repository.ChatRequestRepository;
 import io.github.shiftinglabs.shifting.remote.server.entity.AccountEntity;
 import io.github.shiftinglabs.shifting.remote.server.repository.AccountRepository;
-import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -307,6 +310,11 @@ public class Chats
                 seat.mine().mute(mute.muted());
                 tellViews(seat, out);
             });
+            case PinChat pin -> seat(pin.conversation().toString(), accountId).ifPresent(seat -> {
+                seat.mine().pin(pin.pinned());
+                tellViews(seat, out);
+            });
+            case Pin pin -> pin(accountId, pin, now, out);
             case Accept accept -> seat(accept.conversation().toString(), accountId).filter(seat -> status(seat) == Status.REQUEST).ifPresent(seat -> {
                 seat.mine().accept();
                 tellViews(seat, out);
@@ -317,10 +325,9 @@ public class Chats
                 out.tells.add(new Tell(accountId, view(seat)));
             });
             case CatchUp catchUp -> catchUp(accountId, catchUp, now, out);
-            case Older older -> seat(older.conversation().toString(), accountId).filter(seat -> status(seat) != Status.HIDDEN).ifPresent(seat -> {
-                String id = seat.conversation().getId();
-                out.answers.add(talk.older(id, Optional.empty(), messages.before(id, accountId, older.before(), Limit.of(ChatFrame.MAX_PAGE)).reversed()));
-            });
+            case Older older -> seat(older.conversation().toString(), accountId).filter(seat -> status(seat) != Status.HIDDEN)
+                    .ifPresent(seat -> out.answers.add(talk.older(seat.conversation().getId(), accountId, older)));
+            case Search search -> out.answers.add(talk.search(accountId, search, searchable(accountId, search.in())));
             case OfGroups asked -> groups.handle(accountId, asked, now, out);
             // Only a group's message has a thread, which talk() took.
             case Posted ignored -> {}
@@ -438,10 +445,11 @@ public class Chats
         String conversationId = seat.conversation().getId();
         String otherId = seat.theirs().getAccountId();
         seat.mine().accept();
+        List<Seat> back = Stream.of(seat, seat.flipped()).filter(side -> !side.mine().isListed()).collect(toImmutableList());
         seat.mine().list(true);
         boolean open = friends.existsById(ChatFriendEntity.id(accountId, otherId)) || seat.theirs().isAccepted();
         boolean withheld = blocks.existsById(ChatBlockEntity.id(otherId, accountId)) ||
-                !open && (messages.existsByConversationIdAndFromIdAndWithheldFalse(conversationId, accountId) || !mayMessage(otherId, accountId));
+                !open && (messages.existsByConversationIdAndFromIdAndWithheldFalseAndEventNull(conversationId, accountId) || !mayMessage(otherId, accountId));
         Optional<UUID> replyTo = send.replyTo().filter(id -> messages.findById(id.toString())
                 .filter(message -> message.getConversationId().equals(conversationId) && (!message.isWithheld() || message.getFromId().equals(accountId)))
                 .isPresent());
@@ -455,6 +463,7 @@ public class Chats
             tellViews(seat, out);
         }
         tellMessage(seat, message, out);
+        back.stream().filter(side -> side.mine().isListed()).forEach(side -> tellPins(side, out));
         ChatPersonEntity them = person(otherId);
         if (!withheld && open && !seat.theirs().isMuted() && them.notifications().direct()) {
             out.alerts.add(new Alert(otherId, UUID.fromString(conversationId), send.id(), login(accountId), Optional.empty(),
@@ -504,16 +513,71 @@ public class Chats
     private void react(String accountId, React react, long now, Out out)
     {
         messages.findById(react.id().toString())
-                .filter(message -> !message.isDeleted() && (!message.isWithheld() || message.getFromId().equals(accountId)))
+                .filter(message -> !message.isDeleted() && message.getEvent().isEmpty() && (!message.isWithheld() || message.getFromId().equals(accountId)))
                 .filter(message -> seat(message.getConversationId(), accountId).filter(seat -> status(seat) == Status.OPEN).isPresent())
                 .filter(message -> talk.react(accountId, message, react, now))
                 .ifPresent(message -> change(message, () -> {}, out));
     }
 
+    /**
+     * Pins a message for both, or unpins it, in a conversation open to them; a line there says who pinned it. Someone who blocked them
+     * hears neither.
+     */
+    private void pin(String accountId, Pin pin, long now, Out out)
+    {
+        messages.findById(pin.id().toString())
+                .filter(message -> !message.isDeleted() && message.getEvent().isEmpty() && (!message.isWithheld() || message.getFromId().equals(accountId)))
+                .ifPresent(message -> seat(message.getConversationId(), accountId)
+                        .filter(seat -> status(seat) == Status.OPEN && !blocks.existsById(ChatBlockEntity.id(accountId, seat.theirs().getAccountId())))
+                        .filter(seat -> talk.pin(message, accountId, pin.pinned(), now))
+                        .ifPresent(seat -> {
+                            if (pin.pinned()) {
+                                boolean withheld = message.isWithheld() || blocks.existsById(ChatBlockEntity.id(seat.theirs().getAccountId(), accountId));
+                                ChatConversationEntity conversation = seat.conversation();
+                                tellMessage(seat, messages.save(ChatMessageEntity.event(conversation.getId(), conversation.nextNumber(), conversation.nextChange(), accountId,
+                                        Event.PINNED, "", Optional.of(pin.id()), now, withheld)), out);
+                            }
+                            tellPins(seat, out);
+                            tellPins(seat.flipped(), out);
+                        }));
+    }
+
+    private void tellPins(Seat side, Out out)
+    {
+        if (status(side) != Status.HIDDEN) {
+            out.tells.add(new Tell(side.mine().getAccountId(), pins(side)));
+        }
+    }
+
+    /** The pinned messages one side sees: not the other's withheld ones, nor what someone they blocked pinned. */
+    private ChatFrame.Pins pins(Seat side)
+    {
+        String accountId = side.mine().getAccountId();
+        boolean blocked = blocks.existsById(ChatBlockEntity.id(accountId, side.theirs().getAccountId()));
+        return talk.pins(side.conversation().getId(), message -> (!message.isWithheld() || message.getFromId().equals(accountId)) &&
+                (!blocked || message.getPin().orElseThrow().byId().equals(accountId)));
+    }
+
+    /** The conversations on a person's list, group topics too, to look through: all of them, one, or a whole group's. */
+    private Set<String> searchable(String accountId, Optional<UUID> in)
+    {
+        Set<String> listed = members.findByAccountId(accountId).stream()
+                .filter(ChatMemberEntity::isListed)
+                // A request from someone they blocked is on their list still, but hidden.
+                .filter(member -> member.isAccepted() || seat(member.getConversationId(), accountId).filter(seat -> status(seat) != Status.HIDDEN).isPresent())
+                .map(ChatMemberEntity::getConversationId)
+                .collect(toImmutableSet());
+        return in.map(UUID::toString)
+                .<Set<String>>map(id -> Stream.concat(Stream.of(id), conversations.findByGroupIdOrderByStartedAtAscIdAsc(id).stream().map(ChatConversationEntity::getId))
+                        .filter(listed::contains)
+                        .collect(toImmutableSet()))
+                .orElse(listed);
+    }
+
     /** A message its sender may still change. */
     private Optional<ChatMessageEntity> own(String accountId, UUID id)
     {
-        return messages.findById(id.toString()).filter(message -> message.getFromId().equals(accountId) && !message.isDeleted());
+        return messages.findById(id.toString()).filter(message -> message.getFromId().equals(accountId) && message.getEvent().isEmpty() && !message.isDeleted());
     }
 
     /** One change to a message: it takes the conversation's next change, and whoever sees it hears it as it stands. */
@@ -568,6 +632,7 @@ public class Chats
             }
             out.answers.add(view(found.get()));
             talk.since(member.getConversationId(), accountId, Optional.ofNullable(seen.get(member.getConversationId()))).ifPresent(out.answers::add);
+            out.answers.add(pins(found.get()));
         }
         groups.catchUp(accountId, seen, now, out);
         out.answers.add(new ChatFrame.CaughtUp());
@@ -605,7 +670,8 @@ public class Chats
                 Optional.empty(),
                 (int) messages.unread(seat.conversation().getId(), seat.mine().getAccountId(), seat.mine().getRead()),
                 0,
-                seat.mine().isMuted());
+                seat.mine().isMuted(),
+                seat.mine().isPinned());
     }
 
     /** One person's side of a direct conversation they're in. */

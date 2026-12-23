@@ -48,8 +48,8 @@ const MESSAGES = [
   say(4, DANA, 26, 'On it. This write-up on retry budgets is a good read first: https://example.com/posts/retry-budgets'),
   say(5, KIM, 3, `Can you look at ${REPO}/pull/491 when you get a chance? It’s the docs for private/secret#7.`),
 ];
-const STATE: ChatState = { ...NO_CHAT, link: 'connected', conversations: { talk: { id: 'talk', status: 'open', members: [{ github: DANA, read: 5 }, { github: KIM, read: 5 }], unread: 0, mentions: 0, muted: false,
-  messages: MESSAGES, whole: true, loading: false, threads: {}, latest: 5, change: 0, heard: 0, listed: true } },
+const STATE: ChatState = { ...NO_CHAT, link: 'connected', conversations: { talk: { id: 'talk', status: 'open', members: [{ github: DANA, read: 5 }, { github: KIM, read: 5 }], unread: 0, mentions: 0, muted: false, pinned: false, pins: [],
+  messages: MESSAGES, whole: true, loading: false, past: null, threads: {}, latest: 5, change: 0, heard: 0, listed: true } },
 people: { privacy: { messages: 'shared', requests: 'anyone', findable: true, receipts: true }, notifications: { direct: true, mentions: true, groups: false, showText: false }, friends: [{ github: KIM, shared: 3 }, { github: LEE, shared: 1 }],
   incoming: [], outgoing: [], blocked: [] } };
 const ITEMS: Record<string, ComposerItemDto[]> = {

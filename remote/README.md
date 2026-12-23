@@ -92,7 +92,7 @@ account.
 | --- | --- | --- | --- |
 | Nothing | your Mac | calls to GitHub and your model providers, and your private iCloud | you, and those services |
 | Messages through a server | your Mac | sealed messages, with device IDs, times and sizes, and which ones are status or notifications; when the Mac goes to sleep; your email, your GitHub username as an admin named it, and the Mac's name; your iPhone's push token, and a token for each Live Activity it shows, with that activity's phase, step count and start time | the server can't read messages; it sees who talks to whom, keeps a message, sealed, on its disk for up to a day until its device takes it, and keeps the push token a week after your iPhone last connects, and a Live Activity's token until it ends, 12 hours at most |
-| Chat with people on the server | your Mac | your chat messages, reactions and read marks; your friends, requests and the people you block; your groups and their topics; the names of the GitHub repositories you follow in Shifting, from which it counts how many you share with someone | whoever runs the server, which keeps them, not sealed; the people you write to, and everyone in a group, also who joins later; others on the server see your GitHub username and how many repositories you share, unless you turn that off |
+| Chat with people on the server | your Mac | your chat messages, reactions and read marks; the chats and messages you pin; the words you search messages for, which it doesn't keep; your friends, requests and the people you block; your groups and their topics; the names of the GitHub repositories you follow in Shifting, from which it counts how many you share with someone | whoever runs the server, which keeps them, not sealed; the people you write to, and everyone in a group, also who joins later; others on the server see your GitHub username and how many repositories you share, unless you turn that off |
 | Tasks on a server | the server, for the repositories you pick | those repositories' code; the tasks' prompts, steps and results; agent sign-ins; a GitHub token | whoever runs the server |
 | Work on your Cloud host | the server, for everything | everything the app works on; the computer keeps only its keys and settings | whoever runs the server |
 
@@ -164,7 +164,8 @@ Let's Encrypt and renews by itself.
 In Shifting for Mac, open **Chats** and choose **Turn on chat**. Each person
 does that on each of their Macs. **Add a friend** finds someone on the same
 server by their GitHub username; they accept, or write back. **New group** makes
-a group, and its link lets others on the server join it. **Settings → Chat**
+a group, and its link lets others on the server join it. Everyone in a chat sees
+the messages pinned in it; the chats you pin are only yours. **Settings → Chat**
 says who may write to you, what notifies you, and turns chat off.
 
 ### Turn on the Cloud host

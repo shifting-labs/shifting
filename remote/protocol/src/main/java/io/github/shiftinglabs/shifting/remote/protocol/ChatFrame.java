@@ -53,6 +53,11 @@ import static java.util.Objects.requireNonNull;
         @JsonSubTypes.Type(value = ChatFrame.React.class, name = "react"),
         @JsonSubTypes.Type(value = ChatFrame.Read.class, name = "read"),
         @JsonSubTypes.Type(value = ChatFrame.Mute.class, name = "mute"),
+        @JsonSubTypes.Type(value = ChatFrame.PinChat.class, name = "pinChat"),
+        @JsonSubTypes.Type(value = ChatFrame.Pin.class, name = "pin"),
+        @JsonSubTypes.Type(value = ChatFrame.Pins.class, name = "pins"),
+        @JsonSubTypes.Type(value = ChatFrame.Search.class, name = "search"),
+        @JsonSubTypes.Type(value = ChatFrame.Searched.class, name = "searched"),
         @JsonSubTypes.Type(value = ChatFrame.Accept.class, name = "accept"),
         @JsonSubTypes.Type(value = ChatFrame.Hide.class, name = "hide"),
         @JsonSubTypes.Type(value = ChatFrame.CatchUp.class, name = "catchUp"),
@@ -86,6 +91,11 @@ public sealed interface ChatFrame
     int MAX_LISTED = 2000;
     /** Messages in one {@link Messages}: a conversation's newest, or an older page. */
     int MAX_PAGE = 50;
+    /** Pinned messages in one conversation. */
+    int MAX_PINS = 50;
+    int MAX_SEARCH = 100;
+    /** Messages in one {@link Searched}. */
+    int MAX_HITS = 30;
     Pattern REPOSITORY = Pattern.compile("[a-z0-9_.-]{1,100}/[a-z0-9_.-]{1,100}");
     /** The start of a GitHub username. */
     Pattern QUERY = Pattern.compile("[A-Za-z0-9-]{1,39}");
@@ -382,6 +392,93 @@ public sealed interface ChatFrame
         }
     }
 
+    /** Device to server: keep a direct conversation, or a group, at the top of its person's own list, or no more. */
+    record PinChat(UUID conversation, boolean pinned)
+            implements ChatFrame
+    {
+        public PinChat
+        {
+            requireNonNull(conversation, "conversation is null");
+        }
+    }
+
+    /** Device to server: pin a message for everyone in its conversation, or unpin it, whoever pinned it. One in a thread can't be. */
+    record Pin(UUID id, boolean pinned)
+            implements ChatFrame
+    {
+        public Pin
+        {
+            requireNonNull(id, "id is null");
+        }
+    }
+
+    /**
+     * Server to a person's devices: all of a conversation's pinned messages, the last pinned first, whenever one is pinned or unpinned,
+     * and as a device catches up. One edited or deleted since comes in {@link Messages} only; a deleted one is pinned no more.
+     */
+    record Pins(UUID conversation, List<Pinned> pins)
+            implements FromServer
+    {
+        public Pins
+        {
+            requireNonNull(conversation, "conversation is null");
+            pins = ImmutableList.copyOf(pins);
+            checkArgument(pins.size() <= MAX_PINS, "Too many pinned messages");
+        }
+
+        /** A pinned message, and who pinned it when. */
+        public record Pinned(Message message, GitHubUser by, long at)
+        {
+            public Pinned
+            {
+                requireNonNull(message, "message is null");
+                requireNonNull(by, "by is null");
+            }
+        }
+    }
+
+    /**
+     * Device to server: the messages that hold every word of the query, letter case aside, in every conversation on its person's list, or
+     * {@code in} one of them or in all of a group's topics. The first page is 0.
+     */
+    @JsonInclude(JsonInclude.Include.NON_ABSENT)
+    record Search(String query, Optional<UUID> in, int page)
+            implements ChatFrame
+    {
+        public Search
+        {
+            checkText(query, MAX_SEARCH);
+            requireNonNull(in, "in is null");
+            checkArgument(page >= 0 && page <= MAX_LISTED, "Invalid page");
+        }
+    }
+
+    /** Server to the device that searched: a page of what it found, the newest first, and whether there are more. */
+    @JsonInclude(JsonInclude.Include.NON_ABSENT)
+    record Searched(String query, Optional<UUID> in, int page, List<Hit> hits, boolean more)
+            implements FromServer
+    {
+        public Searched
+        {
+            checkText(query, MAX_SEARCH);
+            requireNonNull(in, "in is null");
+            hits = ImmutableList.copyOf(hits);
+            checkArgument(hits.size() <= MAX_HITS, "Too many messages found");
+        }
+
+        /** A message, where it is, and for one in a thread the number of the message it's {@code under}. */
+        @JsonInclude(JsonInclude.Include.NON_ABSENT)
+        public record Hit(UUID conversation, Message message, Optional<Long> under)
+        {
+            public Hit
+            {
+                requireNonNull(conversation, "conversation is null");
+                requireNonNull(message, "message is null");
+                requireNonNull(under, "under is null");
+            }
+        }
+    }
+
     /** Device to server: accept a message request, so both may write. */
     record Accept(UUID conversation)
             implements ChatFrame
@@ -441,10 +538,11 @@ public sealed interface ChatFrame
     /**
      * Server to a person's devices: a conversation as it stands for them, whenever that changes. Read marks show for them, and for
      * the other of a direct one who shows read receipts. A group's {@code topic} names only them as a member; {@link Group} names
-     * everyone. {@code mentions} are the unread messages that reach them, which {@code unread} counts too.
+     * everyone. {@code mentions} are the unread messages that reach them, which {@code unread} counts too. A topic is muted and pinned as
+     * its group is.
      */
     @JsonInclude(JsonInclude.Include.NON_ABSENT)
-    record Conversation(UUID id, Status status, List<Member> members, Optional<Topic> topic, int unread, int mentions, boolean muted)
+    record Conversation(UUID id, Status status, List<Member> members, Optional<Topic> topic, int unread, int mentions, boolean muted, boolean pinned)
             implements FromServer
     {
         public Conversation
@@ -488,12 +586,12 @@ public sealed interface ChatFrame
 
     /**
      * Server to a person's devices: messages of one conversation, oldest first: one as it's sent or changed, what changed since a
-     * catch-up, or with {@code older} the page the device asked for. A device keeps each message's latest change. With {@code gap},
+     * catch-up, or with {@code before} the page the device asked for. A device keeps each message's latest change. With {@code gap},
      * messages just before these may be missing, so the device drops what it holds older than the first. Messages in threads come as
      * they're sent or changed; the rest of a {@code thread} comes when a device asks for it.
      */
     @JsonInclude(JsonInclude.Include.NON_ABSENT)
-    record Messages(UUID conversation, Optional<UUID> thread, List<Message> messages, boolean gap, boolean older)
+    record Messages(UUID conversation, Optional<UUID> thread, List<Message> messages, boolean gap, Optional<Long> before)
             implements FromServer
     {
         public Messages
@@ -502,6 +600,7 @@ public sealed interface ChatFrame
             requireNonNull(thread, "thread is null");
             messages = ImmutableList.copyOf(messages);
             checkArgument(messages.size() <= MAX_PAGE, "Too many messages");
+            requireNonNull(before, "before is null");
         }
     }
 
@@ -546,14 +645,18 @@ public sealed interface ChatFrame
             }
         }
 
-        /** What {@code from} did to the group: joined by a link of the person in {@code text}, added or removed them, left, or renamed it so. */
+        /**
+         * What {@code from} did: joined the group by a link of the person in {@code text}, added or removed them, left, renamed it so, or
+         * pinned the message in {@code replyTo}.
+         */
         public enum Event
         {
             @JsonProperty("joined") JOINED,
             @JsonProperty("added") ADDED,
             @JsonProperty("left") LEFT,
             @JsonProperty("removed") REMOVED,
-            @JsonProperty("renamed") RENAMED
+            @JsonProperty("renamed") RENAMED,
+            @JsonProperty("pinned") PINNED
         }
 
         public record Reaction(String emoji, List<GitHubUser> people)
@@ -735,7 +838,7 @@ public sealed interface ChatFrame
      * link. Its topics are {@link Conversation}s.
      */
     @JsonInclude(JsonInclude.Include.NON_ABSENT)
-    record Group(UUID id, String name, UUID general, List<Member> people, boolean muted, Optional<Link> link)
+    record Group(UUID id, String name, UUID general, List<Member> people, boolean muted, boolean pinned, Optional<Link> link)
             implements FromServer
     {
         public Group

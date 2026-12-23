@@ -35,6 +35,8 @@ final class Chats {
   let github = ChatGitHub()
   /// What a tapped notification or link opens; the shell takes it and clears it.
   var opening: ChatsRoute?
+  /// A message to go to: the chat it's in takes it, once it's on screen.
+  var jump: ChatJump?
   /// The chat on screen, which needs no banner.
   @ObservationIgnored var shown: UUID?
   /// Says why something didn't go.
@@ -237,13 +239,20 @@ final class Chats {
     }
   }
 
-  /// The page before the first message held; with a thread, the page before its first, which for one just opened is its newest.
-  func loadOlder(_ conversation: ChatConversation, thread: UUID? = nil) {
+  /// The page of messages before a number, in a thread or not.
+  func load(_ conversation: ChatConversation, thread: UUID? = nil, before: Int = ChatLimits.newest) {
     guard !isSample, state.link == .connected else { return }
-    let held = thread.map { conversation.threads[$0] ?? ChatThread() } ?? conversation.log
-    guard !held.loading, !held.whole else { return }
-    if server.send(chat: ChatAction.older(conversation.id, thread: thread, before: held.messages.first?.number ?? ChatLimits.newest).line) {
+    if server.send(chat: ChatAction.older(conversation.id, thread: thread, before: before).line) {
       state.load(conversation.id, thread: thread)
+    }
+  }
+
+  /// Asks for the messages with these words; `state` has them once they come.
+  func search(_ query: String, within: UUID?, page: Int = 0) {
+    if isSample {
+      state.apply(.searched(ChatSample.search(query, within: within, in: state)))
+    } else {
+      act(.search(query, within: within, page: page))
     }
   }
 
@@ -273,14 +282,14 @@ final class Chats {
   /// muted or not, or any other outside its threads when they asked for every message. What waited before this iPhone first caught up
   /// only counts as unread.
   static func wanted(_ before: ChatState, _ state: ChatState, _ page: ChatPage) -> ChatMessage? {
-    guard state.caughtUp, before.caughtUp, !page.older, let conversation = state.conversations[page.conversation], conversation.standing.status == .open,
+    guard state.caughtUp, before.caughtUp, page.before == nil, let conversation = state.conversations[page.conversation], conversation.standing.status == .open,
           let notifications = state.people?.notifications, let me = conversation.standing.members.first else { return nil }
     let muted = conversation.standing.muted
     let seen = max(before.conversations[page.conversation]?.latest ?? 0, me.read ?? 0)
     return page.messages.last { message in
-      message.number > seen && !message.deleted && message.from.id != me.github.id
+      message.number > seen && !message.deleted && message.from.id != me.github.id && message.event == nil
         && (conversation.topic == nil ? notifications.direct && !muted
-          : message.reaches.contains(me.github.id) ? notifications.mentions : notifications.groups && !muted && message.thread == nil && message.event == nil)
+          : message.reaches.contains(me.github.id) ? notifications.mentions : notifications.groups && !muted && message.thread == nil)
     }
   }
 
@@ -330,4 +339,8 @@ enum ChatsRoute: Hashable {
   case add
   case group(UUID)
   case join(code: String)
+  /// The messages in a direct chat, or in all of a group's topics.
+  case search(UUID)
+  /// What's pinned in a direct chat or a topic.
+  case pins(UUID)
 }

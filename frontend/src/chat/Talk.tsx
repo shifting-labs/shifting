@@ -11,9 +11,9 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Check, Copy, Ellipsis, MessagesSquare, Pencil, Reply, SmilePlus, Trash2, UserMinus, UserPlus, X } from 'lucide-react';
-import { MOST_TEXT, NEWEST, type ChatAction, type ChatConversation, type ChatMessage, type RemoteGitHubUser } from '@shifting/remote/contracts';
+import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { ArrowDown, Check, Copy, Ellipsis, MessagesSquare, Pencil, Pin, PinOff, Reply, SmilePlus, Trash2, UserMinus, UserPlus, X } from 'lucide-react';
+import { CHAT_PAGE, MOST_PINS, MOST_TEXT, NEWEST, type ChatAction, type ChatConversation, type ChatMessage, type ChatPin, type RemoteGitHubUser } from '@shifting/remote/contracts';
 import { clock, plural } from '@shifting/ui/displayText';
 import { Button, Message, MessageAction, MessageActions, MessageDivider, MessageList, Reaction, Reactions, SystemMessage, ThreadSummary } from '@shifting/ui/slate';
 import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
@@ -27,14 +27,22 @@ import UserAvatar from '../UserAvatar';
 import { RowMenu, useAnchoredPopover, type OpenRowMenu, type RowMenuItem } from '../WorkRowMenu';
 import { useChat, useChatAct } from './chatStore';
 import { GitHubReplyLine } from './githubReplies';
+import { arrived, jumpToMessage, useJump } from './jump';
 import LinkCards from './LinkCards';
-import { cleaned, eventText, listTime, logRows, type LogRow } from './model';
+import { cleaned, eventText, listTime, logRows, wordsOf, type LogRow } from './model';
+import { usePreviews, useReads } from './previews';
+import { mentions, ReviewRow, reviewLines } from './reviewLines';
+import { markIn } from './search';
 import { useItemPicker } from './useItemPicker';
+import { useNear } from './useNear';
 
 /** Words not sent yet, by who or what they're for, kept on this Mac. */
 const drafts = keptMap('shifting.chat-drafts', 50, (value): value is string => typeof value === 'string');
 /** This near the newest message counts as reading it. */
 const NEAR = 80;
+/** What was approved or merged is kept up to date for this many of the pull requests last brought up; their cards on screen see to the others. */
+const FOLLOWED = 3;
+const NO_MESSAGES: ChatMessage[] = [];
 
 export type Asked = { title: string; body: string; confirm: string; action: ChatAction };
 
@@ -79,8 +87,16 @@ export function Talk({ name, conversation, githubID, under, empty, instead, peop
   const log = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
 
+  // Around a message jumped to that's further back than the newest ones held: those instead, until they meet or you go back down.
+  const [back, setBack] = useState(false);
+  const [away, setAway] = useState(false);
+  const [shown, setShown] = useState<{ id: string; query?: string } | null>(null);
+  const jump = useJump();
+
   const thread = under === undefined ? undefined : conversation?.threads[under.id];
-  const held = under === undefined ? conversation : thread;
+  const past = back && under === undefined ? conversation?.past ?? null : null;
+  const held = under === undefined ? past ?? conversation : thread;
+  const loading = (under === undefined ? conversation : thread)?.loading === true;
   const me = conversation?.members[0];
   const unread = under === undefined ? conversation?.unread ?? 0 : 0;
   // A topic is read to its last message, in a thread or not: the message it's under says when a thread has a new reply.
@@ -90,9 +106,9 @@ export function Talk({ name, conversation, githubID, under, empty, instead, peop
   // Seen once it's on screen in front of you; a request stays unread, so its sender isn't told until you accept.
   const conversationID = conversation?.status === 'request' ? undefined : conversation?.id;
   const markRead = useCallback(() => {
-    if (conversationID === undefined || newest === undefined || unread === 0 || !document.hasFocus() || Math.abs(log.current?.scrollTop ?? 0) > NEAR) return;
+    if (conversationID === undefined || newest === undefined || unread === 0 || past !== null || !document.hasFocus() || Math.abs(log.current?.scrollTop ?? 0) > NEAR) return;
     void window.bridge.chat({ kind: 'read', conversation: conversationID, number: newest }).catch(() => undefined);
-  }, [conversationID, newest, unread]);
+  }, [conversationID, newest, unread, past]);
   useEffect(() => {
     markRead();
     window.addEventListener('focus', markRead);
@@ -108,21 +124,61 @@ export function Talk({ name, conversation, githubID, under, empty, instead, peop
     if (missingIn !== undefined && missingID !== undefined) void window.bridge.chat({ kind: 'older', conversation: missingIn, thread: missingID, before: NEWEST }).catch(() => undefined);
   }, [missingIn, missingID]);
 
-  // Older messages load as the start of what's held comes near.
+  // Older messages load as the start of what's held comes near, and the ones after a stretch further back as its end does.
   const start = useRef<HTMLDivElement>(null);
+  const finish = useRef<HTMLDivElement>(null);
   const first = held?.messages[0]?.number;
-  const older = ready && held !== undefined && !held.whole && !held.loading && first !== undefined && first > 1 ? { id: conversation.id, before: first } : null;
-  const olderID = older?.id;
-  const before = older?.before;
+  const older = ready && held !== undefined && !held.whole && !loading && first !== undefined && first > 1 ? first : null;
+  const newer = ready && past !== null && !loading ? past.end + CHAT_PAGE : null;
   const underID = under?.id;
-  useEffect(() => {
-    if (start.current === null || olderID === undefined || before === undefined) return;
-    const watch = new IntersectionObserver(entries => {
-      if (entries.some(entry => entry.isIntersecting)) void window.bridge.chat({ kind: 'older', conversation: olderID, thread: underID, before }).catch(() => undefined);
-    }, { root: log.current, rootMargin: '400px 0px 0px 0px' });
-    watch.observe(start.current);
-    return () => watch.disconnect();
-  }, [olderID, underID, before]);
+  const load = useCallback((before: number) => {
+    if (conversationID !== undefined) void window.bridge.chat({ kind: 'older', conversation: conversationID, thread: underID, before }).catch(() => undefined);
+  }, [conversationID, underID]);
+  useNear(start, log, older === null ? null : `${conversationID} ${older}`, () => { if (older !== null) load(older); });
+  useNear(finish, log, newer === null ? null : `${conversationID} ${newer}`, () => { if (newer !== null) load(newer); });
+
+  // At the very end the browser stays there as newer ones come in under it, which would run through all of them: here the place stays.
+  const lowest = useRef<string | undefined>(undefined);
+  const bottom = past?.messages.at(-1)?.id;
+  useLayoutEffect(() => {
+    const before = lowest.current;
+    lowest.current = bottom;
+    const view = log.current;
+    const row = before === undefined || before === bottom ? null : view?.querySelector(`[id="${before}"]`);
+    if (view !== null && row != null && Math.abs(view.scrollTop) <= 1) view.scrollTop = row.getBoundingClientRect().bottom - view.getBoundingClientRect().bottom;
+  }, [bottom]);
+
+  // A message to go to: here, or in a thread, which opens beside the message it's under. One further back is asked for with those around it.
+  const target = jump === null || jump.conversation !== conversation?.id ? null : under !== undefined ? jump.thread?.id === under.id ? jump : null
+    : jump.thread === undefined ? jump : jump.thread.id === openThread ? null : jump.thread;
+  const targetID = target?.id;
+  const has = (messages: ChatMessage[] | undefined) => messages?.some(message => message.id === targetID) === true;
+  const place = target === null ? null : under?.id === targetID || has(under === undefined ? conversation?.messages : thread?.messages) ? 'here' : under === undefined && has(conversation?.past?.messages) ? 'back' : null;
+  const wanted = !ready || target === null || place !== null ? null : under === undefined ? target.number + CHAT_PAGE / 2 + 1 : older;
+  useEffect(() => { if (wanted !== null) load(wanted); }, [jump, wanted, load]);
+  const opens = useRef(onThread);
+  opens.current = onThread;
+  useLayoutEffect(() => {
+    if (jump === null || targetID === undefined || place === null) return;
+    const inThread = underID === undefined && jump.thread !== undefined;
+    setBack(place === 'back');
+    setShown({ id: targetID, query: inThread ? undefined : jump.query });
+    if (inThread) opens.current?.(targetID);
+    else arrived(jump);
+  }, [jump, targetID, place, underID]);
+  useLayoutEffect(() => {
+    const row = shown === null ? null : log.current?.querySelector(`[id="${shown.id}"]`);
+    if (row == null) return;
+    row.scrollIntoView({ block: 'center' });
+    row.animate([{ backgroundColor: 'var(--muted)' }, { backgroundColor: 'var(--muted)', offset: 0.8 }, {}], 4000);
+    return shown?.query === undefined ? undefined : markIn(row, shown.query);
+  }, [shown]);
+
+  const toLatest = () => {
+    log.current?.scrollTo({ top: 0, behavior: past === null && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'instant' });
+    setBack(false);
+    setShown(null);
+  };
 
   useEffect(() => { input.current?.focus(); }, []);
 
@@ -139,11 +195,16 @@ export function Talk({ name, conversation, githubID, under, empty, instead, peop
   const named = useMemo(() => people === undefined ? null : { names: new Set(people.map(each => each.login.toLowerCase())), you: you.login.toLowerCase() }, [people, you.login]);
   const outbox = state.outbox.filter(waiting => (waiting.githubID !== undefined && waiting.githubID === githubID || waiting.conversation === conversation?.id && waiting.conversation !== undefined)
     && waiting.thread === under?.id);
-  const rows = logRows([...under === undefined ? [] : [under], ...held?.messages ?? []], outbox, you, readTo, now);
-  const byID = new Map(rows.map(row => [row.message.id, row.message]));
+  const messages = held?.messages ?? NO_MESSAGES;
+  const topic = conversation?.topic?.name;
+  const mentioned = useMemo(() => mentions(underID === undefined ? messages : NO_MESSAGES, topic), [messages, topic, underID]);
+  useReads([...mentioned.values()].slice(-FOLLOWED).map(each => each.reference), log);
+  const lines = reviewLines(mentioned, usePreviews(), past?.messages.at(-1)?.sentAt);
+  const rows = logRows(under === undefined ? messages : [under, ...messages], past === null ? outbox : [], you, readTo, now, lines);
+  const byID = new Map<string, LogRow['message']>([...(conversation?.pins ?? []).map(pin => pin.message), ...rows.map(row => row.message)].map(message => [message.id, message]));
   const direct = conversation?.topic === undefined ? conversation : undefined;
   const theirRead = direct?.members[1]?.read ?? 0;
-  const lastMine = direct?.messages.findLast(message => message.from.id === you.id);
+  const lastMine = direct?.messages.findLast(message => message.from.id === you.id && message.event === undefined);
 
   const text = cleaned(typed);
   const over = text.length - MOST_TEXT;
@@ -159,11 +220,15 @@ export function Talk({ name, conversation, githubID, under, empty, instead, peop
     keep('');
     setReplyTo(null);
     // Your own words are where you look next.
-    if (log.current !== null) log.current.scrollTop = 0;
+    toLatest();
   };
 
   const messageMenu = (message: ChatMessage, anchor: HTMLElement) => setMenu({ label: 'Message', anchor, items: [
     { label: 'Copy text', icon: <Copy aria-hidden="true" />, run: () => void navigator.clipboard.writeText(message.text) },
+    ...(conversation?.status !== 'open' || instead !== undefined || message.thread !== undefined ? [] : [conversation.pins.some(pin => pin.message.id === message.id)
+      ? { label: 'Unpin message', icon: <PinOff aria-hidden="true" />, run: () => void act({ kind: 'pin', id: message.id, pinned: false }) }
+      : { label: 'Pin message', icon: <Pin aria-hidden="true" />, run: () => void act({ kind: 'pin', id: message.id, pinned: true }),
+        disabled: conversation.pins.length < MOST_PINS ? undefined : `${MOST_PINS} messages are pinned here already. Unpin one first.` }] satisfies RowMenuItem[]),
     ...(message.from.id === you.id ? [
       { label: 'Edit', icon: <Pencil aria-hidden="true" />, run: () => { setReplyTo(null); setEditing({ id: message.id, text: message.text }); input.current?.focus(); } },
     ] satisfies RowMenuItem[] : []),
@@ -173,25 +238,29 @@ export function Talk({ name, conversation, githubID, under, empty, instead, peop
     ] satisfies RowMenuItem[] : []),
   ] });
   const open = onThread && ((message: string) => { setOpened(before => ({ ...before, [message]: newest ?? 0 })); onThread(message); });
-  const row = (each: LogRow) => <MessageRow key={each.message.id} row={each} you={you} now={now}
+  const row = (each: LogRow) => each.line !== undefined ? <Fragment key={each.message.id}><Dividers row={each} /><ReviewRow line={each.line} you={you.login} /></Fragment> : <MessageRow key={each.message.id} row={each} you={you} now={now}
     quoted={each.message.replyTo === undefined ? undefined : byID.get(each.message.replyTo) ?? null}
     read={each.message.id === lastMine?.id && theirRead >= lastMine.number}
     open={menu !== null && menu.anchor.closest(`[id="${each.message.id}"]`) !== null || reacting?.message.id === each.message.id}
     picked={openThread === each.message.id} newReply={each.message.replies !== undefined && openThread !== each.message.id
       && each.message.replies.lastNumber > Math.max(readTo, opened[each.message.id] ?? 0) && each.message.replies.people[0]?.id !== you.id}
-    canAct={conversation?.status === 'open'} onAct={act} onReply={message => { setEditing(null); setReplyTo(message); input.current?.focus(); }} onThread={open}
+    canAct={conversation?.status === 'open'} onAct={act} onReply={message => { setEditing(null); setReplyTo(message); input.current?.focus(); }} onThread={open} onJump={(id, number) => { if (conversation !== undefined) jumpToMessage(conversation.id, { id, number }, under); }}
     onReact={(message, anchor) => setReacting(reacting === null ? { message, anchor } : null)} onMenu={(message, anchor) => menu === null ? messageMenu(message, anchor) : setMenu(null)} />;
   const [root, ...replies] = rows;
 
   return <PeopleInChat.Provider value={named}>
-    <div className="chat-log" ref={log} onScroll={markRead}>
+    {under === undefined && conversation !== undefined && conversation.pins.length > 0 && <PinBar key={conversation.pins[0].message.id} pins={conversation.pins} onOpen={message => jumpToMessage(conversation.id, message)} />}
+    <div className="chat-log" ref={log} onScroll={event => { markRead(); setAway(Math.abs(event.currentTarget.scrollTop) > event.currentTarget.clientHeight); }}>
       <MessageList aria-label={under === undefined ? `Messages ${conversation?.topic === undefined ? 'with' : 'in'} ${name}` : 'Replies in the thread'}>
         {under !== undefined && <>{row(root)}{under.replies !== undefined && <MessageDivider>{plural(under.replies.count, 'reply', 'replies')}</MessageDivider>}</>}
-        <div ref={start} className="chat-log__start" role={held?.loading ? 'status' : undefined}>
-          {held?.loading ? under === undefined ? 'Loading earlier messages…' : 'Loading replies…' : rows.length === (under === undefined ? 0 : 1) && (under === undefined || thread !== undefined) ? empty : null}</div>
+        <div ref={start} className="chat-log__start" role={loading ? 'status' : undefined}>
+          {loading ? under === undefined ? 'Loading earlier messages…' : 'Loading replies…' : rows.length === (under === undefined ? 0 : 1) && (under === undefined || thread !== undefined) ? empty : null}</div>
         {under === undefined ? rows.map(row) : replies.map((each, index) => row(index === 0 ? { ...each, continued: false } : each))}
+        {past !== null && <div ref={finish} />}
       </MessageList>
     </div>
+    {under === undefined && (past !== null || away) && <div className="chat-latest"><Button type="button" variant="outline" size="sm" onClick={toLatest}>
+      <ArrowDown size={16} aria-hidden="true" />Latest messages{unread > 0 && <span className="slate-convo-unread" aria-label={`${unread} unread`}>{unread}</span>}</Button></div>}
     <div className="chat-foot">
       {error !== null && <p className="chat-error" role="alert">{error}</p>}
       {instead ?? <Composer variant="thin" inputRef={input} aria-label={placeholder} placeholder={placeholder}
@@ -200,7 +269,7 @@ export function Talk({ name, conversation, githubID, under, empty, instead, peop
         onSubmit={submit} submitEnabled={text !== '' && over <= 0} submitLabel={editing === null ? 'Send' : 'Save'} submitTitle={`${editing === null ? 'Send' : 'Save'} (Enter)`}
         header={editing === null && replyTo === null ? undefined : <div className="chat-quote chat-quote--composer">
           <span className="chat-two"><span>{editing === null ? `Reply to ${replyTo?.from.id === you.id ? 'yourself' : replyTo?.from.login}` : 'Edit message'}</span>
-            <span className="chat-cut">{editing === null ? replyTo?.text : byID.get(editing.id)?.text}</span></span>
+            <span className="chat-cut">{wordsOf(replyTo ?? byID.get(editing?.id ?? '') ?? { text: '' })}</span></span>
           <Button type="button" variant="ghost" size="icon-sm" aria-label="Cancel" title="Cancel (Esc)" onClick={() => { setEditing(null); setReplyTo(null); }}><X size={16} aria-hidden="true" /></Button>
         </div>}
         end={over > 0 ? <span className="chat-error chat-small" role="status">Too long by {plural(over, 'character')}</span>
@@ -211,6 +280,17 @@ export function Talk({ name, conversation, githubID, under, empty, instead, peop
       onPick={(emoji, on) => void act({ kind: 'react', id: reacting.message.id, emoji, on })} onClose={() => setReacting(null)} />}
     <AskedDialog asked={asked} act={act} onClose={() => setAsked(null)} />
   </PeopleInChat.Provider>;
+}
+
+/** What's pinned here, one at a time: a click goes to it and shows the one pinned before it. */
+function PinBar({ pins, onOpen }: { pins: ChatPin[]; onOpen: (message: ChatMessage) => void }) {
+  const [next, setNext] = useState(0);
+  const at = next % pins.length;
+  const { message } = pins[at];
+  return <button type="button" className="chat-pin" title="Go to this message" onClick={() => { onOpen(message); setNext(at + 1); }}>
+    <Pin size={14} aria-hidden="true" /><span className="chat-muted">Pinned</span><span className="chat-cut">{wordsOf(message)}</span>
+    {pins.length > 1 && <span className="chat-pin__at chat-muted chat-small">{at + 1} of {pins.length}</span>}
+  </button>;
 }
 
 /** Asks before doing what can't be taken back with one click. */
@@ -239,7 +319,7 @@ function useNewSince(conversation: string | undefined, read: number, unread: num
   return since?.number ?? Infinity;
 }
 
-const EVENT_ICONS = { joined: <UserPlus />, added: <UserPlus />, left: <UserMinus />, removed: <UserMinus />, renamed: <Pencil /> };
+const EVENT_ICONS = { joined: <UserPlus />, added: <UserPlus />, left: <UserMinus />, removed: <UserMinus />, renamed: <Pencil />, pinned: <Pin /> };
 
 type RowProps = {
   row: LogRow;
@@ -258,21 +338,27 @@ type RowProps = {
   onReply: (message: LogRow['message']) => void;
   /** Opens its thread; left out where there are none. */
   onThread: ((message: string) => void) | undefined;
+  /** Goes to a message it answers or pinned. */
+  onJump: (id: string, number: number) => void;
   onReact: (message: ChatMessage, anchor: HTMLElement) => void;
   onMenu: (message: ChatMessage, anchor: HTMLElement) => void;
 };
 
-function MessageRowView({ row, you, now, quoted, read, open, picked, newReply, canAct, onAct, onReply, onThread, onReact, onMenu }: RowProps) {
+const Dividers = ({ row }: { row: LogRow }) => <>
+  {row.day !== undefined && <MessageDivider>{row.day}</MessageDivider>}
+  {row.isNew && <MessageDivider tone="new">New</MessageDivider>}
+</>;
+
+function MessageRowView({ row, you, now, quoted, read, open, picked, newReply, canAct, onAct, onReply, onThread, onJump, onReact, onMenu }: RowProps) {
   const { message, outgoing } = row;
   const sent = outgoing === undefined ? message as ChatMessage : null;
   const names = (people: RemoteGitHubUser[]) => people.map(each => each.id === you.id ? 'you' : each.login).join(', ');
-  const dividers = <>
-    {row.day !== undefined && <MessageDivider>{row.day}</MessageDivider>}
-    {row.isNew && <MessageDivider tone="new">New</MessageDivider>}
-  </>;
-  if (sent?.event !== undefined) return <>{dividers}<SystemMessage icon={EVENT_ICONS[sent.event]} time={clock(sent.sentAt)} dateTime={new Date(sent.sentAt).toISOString()}>{eventText(sent, you.id)}</SystemMessage></>;
+  // One on its way has no number to go to yet.
+  const goTo = quoted?.number === undefined ? undefined : () => onJump(quoted.id, quoted.number ?? 0);
+  if (sent?.event !== undefined) return <><Dividers row={row} /><SystemMessage icon={EVENT_ICONS[sent.event]} time={clock(sent.sentAt)} dateTime={new Date(sent.sentAt).toISOString()}>
+    {goTo === undefined ? eventText(sent, you.id) : <button type="button" className="chat-event" title="Go to this message" onClick={goTo}>{eventText(sent, you.id)}</button>}</SystemMessage></>;
   return <>
-    {dividers}
+    <Dividers row={row} />
     <Message id={message.id} avatar={message.from.id === 0 ? undefined : <UserAvatar login={message.from.login} size={32} />} author={message.from.login} time={row.continued ? clock(message.sentAt).replace(/ [AP]M$/, '') : clock(message.sentAt)} dateTime={new Date(message.sentAt).toISOString()}
       continued={row.continued} highlighted={picked} edited={message.editedAt !== undefined && message.deleted !== true} status={outgoing === undefined ? undefined : outgoing.unsent ? 'failed' : 'sending'}
       failure={outgoing !== undefined && <>
@@ -295,8 +381,8 @@ function MessageRowView({ row, you, now, quoted, read, open, picked, newReply, c
       })}</Reactions>}
       thread={sent?.replies === undefined || onThread === undefined ? undefined : <ThreadSummary count={sent.replies.count} lastReply={listTime(sent.replies.lastAt, now)} isNew={newReply}
         avatars={sent.replies.people.map(each => <Avatar key={each.id} login={each.login} size={20} />)} onClick={() => onThread(message.id)} />}>
-      {quoted !== undefined && <div className="chat-quote"><span>{quoted === null ? 'An earlier message' : quoted.from.login}</span>
-        {quoted !== null && <span className="chat-cut">{quoted.deleted === true ? 'Message deleted' : quoted.text}</span>}</div>}
+      {quoted !== undefined && <button type="button" className="chat-quote" disabled={goTo === undefined} title={goTo && 'Go to this message'} onClick={goTo}><span>{quoted === null ? 'An earlier message' : quoted.from.login}</span>
+        {quoted !== null && <span className="chat-cut">{wordsOf(quoted)}</span>}</button>}
       {message.deleted === true ? <p className="chat-muted">Message deleted</p> : <><MarkdownBody typed body={message.text} /><LinkCards text={message.text} /></>}
       {read && <span className="chat-read"><Check size={12} aria-hidden="true" />Read</span>}
     </Message>

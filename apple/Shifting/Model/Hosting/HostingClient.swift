@@ -219,7 +219,19 @@ struct HostingComment: Equatable, Sendable {
   var url: String?
 }
 
-/// What a chat's card shows of a pull request or an issue, in one read. `threads` are its review threads, when a link names a comment.
+/// What someone decided about a pull request, and when.
+struct HostingVerdict: Equatable, Sendable {
+  enum Kind: Sendable { case approved, changesRequested, merged }
+
+  let kind: Kind
+  let actor: String
+  let at: Date
+  /// False for an approval from someone who can't push, which doesn't count toward merging.
+  var counts = true
+}
+
+/// What a chat's card shows of a pull request or an issue, in one read, and what the chat says was decided about it. `threads` are its
+/// review threads, when a link names a comment.
 struct HostingItem: Equatable, Sendable {
   let title: String
   let author: String
@@ -233,6 +245,7 @@ struct HostingItem: Equatable, Sendable {
   /// GitHub's REVIEW_REQUIRED, CHANGES_REQUESTED or APPROVED.
   var reviewDecision: String?
   var threads: [HostingThread] = []
+  var verdicts: [HostingVerdict] = []
 }
 
 /// Someone's public profile.

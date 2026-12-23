@@ -16,6 +16,7 @@ package io.github.shiftinglabs.shifting.remote.server.chat.repository;
 import io.github.shiftinglabs.shifting.remote.server.chat.entity.ChatMessageEntity;
 import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
@@ -24,12 +25,12 @@ import java.util.List;
 
 /** A withheld message counts for its sender alone, and one in a thread only for whom it reaches. */
 public interface ChatMessageRepository
-        extends JpaRepository<ChatMessageEntity, String>
+        extends JpaRepository<ChatMessageEntity, String>, JpaSpecificationExecutor<ChatMessageEntity>
 {
-    boolean existsByConversationIdAndFromIdAndWithheldFalse(String conversationId, String fromId);
+    boolean existsByConversationIdAndFromIdAndWithheldFalseAndEventNull(String conversationId, String fromId);
 
     @Query("SELECT COUNT(m) FROM ChatMessageEntity m WHERE m.conversationId = :conversationId AND m.number > :read AND m.fromId <> :viewerId " +
-            "AND m.withheld = false AND m.deleted = false")
+            "AND m.withheld = false AND m.event IS NULL AND m.deleted = false")
     long unread(String conversationId, String viewerId, long read);
 
     /** The unread messages of a group's topic outside its threads, for each of these people who has any. */
@@ -83,6 +84,10 @@ public interface ChatMessageRepository
     /** The newest first. */
     @Query("SELECT m FROM ChatMessageEntity m WHERE m.conversationId = :conversationId AND m.thread = :thread AND m.number < :before ORDER BY m.number DESC")
     List<ChatMessageEntity> inThread(String conversationId, String thread, long before, Limit limit);
+
+    /** The last pinned first. */
+    @Query("SELECT m FROM ChatMessageEntity m WHERE m.conversationId = :conversationId AND m.pinnedAt IS NOT NULL ORDER BY m.pinnedAt DESC, m.number DESC")
+    List<ChatMessageEntity> pinned(String conversationId);
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("DELETE FROM ChatMessageEntity m WHERE m.conversationId IN :conversationIds")

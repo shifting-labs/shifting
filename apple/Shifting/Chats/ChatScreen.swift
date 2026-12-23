@@ -64,6 +64,7 @@ struct ChatWaiting: View {
 private struct DirectChat: View {
   @Environment(Chats.self) private var chats
   @Environment(Overlays.self) private var overlays
+  @Environment(Shell.self) private var shell
   @Environment(\.dismiss) private var dismiss
   let person: KnownPerson
   let conversation: ChatConversation?
@@ -103,8 +104,12 @@ private struct DirectChat: View {
     let friend = chats.state.people?.friends.contains { $0.github.id == person.id } == true
     var actions: [Overlays.Action] = []
     if let conversation {
-      let muted = conversation.standing.muted
-      actions.append(.init(title: muted ? String(localized: "Unmute") : String(localized: "Mute"), icon: muted ? "bell" : "bell-off") { chats.act(.mute(conversation.id, !muted)) })
+      let id = conversation.id
+      actions.append(.init(title: String(localized: "Search this chat"), icon: "search") { shell.push(ChatsRoute.search(id)) })
+      if !conversation.pins.isEmpty {
+        actions.append(.init(title: String(localized: "Pinned messages"), icon: "list") { shell.push(ChatsRoute.pins(id)) })
+      }
+      actions += chats.keepActions(id, pinned: conversation.standing.pinned, muted: conversation.standing.muted)
       actions.append(.init(title: String(localized: "Hide until the next message"), icon: "eye-off") {
         if chats.act(.hide(conversation.id)) {
           dismiss()
@@ -158,6 +163,8 @@ struct ChatInstead<Actions: View>: View {
 /// What people wrote and the box for the next words: in a direct chat, a group's topic, or, given `under`, the thread of that message.
 struct ChatTalk<Header: View, Instead: View>: View {
   @Environment(Chats.self) private var chats
+  @Environment(AppStore.self) private var store
+  @Environment(CompanionSyncService.self) private var sync
   @Environment(Overlays.self) private var overlays
   @Environment(Shell.self) private var shell
   @Environment(\.isShownTab) private var shownTab
@@ -181,7 +188,16 @@ struct ChatTalk<Header: View, Instead: View>: View {
   @ViewBuilder var instead: Instead
 
   @State private var visible = false
-  @State private var atEnd = true
+  @State private var end = End()
+  /// Shown from its end, or at a message jumped to, since it opened.
+  @State private var placed = false
+  /// The messages around one jumped to, further back than the newest ones, show instead of those, until they meet or you go back down.
+  @State private var back = false
+  /// The message jumped to, whose words stay marked.
+  @State private var found: (jump: UUID, id: UUID, query: String?)?
+  @State private var lit = false
+  /// The page a jump asked for: one that comes without its message ends it.
+  @State private var asked: Int?
   /// Older pages wait until the chat has opened at its end.
   @State private var settled = false
   @State private var answering: ChatAnswering?
@@ -192,6 +208,16 @@ struct ChatTalk<Header: View, Instead: View>: View {
 
   private var held: ChatThread? {
     under.map { conversation?.threads[$0.id] } ?? conversation?.log
+  }
+
+  /// How far down it's scrolled: near enough to its last line that this counts as reading it, or more than a screen above it.
+  private struct End: Equatable {
+    var near = true
+    var far = false
+  }
+
+  private var atEnd: Bool {
+    end.near && !back
   }
 
   private var newest: Int {
@@ -208,8 +234,16 @@ struct ChatTalk<Header: View, Instead: View>: View {
     let outbox = chats.state.outbox.filter { waiting in
       waiting.thread == under?.id && (waiting.conversation != nil ? waiting.conversation == conversation?.id : waiting.person == person?.id)
     }
-    let rows = ChatRow.rows((under.map { [$0] } ?? []) + (held?.messages ?? []), outbox: outbox, me: me, readTo: under == nil ? readTo ?? .max : .max)
-    let byID = Dictionary(rows.map { ($0.id, $0) }) { $1 }
+    let past = under == nil && back ? conversation?.past : nil
+    let messages = past?.messages ?? held?.messages ?? []
+    let mentions = under == nil ? ChatReview.mentions(in: messages, topic: conversation?.topic?.name) : []
+    let reviews = ChatReview.happened(to: mentions, until: past?.messages.last.map { Date(milliseconds: $0.sentAt) } ?? .distantFuture) { chats.github.item($0, store: store)?.verdicts ?? [] }
+    let rows = ChatRow.rows((under.map { [$0] } ?? []) + messages, reviews: reviews, outbox: past == nil ? outbox : [], me: me, readTo: under == nil ? readTo ?? .max : .max)
+    // What's pinned is known wherever it is.
+    let byID = Dictionary(((conversation?.pins ?? []).map { ChatRow.row($0.message) } + rows).map { ($0.id, $0) }) { $1 }
+    let ready = chats.state.link == .connected && !chats.state.catching && held?.loading != true
+    let going = Going(jump: chats.jump?.id, step: visible ? conversation.flatMap { chats.jump?.step(in: $0, under: under?.id) } : nil, ready: ready)
+    let opens = !rows.isEmpty && !placed && chats.jump?.target(in: conversation?.id, under: under?.id) == nil
     ScrollViewReader { scroller in
       ScrollView {
         // ponytail: every message held is laid out; a list that builds only what shows once people scroll back thousands.
@@ -220,26 +254,47 @@ struct ChatTalk<Header: View, Instead: View>: View {
               ChatDivider(text: replies.count == 1 ? String(localized: "1 reply") : String(localized: "\(replies.count) replies"))
             }
           }
-          start(rows)
-          ForEach(under == nil ? rows : Array(rows.dropFirst())) { message($0, byID, me: me) }
+          start(rows, first: messages.first?.number, whole: past?.whole ?? held?.whole ?? true)
+          ForEach(under == nil ? rows : Array(rows.dropFirst()), id: \.key) { message($0, byID, me: me) }
           Color.clear.frame(height: 12).id(ConversationColumn.end)
-            .onGeometryChange(for: Bool.self) { proxy in
-              // This near the newest message counts as reading it.
-              proxy.bounds(of: .scrollView).map { $0.maxY > -80 } ?? true
-            } action: { atEnd = $0 }
+            .onGeometryChange(for: End.self) { proxy in
+              proxy.bounds(of: .scrollView).map { End(near: $0.maxY > -80, far: $0.maxY < -$0.height) } ?? End()
+            } action: { end = $0 }
         }
         .padding(.horizontal, 16)
       }
-      .modifier(OpensAtTheEnd())
+      .modifier(OpensAtTheEnd(grows: back ? .top : .bottom))
       .scrollDismissesKeyboard(.interactively)
-      .showsTheEnd(scroller, loaded: !rows.isEmpty, bottom: 0)
-      .onChange(of: rows.last?.id) { _, last in
-        if atEnd || rows.last?.from.id == me.id, last != nil {
+      .overlay(alignment: .bottomTrailing) {
+        ZStack {
+          if past != nil || end.far {
+            latest { toTheEnd(scroller) }
+          }
+        }
+        .animation(.easeOut(duration: 0.15), value: past != nil || end.far)
+      }
+      .showsTheEnd(scroller, loaded: opens, bottom: 0)
+      .onChange(of: opens, initial: true) { _, now in placed = placed || now }
+      .onChange(of: rows.last?.key) { _, last in
+        if atEnd || !back && rows.last?.from.id == me.id, last != nil {
           withAnimation { scroller.scrollTo(ConversationColumn.end, anchor: .bottom) }
         }
       }
+      .onChange(of: outbox.last?.id) { _, sent in
+        if sent != nil, back {
+          toTheEnd(scroller)
+        }
+      }
+      .onChange(of: going, initial: true) { _, now in go(now, scroller) }
+      // The newest messages meet the ones around a message jumped to, which go on into them.
+      .onChange(of: back && conversation?.past == nil) { _, met in back = back && !met }
+      .onChange(of: Newer(end: past?.end, asks: end.near && settled && ready)) { _, now in
+        if let end = now.end, now.asks, let conversation {
+          chats.load(conversation, before: end + ChatLimits.page)
+        }
+      }
       // What was first stays where it was as older ones arrive above it.
-      .onChange(of: held?.messages.first?.id) { old, _ in
+      .onChange(of: messages.first?.id) { old, _ in
         if let old, settled {
           scroller.scrollTo(old, anchor: .top)
         }
@@ -250,7 +305,15 @@ struct ChatTalk<Header: View, Instead: View>: View {
         }
       }
     }
-    .safeAreaInset(edge: .top, spacing: 0) { header.background(Slate.background) }
+    .safeAreaInset(edge: .top, spacing: 0) {
+      VStack(spacing: 0) {
+        header
+        if under == nil, let conversation, let last = conversation.pins.first {
+          ChatPinBar(conversation: conversation).id(last.message.id)
+        }
+      }
+      .background(Slate.background)
+    }
     .safeAreaInset(edge: .bottom, spacing: 0) {
       if Instead.self != EmptyView.self, hasInstead {
         instead
@@ -266,6 +329,14 @@ struct ChatTalk<Header: View, Instead: View>: View {
       try? await Task.sleep(for: .milliseconds(500))
       settled = true
     }
+    .task(id: found?.jump) {
+      guard lit else { return }
+      try? await Task.sleep(for: .seconds(3))
+      if !Task.isCancelled {
+        withAnimation(.easeOut(duration: 0.6)) { lit = false }
+      }
+    }
+    .task(id: Followed(items: mentions.suffix(3).map(\.item), on: reading && !store.isPreview)) { await follow(mentions.suffix(3).map(\.item)) }
     .onChange(of: conversation?.id, initial: true) {
       if readTo == nil, let standing = conversation?.standing {
         readTo = standing.unread > 0 ? standing.members.first?.read ?? 0 : .max
@@ -287,9 +358,96 @@ struct ChatTalk<Header: View, Instead: View>: View {
     // A thread is asked for as it opens, and again when a long time away left what's held of it behind.
     .onChange(of: under != nil && held == nil && chats.state.link == .connected && !chats.state.catching, initial: true) { _, missing in
       if missing, let conversation, let under {
-        chats.loadOlder(conversation, thread: under.id)
+        chats.load(conversation, thread: under.id)
       }
     }
+  }
+
+  private struct Going: Equatable {
+    let jump: UUID?
+    let step: ChatJump.Step?
+    let ready: Bool
+  }
+
+  private struct Newer: Equatable {
+    let end: Int?
+    let asks: Bool
+  }
+
+  private struct Followed: Equatable {
+    let items: [ChatItem]
+    let on: Bool
+  }
+
+  /// What the chat says of the last pull requests in it stays true while it's on screen, their cards scrolled away or not.
+  private func follow(_ items: [ChatItem]) async {
+    while reading, !store.isPreview, !Task.isCancelled {
+      for item in items {
+        await chats.github.read(item, threads: false, with: ChatGitHub.client(sync))
+      }
+      try? await Task.sleep(for: .seconds(60))
+    }
+  }
+
+  /// Takes a jump one step on: asks for the page its message is on, or shows it. One in a thread goes on in that thread.
+  private func go(_ now: Going, _ scroller: ScrollViewProxy) {
+    guard let jump = chats.jump, let conversation, let step = now.step else { return }
+    switch step {
+    case let .load(before) where asked != before:
+      if now.ready {
+        asked = before
+        chats.load(conversation, thread: under?.id, before: before)
+      }
+    case .load, .gone:
+      if now.ready {
+        asked = nil
+        chats.jump = nil
+        overlays.show(toast: String(localized: "This message isn’t here any more."))
+      }
+    case let .show(id, past):
+      let near = settled && placed && back == past && asked == nil
+      asked = nil
+      placed = true
+      back = past
+      if under == nil, jump.thread != nil {
+        chats.jump?.entered = true
+        Task {
+          try? await Task.sleep(for: .milliseconds(settled ? 0 : 500))
+          openThread(id)
+        }
+      } else {
+        found = (jump.id, id, jump.query)
+        lit = true
+        chats.jump = nil
+      }
+      Task {
+        // After the first layout of the messages around it.
+        try? await Task.sleep(for: .milliseconds(near ? 0 : 100))
+        withAnimation(near ? .default : nil) { scroller.scrollTo(id, anchor: .center) }
+      }
+    }
+  }
+
+  private func toTheEnd(_ scroller: ScrollViewProxy) {
+    let near = !back
+    back = false
+    Task {
+      try? await Task.sleep(for: .milliseconds(near ? 0 : 50))
+      withAnimation(near ? .default : nil) { scroller.scrollTo(ConversationColumn.end, anchor: .bottom) }
+    }
+  }
+
+  private func latest(_ action: @escaping () -> Void) -> some View {
+    let unread = under == nil ? conversation?.standing.unread ?? 0 : 0
+    return Button(action: action) {
+      DesignIcon("arrow-down", size: 20).foregroundStyle(Slate.foreground).frame(width: 40, height: 40)
+        .background { Circle().fill(Slate.popover).shadow(color: .black.opacity(0.1), radius: 3, y: 2) }
+        .overlay { Circle().strokeBorder(Slate.border, lineWidth: 1) }
+        .overlay(alignment: .top) { UnreadCount(unread).offset(y: -10) }
+        .contentShape(Circle().inset(by: -4))
+    }
+    .buttonStyle(.plain).padding(.trailing, 16).padding(.bottom, 8).transition(.opacity.combined(with: .scale(scale: 0.8)))
+    .accessibilityLabel("Latest messages").accessibilityValue(unread > 0 ? UnreadCount.spoken(unread) : "")
   }
 
   private struct Reading: Equatable {
@@ -311,10 +469,11 @@ struct ChatTalk<Header: View, Instead: View>: View {
   }
 
   /// Above the first message: what loads, or that there's nothing yet. Reaching it asks for the page before.
-  @ViewBuilder private func start(_ rows: [ChatRow]) -> some View {
-    let older = settled && held.map { !$0.whole && !$0.loading && $0.messages.first?.number ?? 0 > 1 } == true
+  @ViewBuilder private func start(_ rows: [ChatRow], first: Int?, whole: Bool) -> some View {
+    let loading = held?.loading == true
+    let older = settled && !loading && !whole && first ?? 0 > 1
     Group {
-      if held?.loading == true {
+      if loading, !whole, !back || reached {
         Text(under == nil ? "Loading earlier messages…" : "Loading replies…").slateCaption().frame(maxWidth: .infinity).padding(.top, 12)
       } else if rows.count == (under == nil ? 0 : 1), under == nil ? !chats.state.catching : held != nil {
         Text(empty).slateText(.muted).foregroundStyle(Slate.mutedForeground).frame(maxWidth: .infinity).padding(.top, 24)
@@ -324,8 +483,8 @@ struct ChatTalk<Header: View, Instead: View>: View {
     }
     .onGeometryChange(for: Bool.self) { proxy in proxy.bounds(of: .scrollView).map { $0.minY < 40 } ?? false } action: { reached = $0 }
     .onChange(of: reached && older) { _, asks in
-      if asks, let conversation {
-        chats.loadOlder(conversation, thread: under?.id)
+      if asks, let conversation, let first {
+        chats.load(conversation, thread: under?.id, before: first)
       }
     }
   }
@@ -341,11 +500,12 @@ struct ChatTalk<Header: View, Instead: View>: View {
                           read: lastMine.map { $0.id == row.id && direct?.standing.members.last?.read ?? 0 >= $0.number } == true,
                           newReply: replies.map { $0.lastNumber > max(readTo ?? .max, opened[row.id] ?? 0) && $0.people.first?.id != me.id } == true,
                           named: Set(people.map { $0.login.lowercased() }), canAct: conversation?.standing.status == .open,
-                          openThread: canThread ? { openThread(row.id) } : nil)
+                          openThread: canThread ? { openThread(row.id) } : nil, found: found?.id == row.id ? found?.query : nil, lit: lit && found?.id == row.id,
+                          go: { message in chats.jump = conversation.map { ChatJump(conversation: $0.id, to: message, in: under) } })
     {
       guard let message = row.message else { return }
       overlays.sheet {
-        ChatMessageSheet(message: message, you: me.id, canAct: conversation?.standing.status == .open, admin: admin, deleting: deleting,
+        ChatMessageSheet(message: message, you: me.id, canAct: conversation?.standing.status == .open, admin: admin, deleting: deleting, pin: pin(message),
                          reply: { answering = ChatAnswering(row: row, edits: false) }, openThread: canThread ? { openThread(row.id) } : nil,
                          edit: { answering = ChatAnswering(row: row, edits: true) })
       }
@@ -353,10 +513,64 @@ struct ChatTalk<Header: View, Instead: View>: View {
     .id(row.id)
   }
 
+  /// Pins a message of the chat or topic itself, or takes it off, for everyone in it.
+  private func pin(_ message: ChatMessage) -> (on: Bool, turn: () -> Void)? {
+    guard let conversation, conversation.standing.status == .open, message.thread == nil else { return nil }
+    let on = conversation.pins.contains { $0.message.id == message.id }
+    return (on, {
+      if !on, conversation.pins.count >= ChatLimits.pins {
+        overlays.show(toast: String(localized: "\(ChatLimits.pins) messages are pinned here already. Unpin one first."))
+      } else {
+        chats.act(.pin(message.id, !on))
+      }
+    })
+  }
+
   private func openThread(_ message: UUID) {
     guard let conversation else { return }
     opened[message] = newest
     shell.push(ChatsRoute.thread(conversation: conversation.id, message: message))
+  }
+}
+
+/// What's pinned here, one at a time: a tap goes to it and brings up the one pinned before it. How many there are opens them all.
+private struct ChatPinBar: View {
+  @Environment(Chats.self) private var chats
+  @Environment(Shell.self) private var shell
+  let conversation: ChatConversation
+  @State private var next = 0
+
+  var body: some View {
+    let pins = conversation.pins
+    let at = next % pins.count
+    let message = pins[at].message
+    HStack(spacing: 8) {
+      Button {
+        chats.jump = ChatJump(conversation: conversation.id, to: message)
+        next = at + 1
+      } label: {
+        HStack(spacing: 8) {
+          DesignIcon("pin", size: 14)
+          Text("Pinned").fixedSize()
+          Text(message.words).foregroundStyle(Slate.foreground).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .frame(minHeight: 36).contentShape(Rectangle().inset(by: -4))
+      }
+      .accessibilityHint("Goes to this message")
+      if pins.count > 1 {
+        Button { shell.push(ChatsRoute.pins(conversation.id)) } label: {
+          Text("\(at + 1) of \(pins.count)").slateCaption().monospacedDigit().fixedSize().padding(.leading, 8).frame(minHeight: 36).contentShape(Rectangle().inset(by: -4))
+        }
+        .accessibilityLabel("All \(pins.count) pinned messages")
+      }
+    }
+    .buttonStyle(.plain).slateText(.muted).foregroundStyle(Slate.mutedForeground)
+    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+    .padding(.horizontal, 16).frame(maxWidth: .infinity, alignment: .leading)
+    .background(Slate.background)
+    .overlay(alignment: .bottom) { SlateDivider() }
+    // Close under the header and over its line, so both read as one.
+    .padding(.top, -4)
   }
 }
 
@@ -399,7 +613,7 @@ private struct ChatComposer: View {
           VStack(alignment: .leading, spacing: 0) {
             Text(answering.edits ? String(localized: "Edit message") : answering.row.from.id == conversation?.me?.id ? String(localized: "Reply to yourself")
               : String(localized: "Reply to \(answering.row.from.login)")).slateText(.caption).foregroundStyle(Slate.foreground)
-            Text(answering.row.text).slateCaption().lineLimit(1)
+            Text(ChatText.words(answering.row.text)).slateCaption().lineLimit(1)
           }
           .frame(maxWidth: .infinity, alignment: .leading)
           SlateIconButton(icon: "x", size: 16, label: String(localized: "Cancel")) { self.answering = nil }

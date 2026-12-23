@@ -1,0 +1,35 @@
+{
+  "frame" : {
+    "hits" : [
+      {
+        "conversation" : "3F2504E0-4F89-41D3-9A0C-0305E82C3322",
+        "message" : {
+          "change" : 4,
+          "deleted" : false,
+          "editedAt" : 2000000090000,
+          "from" : {
+            "id" : 1002,
+            "login" : "jane-example"
+          },
+          "id" : "3F2504E0-4F89-41D3-9A0C-0305E82C3312",
+          "number" : 3,
+          "posted" : "https://github.com/example/harbor/pull/482#discussion_r2100000001",
+          "reaches" : [
+            1003
+          ],
+          "reactions" : [],
+          "sentAt" : 2000000060000,
+          "text" : "Looks good. Can we ship it in 1.9?",
+          "thread" : "3F2504E0-4F89-41D3-9A0C-0305E82C3311"
+        },
+        "under" : 2
+      }
+    ],
+    "in" : "3F2504E0-4F89-41D3-9A0C-0305E82C3320",
+    "kind" : "searched",
+    "more" : false,
+    "page" : 0,
+    "query" : "ship 1.9"
+  },
+  "type" : "chat"
+}

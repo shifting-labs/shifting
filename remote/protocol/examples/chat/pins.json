@@ -1,0 +1,51 @@
+{
+  "frame" : {
+    "conversation" : "3F2504E0-4F89-41D3-9A0C-0305E82C3322",
+    "kind" : "pins",
+    "pins" : [
+      {
+        "at" : 2000000120000,
+        "by" : {
+          "id" : 1002,
+          "login" : "jane-example"
+        },
+        "message" : {
+          "change" : 5,
+          "deleted" : false,
+          "from" : {
+            "id" : 1003,
+            "login" : "sam-example"
+          },
+          "id" : "3F2504E0-4F89-41D3-9A0C-0305E82C3311",
+          "number" : 2,
+          "reaches" : [],
+          "reactions" : [
+            {
+              "emoji" : "👍",
+              "people" : [
+                {
+                  "id" : 1002,
+                  "login" : "jane-example"
+                }
+              ]
+            }
+          ],
+          "replies" : {
+            "count" : 1,
+            "lastAt" : 2000000060000,
+            "lastNumber" : 3,
+            "people" : [
+              {
+                "id" : 1002,
+                "login" : "jane-example"
+              }
+            ]
+          },
+          "sentAt" : 2000000000000,
+          "text" : "Retries are capped at 30 seconds now: example/harbor#482."
+        }
+      }
+    ]
+  },
+  "type" : "chat"
+}

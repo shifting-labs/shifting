@@ -22,17 +22,18 @@ const SAM = { id: 1003, login: 'sam-example' };
 const id = (number: number) => `3f2504e0-4f89-41d3-9a0c-${String(number).padStart(12, '0')}`;
 const message = (number: number, change = number, more: Partial<ChatMessage> = {}): ChatMessage =>
   ({ id: id(number), number, change, from: SAM, text: `Message ${number}`, reaches: [], sentAt: 1_000 + number, deleted: false, reactions: [], ...more });
-const talk = (more: object = {}): ChatEvent => ({ kind: 'conversation', id: TALK, status: 'open', members: [{ github: JANE, read: 0 }, { github: SAM }], unread: 0, mentions: 0, muted: false, ...more });
-const page = (messages: ChatMessage[], gap = false): ChatEvent => ({ kind: 'messages', conversation: TALK, messages, gap, older: false });
-const asked = (messages: ChatMessage[], thread?: string): ChatEvent => ({ kind: 'messages', conversation: TALK, thread, messages, gap: false, older: true });
+const talk = (more: object = {}): ChatEvent => ({ kind: 'conversation', id: TALK, status: 'open', members: [{ github: JANE, read: 0 }, { github: SAM }], unread: 0, mentions: 0, muted: false, pinned: false, ...more });
+const page = (messages: ChatMessage[], gap = false): ChatEvent => ({ kind: 'messages', conversation: TALK, messages, gap });
+const asked = (messages: ChatMessage[], before: number, thread?: string): ChatEvent => ({ kind: 'messages', conversation: TALK, thread, messages, gap: false, before });
+const run = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, index) => message(from + index));
 const apply = (state: ChatState, ...events: ChatEvent[]) => events.reduce(applyChat, state);
 const numbers = (state: ChatState) => state.conversations[TALK].messages.map(each => each.number);
 /** Caught up with messages 11 to 60, of a longer conversation. */
-const started = apply(NO_CHAT, { kind: 'link', link: 'connected' }, { kind: 'run' }, talk(), page(Array.from({ length: 50 }, (_, index) => message(index + 11)), true), { kind: 'caughtUp' });
+const started = apply(NO_CHAT, { kind: 'link', link: 'connected' }, { kind: 'run' }, talk(), page(run(11, 60), true), { kind: 'caughtUp' });
 
 it('reads every example of the protocol, and sends only what the server takes', () => {
   const folder = path.resolve(__dirname, '../../../../remote/protocol/examples/chat');
-  const fromServer = ['found', 'state', 'conversation', 'messages', 'caughtUp', 'group', 'gone', 'linked', 'looked'];
+  const fromServer = ['found', 'state', 'conversation', 'messages', 'caughtUp', 'group', 'gone', 'linked', 'looked', 'pins', 'searched'];
   const names = readdirSync(folder).map(name => name.replace('.json', ''));
   expect(names).toEqual(expect.arrayContaining([...fromServer, 'send', 'catchUp']));
   for (const name of names) {
@@ -54,7 +55,7 @@ it('reads every example of the protocol, and sends only what the server takes', 
     { kind: 'find', query: 'a b' }, { kind: 'react', id: id(1), emoji: '👍 ', on: true }, { kind: 'settings', privacy: { messages: 'shared', requests: 'friends', findable: true, receipts: true },
       notifications: { direct: true, mentions: true, groups: false, showText: false } },
     { kind: 'rename', id: TALK, name: ' Harbor' }, { kind: 'rename', id: TALK, name: 'Har\nbor' }, { kind: 'addPeople', group: TALK, githubIDs: [] }, { kind: 'link', group: TALK, days: 31 },
-    { kind: 'join', code: 'short' }, { kind: 'posted', id: id(1), url: 'https://example.com/example/harbor/pull/482#discussion_r1' }]) {
+    { kind: 'join', code: 'short' }, { kind: 'search', query: ' ', page: 0 }, { kind: 'search', query: 'a'.repeat(101), page: 0 }, { kind: 'search', query: 'wait', page: -1 }, { kind: 'posted', id: id(1), url: 'https://example.com/example/harbor/pull/482#discussion_r1' }]) {
     expect(checkedChatAction(refused), JSON.stringify(refused)).toBeNull();
   }
 });
@@ -72,9 +73,48 @@ it('puts an older page before what it holds, and leaves out news of a message it
   expect(numbers(waiting)[0]).toBe(11);
   expect(waiting.conversations[TALK]).toMatchObject({ loading: true, whole: false, change: 61 });
   // Message 5 changed too, before this Mac knew the chat: no news of it ever comes, and its page isn't news of it either.
-  const answered = apply(waiting, asked([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(number => message(number, number === 3 ? 61 : number === 5 ? 70 : number))));
+  const answered = apply(waiting, asked([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(number => message(number, number === 3 ? 61 : number === 5 ? 70 : number)), 11));
   expect(numbers(answered)).toHaveLength(60);
   expect(answered.conversations[TALK]).toMatchObject({ loading: false, whole: true, change: 61 });
+});
+
+it('holds the messages around one far back until they meet the newest', () => {
+  const far = apply(NO_CHAT, { kind: 'link', link: 'connected' }, { kind: 'run' }, talk(), page(run(501, 550), true), { kind: 'caughtUp' });
+  const held = (state: ChatState) => {
+    const { messages, past, whole, loading } = state.conversations[TALK];
+    return [past && [past.messages[0].number, past.messages.at(-1)?.number, past.end, past.whole], messages[0].number, whole, loading];
+  };
+  // Jumped to 100: the page around it stands apart, grows both ways, and keeps up with news of what it holds.
+  const jumped = apply(far, { kind: 'loading', conversation: TALK }, asked(run(76, 125), 126));
+  expect(held(jumped)).toEqual([[76, 125, 126, false], 501, false, false]);
+  const grown = apply(jumped, asked(run(26, 75), 76), asked(run(126, 175), 176), page([message(100, 560, { text: 'Edited' }), message(300, 561), message(551, 562)]));
+  expect(held(grown)).toEqual([[26, 175, 176, false], 501, false, false]);
+  expect(grown.conversations[TALK].past?.messages).toHaveLength(150);
+  expect(grown.conversations[TALK].past?.messages.find(each => each.number === 100)?.text).toBe('Edited');
+  expect(numbers(grown).at(-1)).toBe(551);
+  // Another jump, out of its reach, takes its place; the start of the conversation is a page that isn't full.
+  expect(held(apply(grown, asked(run(1, 20), 21)))).toEqual([[1, 20, 21, true], 501, false, false]);
+  // Numbers skip where a thread's messages are, so a page can reach further than its last message.
+  const met = apply(grown, asked([...run(152, 200), message(490)], 501));
+  expect(held(met)).toEqual([null, 26, false, false]);
+  expect(numbers(met).slice(-3)).toEqual([549, 550, 551]);
+  // Too much missed: nothing says what changed in it.
+  expect(held(apply(grown, { kind: 'run' }, talk(), page(run(701, 750), true), { kind: 'caughtUp' }))).toEqual([null, 701, false, false]);
+});
+
+it('keeps what’s pinned as it stands now, and what a search found a page at a time', () => {
+  const pin = (number: number) => ({ message: message(number), by: SAM, at: number });
+  const pinned = apply(started, { kind: 'pins', conversation: TALK, pins: [pin(40), pin(5)] });
+  // Message 5 isn't held here, and is still pinned.
+  const later = apply(pinned, page([message(5, 61, { text: 'Edited' }), message(40, 62, { text: '', deleted: true })]));
+  expect(later.conversations[TALK].pins.map(each => each.message.text)).toEqual(['Edited']);
+  expect(apply(later, { kind: 'pins', conversation: TALK, pins: [] }).conversations[TALK].pins).toEqual([]);
+
+  const found = (query: string, page: number, messages: ChatMessage[], within?: string): ChatEvent =>
+    ({ kind: 'searched', query, in: within, page, hits: messages.map(each => ({ conversation: TALK, message: each })), more: true });
+  const searched = apply(started, found('wait', 0, [message(60), message(50)]), found('wait', 1, [message(50), message(40)]), found('other', 2, [message(1)]), found('wait', 0, [message(20)], TALK));
+  expect(searched.searched.everywhere?.hits.map(hit => hit.message.number)).toEqual([60, 50, 40]);
+  expect(searched.searched.within?.hits.map(hit => hit.message.number)).toEqual([20]);
 });
 
 it('catches up from the last change it surely holds', () => {
@@ -86,7 +126,7 @@ it('catches up from the last change it surely holds', () => {
   expect(numbers(caught).slice(-3)).toEqual([60, 61, 70]);
   expect(caught.conversations[TALK].change).toBe(70);
   // Too much missed: what's held before the newest page goes, since the ones between aren't there.
-  const far = apply(started, { kind: 'run' }, talk(), page(Array.from({ length: 50 }, (_, index) => message(index + 101)), true), { kind: 'caughtUp' });
+  const far = apply(started, { kind: 'run' }, talk(), page(run(101, 150), true), { kind: 'caughtUp' });
   expect(numbers(far)[0]).toBe(101);
   // One the server no longer lists is gone, as is one hidden here or on another device.
   expect(apply(started, { kind: 'run' }, { kind: 'caughtUp' }).conversations).toEqual({});
@@ -110,9 +150,9 @@ it('holds a message until the server sends it back', () => {
 it('keeps a topic apart from its threads, and a group until it’s gone', () => {
   const HARBOR = id(900);
   const topic = (last: number, more: object = {}): ChatEvent => talk({ members: [{ github: JANE, read: 0 }], topic: { group: HARBOR, name: 'example/harbor#482', last }, ...more });
-  const group: ChatEvent = { kind: 'group', id: HARBOR, name: 'example/harbor', general: id(901), people: [{ github: JANE, admin: true }], muted: false };
+  const group: ChatEvent = { kind: 'group', id: HARBOR, name: 'example/harbor', general: id(901), people: [{ github: JANE, admin: true }], muted: false, pinned: false };
   const under = (number: number, change = number, more: Partial<ChatMessage> = {}) => message(number, change, { thread: id(11), ...more });
-  const caught = apply(NO_CHAT, { kind: 'link', link: 'connected' }, { kind: 'run' }, group, topic(63), page(Array.from({ length: 50 }, (_, index) => message(index + 11)), true), { kind: 'caughtUp' });
+  const caught = apply(NO_CHAT, { kind: 'link', link: 'connected' }, { kind: 'run' }, group, topic(63), page(run(11, 60), true), { kind: 'caughtUp' });
   expect(caught.conversations[TALK]).toMatchObject({ latest: 63, threads: {} });
   // News of a thread nobody opened here only counts as heard; the message it's under says how many replies it has.
   const replies = { count: 1, lastNumber: 64, lastAt: 1, people: [SAM] };
@@ -121,7 +161,7 @@ it('keeps a topic apart from its threads, and a group until it’s gone', () => 
   expect(news.conversations[TALK]).toMatchObject({ change: 65, latest: 64, threads: {}, whole: false });
   expect(news.conversations[TALK].messages[0].replies).toEqual(replies);
   // Opened, it's asked for: what comes meanwhile and its page end up in order, and the topic's own page is untouched.
-  const open = apply(news, { kind: 'loading', conversation: TALK, thread: id(11) }, page([under(65, 67)]), asked([under(64, 65)], id(11)));
+  const open = apply(news, { kind: 'loading', conversation: TALK, thread: id(11) }, page([under(65, 67)]), asked([under(64, 65)], 65, id(11)));
   expect(open.conversations[TALK].threads[id(11)]).toMatchObject({ whole: true, loading: false });
   expect(open.conversations[TALK].threads[id(11)].messages.map(each => each.number)).toEqual([64, 65]);
   expect(numbers(open)).toHaveLength(50);

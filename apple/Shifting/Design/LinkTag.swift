@@ -20,18 +20,19 @@ struct LinkTag: Equatable {
   let text: String
 }
 
-/// Words whose links to a pull request or an issue show as tags. A tag is part of the line, so it wraps with it and opens like any link.
+/// Words whose links to a pull request or an issue show as tags, and what a search found as marked. A tag is part of the line, so it wraps
+/// with it and opens like any link.
 struct TaggedText: View {
   let text: AttributedString
   let tags: [String: LinkTag]?
   @ScaledMetric(relativeTo: .subheadline) private var icon: CGFloat = 14
 
   var body: some View {
-    if tags?.isEmpty == false {
+    if tags?.isEmpty == false || text.runs.contains(where: { $0.swiftUI.backgroundColor == Slate.mark }) {
       let words = text.runs.reduce(Text(verbatim: "")) { words, run in
         let piece = AttributedString(text[run.range])
         let tag = run.link == nil ? nil : tags?[String(piece.characters).lowercased()]
-        return words + (tag.map { tagged($0, as: piece) } ?? Text(piece))
+        return words + (tag.map { tagged($0, as: piece) } ?? marked(piece))
       }
       if #available(iOS 18, *) {
         words.textRenderer(TagBoxes())
@@ -41,6 +42,15 @@ struct TaggedText: View {
     } else {
       Text(text)
     }
+  }
+
+  private func marked(_ piece: AttributedString) -> Text {
+    if #available(iOS 18, *), piece.swiftUI.backgroundColor == Slate.mark {
+      var words = piece
+      words.swiftUI.backgroundColor = nil
+      return Text(words).customAttribute(TagBox(color: Slate.mark, corner: 3))
+    }
+    return Text(piece)
   }
 
   private func tagged(_ tag: LinkTag, as link: AttributedString) -> Text {
@@ -62,24 +72,30 @@ struct TaggedText: View {
 }
 
 @available(iOS 18, *)
-private struct TagBox: TextAttribute {}
+private struct TagBox: TextAttribute, Equatable {
+  var color = Slate.muted
+  var corner: CGFloat = 6
+}
 
-/// Draws a rounded box behind each tag, then the words.
+/// Draws a rounded box behind each tag and marked word, then the words.
 @available(iOS 18, *)
 private struct TagBoxes: TextRenderer {
   func draw(layout: Text.Layout, in context: inout GraphicsContext) {
     for line in layout {
       var box = CGRect.null
+      var look: TagBox?
       func fill() {
-        if !box.isNull {
-          context.fill(RoundedRectangle(cornerRadius: 6).path(in: box), with: .color(Slate.muted))
+        if let look {
+          context.fill(RoundedRectangle(cornerRadius: look.corner).path(in: box), with: .color(look.color))
         }
         box = .null
       }
       for run in line {
-        if run[TagBox.self] == nil {
+        if run[TagBox.self] != look {
           fill()
-        } else {
+          look = run[TagBox.self]
+        }
+        if look != nil {
           box = box.union(run.typographicBounds.rect)
         }
       }

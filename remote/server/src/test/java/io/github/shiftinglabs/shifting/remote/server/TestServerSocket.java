@@ -1615,10 +1615,10 @@ class TestServerSocket
         }
         ChatFrame.Messages newest = only(chats.handle(sam, new ChatFrame.CatchUp(ImmutableList.of())), ChatFrame.Messages.class);
         assertThat(newest.gap()).isTrue();
-        assertThat(newest.older()).isFalse();
+        assertThat(newest.before()).isEmpty();
         assertThat(newest.messages()).extracting(ChatFrame.Message::number).containsExactlyElementsOf(LongStream.rangeClosed(71, 120).boxed().toList());
         ChatFrame.Messages older = only(chats.handle(sam, new ChatFrame.Older(conversation, Optional.empty(), 71)), ChatFrame.Messages.class);
-        assertThat(older.older()).isTrue();
+        assertThat(older.before()).contains(71L);
         assertThat(older.messages()).extracting(ChatFrame.Message::number).containsExactlyElementsOf(LongStream.rangeClosed(21, 70).boxed().toList());
 
         // A device that holds the latest change hears only what changed since; one too far behind hears the newest page again.
@@ -1778,6 +1778,126 @@ class TestServerSocket
         ChatFrame.Message gone = caught.answers().stream().filter(ChatFrame.Messages.class::isInstance).flatMap(answer -> ((ChatFrame.Messages) answer).messages().stream())
                 .filter(message -> message.deleted()).findFirst().orElseThrow();
         assertThat(gone.from().login()).isEqualTo("ghost");
+    }
+
+    @Test
+    void aPinnedMessageShowsForEveryoneThereAndAPinnedChatOnlyForWhoPinnedIt()
+    {
+        String jane = chatAccount(JANE, JANE_GITHUB);
+        String sam = chatAccount(SAM, SAM_GITHUB);
+        befriend(jane, sam);
+        ChatFrame.Send first = send(SAM_GITHUB, "Ship the retry fix in 1.8");
+        UUID conversation = told(chats.handle(jane, first), jane, ChatFrame.Conversation.class).getLast().id();
+
+        // Sam pins Jane's message: both see it, with a line that says so and counts as unread for nobody.
+        Chats.Handled pinned = chats.handle(sam, new ChatFrame.Pin(first.id(), true));
+        ChatFrame.Pins.Pinned pin = told(pinned, jane, ChatFrame.Pins.class).getLast().pins().getFirst();
+        assertThat(pin.message().text()).isEqualTo("Ship the retry fix in 1.8");
+        assertThat(pin.by()).isEqualTo(SAM_GITHUB);
+        assertThat(told(pinned, sam, ChatFrame.Pins.class).getLast().pins()).containsExactly(pin);
+        ChatFrame.Message line = told(pinned, jane, ChatFrame.Messages.class).getLast().messages().getFirst();
+        assertThat(line.event()).contains(ChatFrame.Message.Event.PINNED);
+        assertThat(line.replyTo()).contains(first.id());
+        assertThat(chats.handle(sam, new ChatFrame.Pin(first.id(), true)).tells()).isEmpty();
+        assertThat(chats.handle(sam, new ChatFrame.Edit(line.id(), "Not words")).tells()).isEmpty();
+        Chats.Handled caught = chats.handle(jane, new ChatFrame.CatchUp(ImmutableList.of()));
+        assertThat(only(caught, ChatFrame.Pins.class).pins()).containsExactly(pin);
+        assertThat(only(caught, ChatFrame.Conversation.class).unread()).isZero();
+
+        // The chat stays at the top of Jane's list alone, on each of her devices.
+        Chats.Handled kept = chats.handle(jane, new ChatFrame.PinChat(conversation, true));
+        assertThat(told(kept, jane, ChatFrame.Conversation.class).getLast().pinned()).isTrue();
+        assertThat(told(kept, sam, ChatFrame.Conversation.class).getLast().pinned()).isFalse();
+
+        // One deleted is pinned no more; what someone Sam blocked pins stays from him.
+        chats.handle(jane, new ChatFrame.Delete(first.id()));
+        assertThat(only(chats.handle(sam, new ChatFrame.CatchUp(ImmutableList.of())), ChatFrame.Pins.class).pins()).isEmpty();
+        ChatFrame.Send second = send(conversation, "Release notes are up");
+        chats.handle(sam, second);
+        chats.handle(sam, new ChatFrame.Block(JANE_GITHUB.id()));
+        Chats.Handled unheard = chats.handle(jane, new ChatFrame.Pin(second.id(), true));
+        assertThat(told(unheard, jane, ChatFrame.Pins.class).getLast().pins()).hasSize(1);
+        assertThat(told(unheard, sam, ChatFrame.Pins.class).getLast().pins()).isEmpty();
+        assertThat(told(unheard, sam, ChatFrame.Messages.class)).isEmpty();
+
+        // In a group too, whoever is in it: someone new hears the pins, and a topic that comes back to a list brings them. A thread's reply can't be one.
+        chats.handle(sam, new ChatFrame.Unblock(JANE_GITHUB.id()));
+        UUID group = UUID.randomUUID();
+        UUID topic = UUID.randomUUID();
+        chats.handle(jane, new ChatFrame.NewGroup(group, "example/harbor", ImmutableList.of()));
+        chats.handle(jane, new ChatFrame.NewTopic(topic, group, "Release 1.8"));
+        ChatFrame.Send cut = send(topic, "The cut is tomorrow at 10:00 UTC");
+        chats.handle(jane, cut);
+        ChatFrame.Send reply = new ChatFrame.Send(UUID.randomUUID(), Optional.of(topic), Optional.empty(), "Got it", Optional.empty(), Optional.of(cut.id()));
+        chats.handle(jane, reply);
+        assertThat(chats.handle(jane, new ChatFrame.Pin(reply.id(), true)).tells()).isEmpty();
+        chats.handle(jane, new ChatFrame.Pin(cut.id(), true));
+        Chats.Handled added = chats.handle(jane, new ChatFrame.AddPeople(group, ImmutableList.of(SAM_GITHUB.id())));
+        assertThat(told(added, sam, ChatFrame.Pins.class).stream().flatMap(pins -> pins.pins().stream())).extracting(known -> known.message().id()).containsExactly(cut.id());
+        chats.handle(sam, new ChatFrame.Hide(topic));
+        assertThat(told(chats.handle(jane, send(topic, "Notes are up")), sam, ChatFrame.Pins.class).getLast().pins()).hasSize(1);
+        assertThat(told(chats.handle(sam, new ChatFrame.PinChat(group, true)), sam, ChatFrame.Group.class).getLast().pinned()).isTrue();
+        assertThat(told(chats.handle(sam, new ChatFrame.Pin(cut.id(), false)), jane, ChatFrame.Pins.class).getLast().pins()).isEmpty();
+    }
+
+    @Test
+    void aSearchFindsEveryWordInTheChatsOnThePersonsListAlone()
+    {
+        String jane = chatAccount(JANE, JANE_GITHUB);
+        String sam = chatAccount(SAM, SAM_GITHUB);
+        GitHubUser leeGitHub = new GitHubUser(1005, "lee-example");
+        String lee = chatAccount("lee@example.com", leeGitHub);
+        befriend(jane, sam);
+        befriend(jane, lee);
+        UUID withSam = told(chats.handle(jane, send(SAM_GITHUB, "The backoff waits 100% too long")), jane, ChatFrame.Conversation.class).getLast().id();
+        clock.advance(Duration.ofMinutes(1));
+        chats.handle(lee, send(JANE_GITHUB, "Is the Backoff per mirror?"));
+        clock.advance(Duration.ofMinutes(1));
+        UUID group = UUID.randomUUID();
+        UUID topic = UUID.randomUUID();
+        chats.handle(jane, new ChatFrame.NewGroup(group, "example/harbor", ImmutableList.of(SAM_GITHUB.id())));
+        chats.handle(jane, new ChatFrame.NewTopic(topic, group, "backoff"));
+        ChatFrame.Send first = send(topic, "Two ways to wait");
+        chats.handle(sam, first);
+        chats.handle(sam, new ChatFrame.Send(UUID.randomUUID(), Optional.of(topic), Optional.empty(), "A backoff with jitter", Optional.empty(), Optional.of(first.id())));
+
+        // The newest first, letter case aside, and where a reply's thread is.
+        ChatFrame.Searched found = search(jane, "backoff", Optional.empty(), 0);
+        assertThat(found.hits()).extracting(hit -> hit.message().text())
+                .containsExactly("A backoff with jitter", "Is the Backoff per mirror?", "The backoff waits 100% too long");
+        assertThat(found.hits().getFirst().under()).contains(1L);
+        assertThat(found.more()).isFalse();
+        assertThat(search(sam, "backoff", Optional.empty(), 0).hits()).extracting(ChatFrame.Searched.Hit::conversation).containsExactly(topic, withSam);
+
+        // Every word, as it is typed; in one chat, or a whole group.
+        assertThat(search(jane, " long  backoff ", Optional.empty(), 0).hits()).hasSize(1);
+        assertThat(search(jane, "0% t", Optional.empty(), 0).hits()).hasSize(1);
+        assertThat(search(jane, "1_0", Optional.empty(), 0).hits()).isEmpty();
+        assertThat(search(jane, "backoff", Optional.of(withSam), 0).hits()).hasSize(1);
+        assertThat(search(jane, "backoff", Optional.of(group), 0).hits()).hasSize(1);
+        assertThat(search(lee, "backoff", Optional.of(group), 0).hits()).isEmpty();
+
+        // Not what's deleted or in a chat off the list, nor what the other's block keeps from them; a page at a time.
+        chats.handle(sam, new ChatFrame.Hide(withSam));
+        assertThat(search(sam, "backoff", Optional.empty(), 0).hits()).extracting(ChatFrame.Searched.Hit::conversation).containsExactly(topic);
+        chats.handle(jane, new ChatFrame.Block(leeGitHub.id()));
+        ChatFrame.Send withheld = send(JANE_GITHUB, "Still about the backoff");
+        chats.handle(lee, withheld);
+        assertThat(search(jane, "still about", Optional.empty(), 0).hits()).isEmpty();
+        assertThat(search(lee, "still about", Optional.empty(), 0).hits()).hasSize(1);
+        chats.handle(lee, new ChatFrame.Delete(withheld.id()));
+        assertThat(search(lee, "still about", Optional.empty(), 0).hits()).isEmpty();
+        for (int index = 0; index <= ChatFrame.MAX_HITS; index++) {
+            chats.handle(jane, send(topic, "Nightly run " + index));
+        }
+        assertThat(search(jane, "nightly", Optional.empty(), 0)).extracting(page -> page.hits().size(), ChatFrame.Searched::more).containsExactly(ChatFrame.MAX_HITS, true);
+        assertThat(search(jane, "nightly", Optional.empty(), 1)).extracting(page -> page.hits().getFirst().message().text(), ChatFrame.Searched::more)
+                .containsExactly("Nightly run 0", false);
+    }
+
+    private ChatFrame.Searched search(String accountId, String query, Optional<UUID> in, int page)
+    {
+        return only(chats.handle(accountId, new ChatFrame.Search(query, in, page)), ChatFrame.Searched.class);
     }
 
     @Test

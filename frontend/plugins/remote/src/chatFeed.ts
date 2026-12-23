@@ -142,8 +142,8 @@ export class ChatFeed {
     if (!this.caughtUp || conversation === undefined || people === null || conversation.status !== 'open') return;
     const [me] = conversation.members;
     const { direct, mentions, groups } = people.notifications;
-    const wanted = (each: ChatMessage) => conversation.topic === undefined ? direct && !conversation.muted
-      : me !== undefined && each.reaches.includes(me.github.id) ? mentions : groups && !conversation.muted && each.thread === undefined && each.event === undefined;
+    const wanted = (each: ChatMessage) => each.event === undefined && (conversation.topic === undefined ? direct && !conversation.muted
+      : me !== undefined && each.reaches.includes(me.github.id) ? mentions : groups && !conversation.muted && each.thread === undefined);
     const seen = Math.max(before.conversations[id]?.latest ?? 0, me?.read ?? 0);
     const message = messages.findLast(each => each.number > seen && !each.deleted && each.from.id !== me?.github.id && wanted(each));
     if (message !== undefined) this.host.notify(message, conversation, people.notifications.showText);

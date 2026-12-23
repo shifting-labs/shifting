@@ -81,10 +81,10 @@ struct ChatMessage: Codable, Equatable, Identifiable {
     let people: [GitHubUser]
   }
 
-  /// What `from` did to the group instead of saying something: `text` is whose link they joined by, whom they added or removed, or
-  /// the new name.
+  /// What `from` did in the chat instead of saying something: `text` is whose link they joined by, whom they added or removed, or the
+  /// new name, and `replyTo` the message they pinned.
   enum Event: String, Codable {
-    case joined, added, left, removed, renamed
+    case joined, added, left, removed, renamed, pinned
   }
 
   let id: UUID
@@ -134,6 +134,8 @@ struct ChatStanding: Codable, Equatable {
   /// The unread messages that reach you, which `unread` counts too.
   let mentions: Int
   let muted: Bool
+  /// At the top of this person's own list.
+  var pinned = false
 }
 
 /// A group you're in, with everyone in it, first come first. An admin also sees until when its link works, and for how many more people.
@@ -154,6 +156,7 @@ struct ChatGroup: Codable, Equatable, Identifiable {
   let general: UUID
   let people: [Member]
   let muted: Bool
+  var pinned = false
   var link: Link?
 }
 
@@ -169,14 +172,46 @@ struct ChatInvite: Codable, Equatable {
   let joined: Bool
 }
 
-/// Messages of a conversation: news, or with `older` the page this iPhone asked for, of `thread` when it names one. A `gap` says
-/// what was held before them no longer meets them.
+/// Messages of a conversation: news, or with `before` the page this iPhone asked for, which ends before that number, of `thread` when
+/// it names one. A `gap` says what was held before them no longer meets them.
 struct ChatPage: Codable, Equatable {
   let conversation: UUID
   var thread: UUID?
   let messages: [ChatMessage]
   let gap: Bool
-  let older: Bool
+  var before: Int?
+}
+
+/// What's pinned in a conversation for everyone in it, the last pinned first.
+struct ChatPins: Codable, Equatable {
+  struct Pin: Codable, Equatable {
+    let message: ChatMessage
+    let by: GitHubUser
+    let at: Int64
+  }
+
+  let conversation: UUID
+  let pins: [Pin]
+}
+
+/// A message a search found; `under` is the number of the one whose thread it's in.
+struct ChatHit: Codable, Equatable {
+  let conversation: UUID
+  let message: ChatMessage
+  var under: Int?
+}
+
+/// A page of the messages that hold every word of `query`, newest first, in every chat or `within` one conversation or group.
+struct ChatSearched: Codable, Equatable {
+  let query: String
+  var within: UUID?
+  let page: Int
+  var hits: [ChatHit]
+  let more: Bool
+
+  private enum CodingKeys: String, CodingKey {
+    case query, within = "in", page, hits, more
+  }
 }
 
 struct ChatFound: Codable, Equatable {
@@ -207,6 +242,8 @@ enum ChatFrame: Decodable, Equatable {
   case gone(UUID)
   case linked(ChatLinked)
   case looked(ChatLooked)
+  case pins(ChatPins)
+  case searched(ChatSearched)
 
   private enum Key: CodingKey {
     case kind, group
@@ -224,6 +261,8 @@ enum ChatFrame: Decodable, Equatable {
     case "gone": self = try .gone(values.decode(UUID.self, forKey: .group))
     case "linked": self = try .linked(ChatLinked(from: decoder))
     case "looked": self = try .looked(ChatLooked(from: decoder))
+    case "pins": self = try .pins(ChatPins(from: decoder))
+    case "searched": self = try .searched(ChatSearched(from: decoder))
     case let kind: throw DecodingError.dataCorruptedError(forKey: .kind, in: values, debugDescription: "Chat doesn’t know \(kind)")
     }
   }
@@ -254,7 +293,11 @@ enum ChatAction: Equatable {
   case react(UUID, String, on: Bool)
   case read(UUID, number: Int)
   /// A direct conversation, or a whole group by its ID.
-  case mute(UUID, Bool)
+  case mute(UUID, Bool), pinChat(UUID, Bool)
+  /// A message, for everyone in its conversation.
+  case pin(UUID, Bool)
+  /// In every chat, or within one conversation or group.
+  case search(String, within: UUID?, page: Int)
   case accept(UUID), hide(UUID)
   case older(UUID, thread: UUID?, before: Int)
   /// Your message in a thread also went to GitHub, as this review comment.
@@ -304,6 +347,9 @@ enum ChatAction: Equatable {
     case let .react(id, emoji, on): ["kind": "react", "id": id.uuidString, "emoji": emoji, "on": on]
     case let .read(conversation, number): ["kind": "read", "conversation": conversation.uuidString, "number": number]
     case let .mute(conversation, muted): ["kind": "mute", "conversation": conversation.uuidString, "muted": muted]
+    case let .pinChat(conversation, pinned): ["kind": "pinChat", "conversation": conversation.uuidString, "pinned": pinned]
+    case let .pin(id, pinned): ["kind": "pin", "id": id.uuidString, "pinned": pinned]
+    case let .search(query, within, page): ["kind": "search", "query": query, "in": within?.uuidString, "page": page]
     case let .accept(conversation): ["kind": "accept", "conversation": conversation.uuidString]
     case let .hide(conversation): ["kind": "hide", "conversation": conversation.uuidString]
     case let .older(conversation, thread, before): ["kind": "older", "conversation": conversation.uuidString, "thread": thread?.uuidString, "before": before]
@@ -330,6 +376,9 @@ enum ChatLimits {
   /// In a group.
   static let people = 200
   static let page = 50
+  /// In one conversation.
+  static let pins = 50
+  static let search = 100
   static let repositories = 1000
   /// Messages in no thread come after every one asked for from here: the highest whole number JSON holds everywhere.
   static let newest = 9_007_199_254_740_991

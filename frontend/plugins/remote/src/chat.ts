@@ -49,13 +49,17 @@ export type ChatMessage = {
   reaches: number[];
   /** The review comment on GitHub its sender posted it as, too. */
   posted?: string;
-  /** What `from` did to the group instead of saying something: `text` is whose link they joined by, whom they added or removed, or the new name. */
-  event?: 'joined' | 'added' | 'left' | 'removed' | 'renamed';
+  /** What `from` did instead of saying something: `text` is whose link they joined by, whom they added or removed, or the new name; `replyTo` is what they pinned. */
+  event?: 'joined' | 'added' | 'left' | 'removed' | 'renamed' | 'pinned';
   sentAt: number;
   editedAt?: number;
   deleted: boolean;
   reactions: { emoji: string; people: RemoteGitHubUser[] }[];
 };
+/** A message pinned for everyone in its conversation, and who pinned it when. */
+export type ChatPin = { message: ChatMessage; by: RemoteGitHubUser; at: number };
+/** A message a search found, where it is, and for one in a thread the number of the message it's `under`. */
+export type ChatHit = { conversation: string; message: ChatMessage; under?: number };
 /** You come first of its members; the other's `read` is left out while they don't show it. A group's topic names only you. */
 type ConversationFrame = {
   id: string;
@@ -66,7 +70,9 @@ type ConversationFrame = {
   unread: number;
   /** The unread messages that reach you, which `unread` counts too. */
   mentions: number;
+  /** A topic is muted and pinned as its group is. */
   muted: boolean;
+  pinned: boolean;
 };
 /** A group you're in, with everyone in it, first come first. An admin also sees until when its link works, and for how many more people. */
 type GroupFrame = {
@@ -75,6 +81,7 @@ type GroupFrame = {
   general: string;
   people: { github: RemoteGitHubUser; admin: boolean }[];
   muted: boolean;
+  pinned: boolean;
   link?: { from: RemoteGitHubUser; expiresAt: number; uses?: number };
 };
 /** The group behind a link, and which of the people in it are your friends. */
@@ -105,6 +112,12 @@ export type ChatAction =
   | { kind: 'read'; conversation: string; number: number }
   /** A direct conversation, or a whole group by its ID. */
   | { kind: 'mute'; conversation: string; muted: boolean }
+  /** The same, to the top of your own list. */
+  | { kind: 'pinChat'; conversation: string; pinned: boolean }
+  /** A message, for everyone in its conversation. */
+  | { kind: 'pin'; id: string; pinned: boolean }
+  /** Everywhere, or `in` one conversation or all of a group's topics. */
+  | { kind: 'search'; query: string; in?: string; page: number }
   | { kind: 'accept' | 'hide'; conversation: string }
   | { kind: 'older'; conversation: string; thread?: string; before: number }
   /** Your message in a thread also went to GitHub, as this review comment. */
@@ -127,7 +140,10 @@ export type ChatFrame =
   | ({ kind: 'state' } & ChatPeople)
   | ({ kind: 'conversation' } & ConversationFrame)
   /** A `thread` names whose older messages these are; news of a thread comes with the topic's. */
-  | { kind: 'messages'; conversation: string; thread?: string; messages: ChatMessage[]; gap: boolean; older: boolean }
+  | { kind: 'messages'; conversation: string; thread?: string; messages: ChatMessage[]; gap: boolean; /** The older page asked for with it. */ before?: number }
+  /** All of them, the last pinned first. */
+  | { kind: 'pins'; conversation: string; pins: ChatPin[] }
+  | ({ kind: 'searched' } & ChatSearched)
   | { kind: 'caughtUp' }
   | ({ kind: 'group' } & GroupFrame)
   | { kind: 'gone'; group: string }
@@ -135,6 +151,8 @@ export type ChatFrame =
   /** No invite where a link doesn't work. */
   | { kind: 'looked'; code: string; invite?: ChatInvite };
 
+/** What a search found so far, the newest first, up to its `page`. */
+export type ChatSearched = { query: string; in?: string; page: number; hits: ChatHit[]; more: boolean };
 /** Words of yours the server hasn't sent back yet; `unsent` once it should have. */
 export type ChatOutgoing = { id: string; conversation?: string; githubID?: number; text: string; replyTo?: string; thread?: string; sentAt: number; unsent: boolean };
 export type ChatLink = 'unknown' | 'off' | 'connecting' | 'connected' | 'unsupported';
@@ -154,6 +172,9 @@ export type ChatConversation = ConversationFrame & {
   /** The conversation starts with the first message held. */
   whole: boolean;
   loading: boolean;
+  /** Messages around one jumped to, further back than `messages` goes. */
+  past: ChatPast | null;
+  pins: ChatPin[];
   /** The threads opened here, by the message each is under; `messages` leaves out what's in a thread. */
   threads: Record<string, ChatThread>;
   /** The highest message number heard, in a thread or not. */
@@ -166,6 +187,8 @@ export type ChatConversation = ConversationFrame & {
   listed: boolean;
 };
 export type ChatThread = Pick<ChatConversation, 'messages' | 'whole' | 'loading'>;
+/** Every message from its first one up to number `end`, which isn't in it. */
+export type ChatPast = Pick<ChatConversation, 'messages' | 'whole'> & { end: number };
 export type ChatGroup = GroupFrame & { listed: boolean };
 export type ChatState = {
   link: ChatLink;
@@ -177,6 +200,8 @@ export type ChatState = {
   groups: Record<string, ChatGroup>;
   outbox: ChatOutgoing[];
   found: { query: string; people: ChatMatch[] } | null;
+  /** The last search in every chat, and the last one in one of them. */
+  searched: { everywhere: ChatSearched | null; within: ChatSearched | null };
   /** The last link looked at, and the last one made here, whose code the server doesn't tell again. */
   looked: { code: string; invite?: ChatInvite } | null;
   linked: { group: string; code: string } | null;
@@ -191,12 +216,15 @@ export const MOST_NAME = 100;
 /** In a group. */
 export const MOST_PEOPLE = 200;
 export const CHAT_PAGE = 50;
+export const MOST_SEARCH = 100;
+/** In one conversation. */
+export const MOST_PINS = 50;
 export const CHAT_CODE = /^[A-Za-z0-9_-]{22}$/;
 /** Messages in no thread come after every one asked for from here. */
 export const NEWEST = Number.MAX_SAFE_INTEGER;
 export const CHAT_QUERY = /^[A-Za-z0-9-]{1,39}$/;
 export const CHAT_REPOSITORY = /^[a-z0-9_.-]{1,100}\/[a-z0-9_.-]{1,100}$/;
-export const NO_CHAT: ChatState = { link: 'unknown', catching: false, people: null, conversations: {}, groups: {}, outbox: [], found: null, looked: null, linked: null };
+export const NO_CHAT: ChatState = { link: 'unknown', catching: false, people: null, conversations: {}, groups: {}, outbox: [], found: null, searched: { everywhere: null, within: null }, looked: null, linked: null };
 
 export function applyChat(state: ChatState, event: ChatEvent): ChatState {
   switch (event.kind) {
@@ -218,7 +246,7 @@ export function applyChat(state: ChatState, event: ChatEvent): ChatState {
         const { [stands.id]: _hidden, ...others } = state.conversations;
         return { ...state, conversations: others };
       }
-      const held = state.conversations[stands.id] ?? { messages: [], whole: false, loading: false, threads: {}, latest: 0, change: 0, heard: 0 };
+      const held = state.conversations[stands.id] ?? { messages: [], whole: false, loading: false, past: null, pins: [], threads: {}, latest: 0, change: 0, heard: 0 };
       return put(state, { ...held, ...stands, listed: true });
     }
     case 'messages': {
@@ -226,6 +254,20 @@ export function applyChat(state: ChatState, event: ChatEvent): ChatState {
       const outbox = state.outbox.filter(waiting => !event.messages.some(message => message.id === waiting.id));
       const next = outbox.length === state.outbox.length ? state : { ...state, outbox };
       return held === undefined ? next : put(next, received(held, event, state.catching));
+    }
+    case 'pins': {
+      const held = state.conversations[event.conversation];
+      return held === undefined ? state : put(state, { ...held, pins: event.pins });
+    }
+    case 'searched': {
+      const { kind: _kind, ...page } = event;
+      const where = page.in === undefined ? 'everywhere' : 'within';
+      const held = state.searched[where];
+      if (page.page === 0) return { ...state, searched: { ...state.searched, [where]: page } };
+      // A page of words typed before these. A message that came meanwhile moves the rest on, so one can come twice.
+      if (held === null || held.query !== page.query || held.in !== page.in || held.page + 1 !== page.page) return state;
+      const known = new Set(held.hits.map(hit => hit.message.id));
+      return { ...state, searched: { ...state.searched, [where]: { ...page, hits: [...held.hits, ...page.hits.filter(hit => !known.has(hit.message.id))] } } };
     }
     case 'caughtUp':
       return { ...state, catching: false, groups: each(state.groups, group => group.listed ? group : null), conversations: each(state.conversations, held =>
@@ -273,20 +315,34 @@ function put(state: ChatState, conversation: ChatConversation): ChatState {
  * changes whose news never came or is still on its way. News of a message older than the first held is left out, since the ones between
  * aren't held; its page comes as it stands then.
  */
-function received(held: ChatConversation, { thread, messages: all, gap, older }: Extract<ChatFrame, { kind: 'messages' }>, catching: boolean): ChatConversation {
-  if (older) {
-    const paged = <T extends ChatThread>(before: T): T => ({ ...before, messages: merged(before.messages, all), whole: all.length < CHAT_PAGE, loading: false });
-    if (thread === undefined) return paged(held);
+function received(held: ChatConversation, { thread, messages: all, gap, before }: Extract<ChatFrame, { kind: 'messages' }>, catching: boolean): ChatConversation {
+  if (before !== undefined) {
+    if (thread === undefined) return paged(held, { messages: all, whole: all.length < CHAT_PAGE, end: before });
     const asked = held.threads[thread];
-    return asked === undefined ? held : { ...held, threads: { ...held.threads, [thread]: paged(asked) } };
+    return asked === undefined ? held : { ...held, threads: { ...held.threads, [thread]: { messages: merged(asked.messages, all), whole: all.length < CHAT_PAGE, loading: false } } };
   }
   const latest = Math.max(held.heard, ...all.map(message => message.change));
-  const heard = { ...held, heard: latest, change: catching ? held.change : latest, latest: Math.max(held.latest, ...all.map(message => message.number)),
-    threads: gap ? {} : threaded(held.threads, all) };
+  const heard = { ...held, heard: latest, change: catching ? held.change : latest, latest: Math.max(held.latest, ...all.map(message => message.number)), pins: held.pins.flatMap(pin => {
+    const now = all.find(message => message.id === pin.message.id && message.change >= pin.message.change);
+    return now === undefined ? [pin] : now.deleted ? [] : [{ ...pin, message: now }];
+  }), threads: gap ? {} : threaded(held.threads, all) };
   const messages = all.filter(message => message.thread === undefined);
-  if (gap) return { ...heard, messages: merged(held.messages.filter(message => message.number >= (messages[0]?.number ?? 0)), messages), whole: messages.length < CHAT_PAGE };
-  const first = held.messages[0]?.number ?? 0;
-  return { ...heard, messages: merged(held.messages, messages.filter(message => message.number >= first)) };
+  if (gap) return { ...heard, messages: merged(held.messages.filter(message => message.number >= (messages[0]?.number ?? 0)), messages), whole: messages.length < CHAT_PAGE, past: null };
+  const { past } = held;
+  return { ...heard, messages: merged(held.messages, messages.filter(message => message.number >= startOf(held))),
+    past: past && { ...past, messages: merged(past.messages, messages.filter(message => message.number >= startOf(past) && message.number < past.end)) } };
+}
+
+/** The first number a run of messages covers. */
+const startOf = ({ messages, whole }: Pick<ChatConversation, 'messages' | 'whole'>): number => whole ? 0 : messages[0]?.number ?? 0;
+
+/** An older page joins the newest messages where it reaches them, or the ones around a message jumped to, or it takes the place of those. */
+function paged(held: ChatConversation, page: ChatPast): ChatConversation {
+  const { past } = held;
+  const run = past === null || page.end < startOf(past) || startOf(page) > past.end ? page
+    : { messages: merged(past.messages, page.messages), whole: past.whole || page.whole, end: Math.max(past.end, page.end) };
+  return run.end < startOf(held) ? { ...held, past: run, loading: false }
+    : { ...held, messages: merged(held.messages, run.messages), whole: held.whole || run.whole, past: null, loading: false };
 }
 
 /** News for the threads opened here; the rest of a thread is asked for as it opens. */
@@ -357,6 +413,9 @@ const ACTIONS: Record<ChatAction['kind'], Record<string, Check>> = {
   react: { id: uuid, emoji, on: flag },
   read: { ...conversation, number: whole(1) },
   mute: { ...conversation, muted: flag },
+  pinChat: { ...conversation, pinned: flag },
+  pin: { id: uuid, pinned: flag },
+  search: { query: words(MOST_SEARCH), in: maybe(uuid), page: whole(0) },
   accept: conversation,
   hide: conversation,
   older: { ...conversation, thread: maybe(uuid), before: whole(1) },
@@ -375,19 +434,22 @@ const ACTIONS: Record<ChatAction['kind'], Record<string, Check>> = {
 
 const user = fields({ id: whole(1), login: pattern(/^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/) });
 const someone = { github: user, shared: whole(0) };
+const message = fields({ id: uuid, number: whole(1), change: whole(1), from: user,
+  text: value => value === '' ? value : words(MOST_TEXT)(value), replyTo: maybe(uuid), thread: maybe(uuid),
+  replies: maybe(fields({ count: whole(1), lastNumber: whole(1), lastAt: whole(0), people: list(user) })), reaches: list(whole(1)), posted: maybe(comment),
+  event: maybe(oneOf('joined', 'added', 'left', 'removed', 'renamed', 'pinned')), sentAt: whole(0), editedAt: maybe(whole(0)), deleted: flag,
+  reactions: list(fields({ emoji, people: list(user) })) });
 const requests = list(fields({ id: uuid, person: fields(someone), note: maybe(words(MOST_NOTE)), askedAt: whole(0) }));
 const FRAMES: Record<ChatFrame['kind'], Record<string, Check>> = {
   found: { query: pattern(CHAT_QUERY), people: list(fields({ ...someone, askable: flag })) },
   state: { privacy: fields(privacy), notifications: fields(notifications), friends: list(fields(someone)), incoming: requests, outgoing: requests, blocked: list(fields(someone)) },
   conversation: { id: uuid, status: oneOf('open', 'request', 'waiting', 'hidden'), members: list(fields({ github: user, read: maybe(whole(0)) })),
-    topic: maybe(fields({ ...group, name, last: whole(0) })), unread: whole(0), mentions: whole(0), muted: flag },
-  messages: { ...conversation, thread: maybe(uuid), gap: flag, older: flag, messages: list(fields({ id: uuid, number: whole(1), change: whole(1), from: user,
-    text: value => value === '' ? value : words(MOST_TEXT)(value), replyTo: maybe(uuid), thread: maybe(uuid),
-    replies: maybe(fields({ count: whole(1), lastNumber: whole(1), lastAt: whole(0), people: list(user) })), reaches: list(whole(1)), posted: maybe(comment),
-    event: maybe(oneOf('joined', 'added', 'left', 'removed', 'renamed')), sentAt: whole(0), editedAt: maybe(whole(0)), deleted: flag,
-    reactions: list(fields({ emoji, people: list(user) })) })) },
+    topic: maybe(fields({ ...group, name, last: whole(0) })), unread: whole(0), mentions: whole(0), muted: flag, pinned: flag },
+  messages: { ...conversation, thread: maybe(uuid), gap: flag, before: maybe(whole(1)), messages: list(message) },
+  pins: { ...conversation, pins: list(fields({ message, by: user, at: whole(0) })) },
+  searched: { query: words(MOST_SEARCH), in: maybe(uuid), page: whole(0), hits: list(fields({ ...conversation, message, under: maybe(whole(1)) })), more: flag },
   caughtUp: {},
-  group: { id: uuid, name, general: uuid, people: list(fields({ github: user, admin: flag })), muted: flag, link: maybe(fields({ from: user, expiresAt: whole(0), uses: maybe(whole(1)) })) },
+  group: { id: uuid, name, general: uuid, people: list(fields({ github: user, admin: flag })), muted: flag, pinned: flag, link: maybe(fields({ from: user, expiresAt: whole(0), uses: maybe(whole(1)) })) },
   gone: group,
   linked: { ...group, ...code },
   looked: { ...code, invite: maybe(fields({ ...group, name, people: whole(1), friends: list(user), admins: list(user), from: user, expiresAt: whole(0), joined: flag })) },

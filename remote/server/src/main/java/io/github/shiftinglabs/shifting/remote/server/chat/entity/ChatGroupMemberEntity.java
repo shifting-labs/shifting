@@ -22,7 +22,7 @@ import lombok.Getter;
 
 import static java.util.Objects.requireNonNull;
 
-/** One person in a group: whether they're an admin, and whether they muted it. */
+/** One person in a group: whether they're an admin, and whether they muted or pinned it. */
 @Entity
 @Table(name = "chat_group_member", indexes = {
         @Index(name = "ix_chat_group_member_group", columnList = "group_id, joined_at"),
@@ -48,6 +48,9 @@ public class ChatGroupMemberEntity
     @Column(nullable = false)
     private boolean muted;
 
+    @Column(nullable = false)
+    private boolean pinned;
+
     protected ChatGroupMemberEntity() {}
 
     public ChatGroupMemberEntity(String groupId, String accountId, boolean admin, long joinedAt)
@@ -72,5 +75,10 @@ public class ChatGroupMemberEntity
     public void mute(boolean muted)
     {
         this.muted = muted;
+    }
+
+    public void pin(boolean pinned)
+    {
+        this.pinned = pinned;
     }
 }

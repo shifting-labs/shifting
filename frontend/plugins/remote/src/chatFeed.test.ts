@@ -21,8 +21,8 @@ const JANE = { id: 1002, login: 'jane-example' };
 const SAM = { id: 1003, login: 'sam-example' };
 const people = { kind: 'state', privacy: { messages: 'shared', requests: 'anyone', findable: true, receipts: true }, notifications: { direct: true, mentions: true, groups: false, showText: true },
   friends: [], incoming: [], outgoing: [], blocked: [] };
-const talk = (more: object = {}) => ({ kind: 'conversation', id: TALK, status: 'open', members: [{ github: JANE, read: 0 }, { github: SAM, read: 0 }], unread: 1, mentions: 0, muted: false, ...more });
-const messages = (number: number, from = SAM, more: object = {}) => ({ kind: 'messages', conversation: TALK, gap: false, older: false,
+const talk = (more: object = {}) => ({ kind: 'conversation', id: TALK, status: 'open', members: [{ github: JANE, read: 0 }, { github: SAM, read: 0 }], unread: 1, mentions: 0, muted: false, pinned: false, ...more });
+const messages = (number: number, from = SAM, more: object = {}) => ({ kind: 'messages', conversation: TALK, gap: false,
   messages: [{ id: `3f2504e0-4f89-41d3-9a0c-${String(number).padStart(12, '0')}`, number, change: number, from, text: `Message ${number} 👋`, reaches: [], sentAt: 1, deleted: false, reactions: [], ...more }] });
 
 /** A helper that hands chat over as the real one does: what waits as bytes, a few at a time, so frames and characters are cut anywhere. */

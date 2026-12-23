@@ -40,6 +40,12 @@ struct GroupChat: View {
       }
     } instead: {}
       .id(topic?.id)
+      // To a message in another topic.
+      .onChange(of: chats.jump, initial: true) { _, jump in
+        if let jump, jump.conversation != topic?.id, topics.contains(where: { $0.id == jump.conversation }) {
+          picked = jump.conversation
+        }
+      }
   }
 
   private func strip(_ topics: [ChatConversation], on: UUID?) -> some View {
@@ -81,8 +87,7 @@ private struct TopicTab: View {
     let facts = about.flatMap { chats.github.item($0.item, store: store) }
     HStack(spacing: 6) {
       DesignIcon(about == nil ? "hash" : facts?.mark.icon ?? "git-pull-request", size: 14).foregroundStyle(facts?.mark.color ?? Slate.mutedForeground)
-      // Its number only, so more topics fit; VoiceOver says the rest.
-      Text(about.map { "#\($0.item.number)" } ?? name).lineLimit(1)
+      Text(topic.topic?.tab ?? name).lineLimit(1)
       UnreadCount(topic.calls)
     }
     .slateText(.ui).foregroundStyle(Slate.foreground)
@@ -113,7 +118,7 @@ struct ThreadPage: View {
 
   var body: some View {
     let topic = chats.state.conversations[conversation]
-    let under = topic?.messages.first { $0.id == message } ?? kept
+    let under = topic?.message(message) ?? kept
     let group = topic?.topic.flatMap { chats.state.groups[$0.group] }
     if let topic, let under, let group {
       let name = topic.topic?.name ?? ""
@@ -176,8 +181,9 @@ struct GroupPage: View {
           }
         }
         GroupedSection {
-          Toggle(isOn: Binding(get: { group.muted }, set: { chats.act(.mute(group.id, $0)) })) { Text("Mute group").slateText(.ui).foregroundStyle(Slate.foreground) }
-            .toggleStyle(SlateToggleStyle()).padding(.horizontal, 16).frame(minHeight: 52)
+          Button { shell.push(ChatsRoute.search(group.id)) } label: { GroupedRow(title: String(localized: "Search messages"), chevron: true) }.buttonStyle(.plain)
+          turn("Pin group", on: group.pinned) { .pinChat(group.id, $0) }
+          turn("Mute group", on: group.muted) { .mute(group.id, $0) }
         }
         topics(group, admin: admin)
         if admin {
@@ -206,6 +212,11 @@ struct GroupPage: View {
         SlateEmpty(icon: "users", title: String(localized: "You aren’t in this group any more.")) {}
       }
     }
+  }
+
+  private func turn(_ title: LocalizedStringKey, on: Bool, _ action: @escaping (Bool) -> ChatAction) -> some View {
+    Toggle(isOn: Binding(get: { on }, set: { chats.act(action($0)) })) { Text(title).slateText(.ui).foregroundStyle(Slate.foreground) }
+      .toggleStyle(SlateToggleStyle()).padding(.horizontal, 16).frame(minHeight: 52).rowSeparator()
   }
 
   /// Every topic but General, to rename or hide.

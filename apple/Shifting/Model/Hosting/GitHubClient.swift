@@ -134,7 +134,10 @@ struct GitHubClient: HostingClient {
         issueOrPullRequest(number: $number) {
           __typename
           ... on Issue { title issueState: state updatedAt author { login } }
-          ... on PullRequest { \(Self.lightRow) additions deletions \(threads ? reviewThreads : "") }
+          ... on PullRequest {
+            \(Self.lightRow) additions deletions mergedBy { login } \(threads ? reviewThreads : "")
+            reviews(last: 50, states: [APPROVED, CHANGES_REQUESTED]) { nodes { state submittedAt authorCanPushToRepository author { login } } }
+          }
         }
       }
     }
@@ -896,7 +899,8 @@ struct GitHubClient: HostingClient {
 
   private struct ItemData: Decodable {
     struct Node: Decodable {
-      private enum Key: CodingKey { case issueState, title, updatedAt, author, additions, deletions, reviewThreads }
+      struct Review: Decodable { let state: String; let submittedAt: Date?; let authorCanPushToRepository: Bool; let author: Login? }
+      private enum Key: CodingKey { case issueState, title, updatedAt, author, additions, deletions, reviewThreads, reviews, mergedBy }
 
       let item: HostingItem?
 
@@ -910,9 +914,16 @@ struct GitHubClient: HostingClient {
         let threads = try values.decodeIfPresent(Connection<TimelineData.Thread>.self, forKey: .reviewThreads)
         let additions = try values.decodeIfPresent(Int.self, forKey: .additions)
         let deletions = try values.decodeIfPresent(Int.self, forKey: .deletions)
+        let merger = try values.decodeIfPresent(Login.self, forKey: .mergedBy)?.login
+        let reviews = try (values.decodeIfPresent(Connection<Review>.self, forKey: .reviews)?.nodes ?? []).compactMap(\.self).compactMap { review in
+          review.submittedAt.map {
+            HostingVerdict(kind: review.state == "APPROVED" ? .approved : .changesRequested, actor: review.author?.login ?? "ghost", at: $0, counts: review.state != "APPROVED" || review.authorCanPushToRepository)
+          }
+        }
         item = try Row(from: decoder).pullRequest(viewer: "").map { pull in
-          HostingItem(title: pull.title, author: pull.author, state: pull.state, updatedAt: pull.updatedAt, draft: pull.draft, additions: additions, deletions: deletions,
-                      checks: pull.checkCounts, reviewDecision: pull.reviewDecision, threads: (threads?.nodes ?? []).compactMap { $0?.thread })
+          let merged = pull.state == .merged ? pull.endedAt.map { HostingVerdict(kind: .merged, actor: merger ?? "ghost", at: $0) } : nil
+          return HostingItem(title: pull.title, author: pull.author, state: pull.state, updatedAt: pull.updatedAt, draft: pull.draft, additions: additions, deletions: deletions,
+                             checks: pull.checkCounts, reviewDecision: pull.reviewDecision, threads: (threads?.nodes ?? []).compactMap { $0?.thread }, verdicts: reviews + (merged.map { [$0] } ?? []))
         }
       }
     }
