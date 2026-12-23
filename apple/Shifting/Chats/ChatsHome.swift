@@ -72,7 +72,8 @@ struct ChatsHome: View {
           }
         } else if chats.isUnnamed {
           SlateEmpty(icon: "at-sign", title: String(localized: "Chat needs your GitHub username")) {
-            Text("Ask an admin of \(chats.host ?? "") to add it.").slateText(.muted).foregroundStyle(Slate.mutedForeground).multilineTextAlignment(.center)
+            Text(chats.connectsOnMac ? String(localized: "Open Chats on your Mac and connect GitHub there.") : String(localized: "Ask an admin of \(chats.host ?? "") to add it."))
+              .slateText(.muted).foregroundStyle(Slate.mutedForeground).multilineTextAlignment(.center)
           }
         } else if state.people == nil {
           ChatWaiting()

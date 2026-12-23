@@ -257,7 +257,8 @@ struct ChatFindTests {
   }
 
   @Test func saysAMessageInPlainWordsOnOneLine() {
-    #expect(message(1, text: "lee-example, jane-example", event: .added).eventText(you: jane) == "sam-example added lee-example, you")
+    #expect(message(1, text: "lee-example, jane-example", event: .added).eventText(you: jane, between: false) == "sam-example added lee-example, you")
+    #expect(message(1, text: "jane-example", event: .joined).eventText(you: jane, between: true) == "sam-example joined with your invite")
     for (text, words) in [
       ("**One** thing on the `backoff`,\nsee [the *docs*](https://example.com/a_b)", "One thing on the backoff, see the docs"), ("> quoted\n\n- first\n- second", "quoted first second"),
       ("Cap `max_wait_ms` in harbor/mirror#482, not https://github.com/harbor/mirror/pull/9", "Cap max_wait_ms in #482, not #9"),
@@ -316,6 +317,8 @@ struct ChatListTests {
       state([(standing(), [message])]).list(.all, typed: "").first?.preview
     }
     #expect(preview(message(1, from: jane, text: "Thanks,\nmerged")) == "You: Thanks, merged" && preview(message(1, text: "", deleted: true)) == "Message deleted")
+    // Between two, whoever joined came to the server with the other's invite. The list has their name right above.
+    #expect(preview(message(1, text: "jane-example", event: .joined)) == "Joined with your invite" && preview(message(1, from: jane, text: "sam-example", event: .joined)) == "You joined with sam-example’s invite")
   }
 
   @Test func listsAGroupOnceForAllItsTopicsAndWhatCallsForYouInIt() {
@@ -715,6 +718,8 @@ struct ChatsTests {
     #expect(told(.conversation(standing(muted: true)), of: news(message(5))) == nil && told(.conversation(standing(status: .request)), of: news(message(5))) == nil)
     #expect(told(.conversation(standing(read: 7)), of: news(message(7))) == nil)
     #expect(told(.state(people(ChatNotifications(direct: false, mentions: true, groups: true, showText: false))), of: news(message(8))) == nil)
+    // That someone came with your invite, and not your own coming.
+    #expect(told(of: news(message(3, text: "jane-example", event: .joined))) == 3 && told(of: news(message(3, from: jane, text: "sam-example", event: .joined))) == nil)
     // In a group: what reaches you, muted or not; of the rest only when asked for, outside its threads.
     func topic(muted: Bool) -> ChatFrame {
       .conversation(standing(muted: muted, topic: .init(group: id(900), name: "General", last: 1)))

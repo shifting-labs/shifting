@@ -103,10 +103,16 @@ extension ChatMessage {
     deleted ? String(localized: "Message deleted") : ChatText.words(text)
   }
 
-  /// What someone did in a chat instead of saying something, as a line in it.
-  func eventText(you: GitHubUser?) -> String {
-    let who = from.id == you?.id ? String(localized: "You") : from.login
+  /// That someone came to the server with your invite, where their name stands beside it.
+  static let came = String(localized: "Joined with your invite")
+
+  /// What someone did in a chat instead of saying something, as a line in it. Between two people, whoever joined came to the server with
+  /// the other's invite.
+  func eventText(you: GitHubUser?, between: Bool) -> String {
+    let yours = from.id == you?.id
+    let who = yours ? String(localized: "You") : from.login
     return switch event {
+    case .joined where between: yours ? String(localized: "You joined with \(text)’s invite") : String(localized: "\(who) joined with your invite")
     case .joined: text.isEmpty ? String(localized: "\(who) joined with a link") : String(localized: "\(who) joined with a link from \(text)")
     case .added: String(localized: "\(who) added \(text.components(separatedBy: ", ").map { $0 == you?.login ? String(localized: "you") : $0 }.joined(separator: ", "))")
     case .removed: String(localized: "\(who) removed \(text)")
@@ -172,7 +178,8 @@ extension ChatState {
   func preview(_ conversation: ChatConversation) -> String {
     guard let last = conversation.messages.last else { return conversation.topic == nil ? "" : String(localized: "No messages yet") }
     if last.event != nil {
-      return last.eventText(you: conversation.me)
+      let between = conversation.topic == nil
+      return between && last.event == .joined && last.from.id != conversation.me?.id ? ChatMessage.came : last.eventText(you: conversation.me, between: between)
     }
     let words = kept(last, in: conversation)?.words ?? last.words
     return last.from.id == conversation.me?.id ? String(localized: "You: \(words)") : conversation.topic == nil ? words : "\(last.from.login): \(words)"

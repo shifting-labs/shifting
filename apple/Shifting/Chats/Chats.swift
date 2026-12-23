@@ -85,6 +85,11 @@ final class Chats {
     state.link == .connected && state.people == nil && server.chatAccount.map { $0.github == nil } == true
   }
 
+  /// GitHub says who they are, asked by the Chats page of their Mac.
+  var connectsOnMac: Bool {
+    server.chatAccount?.connectsGitHub == true
+  }
+
   /// None of the servers has chat.
   var hasNoChat: Bool {
     server.hasNoChat
@@ -273,16 +278,17 @@ final class Chats {
 
   // MARK: Notifications
 
-  /// The newest message to tell of: from the other in a direct conversation that isn't muted; in a group, one that reaches this person,
-  /// muted or not, or any other outside its threads when they asked for every message, but none of someone they blocked. What waited
-  /// before this iPhone first caught up only counts as unread.
+  /// The newest message to tell of: from the other in a direct conversation that isn't muted, or that they came with this person's
+  /// invite; in a group, one that reaches this person, muted or not, or any other outside its threads when they asked for every message,
+  /// but none of someone they blocked. What waited before this iPhone first caught up only counts as unread.
   static func wanted(_ before: ChatState, _ state: ChatState, _ page: ChatPage) -> ChatMessage? {
     guard state.caughtUp, before.caughtUp, page.before == nil, let conversation = state.conversations[page.conversation], conversation.standing.status == .open,
           let notifications = state.people?.notifications, let me = conversation.standing.members.first else { return nil }
     let muted = conversation.standing.muted
     let seen = max(before.conversations[page.conversation]?.latest ?? 0, me.read ?? 0)
     return page.messages.last { message in
-      message.number > seen && !message.deleted && message.from.id != me.github.id && message.event == nil && state.kept(message, in: conversation) != .blocked
+      message.number > seen && !message.deleted && message.from.id != me.github.id && (message.event == nil || message.event == .joined && conversation.topic == nil)
+        && state.kept(message, in: conversation) != .blocked
         && (conversation.topic == nil ? notifications.direct && !muted
           : message.reaches.contains(me.github.id) ? notifications.mentions : notifications.groups && !muted && message.thread == nil)
     }
@@ -294,7 +300,7 @@ final class Chats {
     let content = UNMutableNotificationContent()
     let group = conversation.topic.flatMap { state.groups[$0.group]?.name }
     content.title = group.map { String(localized: "\(message.from.login) in \($0)") } ?? message.from.login
-    content.body = state.people?.notifications.showText == true && state.kept(message, in: conversation) == nil ? String(message.text.prefix(500)) : String(localized: "New message")
+    content.body = message.event == .joined ? ChatMessage.came : state.people?.notifications.showText == true && state.kept(message, in: conversation) == nil ? String(message.text.prefix(500)) : String(localized: "New message")
     content.sound = .default
     content.threadIdentifier = page.conversation.uuidString.lowercased()
     content.userInfo = ["chat": ["conversation": page.conversation.uuidString, "message": message.id.uuidString]]

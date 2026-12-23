@@ -505,7 +505,7 @@ struct ChatTalk<Header: View, Instead: View>: View {
     let replies = row.message?.replies
     let quoted = row.replyTo.map { byID[$0] }
     let kept = { (row: ChatRow?) in row?.message.flatMap { chats.state.kept($0, in: conversation)?.words } }
-    return ChatMessageRow(row: row, you: me, quoted: quoted, kept: kept(row), quotedKept: kept(quoted ?? nil),
+    return ChatMessageRow(row: row, you: me, between: conversation?.topic == nil, quoted: quoted, kept: kept(row), quotedKept: kept(quoted ?? nil),
                           read: lastMine.map { $0.id == row.id && direct?.standing.members.last?.read ?? 0 >= $0.number } == true,
                           newReply: replies.map { $0.lastNumber > max(readTo ?? .max, opened[row.id] ?? 0) && $0.people.first?.id != me.id } == true,
                           named: Set(people.map { $0.login.lowercased() }), canAct: conversation?.standing.status == .open,

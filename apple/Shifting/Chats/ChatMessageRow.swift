@@ -22,6 +22,8 @@ struct ChatMessageRow: View {
   @Environment(AppStore.self) private var store
   let row: ChatRow
   let you: GitHubUser
+  /// In a chat of two, not a group's.
+  var between = false
   /// The message it answers; nil inside when that isn't held here.
   var quoted: ChatRow??
   /// Why it's kept from you, and why the message it answers is.
@@ -79,7 +81,7 @@ struct ChatMessageRow: View {
     case .renamed: "pencil"
     case .pinned: "pin"
     }
-    let line = ChatLine(icon: icon, at: row.sentAt) { Text(row.message?.eventText(you: you) ?? "") }.accessibilityElement(children: .combine)
+    let line = ChatLine(icon: icon, at: row.sentAt) { Text(row.message?.eventText(you: you, between: between) ?? "") }.accessibilityElement(children: .combine)
     if let pinned = quoted??.message {
       Button { go(pinned) } label: { line }.buttonStyle(.plain)
     } else {
