@@ -1711,8 +1711,8 @@ export async function runStartChosenCommits(): Promise<string> {
 
 /** The tasks that can be started, as a menu. */
 function TaskActions(props: Parameters<typeof usePullRequestTaskActions>[0]) {
-  const { choices, notes } = usePullRequestTaskActions(props);
-  return <><MoreMenu options={choices} />{notes}</>;
+  const { choices, dialog } = usePullRequestTaskActions(props);
+  return <><MoreMenu options={choices} />{dialog}</>;
 }
 
 export async function runAssignedPrActions(): Promise<string> {
@@ -1861,7 +1861,7 @@ export async function runAssignedPrActions(): Promise<string> {
     await settle();
     button('Start a review').click();
     await settle();
-    assert(host.querySelector('[role="alert"]')?.textContent === 'Task lookup failed' && !button('Start a review').disabled && count(reviewed) === 1,
+    assert(document.querySelector('.sh-toast')?.textContent === 'Task lookup failed' && !button('Start a review').disabled && count(reviewed) === 1,
       'A failed lookup reports the error and allows retry without starting a duplicate');
     return 'Open distinct development and review task conversations';
   }
@@ -2538,6 +2538,22 @@ export async function runFixComments(): Promise<string> {
       await settle();
       assert(buttons('Fix').length === 0, `${why} offers no fix`);
     }
+
+    // The header's task buttons stay when the details are put away, so what they ask and why they fail must show without them.
+    link = null;
+    await show(1);
+    await settle();
+    host.querySelector<HTMLButtonElement>('[aria-label="Hide details"]')?.click(); await settle();
+    assert(host.querySelector('.pull-details') === null, 'The details are put away');
+    for (const label of ['Start development', 'Start a review']) {
+      fixtureElement<HTMLButtonElement>(`.task-buttons [aria-label="${label}"]`, host).click();
+      await until(() => dialog()?.querySelector('select') != null, `${label} asks which agent takes it without the details open`);
+      buttons('Cancel').at(-1)?.click();
+      await until(() => dialog() === null, 'Cancel closes the question');
+    }
+    bridge.findPullRequestTask = async () => { throw new Error('Task lookup failed'); };
+    fixtureElement<HTMLButtonElement>('.task-buttons [aria-label="Start a review"]', host).click();
+    await until(() => document.querySelector('.sh-toast')?.textContent === 'Task lookup failed', 'A start that failed says why without the details open');
     return 'Fix starts or reuses the development task of your own pull request';
   }
   finally {

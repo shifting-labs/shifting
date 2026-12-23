@@ -54,7 +54,7 @@ export type PullWork = {
   tasks: PullTask[];
   /** Tasks that can be started from here. */
   start: (MoreChoice & { title?: string })[];
-  /** What starting one says while it runs or when it fails. */
+  /** Why none can be started. */
   notes?: ReactNode;
   /** The task that made the pull request. */
   task: AgentTaskDto | null;

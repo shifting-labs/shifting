@@ -1237,6 +1237,7 @@ function PullsContent({
               {reviewWorkspace.actions}
             </>}><span className="tb-slot" ref={setAgentTabTarget} /></PageTabs>}
           {!(beside && agentView) && header}
+          {taskActions.dialog}
           {detailTab === 'files' && <ChangesTools onToolbar={setChangesToolbar} />}
           {reviewWorkspace !== undefined && <div className="agt-panel__scroll" ref={setAgentBodyTarget} hidden={!agentView} />}
           {displayedDetailError && <ErrorDetails className="pull-detail__error" message={displayedDetailError} />}

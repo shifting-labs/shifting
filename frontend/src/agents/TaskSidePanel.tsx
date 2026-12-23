@@ -500,7 +500,7 @@ export default function TaskSidePanel({
   const keptPanels = { kept: <>{codeBody}{summaryBody}{changesBody}</>, keptShown: tab === 'code' || tab === 'review' || tab === 'changes' };
   // One shape on every page, so moving between them keeps the tabs mounted.
   const pageHead = <>{strip}{null}{null}</>;
-  const ownHead = (toolbar: ReactNode = null) => <>{strip}{header}{toolbar}</>;
+  const ownHead = (toolbar: ReactNode = null) => <>{strip}{header}{toolbar}{taskActions.dialog}</>;
   if (page !== null) {
     const { target } = page;
     // Mentions and manual links have no task. Only reuse this workspace for its own repository.

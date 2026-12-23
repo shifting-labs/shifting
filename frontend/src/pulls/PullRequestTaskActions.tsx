@@ -16,6 +16,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { CodeXml, Eye, LoaderCircle, RefreshCw } from 'lucide-react';
 import type { PageTarget } from '../workListOpening';
 import { errorMessage } from '../errorMessage';
+import Toast from '../Toast';
 import { findConversationReview } from '../agents/agentConversations';
 import type { PullRequestTaskLink } from '../types';
 import type { AgentReviewDto } from './agent-review/contracts';
@@ -36,7 +37,13 @@ export function usePullRequestTaskActions({ repo, number, title, authored, open:
   review: AgentReviewDto | null;
   onOpen: (target: PageTarget) => void;
   onRetryContext: () => void;
-}): { choices: MoreChoice[]; notes: ReactNode } {
+}): {
+  choices: MoreChoice[];
+  /** Why nothing can start here, for the details. */
+  notes: ReactNode;
+  /** What a start asks, and why one failed. The page draws it itself, as the header starts tasks with the details put away. */
+  dialog: ReactNode;
+} {
   const availability = useAgentAvailability(workspaceId);
   const [busy, setBusy] = useState<'development' | 'review' | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -102,13 +109,13 @@ export function usePullRequestTaskActions({ repo, number, title, authored, open:
   return {
     choices: !accepting || loading ? [] : kinds.map(kind => ({ id: kind, label: kind === 'development' ? 'Start development' : 'Start a review', icon: icon(kind),
       hint: '', title: blocked ?? undefined, disabled: blocked !== null || busy !== null, run: () => { void open(kind); } })),
-    notes: <>
-      {contextError !== null && <span className="pr-task-message" role="alert">{contextError}
-        <button type="button" aria-label="Retry workspace lookup" title="Retry workspace lookup" onClick={onRetryContext}>
-          <RefreshCw size={16} aria-hidden="true" />
-        </button>
-      </span>}
-      {error !== null && <span className="pr-task-message" role="alert">{error}</span>}
+    notes: contextError !== null && <span className="pr-task-message" role="alert">{contextError}
+      <button type="button" aria-label="Retry workspace lookup" title="Retry workspace lookup" onClick={onRetryContext}>
+        <RefreshCw size={16} aria-hidden="true" />
+      </button>
+    </span>,
+    dialog: <>
+      {error !== null && <Toast text={error} onDismiss={() => setError(null)} />}
       {starting !== null && workspaceId !== undefined && repo !== undefined && number !== undefined && <StartPullTaskDialog key={starting} kind={starting} workspaceId={workspaceId} repo={repo} title={title ?? ''} number={number} authored={authored}
         onStart={launch => start(starting, launch)} onCancel={() => setStarting(null)} />}
     </>,
