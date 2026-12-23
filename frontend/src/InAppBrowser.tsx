@@ -144,9 +144,8 @@ export default function InAppBrowser({ tab, group = null, tabs, spaces, railPeek
   const shownAskWidth = bodyWidth > 0 ? clampAskWidth(Math.min(askWidth, bodyWidth - PAGE_MIN_WIDTH)) : askWidth;
   const openAsk = useCallback((quote?: string) => {
     setAskOpen(true);
-    if (quote !== undefined) setAskQuote({ text: quote });
-    else void window.bridge.getPageSelection(tabId).catch(() => '').then(text => setAskQuote({ text }));
-  }, [tabId]);
+    setAskQuote(quote === undefined ? null : { text: quote });
+  }, []);
   const toggleAsk = useCallback(() => {
     if (askOpen) setAskOpen(false);
     else if (!tab.private) openAsk();

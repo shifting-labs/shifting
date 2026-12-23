@@ -62,6 +62,9 @@ function saveAskWidth(width: number) {
 // ponytail: a closed page's id stays until Shifting quits; one short string per page ever opened.
 const pageConversations = new Map<string, string>();
 
+/** The question being written and what it goes with, so closing Ask or leaving the browser doesn't lose it. Kept while Shifting runs. */
+let unsent: { draft: string; extras: string[]; thisPage: boolean; omitTicket: boolean } | null = null;
+
 const webPage = (tab: InAppBrowserTab) => /^https?:/i.test(tab.url) && !tab.history;
 const pageName = (tab: InAppBrowserTab) => tab.name || tab.title || host(tab.url, true);
 
@@ -100,7 +103,7 @@ type Props = {
   /** Too narrow for the page beside it: Ask fills the page area and offers Back to page. */
   takeover: boolean;
   assistantOn: boolean;
-  /** Text selected on the page when Ask opened or was asked from the page's menu; a new object each time. */
+  /** What the page's menu asked about, a new object each time; null when Ask opened by itself, which quotes the text selected on the page. */
   quote: { text: string } | null;
   onClose: () => void;
   /** Leaves the browser for the app, then goes on. */
@@ -116,10 +119,10 @@ export default function AskColumn({ tab, tabs, spaces, width, onWidth, takeover,
   pageConversations.set(tab.id, conversation);
   const { view: chat, conversations, error, sending, send, stop, retry } = useAssistant(true, conversation);
   const [history, setHistory] = useState(false);
-  const [thisPage, setThisPage] = useState(true);
-  const [extras, setExtras] = useState<string[]>([]);
+  const [thisPage, setThisPage] = useState(unsent?.thisPage ?? true);
+  const [extras, setExtras] = useState<string[]>(unsent?.extras ?? []);
   const [quote, setQuote] = useState<string | null>(null);
-  const [draft, setDraft] = useState('');
+  const [draft, setDraft] = useState(unsent?.draft ?? '');
   const [picker, setPicker] = useState<{ byAt: boolean } | null>(null);
   const [highlight, setHighlight] = useState(0);
   const [intro, setIntro] = useState(() => {
@@ -129,11 +132,20 @@ export default function AskColumn({ tab, tabs, spaces, width, onWidth, takeover,
   const model = useBrowserModel();
   const input = useRef<HTMLTextAreaElement>(null);
 
+  // Each page's selection as last read: text taken off or already sent stays off until the selection changes.
+  const seen = useRef(new Map<string, string>());
+  const readSelection = async (quoteIt: boolean) => {
+    const text = await window.bridge.getPageSelection(tab.id).catch(() => '');
+    if (text === (seen.current.get(tab.id) ?? '')) return;
+    seen.current.set(tab.id, text);
+    if (text && quoteIt) setQuote(text);
+  };
   useEffect(() => {
-    if (asked === null) return;
-    if (asked.text) setQuote(asked.text);
+    if (asked?.text) setQuote(asked.text);
+    // The menu's own words win over what is selected, which a right-click can change.
+    void readSelection(asked === null);
     input.current?.focus();
-  }, [asked]);
+  }, [asked]); // eslint-disable-line react-hooks/exhaustive-deps -- once each time Ask opens or is asked, not on each page
 
   const choose = (id: string) => {
     pageConversations.set(tab.id, id);
@@ -148,7 +160,8 @@ export default function AskColumn({ tab, tabs, spaces, width, onWidth, takeover,
   const front = webPage(tab) ? tab : null;
   const offered = useContext(AskTicket);
   const ticket = thisPage && front ? offered : null;
-  const [omitTicket, setOmitTicket] = useState(false);
+  const [omitTicket, setOmitTicket] = useState(unsent?.omitTicket ?? false);
+  useEffect(() => { unsent = draft.trim() === '' ? null : { draft, extras, thisPage, omitTicket }; }, [draft, extras, thisPage, omitTicket]);
   const added = extras.map(id => tabs.find(each => each.id === id)).filter((each): each is InAppBrowserTab => each !== undefined && each.id !== tab.id);
   const count = (front === null ? 0 : 1) + added.length;
   const query = picker?.byAt ? draft.slice(draft.lastIndexOf('@') + 1).trim().toLowerCase() : '';
@@ -173,6 +186,7 @@ export default function AskColumn({ tab, tabs, spaces, width, onWidth, takeover,
   const submit = async (text: string) => {
     const question = text.trim();
     if (question === '' || sending || !assistantOn) return;
+    setPicker(null);
     const pages = [...(front === null ? [] : [{ id: front.id, withText: thisPage }]), ...added.map(each => ({ id: each.id, withText: true }))];
     // Read now, not when Ask opened, so the question goes with the page as it is.
     const reads = await Promise.all(pages.map(page => window.bridge.readInAppPage(page.id, page.withText).catch((): null => null)));
@@ -180,6 +194,8 @@ export default function AskColumn({ tab, tabs, spaces, width, onWidth, takeover,
     const ask: AssistantAskDto = { pages: reads.filter((read): read is WebPageRead => read !== null), ...(quote === null ? {} : { quote }),
       ...(jira && { jira }) };
     if (await send(question, [], null, ask)) {
+      // Cleared here too: Ask can close before the answer to this send arrives.
+      unsent = null;
       setDraft('');
       setQuote(null);
     }
@@ -189,12 +205,14 @@ export default function AskColumn({ tab, tabs, spaces, width, onWidth, takeover,
     if (picker !== null) {
       if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
         event.preventDefault();
-        setHighlight(at => rows.length === 0 ? 0 : (at + (event.key === 'ArrowDown' ? 1 : rows.length - 1)) % rows.length);
+        setHighlight(at => event.key === 'ArrowDown' ? (at + 1) % Math.max(rows.length, 1) : (at <= 0 ? rows.length : at) - 1);
         return;
       }
-      if (event.key === 'Enter') {
+      // With nothing to add, Enter sends: what follows @ can be a person's name, and Enter never takes a page off.
+      const row = rows[highlight];
+      if (event.key === 'Enter' && row !== undefined && (picker.byAt || !extras.includes(row.id))) {
         event.preventDefault();
-        if (rows[highlight] !== undefined) togglePage(rows[highlight]);
+        togglePage(row);
         return;
       }
       if (event.key === 'Escape') {
@@ -213,10 +231,10 @@ export default function AskColumn({ tab, tabs, spaces, width, onWidth, takeover,
     setDraft(value);
     // @ at the start or after a space opens the picker; its query is what follows.
     if (/(?:^|\s)@[^\s@]*$/.test(value)) {
-      if (picker === null) setHighlight(0);
+      setHighlight(0);
       setPicker({ byAt: true });
     }
-    else if (picker?.byAt) setPicker(null);
+    else setPicker(null);
   };
   const columnKey = (event: ReactKeyboardEvent<HTMLElement>) => {
     if (event.metaKey && !event.shiftKey && !event.altKey && event.code === 'KeyN') {
@@ -234,7 +252,8 @@ export default function AskColumn({ tab, tabs, spaces, width, onWidth, takeover,
   const settings = (section: 'features' | 'models') => onLeave(() => { window.location.hash = settingsRoute(section); });
 
   return (
-    <aside className={`ask${takeover ? ' is-takeover' : ''}`} style={takeover ? undefined : { flexBasis: width }} aria-label="Ask about this page" onKeyDown={columnKey}>
+    <aside className={`ask${takeover ? ' is-takeover' : ''}`} style={takeover ? undefined : { flexBasis: width }} aria-label="Ask about this page" onKeyDown={columnKey}
+      onMouseEnter={() => void readSelection(true)} onFocus={() => void readSelection(true)}>
       {!takeover && <DragEdge label="Resize Ask" className="ask-handle" width={width} min={ASK_MIN_WIDTH} max={ASK_MAX_WIDTH} onWidth={onWidth} onDone={saveAskWidth} />}
       <div className="ask-head">
         {takeover && <button type="button" className="ask-backpage" onClick={onClose}><ArrowLeft size={14} aria-hidden="true" />Back to page</button>}
@@ -268,7 +287,8 @@ export default function AskColumn({ tab, tabs, spaces, width, onWidth, takeover,
               {picker !== null && <div className="ask-picker" role="dialog" aria-label="Add pages">
                 <div className="ask-picker__head"><span className="ask-grow">Add pages</span><span className="ask-sub">{count} of {MAX_PAGES}</span>
                   <button type="button" className="ask-x" aria-label="Close" onClick={() => setPicker(null)}><X size={14} aria-hidden="true" /></button></div>
-                <div className="ask-picker__list" role="listbox" aria-label="Open pages" aria-multiselectable="true">
+                <div className="ask-picker__list" role="listbox" aria-label="Open pages" aria-multiselectable="true"
+                  onMouseLeave={() => setHighlight(picker.byAt ? 0 : -1)}>
                   {choices.map(group => <div key={group.space.id} role="group" aria-label={`${group.space.name} pages`}>
                     {spaces.length > 1 && <div className="ask-picker__space">{group.space.name}</div>}
                     {group.rows.map(each => {
@@ -310,11 +330,14 @@ export default function AskColumn({ tab, tabs, spaces, width, onWidth, takeover,
                     <span className="ask-grow">{note}</span>
                     {!thisPage && <button type="button" className="ask-link" onClick={() => setThisPage(true)}>Add page text</button>}</div>}
                 </>}
-                under={<button type="button" className="agt-compose__chip" disabled={draft.trim() === ''} title="Starts a task on your words" onClick={() => onStartTask([draft.trim(), front !== null && thisPage ? `Page: ${front.url}` : null].filter(Boolean).join('\n\n'))}>
+                under={<button type="button" className="agt-compose__chip" disabled={draft.trim() === ''} title="Starts a task on your words" onClick={() => {
+                  onStartTask([draft.trim(), front !== null && thisPage ? `Page: ${front.url}` : null].filter(Boolean).join('\n\n'));
+                  unsent = null;
+                }}>
                   <Play size={16} aria-hidden="true" />Start a task</button>}
                 end={<RoleModel type="BROWSER" />}>
                 <button type="button" className="agt-compose__chip" aria-expanded={picker !== null} title="Add other open pages (@)"
-                  onClick={() => { setHighlight(0); setPicker(picker === null ? { byAt: false } : null); }}><AtSign size={16} aria-hidden="true" />Add pages</button>
+                  onClick={() => { setHighlight(-1); setPicker(picker === null ? { byAt: false } : null); }}><AtSign size={16} aria-hidden="true" />Add pages</button>
               </Composer>
             </div>
           </>}
