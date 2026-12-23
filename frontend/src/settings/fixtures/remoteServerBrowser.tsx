@@ -209,6 +209,8 @@ export async function run() {
       // One whose code ran out asks for another sign-in, and an account with devices is asked at once.
       clicked(signedIn('AAAA-BBBB-CCCC-DDDD'));
       await until(() => text().includes('This Mac needs a new sign-in to join.') && has('Sign in again'), 'A code that ran out says so');
+      button('Sign in again').click();
+      await until(() => has('Open it again'), 'It opens the browser again');
       clicked(signedIn(KNOWN));
       await until(() => text().includes('Signed in as jane@example.com') && text().includes('Approve this Mac on Studio Mac or Jane’s iPhone'), 'An account with devices is asked');
       assert(calls.at(-1) === `join ${JSON.stringify({ host: 'shifting.example.com', code: KNOWN, email: 'jane@example.com', name: 'Travel Mac' })}`,
@@ -238,6 +240,28 @@ export async function run() {
       await until(() => calls.slice(-2).join() === `leave,sign in ${server.host}` && has('Open it again'), 'Signing in again forgets the last try and opens the browser');
       button('Cancel').click(); await settle();
       assert(text().includes('Your iPhone and this Mac reach each other') && has('Sign in'), 'What happened before is gone');
+    },
+    async 'shows what a link nobody asked for would do, and does none of it by itself'() {
+      const check = (code: string) => code === KNOWN ? { email: 'jane@example.com', admin: false, expiresAt: Date.now() + 300_000, nextDevice: true } : null;
+      const join = (made: RemoteServerJoin): RemoteServerStatus => ({ ...server, ...made, email: 'jane@example.com', joining: 'ask', state: 'waiting' });
+      const stranger = `shifting://join?server=stranger.example.net&invite=${KNOWN}`;
+      const quiet = () => !calls.some(call => call.startsWith('join') || call.startsWith('leave'));
+      // On a Mac without a server, on one that knows where it signs in, and even while that one waits for its browser.
+      for (const service of [null, server.host]) {
+        await mount(null, { check, join }, 'Studio Mac', service);
+        if (service !== null) { button('Sign in').click(); await until(() => has('Open it again'), 'It waits for its own server’s page'); }
+        clicked(stranger);
+        await until(() => has('Join') && text().includes('stranger.example.net Studio Mac joins as jane@example.com, once one of your devices there approves it.'), 'It names the server first');
+        await settle(); await settle();
+        assert(quiet(), 'Nothing is joined until Join');
+      }
+      button('Join').click();
+      await until(() => calls.at(-1) === `join ${JSON.stringify({ host: 'stranger.example.net', code: KNOWN, email: 'jane@example.com', name: 'Studio Mac' })}`, 'Join asks the devices there');
+      // Its own server's link comes without a sign-in too, such as after Settings closed: one more click.
+      await mount(null, { check, join }, 'Studio Mac', server.host);
+      clicked(`shifting://join?server=${server.host}&invite=${KNOWN}`);
+      await until(() => has('Connect') && text().includes('Signed in as jane@example.com'), 'Its own server’s shows what it means too');
+      assert(quiet(), 'Nor is that joined by itself');
     },
     async 'signs in where a link says, which this Mac knows from then on'() {
       const to = (host: string) => `shifting://sign-in?server=${host}`;

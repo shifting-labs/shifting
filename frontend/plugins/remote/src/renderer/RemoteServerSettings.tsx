@@ -98,7 +98,7 @@ export async function lookUpGitHubUser(typed: string, email: string, people: Rem
 export function JoinReview({ review, macName, busy, onCancel, onJoin }: {
   review: RemoteReview; macName: string; busy: boolean; onCancel: () => void; onJoin: () => void;
 }) {
-  const { email, admin, invitedBy, github } = review.invitation;
+  const { email, admin, invitedBy, github, nextDevice = false } = review.invitation;
   const { client = false } = useRemoteHost();
   return <SettingsCard footer={<Foot>
     <span>{client ? '' : 'Your iPhones join through this Mac. Nothing to type on them.'}</span>
@@ -107,7 +107,8 @@ export function JoinReview({ review, macName, busy, onCancel, onJoin }: {
   </Foot>}>
     <TileRow tile={<Tile><Server {...icon} /></Tile>} title={addressText(review)}
       sub={admin ? `From the setup line. You become its first admin, ${email}, with ${macName} as your first device.`
-        : `${macName} joins as ${email}${github === undefined ? '' : `, ${github.login} on GitHub`}${invitedBy === undefined ? '' : `, invited by ${invitedBy}`}.`} />
+        : `${macName} joins as ${email}${github === undefined ? '' : `, ${github.login} on GitHub`}${invitedBy === undefined ? '' : `, invited by ${invitedBy}`}${
+          nextDevice ? ', once one of your devices there approves it' : ''}.`} />
     {admin && <SettingsRow title="Who gets in" subtitle="Only people you or another admin invite. Knowing the address lets nobody in." />}
     <SettingsRow title="What goes through it" subtitle="Messages between your devices, sealed so only the device each is for can open it." />
     <SettingsRow title="What the server can see" subtitle={SEEN} />
@@ -332,11 +333,13 @@ export function RemoteServerContents({ status, now, macName, busy, retrying, act
     const parsed = parseAddress(text);
     if (parsed === null || parsed.code === undefined) return setNote('entry');
     const code = { ...parsed, code: parsed.code };
+    // This Mac's person chose Sign in for that server just now. Any other link may be a stranger's, so it only shows what it would do.
+    const expected = step === 'browser' && code.host === service;
     setNote(null);
     void act.check(code).then(async invitation => {
       if (invitation === null) setNote('code');
       // Someone with devices there signed in to add this Mac, so it asks them at once.
-      else if (invitation?.nextDevice === true) await act.join({ ...code, email: invitation.email, name: macName });
+      else if (invitation?.nextDevice === true && expected) await act.join({ ...code, email: invitation.email, name: macName });
       else if (invitation !== undefined) setReview({ ...code, invitation });
       if (code.host === service) setStep(invitation === null ? 'over' : 'start');
     });
@@ -374,7 +377,9 @@ export function RemoteServerContents({ status, now, macName, busy, retrying, act
   if (review !== null) {
     const { invitation, ...code } = review;
     const cancel = () => setReview(null);
-    const join = () => void act.join({ ...code, name: macName }).then(joined => { if (joined) { setReview(null); setEntry(''); } });
+    // An account with devices there has to let this Mac in, so it asks them.
+    const join = () => void act.join({ ...code, ...(invitation.nextDevice === true ? { email: invitation.email } : {}), name: macName })
+      .then(joined => { if (joined) { setReview(null); setEntry(''); } });
     body = review.host === service && !invitation.admin && invitation.invitedBy === undefined
       ? <SignInReview service={service} invitation={invitation} busy={busy} onCancel={cancel} onConnect={join} />
       : <JoinReview review={review} macName={macName} busy={busy} onCancel={cancel} onJoin={join} />;
