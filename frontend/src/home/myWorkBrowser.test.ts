@@ -33,8 +33,9 @@ it('groups My work by status, acts with Undo, replies in place and moves Jira ti
         const { join } = require('node:path');
         await mkdir(screenshots, { recursive: true });
         window.webContents.debugger.attach('1.3');
-        for (const [name, show] of [['my-work', 'showPreview()'], ['jira', 'showJira("list")'], ['jira-out', 'showJira("out")'], ['jira-start', 'showJira("start")'],
-          ...['details', 'corner', 'both', 'answers', 'sent', 'approval', 'finished', 'working'].map(which => ['ask-' + which, 'showAsk("' + which + '")'])]) {
+        const only = process.env.SHIFTING_MY_WORK_ONLY;
+        for (const [name, show] of [['my-work', 'showPreview()'], ...['conflicts', 'checks', 'open'].map(which => ['stuck-' + which, 'showStuck("' + which + '")']), ['jira', 'showJira("list")'], ['jira-out', 'showJira("out")'], ['jira-start', 'showJira("start")'],
+          ...['details', 'corner', 'both', 'answers', 'sent', 'approval', 'finished', 'working'].map(which => ['ask-' + which, 'showAsk("' + which + '")'])].filter(([name]) => !only || name.startsWith(only))) {
           await window.webContents.executeJavaScript('MyWorkTests.' + show);
           for (const theme of ['light', 'dark']) {
             await window.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
@@ -46,6 +47,6 @@ it('groups My work by status, acts with Undo, replies in place and moves Jira ti
       }
     `,
   });
-  expect(results).toHaveLength(16);
+  expect(results).toHaveLength(19);
   expect(results.filter(result => result.error !== undefined)).toEqual([]);
 }, deadline(SCREENSHOTS ? 70_000 : 30_000));

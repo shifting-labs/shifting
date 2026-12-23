@@ -27,6 +27,7 @@ import TaskPills from '../../assistant/TaskPills';
 import type { AppNotice } from '../../notices/contracts';
 import { pr, prDetail, timelineActivity, timelineComment } from '../../pulls/fixtures/pullRequest';
 import type { AgentTaskDto, Bridge, PullRequestDetailDto, PullRequestDto, UserProfileDto, WorkspaceDto } from '../../types';
+import { resetFolds } from '../foldState';
 import { HOLD_MS, forgetKept } from '../hold';
 import WorkPage from '../WorkPage';
 
@@ -58,11 +59,14 @@ function installBridge(rows: PullRequestDto[], options: Options = {}) {
   const calls: { operation: string; args: unknown[] }[] = [];
   const detail = (repo: string, number: number) => {
     const found = rows.find(each => each.number === number);
-    return prDetail({ repo, number, title: found?.title ?? '', author: 'morgan', headSha: 'shown-head', createdAt: ago(3 * 24 * 60), additions: found?.additions ?? 0, deletions: found?.deletions ?? 0, ...options.detail?.(number) });
+    return prDetail({ repo, number, title: found?.title ?? '', author: 'morgan', headSha: 'shown-head', createdAt: ago(3 * 24 * 60), additions: found?.additions ?? 0, deletions: found?.deletions ?? 0,
+      updatedAt: found?.updatedAt ?? null, ciStatus: found?.ciStatus ?? 'NONE', mergeableState: found?.mergeableState ?? 'clean', ...options.detail?.(number) });
   };
   window.bridge = {
     getUserProfile: async () => ME,
     listWorkspaces: async () => [WORKSPACE],
+    getWorkspace: async () => WORKSPACE,
+    listHostingAccounts: async () => [],
     getModelSettings: async () => PREVIEW_CATALOG,
     fetchAttentionPrs: async () => ({ etag: null, prs: rows }),
     onPullRequestsSynced: () => () => {},
@@ -706,7 +710,15 @@ async function startsAFixWithUndo(): Promise<void> {
     assert(act(view.row(2)).textContent === 'See why', 'Another only shows why');
     assert(getComputedStyle(act(view.row(1))).fontWeight === '400', 'Its buttons are not bold');
     element<HTMLButtonElement>('.mw-row__hit', view.row(1)).click();
-    await until(() => view.host.querySelector('.mw-panel')?.textContent?.includes('2 failing, 1 passed') === true, 'The details count a cancelled check as failing, as the list does');
+    await until(() => view.host.querySelector('.mw-panel')?.querySelectorAll('.merge-check').length === 2, 'The details list a cancelled check with the failing ones, as the list counts it');
+    const panel = element<HTMLElement>('.mw-panel', view.host);
+    assert(button('1 passed', panel) !== undefined && panel.querySelector('.mw-panel__step') === null, 'The rest are one line, and the fix stands by the checks alone');
+    const checks = element<HTMLElement>('[aria-label="Checks"]', panel);
+    button('Fix it', checks).click();
+    await settle();
+    assert(act(view.row(1)).textContent === 'Undo' && button('Undo', checks) !== undefined, 'The fix in the details waits as the row’s own button');
+    button('Undo', checks).click();
+    await settle();
     act(view.row(1)).click();
     await settle();
     assert(act(view.row(1)).textContent === 'Undo' && view.row(1).querySelector('.mw-row__state')?.textContent === 'Starting the fix', 'It waits, with Undo in its place');
@@ -717,6 +729,162 @@ async function startsAFixWithUndo(): Promise<void> {
     await view.pass();
     await until(() => act(view.row(1)).textContent === 'Fix started', `Then it says so: ${act(view.row(1)).textContent}`);
     assert(fixed.join() === 'pr:owner/repository#1', `It ran once: ${fixed.join()}`);
+  }
+  finally { view.dispose(); }
+}
+
+const check = (name: string, category: PullRequestDetailDto['checkRuns'][number]['category'], remoteId: number): PullRequestDetailDto['checkRuns'][number] =>
+  ({ remoteId, name, status: 'completed', conclusion: null, detailsUrl: null, source: 'job', startedAt: ago(14), completedAt: ago(10), category });
+const CONFLICTS = ['src/main/java/catalog/CatalogFactory.java', 'src/main/java/client/HttpClientProvider.java'];
+const STUCK = () => [row(33, { title: 'Reuse one HTTP client for every catalog', mergeable: false, mergeableState: 'dirty', additions: 51, deletions: 8 }),
+  row(31, { title: 'Read partition statistics in batches', ciStatus: 'FAILING', failingChecks: ['build', 'lint'], additions: 214, deletions: 38 })];
+const WHOLE = (number: number): Partial<PullRequestDetailDto> => ({
+  changedFiles: 4, labels: [{ name: 'performance', color: '8957e5' }],
+  body: 'Every catalog builds its own HTTP client today, so 40 catalogs keep 40 connection pools open. This shares one client and gives each catalog its own limits, set where it already sets its timeouts.\n\nThe old settings still work. A catalog that sets none of them gets the shared limits.\n\nCloses #12',
+  reviewers: [{ login: 'riley', avatarUrl: null, state: 'COMMENTED' }, { login: 'sam', avatarUrl: null, state: 'PENDING' }],
+  recentActivity: [timelineActivity({ actor: 'morgan', eventType: 'review_requested', timestamp: ago(6 * 24 * 60 + 5) }, { requestedReviewer: 'sam' }),
+    timelineActivity({ actor: 'riley', eventType: 'commented', remoteId: 7, timestamp: ago(5 * 24 * 60), body: 'The shared limits look right to me.' }, { actorBot: true })],
+  checkRuns: [...Array.from({ length: 36 }, (_, index) => check(`test ${index}`, 'successful', 100 + index)), ...number === 31 ? [check('build', 'failing', 1), check('lint', 'failing', 2)] : []],
+});
+
+/** What the pull request's parts write and read, each call with what it was given. */
+function installStuck(rows = STUCK(), bridge: Partial<Bridge> = {}) {
+  const calls: { operation: string; args: unknown[] }[] = [];
+  const record = (operation: string, answer: unknown = undefined) => async (...args: unknown[]) => { calls.push({ operation, args }); return answer; };
+  const seen = installBridge(rows, { detail: WHOLE, bridge: {
+    fetchPrConflicts: record('conflicts', { baseRef: 'main', files: CONFLICTS }),
+    findPullRequestTask: record('task', { workspaceId: 'workspace-1', taskId: 'dev' }),
+    getAgentTask: async () => ({ state: 'OPEN', checkoutRemovedAt: null, developmentContinuationUnfinished: false, mutationClaim: null, version: 3 }),
+    startAgentTurn: record('turn', { state: 'RUNNING', knownUnsent: false }),
+    fetchGitHubIssuePreview: async () => ({ title: 'Too many open connections with many catalogs', state: 'open' }),
+    fetchRepoUsers: async () => ['riley', 'sam', 'kim'].map(login => ({ login, avatarUrl: null, bot: false })),
+    fetchRepoTeams: async () => ['owner/query-team'],
+    fetchRepoLabels: async () => [{ name: 'performance', color: '8957e5' }, { name: 'client', color: '1f6feb' }],
+    updatePrReviewer: record('reviewer'), updatePrMetadata: record('metadata'), updatePrTitle: record('title'), updatePrDescription: record('description'),
+    convertPrToDraft: record('draft'), closePr: record('close'), rerunFailedPrChecks: record('rerun'),
+    fetchPrDiffFiles: record('files', CONFLICTS.map(filename => ({ filename, additions: 12, deletions: 3 }))),
+    ...bridge,
+  } as unknown as Partial<Bridge> });
+  return { calls, seen };
+}
+const made = (calls: { operation: string; args: unknown[] }[], operation: string) => JSON.stringify(calls.filter(call => call.operation === operation).map(call => call.args));
+const part = (host: HTMLElement, name: string) => element<HTMLElement>(`.mw-panel [aria-label="${name}"]`, host, `The details have ${name}`);
+
+async function saysWhatStopsAPull(): Promise<void> {
+  const { calls, seen } = installStuck();
+  const view = await mount();
+  const { host } = view;
+  try {
+    assert(act(view.row(33)).textContent === 'See why', 'Without an offer from Home the row says why');
+    act(view.row(33)).click();
+    await until(() => host.querySelectorAll('.mw-stuck .merge-box__file').length === 2, 'Its details list the files that conflict');
+    assert(view.opens() === 0 && window.location.hash === '#/work', 'It leaves My work where it is');
+    assert(part(host, 'Conflicts').textContent?.startsWith('Conflicts with main') === true && made(calls, 'conflicts') === '[["owner/repository",33,"workspace-1"]]', `They are read once, in its workspace: ${made(calls, 'conflicts')}`);
+    assert(![...host.querySelectorAll('.mw-panel button')].some(each => each.textContent === 'See why'), 'Nothing in the details leads to themselves');
+    const opened = seen.filter(call => call.operation === 'detail');
+    assert(opened.length === 1 && opened[0].args[3] === true && seen.every(call => call.operation !== 'refresh'), 'Looking reads what is stored and leaves it unviewed');
+    button('Fix conflicts', part(host, 'Conflicts')).click();
+    await until(() => part(host, 'Conflicts').textContent?.includes('Sent to the developer') === true, 'One click asks its own task');
+    const [turn] = calls.filter(call => call.operation === 'turn').map(call => call.args[0] as { taskId: string; message: string; idempotencyKey: string });
+    assert(turn.taskId === 'dev' && turn.idempotencyKey.startsWith('conflict-fix:') && turn.message.includes(`- ${CONFLICTS[0]}`), 'The request names the files');
+
+    act(view.row(31)).click();
+    await until(() => host.querySelectorAll('.mw-panel .merge-check').length === 2, 'The checks that failed are named, first');
+    assert(host.querySelector('.mw-stuck') === null && part(host, 'Checks').getBoundingClientRect().top < part(host, 'About').getBoundingClientRect().top, 'They stand above what the change is about');
+    assert(host.querySelectorAll('.mw-panel .merge-check').length === 2 && button('36 passed', part(host, 'Checks')) !== undefined, 'The ones that passed are a count');
+    await until(() => part(host, 'Checks').querySelector('.sh-btn') !== null, 'They can be fixed');
+    button('Fix', part(host, 'Checks')).click();
+    await until(() => calls.filter(call => call.operation === 'turn').length === 2, 'That asks its task too');
+    assert((calls.filter(call => call.operation === 'turn')[1].args[0] as { idempotencyKey: string }).idempotencyKey.startsWith('checks-fix:'), 'In the user’s own name');
+    element<HTMLButtonElement>('[aria-label="Run the failed checks again"]', host).click();
+    await until(() => made(calls, 'rerun') === '[["owner/repository",31,"workspace-1"]]', `They can be run again: ${made(calls, 'rerun')}`);
+  }
+  finally { view.dispose(); }
+}
+
+async function changesAPullInTheDetails(): Promise<void> {
+  const { calls } = installStuck();
+  const view = await mount();
+  const { host } = view;
+  const field = (selector: string, value: string) => changeInput(element<HTMLInputElement>(selector, host), value);
+  try {
+    element<HTMLButtonElement>('.mw-row__hit', view.row(33)).click();
+    await until(() => host.querySelector('.mw-panel .pull-details') !== null, 'The details show');
+    await settle();
+    assert(part(host, 'About').textContent?.includes('Every catalog builds its own HTTP client') === true, 'They say what the change is about');
+    assert(part(host, 'Reviewers').textContent?.includes('No answer for 6 days') === true, `A reviewer who has not answered shows for how long: ${part(host, 'Reviewers').textContent}`);
+    await until(() => part(host, 'Linked').textContent?.includes('Too many open connections') === true, 'The issue it closes is linked');
+
+    button('Edit title', host).click();
+    await settle();
+    field('.mw-panel .pr-title-editor textarea', 'Share one HTTP client');
+    await settle();
+    button('Save', element('.pr-title-editor', host)).click();
+    await until(() => host.querySelector('.mw-panel h2')?.textContent === 'Share one HTTP client', 'A new title shows');
+    assert(made(calls, 'title') === '[["owner/repository",33,"Share one HTTP client","workspace-1"]]', `It is sent through the workspace: ${made(calls, 'title')}`);
+
+    button('Edit description', host).click();
+    await settle();
+    field('.mw-panel .pr-description-editor textarea', 'One client for all.');
+    await settle();
+    button('Save', element('.pr-description-editor', host)).click();
+    await until(() => made(calls, 'description') === '[["owner/repository",33,"One client for all.","workspace-1"]]', `So is the description: ${made(calls, 'description')}`);
+    await until(() => part(host, 'About').textContent?.includes('One client for all.') === true, 'It shows in place');
+
+    button('Add reviewers', host).click();
+    await until(() => host.querySelectorAll('.pr-people-picker [role="option"]').length === 4, 'People and teams are offered');
+    document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    await settle();
+    assert(host.querySelector('.pr-people-picker') === null && host.querySelector('.mw-panel') !== null, 'Escape closes the list, not the details');
+    button('Add reviewers', host).click();
+    await until(() => host.querySelectorAll('.pr-people-picker [role="option"]').length === 4, 'They are offered again');
+    [...host.querySelectorAll<HTMLButtonElement>('.pr-people-picker [role="option"]')].find(each => each.getAttribute('aria-label') === 'kim')?.click();
+    await settle();
+    button('Save changes', host).click();
+    await until(() => part(host, 'Reviewers').textContent?.includes('kim') === true && host.querySelector('.pr-people-picker') === null, 'Someone new is asked');
+    button('Ask riley to review again', host).click();
+    await until(() => calls.filter(call => call.operation === 'reviewer').length === 2, 'Another look is asked for');
+    assert(made(calls, 'reviewer') === '[["owner/repository",33,"kim",true,"workspace-1"],["owner/repository",33,"riley",true,"workspace-1"]]', `Each names one person: ${made(calls, 'reviewer')}`);
+
+    await until(() => !button('Add labels', host).disabled, 'One change is saved at a time');
+    button('Add labels', host).click();
+    await until(() => host.querySelectorAll('.pr-people-picker [role="option"]').length === 2, 'Labels are offered');
+    [...host.querySelectorAll<HTMLButtonElement>('.pr-people-picker [role="option"]')].find(each => each.getAttribute('aria-label') === 'client')?.click();
+    await until(() => part(host, 'Labels').textContent?.includes('client') === true, 'A label is added');
+    assert(made(calls, 'metadata') === '[["owner/repository",33,{"labels":["performance","client"]},"workspace-1"]]', `It keeps the others: ${made(calls, 'metadata')}`);
+
+    button('Status: Open', host).click();
+    await settle();
+    [...host.querySelectorAll<HTMLButtonElement>('.status-menu__list [role="menuitemradio"]')].find(each => each.textContent === 'Draft')?.click();
+    await until(() => made(calls, 'draft') === '[["owner/repository",33,"workspace-1"]]', 'Its status is changed where it shows');
+
+    [...host.querySelectorAll<HTMLButtonElement>('.mw-panel .home-fold__row')].find(each => each.textContent?.startsWith('Files'))?.click();
+    await until(() => host.querySelectorAll('.mw-panel .home-files > li').length === 2, 'The changed files open in place');
+    [...host.querySelectorAll<HTMLButtonElement>('.mw-panel .home-fold__row')].find(each => each.textContent?.startsWith('Activity'))?.click();
+    await until(() => host.querySelector('.mw-panel .decision-timeline')?.textContent?.includes('The shared limits look right to me.') === true, 'So does what happened on it');
+    const body = element<HTMLElement>('.mw-panel__body', host);
+    host.style.right = 'auto';
+    for (const width of [1200, 900, 480]) {
+      host.style.width = `${width}px`;
+      await settle();
+      assert(body.scrollWidth <= body.clientWidth, `Nothing runs past the edge at ${width}px: ${body.scrollWidth}/${body.clientWidth}`);
+    }
+    assert(view.opens() === 0, 'None of it left My work');
+  }
+  finally { view.dispose(); }
+}
+
+/** The list hears of new commits and checks before the stored details do. */
+async function readsAgainWhatTheListKnowsBetter(): Promise<void> {
+  const { seen } = installStuck([row(33, { updatedAt: ago(1), mergeableState: 'dirty' })]);
+  const stored = window.bridge.fetchPullRequestDetailByRef;
+  window.bridge.fetchPullRequestDetailByRef = async (...args) => ({ ...await stored(...args), updatedAt: ago(600), mergeableState: 'clean', body: 'Old words' });
+  const view = await mount();
+  try {
+    element<HTMLButtonElement>('.mw-row__hit', view.row(33)).click();
+    await until(() => view.host.querySelector('.mw-panel .mw-stuck') !== null && part(view.host, 'About').textContent?.includes('Every catalog') === true, 'The newer details take the place of the stored ones');
+    const reads = seen.filter(call => call.operation === 'refresh');
+    assert(JSON.stringify(reads.map(call => call.args)) === '[["owner/repository",33,null,null,"workspace-1"]]', `The host is asked once, and not as if it was opened: ${JSON.stringify(reads)}`);
   }
   finally { view.dispose(); }
 }
@@ -914,6 +1082,9 @@ export function run() {
     ['answers an agent in the details', answersAnAgentInTheDetails],
     ['answers a task from its card', answersATaskFromItsCard],
     ['starts a fix with Undo', startsAFixWithUndo],
+    ['says what stops a pull request, with its fix', saysWhatStopsAPull],
+    ['changes a pull request in the details', changesAPullInTheDetails],
+    ['reads again what the list knows better', readsAgainWhatTheListKnowsBetter],
     ['fits a narrow window', fitsANarrowWindow],
     ['moves tickets from the list', movesTicketsFromTheList],
     ['reads and answers a ticket', readsAndAnswersATicket],
@@ -956,6 +1127,28 @@ export async function showPreview(): Promise<void> {
   const view = await mount();
   element<HTMLButtonElement>('.mw-row__hit', view.row(24)).click();
   await until(() => view.host.querySelector('.mw-panel textarea') !== null, 'The details show');
+  await settle();
+}
+
+/** A pull request that is stuck beside the list: on conflicts, on its checks while someone is asked to review, or with everything open. */
+export async function showStuck(which: 'conflicts' | 'checks' | 'open'): Promise<void> {
+  asking?.();
+  document.body.innerHTML = '';
+  const hide = showPage();
+  installStuck();
+  resetFolds();
+  const view = await mount();
+  asking = () => { view.dispose(); hide(); };
+  element<HTMLButtonElement>('.mw-row__hit', view.row(which === 'checks' ? 31 : 33)).click();
+  await until(() => view.host.querySelector(which === 'checks' ? '.mw-panel .merge-check' : '.mw-stuck .merge-box__file') !== null, 'The details show');
+  await settle();
+  if (which === 'checks') button('Add reviewers', view.host).click();
+  if (which === 'open') {
+    view.host.querySelectorAll<HTMLButtonElement>('.mw-panel .home-fold__row').forEach(each => each.click());
+    await settle();
+    const body = element<HTMLElement>('.mw-panel__body', view.host);
+    body.scrollTop = body.scrollHeight;
+  }
   await settle();
 }
 

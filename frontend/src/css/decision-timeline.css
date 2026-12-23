@@ -23,10 +23,10 @@
 .decision-timeline .lrc { margin-left: 0; }
 .activity-cards > .slate-tl-body > :is(.lrc, .activity-thread, .moved-thread), .activity-cards .pr-review-group > .lrc { margin-left: var(--space-11); }
 .activity-review { margin-top: var(--space-2-5); }
-.activity-cards__list .slate-tl-quote-text > .markdown-body { padding: 0; }
+:is(.activity-cards__list, .mw-about) .slate-tl-quote-text > .markdown-body { padding: 0; }
 /* A description's headings are its sections here, not a page's. */
-.activity-cards__list .slate-tl-quote-text > .markdown-body :is(h1, h2, h3, h4) { margin: var(--space-2) 0 var(--space-1); padding: 0; border: 0; font-size: var(--ui-font-size); font-weight: var(--font-weight-medium); line-height: 20px; }
-.activity-cards__list .slate-tl-quote-text > .markdown-body > :first-child { margin-top: 0; }
+:is(.activity-cards__list, .mw-about) .slate-tl-quote-text > .markdown-body :is(h1, h2, h3, h4) { margin: var(--space-2) 0 var(--space-1); padding: 0; border: 0; font-size: var(--ui-font-size); font-weight: var(--font-weight-medium); line-height: 20px; }
+:is(.activity-cards__list, .mw-about) .slate-tl-quote-text > .markdown-body > :first-child { margin-top: 0; }
 .activity-thread { min-width: 0; outline: none; }
 /* A name in a card's head is green and opens the person's profile; the user's own reads as You. Its activity writes names as a timeline does. */
 .person-login { font-weight: inherit; }

@@ -122,6 +122,9 @@ export function conflictFixPrompt(fix: ConflictFix): string {
   return `# Merge conflict fix request\n\nPull request: ${fix.repo}#${fix.number}\nBase branch: ${fix.base}\nConflicting files:\n${files}\n${conflictFixInstructions}`;
 }
 
+/** What a pull request's task is asked about its failed checks, in the words Home's own fix uses. */
+export const CHECKS_FIX_PROMPT = 'The checks failed on this pull request\'s last push. Find out why, fix the cause, and push.';
+
 /** Recognizes a complete prompt from {@link conflictFixPrompt}, with any context the backend appends; anything else stays user text. */
 export function conflictFixRequest(message: string): ReviewRequest | null {
   const header = /^# Merge conflict fix request\n\nPull request: (\S+#\d+)\nBase branch: ([^\n]+)\nConflicting files:\n((?:- [^\n]*\n)+)\n/.exec(message);

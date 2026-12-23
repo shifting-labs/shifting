@@ -12,9 +12,8 @@
  * limitations under the License.
  */
 import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Check, CircleCheck, CircleDashed, CircleMinus, CircleX, Clock, Loader, Maximize2, MessageSquare, Sparkle, X, type LucideIcon } from 'lucide-react';
-import { Button, DiffStat } from '@shifting/ui/slate';
-import { plural } from '@shifting/ui/displayText';
+import { Loader, Maximize2, Sparkle, X } from 'lucide-react';
+import { Button } from '@shifting/ui/slate';
 import { relativeTime } from '@shifting/ui/relativeTime';
 import Avatar from '../Avatar';
 import { renderMarkdown } from '../agents/markdown';
@@ -24,8 +23,7 @@ import { useDigests } from '../assistant/useDigests';
 import { errorMessage } from '../errorMessage';
 import { zoomReference } from '../githubReference';
 import { APPROVAL_NOTICE, type AppNotice } from '../notices/contracts';
-import { displayActor } from '../pulls/model';
-import { PrStateChip } from '../pulls/PrChips';
+import { closedIssues } from '../pulls/PullDetails';
 import type { AgendaTargetDto, PullRequestDetailDto } from '../types';
 import { LayerCovered } from '../Zoom';
 import { AI_DRAFT, YOU, dropWords, keepWords, pickedWording, useCommentWords } from './commentWords';
@@ -35,15 +33,18 @@ import { requireThreadSeen, threadSeen } from './storedThreads';
 import { openTarget } from './TodayList';
 import type { TodayAgenda } from './useTodayAgenda';
 import { PullMark, RowMark } from './WorkRows';
+import WorkPull, { StepButton } from './WorkPull';
 import { pullRouteOf, pullTarget, type RowStep } from './workSteps';
 import { pullPlace, repoName, type WorkPr, type WorkRow } from './work';
 
 export const rowTarget = (row: WorkRow): AgendaTargetDto => row.byPull && row.pr !== null ? pullTarget(row.pr) : row.item.target;
 
 /** What is selected, whole enough to act on without leaving the list. `answering` changes with each Reply or Answer clicked in a row. */
-export default function WorkPanel({ row, step, today, viewer, answering, ticket, onClose }: {
+export default function WorkPanel({ row, step, fix, today, viewer, answering, ticket, onClose }: {
   row: WorkRow;
   step: RowStep | null;
+  /** The agent's fix for a stuck pull request, as Home offers it. */
+  fix: RowStep | null;
   today: TodayAgenda;
   viewer: string | null;
   answering: number;
@@ -54,20 +55,24 @@ export default function WorkPanel({ row, step, today, viewer, answering, ticket,
   const { item, pr, byPull } = row;
   useEffect(() => { if (answering > 0 && item.decision !== null) focusAnswer(); }, [answering, item.decision]);
   const ownTicket = byPull ? null : ticket;
-  // A ticket lists its pull requests as lines, and opens the one people ask something on.
-  const shown = pr !== null && (ownTicket === null || row.action === 'reply' && pullPlace(pr).action === 'reply') ? pr : null;
+  // A ticket lists its pull requests as lines, and opens the one people ask something on or that is stuck.
+  const shown = pr !== null && (ownTicket === null || row.action === 'fix' || row.action === 'reply' && pullPlace(pr).action === 'reply') ? pr : null;
   const others = item.prs.filter(each => each !== shown);
-  const doing = step === null || row.action === 'reply' || row.action === 'answer' ? null : (
-    <>
-      <Button variant="outline" size="sm" type="button" title={step.title} disabled={step.disabled} aria-busy={step.busy || undefined} onClick={step.run}>{step.label}</Button>
-      {step.says !== null && <span className="mw-quiet">{step.says}</span>}
-    </>
-  );
+  // A pull request shows what stops it beside the button that fixes it, so its own part places that step.
+  const stuck = shown !== null && row.action === 'fix';
+  const doing = step === null || row.action === 'reply' || row.action === 'answer' || stuck ? null : <StepButton step={step} />;
+  // A pull request that names its row heads the details itself, with all of it under the title.
+  const named = shown !== null && byPull;
   const asks = item.decision !== null && <AgentAsks notice={item.decision} />;
+  const running = item.running !== null && item.decision === null && (
+    <Section title={<><span className="slate-spin"><Loader aria-hidden="true" /></span>{item.running.agent}</>}><div className="slate-shimmer">{item.running.text}</div></Section>
+  );
   const work = <>
     {step?.error != null && <p className="mw-error" role="alert">{step.error}</p>}
-    {shown !== null && <PullPart key={`${shown.repo}#${shown.number}`} pr={shown} named={byPull} viewer={viewer} today={today} answering={row.action === 'reply' ? answering : 0} asks={ownTicket === null && asks} />}
-    <Linked row={row} others={others} title={ownTicket === null ? 'Linked' : 'Work on it'} />
+    {shown !== null && <WorkPull key={`${shown.repo}#${shown.number}`} pr={shown} title={named ? row.title : null} viewer={viewer} step={stuck && step?.reads !== true ? step : null} fix={fix}
+      running={named && <>{running}{doing !== null && <div className="mw-panel__step">{doing}</div>}</>} agentAsks={ownTicket === null && asks} links={body => linkLines(row, others, closedIssues(body))}
+      asked={(detail, onSent) => <Asked pr={shown} detail={detail} viewer={viewer} today={today} answering={row.action === 'reply' ? answering : 0} onSent={onSent} />} />}
+    {!named && <Linked row={row} others={others} title={ownTicket === null ? 'Linked' : 'Work on it'} />}
   </>;
   return (
     <aside className="mw-panel" aria-label="Details">
@@ -78,13 +83,11 @@ export default function WorkPanel({ row, step, today, viewer, answering, ticket,
         <Button variant="ghost" size="icon-sm" type="button" aria-label="Close the details" title="Close (Esc)" onClick={onClose}><X aria-hidden="true" /></Button>
       </div>
       <div className="mw-panel__body">
-        <h2>{row.title}</h2>
+        {!named && <h2>{row.title}</h2>}
         {(ownTicket !== null || shown === null) && asks}
-        {item.running !== null && item.decision === null && (
-          <Section title={<><span className="slate-spin"><Loader aria-hidden="true" /></span>{item.running.agent}</>}><div className="slate-shimmer">{item.running.text}</div></Section>
-        )}
+        {!named && running}
         {ownTicket !== null ? ownTicket({ action: doing, answering: shown === null ? answering : 0, children: work })
-          : <>{doing !== null && <div className="mw-panel__step">{doing}</div>}{work}</>}
+          : <>{!named && doing !== null && <div className="mw-panel__step">{doing}</div>}{work}</>}
       </div>
     </aside>
   );
@@ -110,58 +113,15 @@ function AgentAsks({ notice }: { notice: AppNotice }) {
   );
 }
 
-/** A pull request as the panel shows it: where it stands, what was asked with a reply under it, who reviews it and its checks. */
-function PullPart({ pr, named, viewer, today, answering, asks: agentAsks }: {
-  pr: WorkPr;
-  named: boolean;
-  viewer: string | null;
-  today: TodayAgenda;
-  answering: number;
-  /** What an agent asks about it, under its facts. */
-  asks: ReactNode;
-}) {
-  const [detail, setDetail] = useState<PullRequestDetailDto | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [again, setAgain] = useState(0);
-  const { repo, number, workspaceId, accountId } = pr;
-  const version = pr.row?.updatedAt;
-  useEffect(() => {
-    let current = true;
-    setError(null);
-    // Looking here is not reading the pull request, so it stays unviewed.
-    void window.bridge.fetchPullRequestDetailByRef(repo, number, pullRouteOf(pr), true)
-      .then(found => { if (current) setDetail(found); }, (cause: unknown) => { if (current) setError(errorMessage(cause)); });
-    return () => { current = false; };
-    // The pull request is rebuilt with every read of the list; these name it.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [repo, number, workspaceId, accountId, version, again]);
-  if (detail === null) {
-    return <>
-      {error === null ? <p className="mw-quiet" role="status">Loading…</p>
-        : <p className="mw-error" role="alert">{error} <Button variant="outline" size="sm" type="button" onClick={() => setAgain(value => value + 1)}>Try again</Button></p>}
-      {agentAsks}
-    </>;
-  }
-  const state = pr.state === 'draft' ? 'open' : pr.state;
-  const since = state === 'merged' ? `Merged ${relativeTime(detail.mergedAt ?? detail.updatedAt, { style: 'long' })}` : `Opened ${relativeTime(detail.createdAt, { style: 'long' })}`;
-  const asks = state === 'open' ? pullAsks(detail.recentActivity, viewer) : [];
-  return <>
-    <div className="mw-facts">
-      {!named && <button type="button" className="mw-link" onClick={() => openTarget(pullTarget(pr))}>{repoName(repo)} #{number}</button>}
-      <PrStateChip state={state} draft={pr.state === 'draft'} /><span>{since}</span>
-      <DiffStat additions={detail.additions} deletions={detail.deletions} bar={false} />
-    </div>
-    {agentAsks}
-    {asks.length > 0 && <Asked pr={pr} head={detail.headSha} asks={asks} viewer={viewer} today={today} answering={answering} onSent={setDetail} />}
-    {detail.reviewers.length > 0 && <Section title="Reviewers">{detail.reviewers.map(reviewer => <Reviewer key={reviewer.login} reviewer={reviewer} activity={detail.recentActivity} />)}</Section>}
-    <Checks runs={detail.checkRuns} />
-  </>;
-}
-
 const SHOWN_ASKS = 3;
 
 /** What people asked, newest first, and one box that answers the comment picked. */
-function Asked({ pr, head, asks, viewer, today, answering, onSent }: {
+function Asked({ detail, ...props }: Omit<Parameters<typeof Asks>[0], 'head' | 'asks'> & { detail: PullRequestDetailDto }) {
+  const asks = pullAsks(detail.recentActivity, props.viewer);
+  return asks.length === 0 ? null : <Asks head={detail.headSha} asks={asks} {...props} />;
+}
+
+function Asks({ pr, head, asks, viewer, today, answering, onSent }: {
   pr: WorkPr;
   head: string | null;
   asks: PullAsk[];
@@ -230,43 +190,23 @@ function Asked({ pr, head, asks, viewer, today, answering, onSent }: {
   );
 }
 
-const REVIEWS: Record<string, [string, LucideIcon, string]> = {
-  APPROVED: ['Approved', Check, 'open'], CHANGES_REQUESTED: ['Asked for changes', CircleX, 'red'], COMMENTED: ['Commented', MessageSquare, 'quiet'],
-  DISMISSED: ['Review dismissed', CircleMinus, 'quiet'],
-};
-
-function Reviewer({ reviewer: { login, avatarUrl, state }, activity }: { reviewer: PullRequestDetailDto['reviewers'][number]; activity: PullRequestDetailDto['recentActivity'] }) {
-  const asked = activity.findLast(each => each.eventType === 'review_requested' && each.payload.requestedReviewer?.toLowerCase() === login.toLowerCase())?.timestamp ?? null;
-  const days = asked === null ? 0 : Math.floor((Date.now() - Date.parse(asked)) / 86_400_000);
-  const [words, Icon, tone] = REVIEWS[state.toUpperCase()] ?? [days === 0 ? 'No answer yet' : `No answer for ${plural(days, 'day')}`, Clock, 'quiet'];
-  return <div className="mw-line"><Avatar login={login} avatarUrl={avatarUrl} size={20} /><span className="mw-cut">{displayActor(login)}</span><span className="mw-line__end">{words}</span>
-    <span className={`mw-mark is-${tone}`}><Icon size={16} aria-hidden="true" /></span></div>;
-}
-
-function Checks({ runs }: { runs: PullRequestDetailDto['checkRuns'] }) {
-  if (runs.length === 0) return null;
-  const count = (category: string) => runs.filter(run => run.category === category).length;
-  // The list counts a cancelled check as failing too.
-  const failing = count('failing') + count('cancelled');
-  const pending = count('pending');
-  const words = [[failing, 'failing'], [pending, 'running'], [count('successful'), 'passed']].flatMap(([number, name]) => number === 0 ? [] : [`${number} ${name}`]);
-  const [Icon, tone] = failing > 0 ? [CircleX, 'red'] as const : pending > 0 ? [CircleDashed, 'quiet'] as const : [CircleCheck, 'open'] as const;
-  return <Section title="Checks"><div className="mw-line"><span className={`mw-mark is-${tone}`}><Icon size={16} aria-hidden="true" /></span>{words.join(', ') || 'None ran'}</div></Section>;
-}
-
-/** What else the work is made of: the ticket or issue it came from, its other pull requests and its task. */
-function Linked({ row: { item, byPull, group }, others, title }: { row: WorkRow; others: WorkPr[]; title: string }) {
-  const { task } = item;
-  const source = byPull && item.source !== 'pr';
+/** What else the work is made of: the ticket or issue it came from, its other pull requests and its task. Null when there is nothing else. */
+function linkLines({ item, byPull, group }: WorkRow, others: WorkPr[], closes: number[]): ReactNode {
+  const { task, target } = item;
+  // An issue the pull request says it closes is listed with the others it closes.
+  const source = byPull && item.source !== 'pr' && !(target.kind === 'ISSUE' && target.number !== null && closes.includes(target.number));
   if (!source && others.length === 0 && task === null) return null;
-  return (
-    <Section title={title}>
-      {source && <LinkLine mark={<RowMark row={{ item, pr: null, byPull: false, group }} />} title={item.title} about={[item.label, item.ticket?.status.name].filter(Boolean).join(' · ')} onOpen={() => openTarget(item.target)} />}
-      {others.map(pr => <LinkLine key={`${pr.repo}#${pr.number}`} mark={<PullMark state={pr.state} />} title={pr.title} about={`${repoName(pr.repo)} #${pr.number} · ${pullPlace(pr).state.text}`} onOpen={() => openTarget(pullTarget(pr))} />)}
-      {task !== null && task.workspaceId !== null && <LinkLine mark={<RowMark row={{ item: { ...item, source: 'local' }, pr: null, byPull: false, group }} />} title={task.title}
-        about={['Task', item.running === null ? relativeTime(task.updatedAt) : 'running'].filter(Boolean).join(' · ')} onOpen={() => { if (task.workspaceId !== null) zoomReference({ kind: 'task', workspaceId: task.workspaceId, taskId: task.id }); }} />}
-    </Section>
-  );
+  return <>
+    {source && <LinkLine mark={<RowMark row={{ item, pr: null, byPull: false, group }} />} title={item.title} about={[item.label, item.ticket?.status.name].filter(Boolean).join(' · ')} onOpen={() => openTarget(target)} />}
+    {others.map(pr => <LinkLine key={`${pr.repo}#${pr.number}`} mark={<PullMark state={pr.state} />} title={pr.title} about={`${repoName(pr.repo)} #${pr.number} · ${pullPlace(pr).state.text}`} onOpen={() => openTarget(pullTarget(pr))} />)}
+    {task !== null && task.workspaceId !== null && <LinkLine mark={<RowMark row={{ item: { ...item, source: 'local' }, pr: null, byPull: false, group }} />} title={task.title}
+      about={['Task', item.running === null ? relativeTime(task.updatedAt) : 'running'].filter(Boolean).join(' · ')} onOpen={() => { if (task.workspaceId !== null) zoomReference({ kind: 'task', workspaceId: task.workspaceId, taskId: task.id }); }} />}
+  </>;
+}
+
+function Linked({ row, others, title }: { row: WorkRow; others: WorkPr[]; title: string }) {
+  const lines = linkLines(row, others, []);
+  return lines !== null && <Section title={title}>{lines}</Section>;
 }
 
 function LinkLine({ mark, title, about, onOpen }: { mark: ReactNode; title: string; about: string; onOpen: () => void }) {

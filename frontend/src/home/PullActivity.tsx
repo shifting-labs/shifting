@@ -39,9 +39,16 @@ export type ThreadDesks = (thread: StoredThread) => { onOpen?: (how: DeskHow) =>
  * A card about something on a host: its people and the pull request page's parts open there, with the user as You, long comments cut, and
  * Reply on the card's desk if it has one. Inside one, another changes nothing.
  */
-export function PullParts({ target, desk, children }: { target: AgendaTargetDto | null; desk?: ThreadDesks; children: ReactNode }) {
+export function PullParts({ target, desk, viewer: login, children }: {
+  target: AgendaTargetDto | null;
+  desk?: ThreadDesks;
+  /** The user, where no card's asking names them. */
+  viewer?: string | null;
+  children: ReactNode;
+}) {
   const within = useContext(ReadsAsYou) !== null;
-  const viewer = useAsk().viewer?.login ?? '';
+  const asked = useAsk().viewer?.login;
+  const viewer = login ?? asked ?? '';
   const actions = useMemo(() => ({ desk }), [desk]);
   if (within || target === null || target.repo === null || target.kind !== 'PULL' && target.kind !== 'ISSUE') return children;
   return <Scoped where={{ workspaceId: target.workspaceId ?? undefined, accountId: target.accountId ?? undefined }}><ReadsAsYou value={viewer}><HomeCardActions value={actions}>{children}</HomeCardActions></ReadsAsYou></Scoped>;

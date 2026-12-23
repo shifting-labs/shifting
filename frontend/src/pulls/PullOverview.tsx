@@ -42,7 +42,7 @@ import CodeExcerpt, { type ReviewCommentLine } from './CodeExcerpt';
 import LocalReviewThreadCard from './local-review/LocalReviewThreadCard';
 import type { LocalReviewThreadDto, LocalReviewThreads } from './local-review/types';
 import MergeQueueRemoval from './MergeQueueRemoval';
-import MarkdownBody, { GitHubReferenceLink, toggleMarkdownTask, type SuggestionBase } from './MarkdownBody';
+import MarkdownBody, { GitHubReferenceLink, type SuggestionBase } from './MarkdownBody';
 import MarkdownEditor, { CommentHeading, MarkdownComposer } from './MarkdownEditor';
 import { displayActor } from './model';
 import { LabelBadge } from './PullMetadata';
@@ -56,6 +56,7 @@ import { PendingReviewComments, useReviewDraft } from './ReviewDrafts';
 import { ResolveButton, ReviewThreadCard, ReviewThreadCodeTitle, ReviewThreadMessage, threadLocation } from './ReviewThreadCard';
 import { mentionCandidates, useMentions, type MentionCandidate } from './useMentions';
 import { usePrCommentCommand } from './usePrCommentCommand';
+import { usePullDescription } from './usePullDescription';
 import { useViewer } from './useViewer';
 import { pullRef, usePointTarget } from '../assistant/pointTargets';
 
@@ -202,19 +203,8 @@ function DescriptionCard({ pr, detail, onDetailUpdate, onQuote }: {
   onDetailUpdate: PullDetailUpdater;
   onQuote: (body: string) => void;
 }) {
-  const bridge = usePullRequestBridge();
   const actor = detail.author ?? pr.author ?? 'Unknown author';
-  const key = `${detail.repo.toLowerCase()}#${detail.number}`;
-  const serverBody = detail.body ?? '';
-  const [localBody, setLocalBody] = useState<{ key: string; value: string } | null>(null);
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState('');
-  const [editBase, setEditBase] = useState('');
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const writeInFlight = useRef(false);
-  const body = localBody?.key === key ? localBody.value : serverBody;
-  const displayBody = body || 'No description provided.';
+  const { body, text, editor, edit, error } = usePullDescription(pr, detail, onDetailUpdate);
   const serverReactions = detail.recentActivity
     .find(activity => activity.eventType === 'description_reactions')?.payload.reactions ?? [];
   const reaction = useReactionAction(
@@ -227,62 +217,6 @@ function DescriptionCard({ pr, detail, onDetailUpdate, onQuote }: {
     (reactions, onlyIf) => onDetailUpdate(detail.repo, detail.number, current =>
       updatePullReactionDetail(current, 'pull_request', null, reactions, onlyIf)),
   );
-  const [preview, setPreview] = useState(false);
-  const editorRef = useRef<HTMLTextAreaElement>(null);
-  const canEdit = detail.viewerCanWrite || pr.origin === 'AUTHORED';
-
-  useEffect(() => {
-    if (!saving && localBody?.key === key && localBody.value === serverBody) setLocalBody(null);
-  }, [key, localBody, saving, serverBody]);
-
-  useEffect(() => {
-    setEditing(false);
-    setDraft('');
-    setEditBase('');
-    setError(null);
-    writeInFlight.current = false;
-    setSaving(false);
-  }, [key]);
-
-  const persistBody = async (nextBody: string) => {
-    if (writeInFlight.current || nextBody === body) return false;
-    const previousLocal = localBody?.key === key ? localBody : null;
-    const previousBody = previousLocal?.value ?? detail.body;
-    writeInFlight.current = true;
-    setSaving(true);
-    setError(null);
-    setLocalBody({ key, value: nextBody });
-    onDetailUpdate(detail.repo, detail.number, current => ({ ...current, body: nextBody }));
-    try {
-      await bridge.updatePrDescription(detail.repo, detail.number, nextBody);
-      recordAttentionAction(pullRequestAttentionKey(detail), 'update');
-      onDetailUpdate(detail.repo, detail.number, current => ({ ...current, body: nextBody }));
-      return true;
-    }
-    catch (failure) {
-      onDetailUpdate(detail.repo, detail.number, current => current.body === nextBody
-        ? { ...current, body: previousBody }
-        : current);
-      setLocalBody(current => current?.key === key && current.value === nextBody
-        ? previousLocal
-        : current);
-      setError(`Could not update description. ${errorMessage(failure)}`);
-      return false;
-    }
-    finally {
-      writeInFlight.current = false;
-      setSaving(false);
-    }
-  };
-
-  const saveEdit = async () => {
-    if (body !== editBase) {
-      setError('The description changed while you were editing. Reopen the editor to use the latest version.');
-      return;
-    }
-    setEditing(false);
-    if (!await persistBody(draft)) setEditing(true);
-  };
 
   return (
     <article className="pr-card pr-description">
@@ -293,36 +227,10 @@ function DescriptionCard({ pr, detail, onDetailUpdate, onQuote }: {
           markdown: body,
           onQuote: () => onQuote(body),
           editLabel: 'Edit description',
-          onEdit: canEdit ? () => {
-            setDraft(body);
-            setEditBase(body);
-            setError(null);
-            setPreview(false);
-            setEditing(true);
-          } : undefined,
+          onEdit: edit,
         }} />
-      {editing ? (
-        <MarkdownEditor className="pr-description-editor" ariaLabel="Pull request description"
-          value={draft} onChange={setDraft} repository={detail.repo} busy={saving} autoFocus
-          textareaRef={editorRef} preview={preview} onPreviewChange={setPreview} onSubmit={() => { void saveEdit(); }}
-          betterWords={<BetterWordsButton text={draft} textareaRef={editorRef} repository={detail.repo} disabled={saving || preview}
-            onError={failure => setError(failure === null ? null : errorMessage(failure))} />}>
-          <Button variant="ghost" type="button" disabled={saving} onClick={() => {
-            setEditing(false);
-            setError(null);
-          }}>Cancel</Button>
-          <Button type="button" disabled={saving || draft === body} onClick={() => { void saveEdit(); }}>Save</Button>
-        </MarkdownEditor>
-      ) : (
-        <Prose className="px-4 py-(--card-pad-y)">
-          <MarkdownBody body={displayBody} repository={detail.repo} tasksDisabled={saving}
-            onTaskToggle={canEdit ? (taskIndex, checked) => {
-              const nextBody = toggleMarkdownTask(body, taskIndex, checked);
-              if (nextBody !== body) void persistBody(nextBody);
-            } : undefined} />
-        </Prose>
-      )}
-      {error && <div className="pr-description__error" role="alert">{error}</div>}
+      {editor || <Prose className="px-4 py-(--card-pad-y)">{text}</Prose>}
+      {error}
       <Reactions reactions={reaction?.reactions ?? serverReactions} reaction={reaction} />
     </article>
   );

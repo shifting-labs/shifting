@@ -38,7 +38,7 @@ import { useProviderName, usePullRequestBridge } from './PullRequestWorkspace';
 import { PullRequestStateIcon } from './PullRequestStateIcon';
 import { useViewer } from './useViewer';
 
-const STATUSES: Record<DisplayState, StatusChoice> = {
+export const STATUSES: Record<DisplayState, StatusChoice> = {
   Draft: { id: 'draft', label: 'Draft', icon: <GitPullRequestDraft aria-hidden="true" />, tone: 'draft' },
   Open: { id: 'open', label: 'Open', icon: <GitPullRequest aria-hidden="true" />, tone: 'open' },
   Queued: { id: 'open', label: 'Queued', icon: <GitPullRequest aria-hidden="true" />, tone: 'queued' },
@@ -46,7 +46,7 @@ const STATUSES: Record<DisplayState, StatusChoice> = {
   Merged: { id: 'merged', label: 'Merged', icon: <GitMerge aria-hidden="true" />, tone: 'merged' },
 };
 /** What a pull request can be made; a merge cannot be undone. */
-const SETTABLE = [STATUSES.Draft, STATUSES.Open, STATUSES.Closed];
+export const SETTABLE = [STATUSES.Draft, STATUSES.Open, STATUSES.Closed];
 
 /** The pull request's name, across the header, with its number after it. */
 function PullHeading({ title, repo, number }: { title: string; repo: string; number: number }) {
@@ -177,7 +177,7 @@ export function BranchName({ name }: { name: string }) {
 
 type DisplayState = 'Open' | 'Draft' | 'Queued' | 'Merged' | 'Closed';
 
-function displayState(pr: PullRequestDto, detail: PullRequestDetailDto | null): DisplayState {
+export function displayState(pr: PullRequestDto, detail: PullRequestDetailDto | null): DisplayState {
   // A task's list hears what its agent changed before the page reads it again, and a folded page reads nothing.
   const { state, draft } = detail === null || Date.parse(pr.updatedAt) > Date.parse(detail.updatedAt ?? '') ? pr : detail;
   return state === 'merged' ? 'Merged' : state === 'closed' ? 'Closed' : draft ? 'Draft' : detail !== null && isQueued(detail.recentActivity) ? 'Queued' : 'Open';
@@ -230,7 +230,7 @@ export function usePullStatus(detail: PullRequestDetailDto, onDetailUpdate: Pull
 }
 
 /** The pull request's title and, for whoever may change it, the menu's choice that turns it into an editor. */
-function usePullTitle(pr: PullRequestDto, detail: PullRequestDetailDto, onDetailUpdate: PullDetailUpdater): { node: ReactNode; editing: boolean; choice: MoreChoice | null } {
+export function usePullTitle(pr: PullRequestDto, detail: PullRequestDetailDto, onDetailUpdate: PullDetailUpdater): { node: ReactNode; editing: boolean; choice: MoreChoice | null } {
   const bridge = usePullRequestBridge();
   const title = detail.title ?? pr.title;
   const canEdit = detail.viewerCanWrite || pr.origin === 'AUTHORED';

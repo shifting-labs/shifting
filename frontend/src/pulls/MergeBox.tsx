@@ -348,7 +348,16 @@ export default function MergeButton({ pr, detail, onRefresh, onDetailUpdate, con
 const CHECKS_SHOWN = 5;
 
 /** The checks beside a pull request: failed and running ones first, each with its log, and a way to run the failed ones again. */
-export function PullChecks({ pr, detail, onRefresh }: { pr: PullRequestDto; detail: PullRequestDetailDto; onRefresh: () => Promise<void> }) {
+export function PullChecks({ pr, detail, onRefresh, brief = false, tools, children }: {
+  pr: PullRequestDto;
+  detail: PullRequestDetailDto;
+  onRefresh: () => Promise<void>;
+  /** Lists only the checks that failed, stopped or still run, with the others counted in one line that opens them. */
+  brief?: boolean;
+  /** What else can be done about them, after the way to run them again. */
+  tools?: ReactNode;
+  children?: ReactNode;
+}) {
   const bridge = usePullRequestBridge();
   const [all, setAll] = useState(false);
   const [rerun, setRerun] = useState<'sending' | 'requested' | null>(null);
@@ -373,15 +382,23 @@ export function PullChecks({ pr, detail, onRefresh }: { pr: PullRequestDto; deta
     catch (failure) { setRerun(null); setError(errorMessage(failure)); }
   };
   const ordered = [...checks].sort((left, right) => CHECK_ORDER.indexOf(left.category) - CHECK_ORDER.indexOf(right.category));
-  const shown = all ? ordered : ordered.slice(0, CHECKS_SHOWN);
-  return <DetailSection title="Checks" count={`${passed + skipped}/${checks.length}`}
-    tools={canRerun && <DetailTool label={rerun === 'requested' ? 'Rerun requested' : 'Run the failed checks again'} icon={rerun === 'requested' ? Check : RotateCw}
-      disabled={rerun !== null} onClick={() => { void runAgain(); }} />}>
-    <div className="pull-details__track" aria-hidden="true">
+  const quiet = brief ? checks.filter(check => ['successful', 'skipped', 'neutral'].includes(check.category)) : [];
+  const shown = all ? ordered : ordered.filter(check => !quiet.includes(check)).slice(0, CHECKS_SHOWN);
+  const more = checks.length - shown.length;
+  // One line says it all once nothing else is left to say.
+  const settled = checks.length === quiet.length;
+  return <DetailSection title="Checks" count={settled ? undefined : `${passed + skipped}/${checks.length}`}
+    tools={(canRerun || tools) && <>{canRerun && <DetailTool label={rerun === 'requested' ? 'Rerun requested' : 'Run the failed checks again'} icon={rerun === 'requested' ? Check : RotateCw}
+      disabled={rerun !== null} onClick={() => { void runAgain(); }} />}{tools}</>}>
+    {!settled && <div className="pull-details__track" aria-hidden="true">
       {failed > 0 && <i className="is-failed" style={{ flex: failed }} />}{pending > 0 && <i className="is-pending" style={{ flex: pending }} />}{passed + skipped > 0 && <i style={{ flex: passed + skipped }} />}
-    </div>
+    </div>}
     {shown.map((check, index) => <CheckRow key={`${pr.repo}:${pr.number}:${pr.headPushedAt}:${check.source}:${check.remoteId ?? index}:${check.detailsUrl}:${check.startedAt}:${check.completedAt}:${check.category}`} pr={pr} check={check} />)}
-    {checks.length > CHECKS_SHOWN && <button type="button" className="pull-details__more" aria-expanded={all} onClick={() => setAll(value => !value)}>{all ? 'Show fewer' : `${checks.length - CHECKS_SHOWN} more`}</button>}
+    {!all && quiet.length > 0 && more === quiet.length ? <button type="button" className="pull-details__row" aria-expanded={false} onClick={() => setAll(true)}>
+      {passed > 0 ? <Verdict passed label="Passed" /> : <CircleSlash className="merge-check__icon is-skipped" aria-hidden="true" />}
+      <span className="pull-details__name">{[passed > 0 && `${passed} passed`, quiet.length > passed && `${quiet.length - passed} skipped`].filter(Boolean).join(', ')}</span></button>
+      : (all ? brief || checks.length > CHECKS_SHOWN : more > 0) && <button type="button" className="pull-details__more" aria-expanded={all} onClick={() => setAll(value => !value)}>{all ? 'Show fewer' : `${more} more`}</button>}
+    {children}
     {error !== null && <div role="alert" className="pull-details__error">{error}</div>}
   </DetailSection>;
 }
@@ -407,12 +424,11 @@ function removalReason(activity: Activity): string {
       : reason ? `GitHub reason: ${reason.replaceAll('_', ' ')}` : 'Reason unavailable';
 }
 
-/** Files that conflict with the base, listed open as the design asks; GitHub has no conflict location to jump to. */
-function ConflictFiles({ repo, number, base, fix }: { repo: string; number: number; base: string; fix?: ConflictFixTarget }) {
+/** Files that conflict with the base, read from the repository's local clone; null while they load or when they could not be read. */
+export function useConflictFiles(repo: string, number: number): { files: string[] | null; error: string | null; retry: () => void } {
   const bridge = usePullRequestBridge();
   const [files, setFiles] = useState<string[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [open, setOpen] = useState(true);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let cancelled = false;
@@ -423,6 +439,28 @@ function ConflictFiles({ repo, number, base, fix }: { repo: string; number: numb
       .catch(failure => { if (!cancelled) setError(errorMessage(failure)); });
     return () => { cancelled = true; };
   }, [bridge, repo, number, attempt]);
+  return { files, error, retry: useCallback(() => setAttempt(value => value + 1), []) };
+}
+
+/** The files by name, each with its folder; GitHub has no conflict location to jump to. */
+export function ConflictFileList({ files, error, retry }: ReturnType<typeof useConflictFiles>) {
+  return <div className="merge-box__files">
+    {error !== null && <div className="merge-box__file-error"><span>{error}</span><button type="button" className="sh-quiet" onClick={retry}>Retry</button></div>}
+    {files?.map(path => {
+      const cut = path.lastIndexOf('/');
+      return <div key={path} className="merge-box__file" title={path}>
+        <span className="merge-box__file-name">{path.slice(cut + 1)}</span>
+        <span className="merge-box__file-dir"><bdi>{path.slice(0, cut + 1)}</bdi></span>
+      </div>;
+    })}
+  </div>;
+}
+
+/** The conflicts as a row of the merge box, listed open as the design asks. */
+function ConflictFiles({ repo, number, base, fix }: { repo: string; number: number; base: string; fix?: ConflictFixTarget }) {
+  const conflicts = useConflictFiles(repo, number);
+  const { files, error } = conflicts;
+  const [open, setOpen] = useState(true);
   return <div className="merge-box__conflicts">
     <button type="button" className="merge-box__row" aria-expanded={open} title={files === null ? undefined : `${files.length} files conflict with ${base}`}
       onClick={() => setOpen(value => !value)}>
@@ -430,16 +468,7 @@ function ConflictFiles({ repo, number, base, fix }: { repo: string; number: numb
       <span className="merge-box__quiet">{files === null ? error === null ? 'Checking…' : '' : `${files.length} file${files.length === 1 ? '' : 's'}`}</span>
       <ChevronDown className="merge-box__chevron" aria-hidden="true" />
     </button>
-    {open && <div className="merge-box__files">
-      {error !== null && <div className="merge-box__file-error"><span>{error}</span><button type="button" className="sh-quiet" onClick={() => setAttempt(value => value + 1)}>Retry</button></div>}
-      {files?.map(path => {
-        const cut = path.lastIndexOf('/');
-        return <div key={path} className="merge-box__file" title={path}>
-          <span className="merge-box__file-name">{path.slice(cut + 1)}</span>
-          <span className="merge-box__file-dir"><bdi>{path.slice(0, cut + 1)}</bdi></span>
-        </div>;
-      })}
-    </div>}
+    {open && <ConflictFileList {...conflicts} />}
     {fix !== undefined && <ConflictFixRow target={fix} repo={repo} number={number} base={base} files={files} />}
   </div>;
 }

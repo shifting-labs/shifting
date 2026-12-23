@@ -27,8 +27,8 @@ dd > .pull-details__picker > .pr-people-picker { width: 288px; }
 .pull-details__section > header { display: flex; height: 28px; align-items: center; gap: var(--space-2); margin-bottom: var(--space-1); }
 .pull-details__section h3 { margin: 0; font-size: var(--ui-font-size); font-weight: var(--font-weight-semibold); line-height: 20px; }
 .pull-details__tools { display: flex; gap: var(--space-0-5); margin: 0 calc(-1 * var(--space-1-5)) 0 auto; }
-:root .pull-details__tools [data-slot="button"] { width: 28px; height: 28px; color: var(--muted-foreground); }
-:root .pull-details__tools [data-slot="button"]:is(:hover, [aria-expanded="true"]) { color: var(--foreground); }
+:root .pull-details__tools [data-size="icon-sm"] { width: 28px; height: 28px; color: var(--muted-foreground); }
+:root .pull-details__tools [data-size="icon-sm"]:is(:hover, [aria-expanded="true"]) { color: var(--foreground); }
 
 .pull-details__row { position: relative; display: flex; width: calc(100% + 2 * var(--space-2)); min-height: 32px; box-sizing: border-box; align-items: center; gap: var(--space-2); margin: 0 calc(-1 * var(--space-2)); padding: 0 var(--space-2); border: 0; border-radius: var(--radius-sm); background: none; color: inherit; font: inherit; text-align: left; }
 button.pull-details__row { cursor: pointer; }

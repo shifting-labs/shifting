@@ -31,8 +31,10 @@ type MetadataPickerKind = PeoplePickerKind | 'labels';
 type PeoplePickerCandidate = RepoUserDto & { selected: boolean; locked: boolean };
 
 /** Who reviews a pull request, who it is assigned to and its labels, each with the picker that changes it. One picker is open at a time. */
-export function usePullPeople({ detail, contributorsWorkspaceId, onDetailUpdate }: {
+export function usePullPeople({ detail, contributorsWorkspaceId, onDetailUpdate, says }: {
   detail: PullRequestDetailDto;
+  /** Where a reviewer stands in words, at the end of their row. */
+  says?: (reviewer: PullRequestDetailDto['reviewers'][number]) => string;
   contributorsWorkspaceId?: string;
   onDetailUpdate: PullDetailUpdater;
 }): { reviewers: ReactNode; labels: ReactNode; assignees: ReactNode; error: ReactNode } {
@@ -213,6 +215,7 @@ export function usePullPeople({ detail, contributorsWorkspaceId, onDetailUpdate 
           <span className="pull-details__name">{displayActor(reviewer.login)}</span>
           {reviewer.state.toUpperCase() !== 'PENDING' && <button type="button" className="pull-details__again" disabled={updating} aria-label={`Ask ${reviewer.login} to review again`}
             title="Ask for another review" onClick={() => askAgain(reviewer.login)}><RefreshCw aria-hidden="true" /></button>}
+          {says !== undefined && <small>{says(reviewer)}</small>}
         </div>)}
       </DetailSection>
       {people('reviewers')}

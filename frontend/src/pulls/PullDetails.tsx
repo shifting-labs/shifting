@@ -183,10 +183,12 @@ type LinkedIssue = WorkInput & { closed?: boolean };
 /** Fixes #12, Closes #3: the issues a description says it closes, as GitHub reads them. */
 const CLOSES = /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)\s+#(\d+)\b/gi;
 
+export const closedIssues = (body: string | null): number[] => [...new Set([...(body ?? '').matchAll(CLOSES)].map(match => Number(match[1])))];
+
 /** What the pull request is for: the issues its description says it closes, then what its task was started from. */
 function useLinkedIssues(detail: PullRequestDetailDto, url: string, task: AgentTaskDto | null, workspaceId: string | undefined): LinkedIssue[] {
   const started = task === null ? [] : taskInputs(task);
-  const numbers = [...new Set([...(detail.body ?? '').matchAll(CLOSES)].map(match => Number(match[1])))].filter(number => !started.some(input => input.label === `#${number}`));
+  const numbers = closedIssues(detail.body).filter(number => !started.some(input => input.label === `#${number}`));
   const key = numbers.join(' ');
   const [read, setRead] = useState<Partial<Record<number, { title: string; state: string | null }>>>({});
   const href = (number: number) => url.replace(/\/pull\/\d+.*$/, `/issues/${number}`);
@@ -212,7 +214,8 @@ function useLinkedIssues(detail: PullRequestDetailDto, url: string, task: AgentT
   ];
 }
 
-function LinkedIssues({ detail, url, task, workspaceId, canEdit, onOpenInput, onDetailUpdate }: {
+/** The issues the pull request closes, with a way to link another. `children` are links of another kind under the same `title`. */
+export function LinkedIssues({ detail, url, task, workspaceId, canEdit, onOpenInput, onDetailUpdate, title = 'Linked issues', children }: {
   workspaceId?: string;
   detail: PullRequestDetailDto;
   url: string;
@@ -220,11 +223,13 @@ function LinkedIssues({ detail, url, task, workspaceId, canEdit, onOpenInput, on
   canEdit: boolean;
   onOpenInput?: PullWork['onOpenInput'];
   onDetailUpdate: PullDetailUpdater;
+  title?: string;
+  children?: ReactNode;
 }) {
   const issues = useLinkedIssues(detail, url, task, workspaceId);
   const [adding, setAdding] = useState(false);
   const repository = detail.repo.slice(detail.repo.lastIndexOf('/') + 1);
-  return <DetailSection title="Linked issues" tools={canEdit && <DetailTool label="Link an issue" icon={Plus} aria-expanded={adding} onClick={() => setAdding(value => !value)} />}>
+  return <DetailSection title={title} tools={canEdit && <DetailTool label="Link an issue" icon={Plus} aria-expanded={adding} onClick={() => setAdding(value => !value)} />}>
     {issues.map(issue => {
       const Icon = issue.closed ? CircleCheck : WORK_INPUT_ICONS[issue.kind] ?? CircleDot;
       return <button key={`${issue.kind}:${issue.label}`} type="button" className="pull-details__row is-tall" title={issue.title ?? issue.label}
@@ -233,7 +238,8 @@ function LinkedIssues({ detail, url, task, workspaceId, canEdit, onOpenInput, on
         <span className="pull-details__name">{issue.title ?? issue.label}<small>{issue.kind === 'issue' ? `${repository} ${issue.label}` : issue.label}</small></span>
       </button>;
     })}
-    {issues.length === 0 && !adding && <DetailNone />}
+    {children}
+    {issues.length === 0 && !children && !adding && <DetailNone />}
     {adding && <LinkIssueInput detail={detail} onDetailUpdate={onDetailUpdate} onClose={() => setAdding(false)} />}
   </DetailSection>;
 }

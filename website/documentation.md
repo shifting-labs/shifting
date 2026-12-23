@@ -335,12 +335,19 @@ you. **⌘M** opens it.
   **Rerun checks**, **Mark ready** or **Merge**. A step waits five seconds,
   with **Undo** in its place. Before a merge, Shifting checks the latest commit
   and the merge requirements, and uses the repository's merge queue if it has
-  one.
+  one. **See why** opens its details at what stops it.
 - Comments and reviews on your open pull requests keep them under **Needs you**
   until you reply or push. Opening one does not clear them.
 - Click a row to see it beside the list: where it stands, what was asked with a
   box to reply, its reviewers and its checks. **Open** shows it whole. **Esc**
   closes the details.
+- A stuck pull request says there what stops it: the files that conflict, or the
+  checks that failed with their logs. **Fix conflicts** or **Fix** asks its
+  development task to repair it and push, and asks which agent to use if it has
+  no task yet. The round arrow runs the failed checks again.
+- You can change a pull request there too: its title, its description, its
+  status, who reviews it, its labels, its assignees and the issues it closes.
+  **Files** and **Activity** open at the end.
 - When an agent waits on you, its question is there too, in an amber box: what
   it asks and why, with **You asked** and **Its answer** to open. When it
   proposes one step, **Go ahead** agrees to it. Otherwise pick an answer, or type

@@ -87,7 +87,7 @@ function Work({ github }: { github: boolean }) {
   const [found, setFound] = useState<{ busy: boolean; error: string | null }>(NOT_FOUND);
 
   const select = useCallback((key: string | null) => { setSelected(key); setAnswering(0); }, [setSelected]);
-  const { stepOf, dialog } = useWorkSteps({ today, onAnswer: row => { setSelected(row.key); setAnswering(times => times + 1); } });
+  const { stepOf, fixOf, dialog } = useWorkSteps({ today, onDetails: row => { setSelected(row.key); setAnswering(times => times + 1); } });
 
   useEffect(() => {
     const go = () => {
@@ -212,7 +212,7 @@ function Work({ github }: { github: boolean }) {
           {onJira && tickets.more !== null && <Button variant="ghost" size="sm" type="button" className="mw-more" disabled={tickets.loading} onClick={() => { void tickets.reload(true, tickets.more ?? undefined); }}>{tickets.loading ? 'Loading…' : 'Load more tickets'}</Button>}
           {onJira && tickets.more !== null && tickets.error !== null && all.length > 0 && <span className="mw-row__note is-error" role="alert">{tickets.error}</span>}
         </div>
-        {open !== null && <WorkPanel key={open.key} row={open} step={stepOf(open)} today={today} viewer={profile?.login ?? null} answering={answering} ticket={open.item.ticket === null ? null : panelTicket(open.item.ticket)} onClose={() => select(null)} />}
+        {open !== null && <WorkPanel key={open.key} row={open} step={stepOf(open)} fix={fixOf(open)} today={today} viewer={profile?.login ?? null} answering={answering} ticket={open.item.ticket === null ? null : panelTicket(open.item.ticket)} onClose={() => select(null)} />}
       </div></>}
       {dialog}
     </div>

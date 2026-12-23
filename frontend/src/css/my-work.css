@@ -121,6 +121,43 @@
 .mw-facts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-2); color: var(--muted-foreground); font-size: var(--font-size-sm); }
 .mw-link { padding: 0; border: 0; background: none; color: var(--foreground); font: inherit; cursor: pointer; }
 .mw-link:hover { text-decoration: underline; }
+.mw-title { display: flex; align-items: flex-start; }
+.mw-title > h2 { flex: 1; min-width: 0; }
+:root .mw-title > [data-slot="button"] { width: 24px; height: 24px; flex: none; color: var(--muted-foreground); opacity: 0; }
+:root :is(.mw-title:hover, .mw-title:focus-within) > [data-slot="button"] { opacity: 1; }
+
+/* What stops a pull request, with the button that fixes it. */
+.mw-stuck { margin-top: var(--space-3); padding: var(--space-1-5) var(--space-1-5) var(--space-2) var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-lg); }
+.mw-stuck__head { display: flex; min-height: 28px; align-items: center; gap: var(--space-2); }
+.mw-stuck__head > [data-slot="button"] { margin-left: auto; }
+.mw-stuck__head > .mw-quiet { margin-left: auto; }
+.mw-stuck__head > .mw-quiet + [data-slot="button"] { margin-left: 0; }
+.mw-stuck__note { margin: 0; padding-left: var(--space-6); color: var(--muted-foreground); font-size: var(--font-size-sm); }
+.mw-stuck .merge-box__files { padding: 0; }
+.mw-stuck .merge-box__file { height: 24px; padding: var(--space-0-5) 0 0 var(--space-6); }
+.mw-stuck .merge-box__file-error { padding: 0 0 0 var(--space-6); }
+.mw-stuck :is(.merge-box__launch, .merge-box__error) { margin-top: var(--space-2); }
+
+/* The parts the pull request's own page has beside it, one under the other here. */
+.pull-details.is-inline { width: auto; margin-top: var(--space-3); padding: 0; overflow: visible; border: 0; }
+.pull-details.is-inline > :where(:not(:first-child)) { margin-top: var(--space-3); }
+.pull-details.is-inline > :is(.pull-details__section, .pull-details__picker) { padding-top: var(--space-2); border-top: 1px solid var(--border); }
+.pull-details.is-inline .pull-details__section h3 { font-size: var(--font-size-sm); font-weight: 500; }
+.pull-details.is-inline .pull-details__section > header { margin-bottom: 0; }
+.pull-details.is-inline .pull-details__row { min-height: 28px; }
+.pull-details.is-inline .pull-details__track { margin-top: var(--space-1); }
+:root .pull-details.is-inline .pull-details__tools > [data-size="sm"] { margin-right: var(--space-1-5); }
+.pull-details__tools > .mw-quiet { align-self: center; margin-right: var(--space-1); }
+.pull-details.is-inline .pull-details__more { line-height: 28px; }
+.pull-details.is-inline .pull-details__none { line-height: 24px; }
+/* Another kind of link stands as the issues beside it do: its name, then what it is. */
+.pull-details .mw-line.is-link { display: grid; grid-template-columns: 16px minmax(0, 1fr); align-items: start; padding-block: var(--space-1-5); }
+.pull-details .mw-line.is-link > .mw-mark { margin-top: 2px; }
+.pull-details .mw-line.is-link > .mw-line__end { grid-column: 2; margin: 0; line-height: 16px; }
+.mw-panel .home-folds { margin: var(--space-3) 0 0; }
+.mw-panel .home-folds > .home-fold { margin-inline: calc(-1 * var(--space-2)); }
+.mw-panel .home-fold__body { padding-left: var(--space-2); }
+
 .mw-part { margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--border); }
 .mw-part > h3 { display: flex; align-items: center; gap: var(--space-1-5); margin: 0 0 var(--space-1-5); font-size: var(--font-size-sm); font-weight: 500; line-height: 20px; }
 .mw-part > h3 small { color: var(--muted-foreground); font-size: var(--font-size-sm); font-weight: 400; }
