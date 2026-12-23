@@ -270,9 +270,8 @@
   .fc .sm-menu__i.is-narrow-only { display: flex; }
 }
 
-/* The code a finding is about: Changes' own rows in a frame, wrapped rather than scrolled sideways. */
+/* The code a finding is about: Changes' own rows in a frame. */
 .cx { overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--background); }
-.cx > .pull-diff-code { margin: 0; border: 0; }
 .cx__more { display: flex; width: 100%; height: 26px; align-items: center; justify-content: center; gap: var(--space-1-5); border: 0; border-top: 1px solid var(--border); background: transparent; color: var(--foreground); font: var(--control-font); cursor: pointer; }
 
 /* The app rings focus per component rather than globally. */

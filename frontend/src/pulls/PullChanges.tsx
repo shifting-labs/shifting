@@ -945,6 +945,11 @@ export function ReviewLineComposer({
   );
 }
 
+/** What sits under a line: the gutter goes on beside it, and it stays in view while the code scrolls sideways. */
+function CommentCells({ children }: { children: ReactNode }) {
+  return <><td colSpan={2} className="is-line" /><td className="is-comment-cell">{children}</td></>;
+}
+
 function DiffFileCard({
   file,
   baseSha,
@@ -1347,20 +1352,20 @@ function DiffFileCard({
         </tr>
         {agentReview !== undefined && rowFindings.filter(findingShown).map(finding => (
           <tr className={`is-review-thread is-review-finding is-${displayRow.kind}${isPrivateFinding(finding) ? ' is-private-finding' : ''}${current(findingKey(finding))}`}
-            key={`finding:${finding.id}`} data-comment-key={findingKey(finding)}><td colSpan={3}>
+            key={`finding:${finding.id}`} data-comment-key={findingKey(finding)}><CommentCells>
             <DiffFindingCard agentReview={agentReview} finding={finding} open={finding.state === 'RESOLVED' || undefined} />
-          </td></tr>
+          </CommentCells></tr>
         ))}
         {reviewThreads && rowThreads.filter(threadShown).map(activity => (
           <tr className={`is-review-thread is-${displayRow.kind}${current(threadKey(activity))}`} key={`thread:${activity.remoteId}`}
-            data-comment-key={threadKey(activity)} data-finding-id={findingOf(activity)?.id}><td colSpan={3}>
+            data-comment-key={threadKey(activity)} data-finding-id={findingOf(activity)?.id}><CommentCells>
             <DiffReviewThread reviewThreads={reviewThreads} activity={activity} viewer={viewer} review={review} agentReview={agentReview}
               finding={findingOf(activity)} showCode={false} open={activity.payload.resolved || undefined} />
-          </td></tr>
+          </CommentCells></tr>
         ))}
         {localReview && rowLocalThreads.filter(localShown).map(thread => <tr className={`is-review-thread is-local-review-thread${current(localKey(thread))}`}
           key={`local:${thread.id}`} data-comment-key={localKey(thread)}>
-          <td colSpan={3}><LocalReviewThreadCard {...localReview} thread={thread} showCode={false} open={thread.resolved || undefined} /></td>
+          <CommentCells><LocalReviewThreadCard {...localReview} thread={thread} showCode={false} open={thread.resolved || undefined} /></CommentCells>
         </tr>)}
         {review && rowComments.map((comment, index) => (
           <PendingReviewCommentRow
@@ -1377,7 +1382,7 @@ function DiffFileCard({
           />
         ))}
         {composerAfter && !selectingRange && (
-          <tr ref={picked} className={`is-review-composer is-${displayRow.kind}`}><td colSpan={3}>
+          <tr ref={picked} className={`is-review-composer is-${displayRow.kind}`}><CommentCells>
             <ReviewLineComposer
               heading={rangeHeading(selection)}
               viewer={viewer}
@@ -1402,7 +1407,7 @@ function DiffFileCard({
               onCancel={closeComposer}
               onAddPending={addPending}
               onPostNow={() => { void postNow(); }} />
-          </td></tr>
+          </CommentCells></tr>
         )}
       </Fragment>
     );
@@ -1467,7 +1472,7 @@ function DiffFileCard({
         <div className="pull-diff-file__empty">No textual diff was returned.</div>
       )}
       {open && hunks.length > 0 && (
-        <div className="pull-diff-file__code-scroll">
+        <div className="pull-diff-scroll">
           {contentError && <p className="pull-diff-file__content-error" role="alert">{contentError}</p>}
           <table className="pull-diff-code">
             <colgroup>
@@ -1665,9 +1670,9 @@ type PendingReviewCardProps = {
 export function PendingReviewCommentRow({ rowKind, ...card }: PendingReviewCardProps & { rowKind: DisplayRow['kind'] }) {
   return (
     <tr className={`is-pending-review is-${rowKind}`}>
-      <td colSpan={3}>
+      <CommentCells>
         <PendingReviewCard {...card} />
-      </td>
+      </CommentCells>
     </tr>
   );
 }

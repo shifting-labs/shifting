@@ -37,7 +37,7 @@ describe('suggested changes', () => {
     />);
 
     expect(html).toContain('<div class="md-suggestion"><div class="md-suggestion__header">Suggested change</div>'
-      + '<table class="md-suggestion__rows" aria-label="Suggested change">');
+      + '<div class="pull-diff-scroll"><table class="md-suggestion__rows" aria-label="Suggested change">');
     expect(html).toContain('<tbody>'
       + '<tr class="md-suggestion__row is-del"><td class="md-suggestion__number">12</td><td class="md-suggestion__code"><span>−</span>        .<mark>collect(toImmutableSet()</mark>)</td></tr>'
       + '<tr class="md-suggestion__row is-del"><td class="md-suggestion__number">13</td><td class="md-suggestion__code"><span>−</span>        .toList();</td></tr>'

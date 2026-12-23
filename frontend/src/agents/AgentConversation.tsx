@@ -427,7 +427,7 @@ function MemberRows({ members }: { members: ActivityMember[] }): React.JSX.Eleme
               {member.diff !== null && (
                 <details className="agt-out">
                   <summary><Chevron />Diff</summary>
-                  <pre className="agt-pre">{member.diff}</pre>
+                  <pre className="agt-pre is-diff">{member.diff}</pre>
                 </details>
               )}
             </React.Fragment>

@@ -20,19 +20,20 @@
 .home-why { margin: 0; line-height: 20px; overflow-wrap: anywhere; text-wrap: pretty; }
 .home-why.is-dim { color: var(--muted-foreground); }
 
-/* A comment in its diff: both numbers, marked where the comment covers the line. Long lines wrap, and it scrolls in place. */
-.comment-excerpt { min-height: 60px; max-height: 148px; box-sizing: border-box; overflow-x: hidden; overflow-y: auto; border: 1px solid var(--border); border-radius: var(--radius-md); position: relative; }
+/* A comment in its diff: both numbers, marked where the comment covers the line. It scrolls in place, both ways. */
+.comment-excerpt { min-height: 60px; max-height: 148px; box-sizing: border-box; overflow: auto; border: 1px solid var(--border); border-radius: var(--radius-md); position: relative; }
 .comment-excerpt:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
-.comment-excerpt > .pull-diff-code { margin: 0; border: 0; font-size: var(--font-size-sm); line-height: 18px; }
+:is(.comment-excerpt, .chat-embed__code) > .pull-diff-scroll { overflow: visible; }
+.comment-excerpt .pull-diff-code { font-size: var(--font-size-sm); line-height: 18px; }
 .comment-excerpt .pull-diff-code__line-column { width: 38px; }
 .comment-excerpt .pull-diff-code > tbody > tr > td { height: 18px; padding: 0 var(--space-3) 0 0; }
-.comment-excerpt .pull-diff-code > tbody > tr > .is-line { width: 38px; min-width: 0; padding: 0 var(--space-2) 0 0; border: 0; background: transparent; font-size: var(--font-size-sm); }
+.comment-excerpt .pull-diff-code > tbody > tr > .is-line { width: 38px; min-width: 0; padding: 0 var(--space-2) 0 0; border: 0; background: var(--background); font-size: var(--font-size-sm); }
 .comment-excerpt .pull-diff-code > tbody > tr:is(.is-add, .is-del) > .is-line { color: inherit; }
-.comment-excerpt .pull-diff-code > tbody > tr.is-add > td { background: color-mix(in oklab, var(--success-text) 12%, transparent); }
-.comment-excerpt .pull-diff-code > tbody > tr.is-del > td { background: color-mix(in oklab, var(--destructive) 10%, transparent); }
+.comment-excerpt .pull-diff-code > tbody > tr.is-add > td { background: color-mix(in oklab, var(--success-text) 12%, var(--background)); }
+.comment-excerpt .pull-diff-code > tbody > tr.is-del > td { background: color-mix(in oklab, var(--destructive) 10%, var(--background)); }
 /* The commented lines in the yellow of lines picked in Changes; their + and − still say what was added or removed. */
 .comment-excerpt .pull-diff-code > tbody > tr.is-covered > td { background: var(--diff-selected); color: var(--card-foreground); }
-.comment-excerpt .pull-diff-code > tbody > tr.is-covered > .is-line { background: color-mix(in oklab, var(--warning) 25%, transparent); }
+.comment-excerpt .pull-diff-code > tbody > tr.is-covered > .is-line { background: color-mix(in oklab, var(--warning) 25%, var(--background)); }
 .home-approval__what { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: var(--space-3); }
 
 .home-approval__what > code {

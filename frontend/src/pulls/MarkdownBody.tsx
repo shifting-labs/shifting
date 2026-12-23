@@ -1000,13 +1000,15 @@ function SuggestedChange({ base, text }: { base: SuggestionBase; text: string })
   return (
     <div className="md-suggestion">
       <div className="md-suggestion__header">Suggested change</div>
-      <table className="md-suggestion__rows" aria-label="Suggested change">
-        <colgroup><col className="md-suggestion__number-column" /><col /></colgroup>
-        <tbody>
-          {removed.map((line, index) => row('del', line, index))}
-          {added.map((line, index) => row('add', line, index))}
-        </tbody>
-      </table>
+      <div className="pull-diff-scroll">
+        <table className="md-suggestion__rows" aria-label="Suggested change">
+          <colgroup><col className="md-suggestion__number-column" /><col /></colgroup>
+          <tbody>
+            {removed.map((line, index) => row('del', line, index))}
+            {added.map((line, index) => row('add', line, index))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

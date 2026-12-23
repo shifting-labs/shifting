@@ -506,7 +506,7 @@ async function sharedReviewEditor(): Promise<void> {
       render(false, true); await settle();
       // What posts is written in a comment box, not in the private composer.
       const outgoing = fixtureElement<HTMLElement>('.agr-composer.comment-box', host);
-      const suggestion = '```suggestion\naLongReplacementValueThatMustWrapInsideThePreview\n```';
+      const suggestion = '```suggestion\naLongReplacementValueThatMustStayOnOneLineAndScrollInsideThePreview\n```';
       changeInput(fixtureElement<HTMLTextAreaElement>('textarea', outgoing), suggestion); await settle();
       assert(outgoing.scrollWidth <= outgoing.clientWidth, `The tools must fit a comment box at ${width}px`);
       textButton('Preview', outgoing).click(); await settle();
@@ -518,7 +518,8 @@ async function sharedReviewEditor(): Promise<void> {
       digits.selectNodeContents(numbers[1]);
       assert(digits.getClientRects().length === 1 && digits.getBoundingClientRect().left >= numbers[1].getBoundingClientRect().left,
         `The full line number must fit on one line inside the gutter at ${width}px`);
-      assert(preview.scrollWidth <= preview.clientWidth, `Suggested code must wrap inside the preview at ${width}px`);
+      assert(preview.scrollWidth <= preview.clientWidth && preview.querySelector('.is-add')?.clientHeight === preview.querySelector('.is-del')?.clientHeight,
+        `Suggested code must scroll on one line inside the preview at ${width}px`);
       assert(outgoing.textContent?.includes('Posts to GitHub on Example.java R9999–R10000') === true && submissions.length === 1,
         'Opening an outgoing preview must retain its target without publishing');
       const target = outgoing.querySelector<HTMLElement>('.agt-compose__to');

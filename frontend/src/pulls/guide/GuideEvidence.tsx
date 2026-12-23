@@ -65,7 +65,7 @@ function EvidenceRange({ source, head, selectedLine, draftKey, onAsk, onGuideDra
   const [failure, setFailure] = useState<string | null>(null);
   const box = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    // A resumed question or draft may be near the end of a long, wrapped excerpt.
+    // A resumed question or draft may be near the end of a long excerpt.
     const area = box.current;
     const row = area?.querySelector<HTMLElement>('tr.is-covered');
     if (area && row && (row.offsetTop < area.scrollTop || row.offsetTop + row.offsetHeight > area.scrollTop + area.clientHeight)) {

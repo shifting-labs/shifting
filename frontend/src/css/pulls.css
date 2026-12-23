@@ -784,11 +784,11 @@
 .markdown-body .md-code-block pre code.hljs { overflow: visible; background: transparent; padding: 0; }
 .md-suggestion { overflow: hidden; margin: var(--space-3-5) 0; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--background); }
 .md-suggestion__header { border-bottom: 1px solid var(--border); background: var(--muted); color: var(--foreground); padding: var(--space-1-5) var(--space-2-5); font-size: var(--font-size-sm); }
-/* Let the gutter grow to fit the widest line number while the source wraps. */
-.markdown-body .md-suggestion__rows { width: 100%; min-width: 0; border-collapse: collapse; font-family: var(--font-mono); font-size: var(--pr-code-font-size); line-height: 1.7; }
+/* The gutter grows to fit the widest line number. */
+.markdown-body .md-suggestion__rows { width: max-content; min-width: 100%; border-collapse: collapse; font-family: var(--font-mono); font-size: var(--pr-code-font-size); line-height: 1.7; }
 .md-suggestion__number-column { width: 42px; }
-.markdown-body td.md-suggestion__number { border: 0; color: var(--muted-foreground); padding: 0 var(--space-2); font-size: var(--font-size-sm); text-align: right; vertical-align: top; white-space: nowrap; user-select: none; }
-.markdown-body td.md-suggestion__code { min-width: 0; border: 0; padding: 0 var(--space-2-5); overflow-wrap: anywhere; vertical-align: top; white-space: pre-wrap; word-break: break-word; }
+.markdown-body td.md-suggestion__number { position: sticky; z-index: 1; left: 0; border: 0; color: var(--muted-foreground); padding: 0 var(--space-2); font-size: var(--font-size-sm); text-align: right; vertical-align: top; white-space: nowrap; user-select: none; }
+.markdown-body td.md-suggestion__code { border: 0; padding: 0 var(--space-2-5); vertical-align: top; white-space: pre; }
 .md-suggestion__code > span { display: inline-block; width: 17px; user-select: none; }
 .md-suggestion__row.is-del > td { background: var(--diff-del); }
 .md-suggestion__row.is-add > td { background: var(--diff-add); }
@@ -1158,19 +1158,23 @@
   .pull-diff-file__status { position: absolute; clip-path: inset(50%); }
 }
 .pull-diff-file__empty { padding: var(--space-6) var(--space-4); color: var(--muted-foreground); font-size: var(--ui-font-size); text-align: center; }
-.pull-diff-file__code-scroll { min-width: 0; overflow-x: clip; }
+/* Code never wraps: it scrolls sideways under its line numbers, and what spans the table stays in view at the width shown. */
+.pull-diff-scroll { container-type: inline-size; min-width: 0; overflow: auto hidden; }
 .pull-diff-file__content-error { margin: 0; border-bottom: 1px solid color-mix(in oklab, var(--destructive) 40%, transparent); background: var(--destructive-subtle); color: var(--destructive); padding: var(--space-2) var(--space-3); font-size: var(--ui-font-size); }
-.pull-diff-code { width: 100%; table-layout: fixed; border-collapse: collapse; font-family: var(--font-mono); font-size: var(--pr-code-font-size); line-height: 1.7; }
+.pull-diff-code { width: max-content; min-width: 100%; border-collapse: separate; border-spacing: 0; font-family: var(--font-mono); font-size: var(--pr-code-font-size); line-height: 1.7; }
 .pull-diff-code__line-column { width: 48px; }
 .pull-diff-code > tbody > tr > td { height: 20px; padding: 0 var(--space-2-5); vertical-align: top; }
-.pull-diff-code .is-line { width: 48px; min-width: 48px; border-right: 1px solid var(--border); background: var(--fill); color: var(--muted-foreground); padding: 0 var(--space-1-5); font-size: var(--pr-code-font-size); text-align: right; user-select: none; }
+.pull-diff-code .is-line { position: sticky; z-index: 1; left: 0; width: 48px; min-width: 48px; border-right: 1px solid var(--border); background: var(--fill); color: var(--muted-foreground); padding: 0 var(--space-1-5); font-size: var(--pr-code-font-size); text-align: right; user-select: none; }
+.pull-diff-code .is-line + .is-line { left: 48px; }
 .pull-diff-code .is-line button { width: 100%; border: 0; background: transparent; color: inherit; padding: 0; font: inherit; text-align: right; }
 .pull-diff-code .is-line button:focus-visible { outline-offset: 0; }
 .pull-diff-code .is-line button:hover { color: var(--foreground); text-decoration: underline; }
-.pull-diff-code .is-source { position: relative; min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; word-break: break-word; }
+.pull-diff-code .is-source { position: relative; white-space: pre; }
 .pull-diff-code .is-source > span { display: inline-block; width: 17px; user-select: none; }
 .pull-diff-code .is-source > code { background: none; padding: 0; font: inherit; }
 .pull-diff-code__add-comment { position: absolute; z-index: 2; top: 50%; left: 0; display: grid; width: 24px; height: 24px; place-items: center; pointer-events: none; cursor: pointer; border: 0; border-radius: var(--control-radius); opacity: 0; background: var(--primary); color: var(--primary-foreground); padding: 0; font: var(--font-size-xl)/1 var(--font-sans); transform: translate(-50%, -50%); }
+/* On the numbers' edge however far the code is scrolled; the margins leave it no room of its own in the line. */
+.pull-diff-code .pull-diff-code__add-comment { position: sticky; top: auto; left: 84px; float: left; margin: -2px -2px -2px -22px; transform: none; }
 .pull-diff-code tr:hover .pull-diff-code__add-comment,
 .pull-diff-code__add-comment:focus-visible { pointer-events: auto; opacity: 1; }
 .pull-diff-code__add-comment:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
@@ -1180,15 +1184,18 @@
 .pull-diff-code tr.is-del .is-line { border-color: var(--diff-del-num); background: var(--diff-del-num); color: var(--foreground); }
 .pull-diff-code tr.is-selected .is-line,
 .pull-diff-code tr.is-selected .is-source { border-color: color-mix(in oklab, var(--warning) 40%, transparent); background: var(--diff-selected); color: var(--foreground); }
+/* The dark theme's yellow is see-through, and code scrolls under the numbers. */
+.pull-diff-code tr:is(.is-selected, .is-review-target, .is-commented) .is-line { background: linear-gradient(var(--diff-selected) 0 0) var(--card); }
 .pull-diff-file.is-selecting .pull-diff-code { user-select: none; }
 .pull-diff-code tr.is-scope .is-source { background: var(--fill); }
-.pull-diff-code tr.is-hunk td { background: var(--fill); color: var(--muted-foreground); overflow-wrap: anywhere; padding: var(--space-1) var(--space-3-5); font-size: var(--pr-code-font-size); white-space: pre-wrap; word-break: break-word; }
+.pull-diff-code tr.is-hunk td { background: var(--fill); color: var(--muted-foreground); padding: var(--space-1) var(--space-3-5); font-size: var(--pr-code-font-size); }
 .pull-diff-code tr.is-gap td { background: var(--fill); color: var(--foreground); padding: var(--space-1) var(--space-3-5); font-size: var(--pr-code-font-size); }
-.pull-diff-code tr.is-gap button { width: 100%; border: 0; background: transparent; color: inherit; padding: 0; font: var(--control-font); text-align: left; }
+.pull-diff-code tr.is-gap button { position: sticky; left: var(--space-3-5); width: calc(100cqw - 2 * var(--space-3-5)); border: 0; background: transparent; color: inherit; padding: 0; font: var(--control-font); text-align: left; }
 .pull-diff-code tr.is-gap button:hover { text-decoration: underline; }
-.pull-diff-code tr:is(.is-review-composer, .is-pending-review, .is-review-thread) > td { background: linear-gradient(to right, var(--muted) 96px, var(--background) 96px); padding: var(--space-2-5) var(--space-3) var(--space-2-5) var(--space-24); }
-.pull-diff-code tr:is(.is-review-composer, .is-pending-review, .is-review-thread).is-add > td { background: linear-gradient(to right, var(--diff-add-num) 96px, var(--diff-add) 96px); }
-.pull-diff-code tr:is(.is-review-composer, .is-pending-review, .is-review-thread).is-del > td { background: linear-gradient(to right, var(--diff-del-num) 96px, var(--diff-del) 96px); }
+.pull-diff-code .is-comment-cell { background: var(--background); padding: var(--space-2-5) var(--space-3) var(--space-2-5) 0; }
+.pull-diff-code tr.is-add > .is-comment-cell { background: var(--diff-add); }
+.pull-diff-code tr.is-del > .is-comment-cell { background: var(--diff-del); }
+.pull-diff-code .is-comment-cell > * { position: sticky; left: var(--space-24); width: calc(100cqw - var(--space-24) - var(--space-3)); }
 .pull-diff-pending { width: 100%; max-width: 780px; margin-left: 0; }
 .pending-review-cards { display: grid; gap: var(--space-2); min-width: 0; }
 .pull-diff-pending__badge { border: 1px solid color-mix(in oklab, var(--warning) 40%, transparent); border-radius: var(--radius-full); color: var(--warning-text); padding: var(--space-0-5) var(--space-2); font-size: var(--font-size-sm); font-weight: 600; }
@@ -1239,7 +1246,6 @@
 .pull-diff-file__comments > button { display: inline-flex; height: var(--control-height-sm); align-items: center; gap: var(--space-1-5); border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--action-foreground); padding: 0 var(--space-2); font: inherit; }
 .pull-diff-file__comments > button:hover, .pull-diff-file__comments > button[aria-pressed="true"] { background: var(--accent); color: var(--foreground); }
 .pull-diff-file__comments > button > svg { color: var(--merged-text); }
-.pull-diff-code .is-line:has(.pull-diff-code__resolved) { position: relative; }
 .pull-diff-code .is-line > .pull-diff-code__resolved { position: absolute; z-index: 1; top: 3px; left: 1px; display: grid; width: 14px; height: 14px; place-items: center; border-radius: var(--radius-full); color: var(--merged-text); }
 .pull-diff-code .is-line > .pull-diff-code__resolved:hover, .pull-diff-code .is-line > .pull-diff-code__resolved[aria-pressed="true"] { background: color-mix(in oklab, var(--merged) 18%, transparent); text-decoration: none; }
 :root .is-current-comment :is(.lrc, .fc) { border-color: transparent; box-shadow: 0 0 0 2px var(--ring); }

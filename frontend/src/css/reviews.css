@@ -102,7 +102,6 @@
 .rv-new { margin: 0 var(--space-4) var(--space-3); overflow: hidden; border-radius: var(--radius-lg); background: var(--fill); }
 .rv-new > p { display: flex; margin: 0; align-items: center; gap: var(--space-1-5); padding: var(--space-1-5) var(--space-3); border-bottom: 1px solid var(--border); }
 .rv-new > p code { overflow: hidden; direction: rtl; font-family: var(--font-mono); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
-.rv-new > .pull-diff-code { width: 100%; }
 .rv-new__all { margin: 0 0 var(--card-pad-y) var(--space-2); }
 
 /* The run's end. */

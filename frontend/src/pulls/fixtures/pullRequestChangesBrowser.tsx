@@ -19,6 +19,7 @@ import type { Bridge, DiffCommitDto, DiffFileDto } from '../../types';
 import { DiffViewer, type CommitRange } from '../PullChanges';
 import { usePullRequestChanges, type PullRequestChangesSource } from '../usePullRequestChanges';
 import { textButton, assert, settle, until } from '../../fixtures/harness';
+import { pr, timelineActivity, timelineComment } from './pullRequest';
 import '../../css/base.css';
 import '../../css/pulls.css';
 
@@ -288,8 +289,8 @@ async function runCommitMessages(): Promise<string> {
     assert(getComputedStyle(message).backgroundColor === getComputedStyle(element('.pull-diff-file__header')).backgroundColor
       && getComputedStyle(element('.pull-commit-message pre')).whiteSpace === 'pre',
     'The message card must use the shaded diff-header background and preserve authored line breaks');
-    assert(getComputedStyle(element('.pull-diff-file__code-scroll')).overflowY === 'visible',
-      'A diff card must scroll with the pane, not inside itself');
+    const code = element('.pull-diff-scroll');
+    assert(code.scrollHeight === code.clientHeight, 'A diff card must scroll down with the pane, not inside itself');
     const footer = element<HTMLElement>('.pull-commit-message footer');
     assert(footer.querySelector('strong')?.textContent === 'alice' && footer.querySelector('time')?.dateTime === history[0].authoredAt
       && footer.getBoundingClientRect().top >= element('.pull-commit-message__body').getBoundingClientRect().bottom
@@ -372,9 +373,48 @@ async function runCommitMessages(): Promise<string> {
   }
 }
 
+/** A long line stays on one line; its number, the button to comment on it and the comments under it stay in view beside it. */
+async function runLongLines(): Promise<string> {
+  const long = `return ${'aLongCallWithNoPlaceToBreak('.repeat(12)}`;
+  const words = 'Words in a comment wrap at the width that shows, however long the code above them is. '.repeat(4);
+  const { host, root, dispose } = createFixtureRoot();
+  host.style.cssText = 'display: flex; height: 500px; width: 600px';
+  const box = (selector: string) => {
+    const found = host.querySelector(selector);
+    assert(found !== null, `Missing ${selector}`);
+    return found.getBoundingClientRect();
+  };
+  try {
+    flushSync(() => root.render(<DiffViewer files={[{ ...file('Long.java'), patch: `@@ -40,2 +40,3 @@\n short();\n+${long}\n end();` }]}
+      reviewThreads={{ activities: [timelineActivity({ remoteId: 5 }, { path: 'Long.java', line: 41, startLine: null, side: 'RIGHT', resolved: false,
+        comments: [timelineComment({ remoteId: 501, body: words })] })], pr: pr({}), unavailable: false, onRefresh: async () => {}, onDetailUpdate: () => {} }}
+      review={{ repo: 'owner/repo', number: 7, canReview: true, pendingComments: [], onPendingCommentsChange: () => {}, onDetailChange: () => {} }}
+      loadFileContent={async () => ({ oldContent: null, newContent: null })} />));
+    await settle();
+    const scroller = host.querySelector<HTMLElement>('.pull-changes__scroll .pull-diff-scroll');
+    assert(scroller !== null, 'The diff must have its scroller');
+    const line = '[data-diff-row="Long.java:RIGHT:41"]';
+    assert(box(line).height === box('[data-diff-row="Long.java:RIGHT:40"]').height && box(`${line} code`).width > scroller.clientWidth,
+      'A long line must show whole on one line');
+    const pinned = () => [`${line} .is-line`, `${line} .is-line + .is-line`, `${line} .pull-diff-code__add-comment`, '.is-review-thread .is-line', '.is-review-thread .lrc', '.is-gap button']
+      .map(selector => { const { left, right } = box(selector); return `${selector} ${Math.round(left)}-${Math.round(right)}`; }).join('\n');
+    const before = pinned();
+    const edge = scroller.getBoundingClientRect();
+    assert(box('.is-review-thread .lrc').right <= edge.right && box('.is-review-thread .lrc').left >= box('.is-review-thread .is-line').right - 1,
+      'A comment must fit the width that shows, beside the gutter');
+    scroller.scrollLeft = scroller.scrollWidth;
+    await settle();
+    assert(scroller.scrollLeft > 0 && box(`${line} code`).right <= edge.right, 'The code must scroll sideways to its end');
+    assert(pinned() === before, `Only the code may move:\n${before}\n${pinned()}`);
+    return 'Scroll long lines sideways beside their numbers and comments';
+  }
+  finally { dispose(); }
+}
+
 export async function run(): Promise<string[]> {
   const completed = await runHook();
   completed.push(...await runDirectCommitSelection());
   completed.push(await runCommitMessages());
+  completed.push(await runLongLines());
   return completed;
 }

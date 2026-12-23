@@ -274,6 +274,7 @@
   white-space: pre-wrap;
   word-break: break-word;
 }
+.agt-pre.is-diff { white-space: pre; }
 
 /* The requested permissions, listed so the decision is informed rather than a guess. */
 .agt-scope {

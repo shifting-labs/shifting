@@ -70,24 +70,26 @@ export default function CodeExcerpt({ path, lines, caption, renderLineNumber }: 
   const language = codeLanguage(path);
   const diff = lines.some(line => line.oldLine !== undefined);
   return (
-    <table className={`pull-diff-code is-excerpt${diff ? ' is-comment' : ''}`}>
-      <colgroup><col className="pull-diff-code__line-column" /><col /></colgroup>
-      <tbody>
-        {caption && <tr className="is-hunk"><td colSpan={2}>{caption}</td></tr>}
-        {lines.map((line, index) => {
-          const kind = line.prefix === '+' ? 'is-add' : line.prefix === '-' ? 'is-del' : 'is-context';
-          return (
-            <tr key={diff ? index : line.lineNumber ?? `index:${index}`} className={`${kind}${line.covered === true ? ' is-covered' : ''}`}>
-              <td className="is-line">{line.lineNumber !== null && renderLineNumber ? renderLineNumber(line.lineNumber) : line.lineNumber ?? line.oldLine}</td>
-              <td className="is-source">
-                <span>{line.prefix === '+' ? '+' : line.prefix === '-' ? '−' : ' '}</span>
-                {diff && <span className="sr-only">{SPOKEN[line.prefix]}{line.covered === true ? ', in this comment' : ''}: </span>}
-                <SourceCode text={line.text} language={language} />
-              </td>
-            </tr>
-          );
-        })}
-      </tbody>
-    </table>
+    <div className="pull-diff-scroll">
+      <table className={`pull-diff-code is-excerpt${diff ? ' is-comment' : ''}`}>
+        <colgroup><col className="pull-diff-code__line-column" /><col /></colgroup>
+        <tbody>
+          {caption && <tr className="is-hunk"><td colSpan={2}>{caption}</td></tr>}
+          {lines.map((line, index) => {
+            const kind = line.prefix === '+' ? 'is-add' : line.prefix === '-' ? 'is-del' : 'is-context';
+            return (
+              <tr key={diff ? index : line.lineNumber ?? `index:${index}`} className={`${kind}${line.covered === true ? ' is-covered' : ''}`}>
+                <td className="is-line">{line.lineNumber !== null && renderLineNumber ? renderLineNumber(line.lineNumber) : line.lineNumber ?? line.oldLine}</td>
+                <td className="is-source">
+                  <span>{line.prefix === '+' ? '+' : line.prefix === '-' ? '−' : ' '}</span>
+                  {diff && <span className="sr-only">{SPOKEN[line.prefix]}{line.covered === true ? ', in this comment' : ''}: </span>}
+                  <SourceCode text={line.text} language={language} />
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
   );
 }

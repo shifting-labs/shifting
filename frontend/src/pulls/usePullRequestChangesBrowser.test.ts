@@ -38,5 +38,6 @@ it('loads selected PR commits and rejects stale comparison responses in Chromium
     'Reject removed commits after a force push',
     'Refresh clears unavailable published commit selection',
     'Show commit messages without changing the selection',
+    'Scroll long lines sideways beside their numbers and comments',
   ]);
 }, deadline(30_000));
