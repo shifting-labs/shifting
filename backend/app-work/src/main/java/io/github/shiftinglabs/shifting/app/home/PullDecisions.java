@@ -35,6 +35,8 @@ import io.github.shiftinglabs.shifting.core.domain.AgendaItem;
 import io.github.shiftinglabs.shifting.core.domain.AgendaTarget;
 import io.github.shiftinglabs.shifting.core.domain.AssistantReport;
 import io.github.shiftinglabs.shifting.core.domain.PullRequestRef;
+import io.github.shiftinglabs.shifting.core.review.AgentReviewStore;
+import io.github.shiftinglabs.shifting.core.review.ReviewRunOverview;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
@@ -69,9 +71,10 @@ public class PullDecisions
     private final AgentTaskStore tasks;
     private final AgentTurnStore turns;
     private final TaskPullRequestOwnership ownership;
+    private final AgentReviewStore reviews;
 
     public PullDecisions(AgendaService agenda, HomeNotices notices, RunningTaskReader running, ResultDigestService digests, AgentTaskStore tasks, AgentTurnStore turns,
-            TaskPullRequestOwnership ownership)
+            TaskPullRequestOwnership ownership, AgentReviewStore reviews)
     {
         this.agenda = requireNonNull(agenda, "agenda is null");
         this.notices = requireNonNull(notices, "notices is null");
@@ -80,6 +83,7 @@ public class PullDecisions
         this.tasks = requireNonNull(tasks, "tasks is null");
         this.turns = requireNonNull(turns, "turns is null");
         this.ownership = requireNonNull(ownership, "ownership is null");
+        this.reviews = requireNonNull(reviews, "reviews is null");
     }
 
     /**
@@ -222,8 +226,12 @@ public class PullDecisions
         // One request has nothing to merge with, so its facts need no reading.
         boolean alone = !working && aside.isEmpty() && requests.size() + asks.notices.size() == 1;
         asks.notices.forEach(notice -> requests.add(new Request(notice.id(), alone ? Kind.ASK : kind(notice), notice.occurredAt(), notice.expiresAt(), false)));
-        // Set aside, a pull request comes back with what is newer, or with what an agent cannot go on without.
-        List<Request> live = requests.stream().filter(request -> request.kind() == Kind.BLOCKED || aside.filter(at -> !request.at().isAfter(at)).isEmpty())
+        // Set aside, a pull request comes back with what is newer, or with what an agent cannot go on without. A review that was already
+        // being read then is not newer, however late it ends.
+        Set<String> before = aside.stream().flatMap(at -> asks.notices.stream().filter(notice -> began(notice).filter(start -> !start.isAfter(at)).isPresent()))
+                .map(AppNotice::id).collect(toImmutableSet());
+        List<Request> live = requests.stream().filter(request -> request.kind() == Kind.BLOCKED
+                        || !before.contains(request.key()) && aside.filter(at -> !request.at().isAfter(at)).isEmpty())
                 .collect(toImmutableList());
         Merged merged = merge(live, working);
         List<String> held = requests.stream().filter(request -> !live.contains(request) || merged.held().contains(request)).map(Request::key).collect(toImmutableList());
@@ -430,6 +438,12 @@ public class PullDecisions
     {
         List<String> options = digest(notice).options();
         return new Question(notice.message(), options.isEmpty() ? notice.report().map(AssistantReport::options).orElse(ImmutableList.of()) : options);
+    }
+
+    /** When the review behind a notice started to read; empty for any other notice. */
+    private Optional<Instant> began(AppNotice notice)
+    {
+        return notice.reviewId().flatMap(id -> Optional.ofNullable(reviews.summarizeRuns(ImmutableSet.of(id)).get(id))).map(ReviewRunOverview::createdAt);
     }
 
     /** When the user last asked the notice's task for something; a step Shifting ran itself belongs to the message before it. */

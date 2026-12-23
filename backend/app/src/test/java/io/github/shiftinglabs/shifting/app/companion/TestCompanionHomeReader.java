@@ -204,7 +204,7 @@ class TestCompanionHomeReader
     private final TaskPullRequestOwnership ownership = mock(TaskPullRequestOwnership.class);
     private final CompanionHomeReader reader = new CompanionHomeReader(agenda, recaps, log, threads, home, digests, reviewFixes, approvals, delegated, tasks, turns, running,
             issueTasks, jiraTasks, reviewStore, workItems, watchdog, taskReader, pullService, pullRequests, details, workspaces, identities, credentials, closer,
-            new PullDecisions(agenda, home, running, digests, tasks, turns, ownership), MAPPER, Clock.fixed(NOW, ZoneOffset.UTC));
+            new PullDecisions(agenda, home, running, digests, tasks, turns, ownership, reviewStore), MAPPER, Clock.fixed(NOW, ZoneOffset.UTC));
     private final AgentTurn turn = mock(AgentTurn.class, withSettings().mockMaker(MockMakers.INLINE));
 
     @BeforeEach

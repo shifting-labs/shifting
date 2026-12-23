@@ -15,6 +15,7 @@ package io.github.shiftinglabs.shifting.app.home;
 
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
+import com.google.common.collect.ImmutableSet;
 import io.github.shiftinglabs.shifting.agent.core.AgentTask;
 import io.github.shiftinglabs.shifting.agent.core.AgentTurn;
 import io.github.shiftinglabs.shifting.agent.core.TaskId;
@@ -35,6 +36,9 @@ import io.github.shiftinglabs.shifting.app.workspace.TaskPullRequestOwnership;
 import io.github.shiftinglabs.shifting.core.domain.AgendaTarget;
 import io.github.shiftinglabs.shifting.core.domain.AssistantReport;
 import io.github.shiftinglabs.shifting.core.domain.PullRequest;
+import io.github.shiftinglabs.shifting.core.review.AgentReviewStore;
+import io.github.shiftinglabs.shifting.core.review.ReviewRun;
+import io.github.shiftinglabs.shifting.core.review.ReviewRunOverview;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.MockMakers;
@@ -69,7 +73,8 @@ class TestPullDecisions
     private final AgentTaskStore tasks = mock(AgentTaskStore.class);
     private final AgentTurnStore turns = mock(AgentTurnStore.class);
     private final TaskPullRequestOwnership ownership = mock(TaskPullRequestOwnership.class);
-    private final PullDecisions decisions = new PullDecisions(agenda, notices, running, digests, tasks, turns, ownership);
+    private final AgentReviewStore reviews = mock(AgentReviewStore.class);
+    private final PullDecisions decisions = new PullDecisions(agenda, notices, running, digests, tasks, turns, ownership, reviews);
 
     @BeforeEach
     void theUsersOwnPullRequestHasATask()
@@ -201,6 +206,26 @@ class TestPullDecisions
     }
 
     @Test
+    void aReviewReadBeforeItWasSetAsideWaitsWithItHoweverLateItEnds()
+    {
+        Instant ended = NOW.minusSeconds(60);
+        AppNotice found = new AppNotice("finished:turn", AppNotice.Kind.TURN_FINISHED, REVIEWER, "ws1", Optional.empty(), Optional.of("review"), "Task",
+                Optional.of("owner/repo#41"), Optional.empty(), Optional.empty(), Optional.empty(), "Three findings", "owner/repo", "codex",
+                Optional.empty(), ended, Optional.empty());
+        when(agenda.setAsidePulls()).thenReturn(ImmutableList.of(new AgendaService.AsidePull(Optional.empty(), "owner/repo", 41, NOW.minusSeconds(300))));
+
+        when(reviews.summarizeRuns(ImmutableSet.of("review"))).thenReturn(ImmutableMap.of("review", read(NOW.minusSeconds(600), ended)));
+        assertThat(decide(view(), ImmutableList.of(found), ImmutableList.of())).satisfies(decision -> {
+            assertThat(decision.lead()).isEmpty();
+            assertThat(decision.held()).containsExactly("finished:turn");
+        });
+
+        // One started since is news.
+        when(reviews.summarizeRuns(ImmutableSet.of("review"))).thenReturn(ImmutableMap.of("review", read(NOW.minusSeconds(200), ended)));
+        assertThat(decide(view(), ImmutableList.of(found), ImmutableList.of()).lead()).contains("finished:turn");
+    }
+
+    @Test
     void oneDismissClearsWhatTheCardStoodFor()
     {
         AppNotice stopped = notice("failed:turn", AppNotice.Kind.FAILURE, DEV, NOW.minusSeconds(60));
@@ -300,6 +325,11 @@ class TestPullDecisions
     {
         return new AppNotice(id, kind, taskId, "ws1", Optional.empty(), Optional.empty(), "Task", pullRequest, Optional.empty(), Optional.empty(), Optional.empty(),
                 "Keep the old flag?", "owner/repo", "codex", Optional.empty(), at, Optional.empty());
+    }
+
+    private static ReviewRunOverview read(Instant started, Instant ended)
+    {
+        return new ReviewRunOverview(false, ReviewRun.Scope.FULL, 1, 1, 1, 0, ReviewRun.State.ACCEPTED, started, Optional.of(ended));
     }
 
     private static RunningTask task(String id, RunningTask.Kind kind)
