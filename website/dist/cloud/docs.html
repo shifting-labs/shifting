@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="What changes in Shifting when you sign in to Shifting Cloud, what we promise, and how to start." />
+    <meta name="theme-color" content="#090b19" />
+    <title>What’s different, and what we promise — Shifting Cloud</title>
+    <link rel="icon" href="logo.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="cloud.css" />
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <div class="wrap">
+      <header class="head">
+        <a class="brand" href="index.html" aria-label="Shifting Cloud"
+          ><img src="logo.svg" width="28" height="28" alt="" />Shifting <small>Cloud</small></a
+        >
+        <nav class="nav" aria-label="Main navigation">
+          <a href="index.html">Overview</a
+          ><a href="docs.html" aria-current="page">Docs</a
+          ><a href="privacy.html">Privacy</a
+          ><a class="out" href="https://shifting-labs.github.io/shifting/documentation.html">Shifting’s docs ↗</a>
+        </nav>
+      </header>
+      <main id="main" class="docs">
+        <nav class="contents" aria-label="On this page">
+          <a href="#different">What’s different</a><a href="#workers">Agents on our computers</a><a href="#promise">What we promise</a><a href="#not-promised">What we don’t promise</a
+          ><a href="#start">Get started</a><a href="#leave">Leave</a><a href="#help">Get help</a>
+        </nav>
+        <article class="article">
+          <h1>What’s different, and what we promise</h1>
+          <p class="lead">
+            Shifting works without us, and nothing in it needs an account. If you sign in, your iPhone and your Macs
+            reach each other faster, you can chat with people, and your agents can run on our computers, which is still
+            work in progress. This page says what changes then.
+          </p>
+          <section id="different">
+            <h2>What’s different</h2>
+            <p>Everything else in Shifting stays the same.</p>
+            <table>
+              <thead>
+                <tr><td></td><th scope="col">Shifting</th><th scope="col">With Shifting Cloud</th></tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th scope="row">Account</th>
+                  <td data-on="Shifting">None</td>
+                  <td data-on="With Shifting Cloud">One, through Google or GitHub</td>
+                </tr>
+                <tr>
+                  <th scope="row">From your iPhone to your Mac</th>
+                  <td data-on="Shifting">At once on the same Wi-Fi. Elsewhere through your iCloud, in a few seconds</td>
+                  <td data-on="With Shifting Cloud">In under a second, anywhere. Wi-Fi and iCloud stay as other ways</td>
+                </tr>
+                <tr>
+                  <th scope="row">Chat with people</th>
+                  <td data-on="Shifting">No</td>
+                  <td data-on="With Shifting Cloud">Yes, if you turn it on</td>
+                </tr>
+                <tr>
+                  <th scope="row">Where your agents run</th>
+                  <td data-on="Shifting">On your Mac, while it’s awake</td>
+                  <td data-on="With Shifting Cloud">On your Mac, or on our computers, even while your Mac sleeps. <span class="wip">Work in progress</span></td>
+                </tr>
+                <tr>
+                  <th scope="row">Where your repositories are</th>
+                  <td data-on="Shifting">On your Mac</td>
+                  <td data-on="With Shifting Cloud">On your Mac. We host a copy of each one you run with us. <span class="wip">Work in progress</span></td>
+                </tr>
+                <tr>
+                  <th scope="row">What we keep</th>
+                  <td data-on="Shifting">Nothing</td>
+                  <td data-on="With Shifting Cloud">Your account, your chats, and what you run with us. <a href="privacy.html">The whole list</a></td>
+                </tr>
+                <tr>
+                  <th scope="row">What we can read</th>
+                  <td data-on="Shifting">Nothing</td>
+                  <td data-on="With Shifting Cloud">Your chats, and what you run with us. Not what goes between your devices</td>
+                </tr>
+                <tr>
+                  <th scope="row">Limits</th>
+                  <td data-on="Shifting">None from us</td>
+                  <td data-on="With Shifting Cloud">10 devices, and 500 MB a day. Past that, your iCloud carries on</td>
+                </tr>
+                <tr>
+                  <th scope="row">Price</th>
+                  <td data-on="Shifting">Free</td>
+                  <td data-on="With Shifting Cloud">Free while it’s a test</td>
+                </tr>
+              </tbody>
+            </table>
+          </section>
+          <section id="workers">
+            <h2>Agents on our computers <span class="wip">Work in progress</span></h2>
+            <p>
+              For work that should go on while your Mac sleeps: you pick a repository, we host a copy of it, and its
+              tasks run on our computers. You can’t use this yet, and it has no price yet.
+            </p>
+            <ul>
+              <li>
+                <b>You pick each repository.</b> You see what we’d keep, and nothing happens until you say yes. The rest
+                stays on your Mac.
+              </li>
+              <li>
+                <b>We copy it from GitHub or GitLab,</b> not from your Mac. What you haven’t pushed stays on your Mac.
+              </li>
+              <li>
+                <b>What we keep then:</b> the code with its history, the tasks with their prompts and results, a token for
+                the repositories you picked, and new sign-ins for your agents. The ones on your Mac stay there.
+              </li>
+              <li>
+                <b>We can read it,</b> because it runs with us. Other people on Shifting Cloud can’t. Keep on your Mac
+                what nobody else may see.
+              </li>
+              <li><b>Stop whenever you like,</b> and we delete what we kept for it.</li>
+            </ul>
+          </section>
+          <section id="promise">
+            <h2>What we promise</h2>
+            <h3>By how it’s built</h3>
+            <p>For what’s on your Mac, these hold even if someone breaks into our server.</p>
+            <ul>
+              <li>
+                <b>We can’t read what goes between your devices.</b> Each message is locked for the one device it’s
+                for, and nobody can change it on the way.
+              </li>
+              <li>
+                <b>Your work moves only when you say so.</b> Your code, your agents and your sign-ins stay on your Mac.
+                We copy a repository only when you pick it to run with us.
+              </li>
+              <li>
+                <b>Nobody reaches your Macs without your yes.</b> A new device needs the approval of one you already
+                have. Getting into your Google or GitHub account isn’t enough.
+              </li>
+              <li>
+                <b>You never depend on us.</b> If we’re down, or you leave, your iPhone and your Mac go on over Wi-Fi
+                and iCloud.
+              </li>
+            </ul>
+            <h3>Our word</h3>
+            <p>These are up to us, so we give you our word.</p>
+            <ul>
+              <li>
+                <b>We open a chat only when someone in it asks us to.</b> Chats are kept as plain text, so we could
+                read them.
+              </li>
+              <li>
+                <b>Deleting your account deletes everything.</b> At once on our server, and 7 days later in our backups.
+              </li>
+              <li><b>No ads and no trackers.</b> We don’t sell what we know about you, or pass it on.</li>
+            </ul>
+            <p>
+              The server is <a href="https://github.com/shifting-labs/shifting/tree/main/remote">open source</a>, so
+              you can check how it’s built, or run your own.
+            </p>
+          </section>
+          <section id="not-promised">
+            <h2>What we don’t promise</h2>
+            <ul>
+              <li>
+                <b>It can be down.</b> Your devices switch to Wi-Fi and iCloud by themselves. Chat, and what runs with
+                us, wait until we’re back.
+              </li>
+              <li>
+                <b>A chat can get lost.</b> We make a copy every 4 hours. If our machine breaks, what was written since
+                the last copy is gone.
+              </li>
+              <li>
+                <b>Your sign-in opens your chats.</b> Whoever gets into your Google or GitHub account can read them, so
+                protect it with a second step.
+              </li>
+            </ul>
+          </section>
+          <section id="start">
+            <h2>Get started</h2>
+            <p>Shifting Cloud is a test for now, and you join with an invite.</p>
+            <ol>
+              <li>
+                Open your invite link on your Mac. If you don’t have Shifting yet, choose <b>Download</b> first.
+              </li>
+              <li>
+                Choose <b>Open Shifting</b>. The sign-in page opens in your browser: choose Google or GitHub.
+              </li>
+              <li>Back in Shifting, choose <b>Connect</b>.</li>
+            </ol>
+            <p>Then add what you like:</p>
+            <ul>
+              <li><b>Your iPhone</b> follows by itself, once it’s paired with this Mac.</li>
+              <li>
+                <b>Another Mac:</b> sign in there too. Both Macs show the same digits. Choose <b>They match</b> on the
+                new one, then <b>Approve</b> on the first.
+              </li>
+              <li>
+                <b>Chat:</b> open <b>Chats</b> and choose <b>Turn on chat</b>. It needs your GitHub username. If you
+                signed in with Google, ask whoever invited you to add it.
+              </li>
+            </ul>
+          </section>
+          <section id="leave">
+            <h2>Leave</h2>
+            <p>Both are in <b>Settings → Remote server</b>.</p>
+            <ul>
+              <li>
+                <b>Sign out</b> takes this Mac out. Your account stays, and your iPhone reaches this Mac through iCloud.
+              </li>
+              <li>
+                <b>Delete your account</b> takes all your devices out and deletes
+                <a href="privacy.html">what we keep about you</a>. What’s on your Macs stays there.
+              </li>
+            </ul>
+          </section>
+          <section id="help">
+            <h2>Get help</h2>
+            <p>
+              Ask whoever invited you. For everything else in Shifting, see
+              <a href="https://shifting-labs.github.io/shifting/documentation.html">Shifting’s docs</a>.
+            </p>
+          </section>
+          <div class="next"><a href="index.html">← Overview</a><a href="privacy.html">What we keep about you →</a></div>
+        </article>
+      </main>
+      <footer class="foot">
+        <a href="https://shifting-labs.github.io/shifting/">Shifting</a><a href="docs.html">Docs</a><a href="privacy.html">Privacy</a
+        ><a href="https://github.com/shifting-labs/shifting">GitHub</a>
+        <span>Questions? <a class="link" href="docs.html#help">Get help</a></span>
+      </footer>
+    </div>
+  </body>
+</html>

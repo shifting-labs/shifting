@@ -1,6 +1,17 @@
 /* Licensed under the Apache License, Version 2.0. See the repository LICENSE. */
-@import url("https://fonts.googleapis.com/css2?family=Geist:wght@400..700&family=Geist+Mono:wght@400;500&display=swap");
-/* The Cloud page: its own layout, in style.css's colors, type and accent. */
+/* The Cloud's own pages: their own layout, in style.css's colors, type and accent. They load nothing from outside this folder. */
+@font-face {
+  font-family: "Geist";
+  src: url("geist.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Geist Mono";
+  src: url("geist-mono.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
 :root {
   color-scheme: dark;
   --paper: oklch(0.155 0.03 277);
@@ -131,6 +142,7 @@ p {
   line-height: 1.1;
   font-weight: 600;
   letter-spacing: -0.03em;
+  text-wrap: balance;
 }
 .lead {
   max-width: 460px;
@@ -312,4 +324,157 @@ p {
 }
 .foot > :last-child {
   margin-left: auto;
+}
+.nav .out {
+  color: var(--accent-text);
+}
+.wip {
+  font: 500 0.75rem/1rem var(--mono);
+  letter-spacing: normal;
+  color: var(--accent-text);
+  white-space: nowrap;
+}
+/* The docs: what's on the page beside one reading column. */
+.docs {
+  display: grid;
+  grid-template-columns: 12rem minmax(0, 46rem);
+  gap: 64px;
+  padding: 48px 0 96px;
+}
+.contents {
+  position: sticky;
+  top: 24px;
+  align-self: start;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: var(--muted);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+.contents a {
+  padding: 8px 12px;
+  border-radius: 6px;
+}
+.contents a:hover {
+  background: var(--raised);
+  color: var(--accent-text);
+}
+.article h1 {
+  font-size: clamp(36px, 5vw, 48px);
+  line-height: 1.05;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+.article .lead {
+  max-width: none;
+  margin-top: 16px;
+}
+.article section {
+  margin-top: 40px;
+  padding-top: 40px;
+  border-top: 1px solid var(--line);
+  scroll-margin-top: 24px;
+}
+.article h2 {
+  font-size: 1.5rem;
+  line-height: 2rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.article h3 {
+  margin-top: 32px;
+  font-size: 1.125rem;
+  line-height: 1.75rem;
+  font-weight: 600;
+}
+.article :is(p, ul, ol) {
+  margin: 12px 0 0;
+  color: var(--muted);
+  text-wrap: pretty;
+}
+.article :is(ul, ol) {
+  padding-left: 20px;
+}
+.article li + li {
+  margin-top: 12px;
+}
+.article li::marker {
+  color: var(--accent-text);
+}
+.article b {
+  color: var(--ink);
+  font-weight: 500;
+}
+.article a {
+  color: var(--accent-text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.article a:hover {
+  color: var(--ink);
+}
+.article table {
+  width: 100%;
+  margin-top: 24px;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+.article :is(th, td) {
+  padding: 12px 16px 12px 0;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-weight: 400;
+  text-align: left;
+  vertical-align: top;
+}
+.article tbody th {
+  width: 26%;
+  color: var(--ink);
+  font-weight: 500;
+}
+.article td + td {
+  color: var(--ink);
+}
+.next {
+  display: flex;
+  justify-content: space-between;
+  gap: 24px;
+  margin-top: 40px;
+  padding-top: 32px;
+  border-top: 1px solid var(--line);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+@media (max-width: 760px) {
+  .wrap {
+    padding: 0 20px;
+  }
+  .docs {
+    display: block;
+    padding-top: 24px;
+  }
+  .contents,
+  .article thead {
+    display: none;
+  }
+  /* Three columns are too narrow to read here, so each row stacks, and every answer says whose it is. */
+  .article :is(table, tbody, tr, th, td) {
+    display: block;
+  }
+  .article tr {
+    padding: 12px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .article :is(tbody th, td) {
+    width: auto;
+    padding: 2px 0;
+    border: 0;
+  }
+  .article td::before {
+    content: attr(data-on) ": ";
+    color: var(--muted);
+  }
 }
