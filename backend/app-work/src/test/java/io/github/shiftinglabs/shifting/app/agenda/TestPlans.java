@@ -16,18 +16,26 @@ package io.github.shiftinglabs.shifting.app.agenda;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
+import io.github.shiftinglabs.shifting.app.activity.AreaProfile;
+import io.github.shiftinglabs.shifting.app.activity.AreaProfiles;
+import io.github.shiftinglabs.shifting.app.config.WriteVersion;
 import io.github.shiftinglabs.shifting.app.workitem.GoalItemState;
 import io.github.shiftinglabs.shifting.app.workitem.GoalItemView;
 import io.github.shiftinglabs.shifting.app.workitem.WorkItemService;
 import io.github.shiftinglabs.shifting.app.workitem.WorkItemView;
+import io.github.shiftinglabs.shifting.core.domain.Activity;
 import io.github.shiftinglabs.shifting.core.domain.AgendaDay;
 import io.github.shiftinglabs.shifting.core.domain.AgendaItem;
 import io.github.shiftinglabs.shifting.core.domain.AgendaTarget;
+import io.github.shiftinglabs.shifting.core.domain.Gain;
+import io.github.shiftinglabs.shifting.core.domain.GainRecord;
 import io.github.shiftinglabs.shifting.core.domain.GoalItemKind;
 import io.github.shiftinglabs.shifting.core.domain.WorkItem;
 import io.github.shiftinglabs.shifting.core.domain.Workspace;
+import io.github.shiftinglabs.shifting.core.store.ActivityStore;
 import io.github.shiftinglabs.shifting.core.store.AgendaStore;
 import io.github.shiftinglabs.shifting.core.store.EpicStore;
+import io.github.shiftinglabs.shifting.core.store.GainStore;
 import io.github.shiftinglabs.shifting.core.store.WorkItemStore;
 import io.github.shiftinglabs.shifting.core.store.WorkspaceStore;
 import org.junit.jupiter.api.BeforeEach;
@@ -35,11 +43,13 @@ import org.junit.jupiter.api.Test;
 import org.mockito.MockMakers;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
@@ -62,8 +72,14 @@ class TestPlans
     private final WorkItemStore items = mock(WorkItemStore.class);
     private final WorkItemService work = mock(WorkItemService.class);
     private final EpicStore epics = mock(EpicStore.class);
+    private final PickSettingsService settings = mock(PickSettingsService.class);
+    private final AreaProfiles profiles = mock(AreaProfiles.class);
+    private final GainStore gains = mock(GainStore.class);
+    private final ActivityStore activities = mock(ActivityStore.class);
+    private final Clock clock = Clock.fixed(NOW, ZoneId.systemDefault());
     private final List<WorkItem> stored = new ArrayList<>();
-    private final Plans plans = new Plans(days, reader, workspaces, items, work, epics, Clock.fixed(NOW, ZoneId.systemDefault()));
+    private final Plans plans = new Plans(days, reader, workspaces, items, work, epics, settings,
+            new AimProgress(gains, activities, profiles, new WriteVersion(), clock), profiles, clock);
 
     @BeforeEach
     void setUp()
@@ -76,6 +92,8 @@ class TestPlans
         when(reader.epicSource(any(), anyString())).thenAnswer(call -> Optional.of(new AgendaReader.EpicSource("Epic " + call.getArgument(1),
                 AgendaTarget.of(AgendaTarget.Kind.WORK, "ws1", "epic"))));
         when(days.find(any())).thenReturn(Optional.empty());
+        when(settings.get()).thenReturn(PickSettings.DEFAULT);
+        when(profiles.current()).thenReturn(new AreaProfile(Optional.empty(), ImmutableList.of(), ImmutableMap.of()));
     }
 
     @Test
@@ -88,7 +106,7 @@ class TestPlans
         piece("old", "compaction", WorkItem.State.DROPPED, 4, NOW, ImmutableList.of());
         today(pick("work:merge", AgendaTarget.of(AgendaTarget.Kind.WORK, "ws1", "merge")));
 
-        assertThat(plans.groups()).singleElement().satisfies(group -> {
+        assertThat(plans.plan().groups()).singleElement().satisfies(group -> {
             assertThat(group.key()).isEqualTo("epic:compaction");
             assertThat(group.title()).isEqualTo("Epic compaction");
             assertThat(group.parts()).extracting(PlanGroup.Part::name, part -> part.done().isPresent(), PlanGroup.Part::today).containsExactly(
@@ -107,7 +125,7 @@ class TestPlans
         today(pick("pr:owner/repo#41", AgendaTarget.pull(41, "Owner/Repo", 41, Optional.of("ws1"))),
                 pick("pr:owner/repo#42", AgendaTarget.pull(42, "owner/repo", 42, Optional.of("ws1"))));
 
-        assertThat(plans.groups()).singleElement().satisfies(group -> {
+        assertThat(plans.plan().groups()).singleElement().satisfies(group -> {
             assertThat(group.picks()).containsExactly("pr:owner/repo#41");
             assertThat(group.parts()).extracting(PlanGroup.Part::today).containsExactly(true);
             assertThat(group.next()).isEmpty();
@@ -115,35 +133,127 @@ class TestPlans
     }
 
     @Test
-    void picksComeFirstThenTheEpicsWorkedOnLastUpToThree()
+    void picksComeFirstThenTheEpicsWorkedOnLastUpToFour()
     {
-        for (String epic : ImmutableList.of("one", "two", "three", "four")) {
+        for (String epic : ImmutableList.of("one", "two", "three", "seven", "nineteen")) {
             piece(epic + "-piece", epic, WorkItem.State.PLANNED, 0, NOW.minusSeconds(epic.length()), ImmutableList.of());
         }
         piece("three-done", "finished", WorkItem.State.DONE, 0, NOW, ImmutableList.of());
         today(pick("work:three-piece", AgendaTarget.of(AgendaTarget.Kind.WORK, "ws1", "three-piece")));
 
-        assertThat(plans.groups()).extracting(PlanGroup::key).containsExactly("epic:three", "epic:one", "epic:two");
+        assertThat(plans.plan().groups()).extracting(PlanGroup::key).containsExactly("epic:three", "epic:one", "epic:two", "epic:seven");
     }
 
     @Test
     void anEpicStaysWhileTheListShowsThePickThatFinishedIt()
     {
         piece("last", "compaction", WorkItem.State.DONE, 0, NOW, ImmutableList.of());
-        assertThat(plans.groups()).isEmpty();
+        assertThat(plans.plan().groups()).isEmpty();
 
         today(pick("work:last", AgendaTarget.of(AgendaTarget.Kind.WORK, "ws1", "last")));
-        assertThat(plans.groups()).singleElement().satisfies(group -> {
+        assertThat(plans.plan().groups()).singleElement().satisfies(group -> {
             assertThat(group.parts()).extracting(part -> part.done().isPresent(), PlanGroup.Part::today).containsExactly(tuple(true, false));
             // The pick itself says what was finished.
             assertThat(group.last()).isEmpty();
         });
     }
 
+    @Test
+    void anAimShowsWhatTheUserKnowsOfItsAreaAndWhatTodayAdds()
+    {
+        aims(new Aim("owner/repo:planner", "Know everything about the planner", ImmutableList.of(part("Limits", "Limit"), part("Sort order", "SortOrder"),
+                part("Join order", "planner/join/"), part("Filters", "Filter"))));
+        when(gains.all()).thenReturn(ImmutableList.of(gain(Gain.Kind.SHIPPED, "owner/repo#1", "Push filters down", 9, 4),
+                gain(Gain.Kind.UNBLOCKED, "owner/repo#2", "Order joins by cost", 5, 2),
+                gain(Gain.Kind.UNBLOCKED, "owner/repo#3", "Read filters once", 7, 6), gain(Gain.Kind.SHIPPED, "owner/repo#4", "Format the docs", 1, 1),
+                gain(Gain.Kind.SHIPPED, "owner/other#1", "Another planner", 1, 9)));
+        // A review counts from the day it is made, before the change merges.
+        when(activities.since(any())).thenReturn(ImmutableList.of(new Activity("approved", NOW.minusSeconds(60), Activity.Verb.APPROVED, Optional.of("owner/repo"),
+                "owner/repo#5", "Keep the order of a join")));
+        files("owner/repo#1", "planner/FilterRule.java");
+        files("owner/repo#2", "planner/join/Cost.java", "planner/join/JoinRule.java");
+        files("owner/repo#3", "planner/Filter.java", "storage/Reader.java");
+        files("owner/repo#4", "docs/LimitGuide.md");
+        files("owner/repo#5", "planner/join/Order.java");
+        files("owner/repo#41", "planner/SortOrder.java", "planner/TestSortOrder.java");
+        today(plannerPick());
+
+        assertThat(plans.plan().groups()).singleElement().satisfies(group -> {
+            assertThat(group.title()).isEqualTo("Know everything about the planner");
+            assertThat(group.parts()).extracting(PlanGroup.Part::name, PlanGroup.Part::level, PlanGroup.Part::merged, PlanGroup.Part::reviews, PlanGroup.Part::today)
+                    .containsExactly(tuple("Filters", 3, 1, 1, false), tuple("Join order", 1, 0, 2, false), tuple("Sort order", 0, 0, 0, true), tuple("Limits", 0, 0, 0, false));
+            assertThat(group.last()).contains("Keep the order of a join");
+            assertThat(group.picks()).containsExactly("pr:owner/repo#41");
+            assertThat(group.next()).contains("Limits");
+        });
+    }
+
+    @Test
+    void aPieceOfAnEpicShowsThereAndNotUnderTheAimItAlsoServes()
+    {
+        aims(new Aim("owner/repo", "Know the whole of it", ImmutableList.of()));
+        piece("merge", "compaction", WorkItem.State.WORKING, 0, NOW, ImmutableList.of(), "owner/repo#41");
+        today(plannerPick());
+
+        assertThat(plans.plan().groups()).extracting(PlanGroup::key, PlanGroup::picks).containsExactly(tuple("epic:compaction", ImmutableList.of("pr:owner/repo#41")),
+                tuple("aim:owner/repo", ImmutableList.of()));
+    }
+
+    @Test
+    void offersTheAreasTheUserWorksInMostUntilThereAreThreeAims()
+    {
+        when(profiles.current()).thenReturn(new AreaProfile(Optional.empty(), ImmutableList.of(
+                area("planner", Optional.of("Query planner"), ImmutableMap.of(Activity.Verb.APPROVED, 8, Activity.Verb.REVIEWED, 2, Activity.Verb.SHIPPED, 1)),
+                area("storage", Optional.empty(), ImmutableMap.of(Activity.Verb.REVIEWED, 3)),
+                area("docs", Optional.empty(), ImmutableMap.of(Activity.Verb.READ, 30))), ImmutableMap.of()));
+        assertThat(plans.plan().offers()).containsExactly(new Plans.AreaOffer("owner/repo:planner", "Query planner", 1, 10),
+                new Plans.AreaOffer("owner/repo:storage", "storage", 0, 3));
+
+        aims(new Aim("owner/repo:planner", "Know the planner", ImmutableList.of()));
+        assertThat(plans.plan().offers()).extracting(Plans.AreaOffer::area).containsExactly("owner/repo:storage");
+
+        aims(new Aim("owner/repo:planner", "One", ImmutableList.of()), new Aim("owner/repo:web", "Two", ImmutableList.of()),
+                new Aim("owner/repo:tests", "Three", ImmutableList.of()));
+        assertThat(plans.plan().offers()).isEmpty();
+    }
+
+    private void aims(Aim... aims)
+    {
+        when(settings.get()).thenReturn(PickSettings.DEFAULT.withAims(ImmutableList.copyOf(aims)));
+    }
+
+    private static Aim.Part part(String name, String... paths)
+    {
+        return new Aim.Part(name, ImmutableList.copyOf(paths));
+    }
+
+    private void files(String subject, String... files)
+    {
+        when(profiles.changedFiles(subject)).thenReturn(ImmutableList.copyOf(files));
+    }
+
+    private static AreaProfile.Area area(String folder, Optional<String> name, Map<Activity.Verb, Integer> counts)
+    {
+        return new AreaProfile.Area("owner/repo", Optional.of(folder), name, 0.5, AreaProfile.Trend.STEADY, counts, ImmutableList.of());
+    }
+
+    private static GainRecord gain(Gain.Kind kind, String subject, String title, int daysAgo, int effort)
+    {
+        return new GainRecord("owner/repo", new Gain(kind, NOW.minus(Duration.ofDays(daysAgo)), subject, title, Optional.of(subject.substring(0, subject.indexOf('#'))), effort,
+                Optional.empty(), Optional.empty()));
+    }
+
     private void today(AgendaItem... picks)
     {
         when(days.find(TODAY)).thenReturn(Optional.of(new AgendaDay(TODAY, NOW, NOW, NOW, ImmutableSet.of(), ImmutableList.copyOf(picks), ImmutableMap.of(), Optional.empty(),
                 Optional.empty(), Optional.empty())));
+    }
+
+    private static AgendaItem plannerPick()
+    {
+        return new AgendaItem("pr:owner/repo#41", AgendaItem.Reason.FOCUS, AgendaItem.Action.REVIEW, "Keep the sort order", "", Optional.empty(), Optional.of("ws1"),
+                AgendaTarget.pull(41, "owner/repo", 41, Optional.of("ws1")), Optional.empty(), Optional.of("owner/repo:planner"), Optional.empty(), Optional.empty(),
+                Optional.empty(), Optional.empty());
     }
 
     private static AgendaItem pick(String ref, AgendaTarget target)

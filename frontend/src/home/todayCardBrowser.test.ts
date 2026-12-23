@@ -37,7 +37,7 @@ it('draws the pick with the plan beside it in Chromium', async () => {
         for (const theme of ['light', 'dark']) {
           // A hidden window does not follow the system theme; the page's media query is emulated instead.
           await window.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
-          for (const name of ['day', 'open', 'piece', 'running', 'narrow']) {
+          for (const name of ['day', 'open', 'piece', 'running', 'narrow', 'first', 'outside', 'aim']) {
             await window.webContents.executeJavaScript('TodayCardTests.preview(' + JSON.stringify(name) + ')');
             await new Promise(resolve => setTimeout(resolve, 150));
             await writeFile(join(screenshots, 'card-' + name + '-' + theme + '.png'), (await window.webContents.capturePage()).toPNG());
@@ -46,6 +46,6 @@ it('draws the pick with the plan beside it in Chromium', async () => {
       }
     `,
   });
-  expect(results).toHaveLength(5);
+  expect(results).toHaveLength(7);
   expect(results.filter(result => result.error !== undefined)).toEqual([]);
 }, deadline(SCREENSHOTS ? 120_000 : 30_000));

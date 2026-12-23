@@ -2284,8 +2284,10 @@ function registerIpc(): void {
     backendJson(`${backendBase()}/api/agenda/today/worth`, jsonInit('PUT', { worth: typeof worth === 'boolean' ? worth : null }, agentHeaders())));
   ipcMain.handle('agenda:lesson', (_event, keep: unknown, text: unknown) =>
     backendJson(`${backendBase()}/api/agenda/today/lesson`, jsonInit('PUT', { keep: keep === true, text: typeof text === 'string' ? text : null }, agentHeaders())));
-  ipcMain.handle('agenda:picks:save', (_event, pinned: unknown, muted: unknown, personalized: unknown) =>
-    backendJson(`${backendBase()}/api/agenda/picks`, jsonInit('PUT', { pinned, muted, personalized: personalized === true }, agentHeaders())));
+  ipcMain.handle('agenda:picks:save', (_event, aims: unknown, muted: unknown, personalized: unknown) =>
+    backendJson(`${backendBase()}/api/agenda/picks`, jsonInit('PUT', { aims, muted, personalized: personalized === true }, agentHeaders())));
+  ipcMain.handle('agenda:aims:parts', (_event, area: unknown, sentence: unknown) =>
+    backendJson(`${backendBase()}/api/agenda/aims/parts`, jsonInit('POST', { area, sentence }, agentHeaders())));
   ipcMain.handle('agenda:picks:undo-less', (_event, ref: unknown) =>
     backendJson(`${backendBase()}/api/agenda/picks/less?ref=${encodeURIComponent(String(ref))}`, { method: 'DELETE', headers: agentHeaders() }));
   ipcMain.handle('agenda:picks:reset', () => backendJson(`${backendBase()}/api/agenda/picks/reset`, { method: 'POST', headers: agentHeaders() }));

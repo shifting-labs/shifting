@@ -190,7 +190,7 @@ export default function TodayList({ today, scope, onOpen = openTarget, variant =
         </span>}
         <span className="today-head__spacer" />
         <span className="today-head__facts">
-          <button type="button" className="today-fact today-fact--button" aria-haspopup="dialog" title="How picks are chosen" onClick={() => setSheet(true)}>
+          <button type="button" className="today-fact today-fact--button" aria-haspopup="dialog" title="Aims, and how picks are chosen" onClick={() => setSheet(true)}>
             <CircleHelp size={14} aria-hidden="true" />Why these
           </button>
           {onFoldAway !== undefined && <IconButton label="Fold Today" title="Fold Today to an icon" onClick={onFoldAway}><Minimize2 size={14} aria-hidden="true" /></IconButton>}

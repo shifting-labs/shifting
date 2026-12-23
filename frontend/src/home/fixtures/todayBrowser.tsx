@@ -24,7 +24,7 @@ import { pr } from '../../pulls/fixtures/pullRequest';
 import TodayList from '../TodayList';
 import { todayKeys, type TodayScope } from '../today';
 import type { TodayAgenda } from '../useTodayAgenda';
-import type { AgendaDto, AgendaItemDto, ItemStartChoice, AgendaTargetDto, PicksDto, PullRequestDto } from '../../types';
+import type { AgendaDto, AgendaItemDto, ItemStartChoice, AgendaTargetDto, AimDto, PicksDto, PullRequestDto } from '../../types';
 import { workspaceReviewTaskRoute } from '../../workspaces/model';
 import { element, runScenarios, until, button as findButton } from '../../fixtures/harness';
 import { PREVIEW_CATALOG } from '../../agents/fixtures/previewBridge';
@@ -330,18 +330,19 @@ async function upNextAndCaughtUp(): Promise<void> {
 }
 
 async function sheetChangesThePicks(): Promise<void> {
-  let picks: PicksDto = { personalized: true, areas: [
-    { key: 'owner/repo:plugin/storage', folder: 'plugin/storage', name: 'Storage plugins', pinned: false, muted: false },
-    { key: 'owner/repo:core/planner', folder: 'core/planner', name: null, pinned: false, muted: true },
+  let picks: PicksDto = { aims: [{ area: 'owner/repo:plugin/storage', sentence: 'Know storage well', parts: [] }], personalized: true, areas: [
+    { key: 'owner/repo:plugin/storage', folder: 'plugin/storage', name: 'Storage plugins', muted: false },
+    { key: 'owner/repo:docs', folder: 'docs', name: null, muted: false },
+    { key: 'owner/repo:core/planner', folder: 'core/planner', name: null, muted: true },
   ], less: [{ ref: 'pr:owner/repo#590', title: 'Bump client dependencies', area: 'owner/repo:build', at: '2026-10-15T00:00:00Z' }],
   resting: ['owner/repo:plugin/metastore'] };
   const calls: string[] = [];
   const answer = async () => picks;
   const bridge = window as unknown as { bridge: Record<string, unknown> };
   bridge.bridge = { ...bridge.bridge, getPicks: answer,
-    savePicks: async (pinned: string[], muted: string[], personalized: boolean) => {
-      calls.push(`save ${pinned.join('+')}|${muted.join('+')}|${personalized}`);
-      picks = { ...picks, personalized, areas: picks.areas.map(area => ({ ...area, pinned: pinned.includes(area.key), muted: muted.includes(area.key) })) };
+    savePicks: async (aims: AimDto[], muted: string[], personalized: boolean) => {
+      calls.push(`save ${aims.map(aim => aim.sentence).join('+')}|${muted.join('+')}|${personalized}`);
+      picks = { ...picks, personalized, areas: picks.areas.map(area => ({ ...area, muted: muted.includes(area.key) })) };
       return picks;
     },
     undoLess: async (ref: string) => { calls.push(`undo ${ref}`); picks = { ...picks, less: [] }; return picks; },
@@ -350,7 +351,7 @@ async function sheetChangesThePicks(): Promise<void> {
   try {
     button(view.host, 'Why these').click();
     await settle();
-    const sheet = element<HTMLElement>('[role="dialog"][aria-label="How picks are chosen"]', document.body, 'Why these opens the sheet over the window');
+    const sheet = element<HTMLElement>('[role="dialog"][aria-label="Aims and picks"]', document.body, 'Why these opens the sheet over the window');
     assert(sheet.textContent?.includes('Yours, close to done') === true && !sheet.textContent.includes('Someone waits on you'),
       'The sheet says the three reasons in plain words; what asks something of the user waits in Decide');
     const points = element<HTMLDetailsElement>('.picks-sheet__points', sheet, 'The sheet has the points behind the reasons');
@@ -361,6 +362,7 @@ async function sheetChangesThePicks(): Promise<void> {
     assert(points.querySelector('.picks-sheet__point')?.textContent === 'The next ready item of an Epic30', 'Each fact says its points');
     assert(sheet.scrollWidth <= sheet.clientWidth, 'The points fit the sheet without a sideways scroll');
     assert(sheet.textContent?.includes('Explore resting in plugin/metastore') === true, 'An area resting from explore picks is listed with what was learned');
+    assert([...sheet.querySelectorAll('.picks-sheet__area-path')].map(each => each.textContent).join() === 'docs,core/planner', 'An aim is not one of the areas to mute');
     flushSync(() => [...sheet.querySelectorAll<HTMLButtonElement>('.picks-sheet__chip')][0].click());
     await settle();
     flushSync(() => button(sheet, 'Undo').click());
@@ -368,8 +370,8 @@ async function sheetChangesThePicks(): Promise<void> {
     flushSync(() => button(sheet, 'Personalized picks').click());
     await settle();
     assert(sheet.querySelectorAll('.picks-sheet__off').length === 2, 'With personal picks off, Focus and Explore say Off');
-    assert(JSON.stringify(calls) === JSON.stringify(['save owner/repo:plugin/storage|owner/repo:core/planner|true', 'undo pr:owner/repo#590',
-      'save owner/repo:plugin/storage|owner/repo:core/planner|false']), `The sheet's changes reach the backend: ${JSON.stringify(calls)}`);
+    assert(JSON.stringify(calls) === JSON.stringify(['save Know storage well|owner/repo:core/planner+owner/repo:docs|true', 'undo pr:owner/repo#590',
+      'save Know storage well|owner/repo:docs+owner/repo:core/planner|false']), `The sheet's changes reach the backend: ${JSON.stringify(calls)}`);
     sheet.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     await settle();
     assert(document.querySelector('.picks-sheet') === null, 'Esc closes the sheet');

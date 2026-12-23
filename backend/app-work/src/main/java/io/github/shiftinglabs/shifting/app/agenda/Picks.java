@@ -550,8 +550,8 @@ final class Picks
                 terms.add(5, folder + " is growing");
             }
         });
-        if (context.settings().pinned().contains(area)) {
-            terms.add(10, "In " + folder + ", which you pinned");
+        if (context.settings().aim(Optional.of(area)).isPresent()) {
+            terms.add(10, "In " + folder + ", one of your aims");
         }
         Instant after = context.now().minus(FEEDBACK);
         if (context.settings().less().stream().anyMatch(less -> less.area().filter(area::equals).isPresent() && less.at().isAfter(after))) {

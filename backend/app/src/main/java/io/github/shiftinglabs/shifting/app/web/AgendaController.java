@@ -18,9 +18,10 @@ import io.github.shiftinglabs.shifting.app.agenda.AgendaSchedule;
 import io.github.shiftinglabs.shifting.app.agenda.AgendaService;
 import io.github.shiftinglabs.shifting.app.agenda.AgendaSettings;
 import io.github.shiftinglabs.shifting.app.agenda.AgendaView;
+import io.github.shiftinglabs.shifting.app.agenda.Aim;
+import io.github.shiftinglabs.shifting.app.agenda.AimParts;
 import io.github.shiftinglabs.shifting.app.agenda.ItemTaskStarter;
 import io.github.shiftinglabs.shifting.app.agenda.Lessons;
-import io.github.shiftinglabs.shifting.app.agenda.PlanGroup;
 import io.github.shiftinglabs.shifting.app.agenda.Plans;
 import io.github.shiftinglabs.shifting.app.agenda.QueueFixes;
 import io.github.shiftinglabs.shifting.app.home.PullDecisions;
@@ -59,8 +60,10 @@ public class AgendaController
     private final QueueFixes fixes;
     private final PullDecisions pulls;
     private final Plans plans;
+    private final AimParts aimParts;
 
-    public AgendaController(AgendaService agenda, AgendaRecaps recaps, AgendaSettings settings, Lessons lessons, QueueFixes fixes, PullDecisions pulls, Plans plans)
+    public AgendaController(AgendaService agenda, AgendaRecaps recaps, AgendaSettings settings, Lessons lessons, QueueFixes fixes, PullDecisions pulls, Plans plans,
+            AimParts aimParts)
     {
         this.agenda = requireNonNull(agenda, "agenda is null");
         this.recaps = requireNonNull(recaps, "recaps is null");
@@ -69,6 +72,7 @@ public class AgendaController
         this.fixes = requireNonNull(fixes, "fixes is null");
         this.pulls = requireNonNull(pulls, "pulls is null");
         this.plans = requireNonNull(plans, "plans is null");
+        this.aimParts = requireNonNull(aimParts, "aimParts is null");
     }
 
     @GetMapping("/agenda/today")
@@ -79,9 +83,9 @@ public class AgendaController
 
     /** The longer work today's picks belong to, beside them on Home. */
     @GetMapping("/agenda/plan")
-    public List<PlanGroup> plan()
+    public Plans.Plan plan()
     {
-        return plans.groups();
+        return plans.plan();
     }
 
     @PutMapping("/agenda/today/marks")
@@ -205,14 +209,23 @@ public class AgendaController
     @PutMapping("/agenda/picks")
     public AgendaService.PicksView savePicks(@RequestBody PicksRequest request)
     {
-        return agenda.savePicks(request.pinned(), request.muted(), request.personalized());
+        return agenda.savePicks(request.aims(), request.muted(), request.personalized());
     }
 
-    public record PicksRequest(List<String> pinned, List<String> muted, boolean personalized)
+    /** The parts there are to know in an area the user aims at, for them to change and save. */
+    @PostMapping("/agenda/aims/parts")
+    public List<Aim.Part> suggestParts(@RequestBody PartsRequest request)
+    {
+        return aimParts.suggest(checkText(request.area(), "area"), checkText(request.sentence(), "sentence"));
+    }
+
+    public record PartsRequest(String area, String sentence) {}
+
+    public record PicksRequest(List<Aim> aims, List<String> muted, boolean personalized)
     {
         public PicksRequest
         {
-            checkArgument(pinned != null && muted != null, "pinned and muted are required");
+            checkArgument(aims != null && muted != null, "aims and muted are required");
         }
     }
 

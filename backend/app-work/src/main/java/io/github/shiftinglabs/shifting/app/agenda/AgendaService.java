@@ -99,6 +99,7 @@ public class AgendaService
     private final AgendaDone done;
     private final AgendaSettings settings;
     private final PickSettingsService picks;
+    private final AimParts aimParts;
     private final AreaProfiles areas;
     private final Growth growth;
     private final Finishes finishes;
@@ -112,7 +113,7 @@ public class AgendaService
     private final Clock clock;
 
     public AgendaService(AgendaStore store, AgendaReader reader, AgendaCalendarReader calendars, AgendaDone done, AgendaSettings settings, PickSettingsService picks,
-            AreaProfiles areas, Growth growth, Finishes finishes, ItemTaskStarter starts, Lessons lessons, ActivityStore activities, StoryLinks stories,
+            AimParts aimParts, AreaProfiles areas, Growth growth, Finishes finishes, ItemTaskStarter starts, Lessons lessons, ActivityStore activities, StoryLinks stories,
             EventReadStore reads, PickLive live, AssistantSettings assistant, Clock clock)
     {
         this.store = requireNonNull(store, "store is null");
@@ -121,6 +122,7 @@ public class AgendaService
         this.done = requireNonNull(done, "done is null");
         this.settings = requireNonNull(settings, "settings is null");
         this.picks = requireNonNull(picks, "picks is null");
+        this.aimParts = requireNonNull(aimParts, "aimParts is null");
         this.areas = requireNonNull(areas, "areas is null");
         this.growth = requireNonNull(growth, "growth is null");
         this.finishes = requireNonNull(finishes, "finishes is null");
@@ -134,18 +136,19 @@ public class AgendaService
         this.clock = requireNonNull(clock, "clock is null");
     }
 
-    /** The areas the sheet can pin or mute, the "less like this" items it can undo, and the switch. */
     /**
+     * The user's aims, the areas they can aim at or mute, the "less like this" items the sheet can undo, and the switch.
+     *
      * @param resting the areas with no explore picks for now, after two explore picks there were left unfinished in the last 14 days
      */
-    public record PicksView(List<AreaChoice> areas, boolean personalized, List<PickSettings.Less> less, List<String> resting) {}
+    public record PicksView(List<Aim> aims, List<AreaChoice> areas, boolean personalized, List<PickSettings.Less> less, List<String> resting) {}
 
     /**
      * One area the sheet lists.
      *
      * @param name the day's plain name for it, when the naming gave one
      */
-    public record AreaChoice(String key, String folder, Optional<String> name, boolean pinned, boolean muted) {}
+    public record AreaChoice(String key, String folder, Optional<String> name, boolean muted) {}
 
     /**
      * Today's picks, filled first when due.
@@ -280,7 +283,7 @@ public class AgendaService
                 return others.remove(ref) == mark && done.status(day.withMarks(others), listed.orElseThrow()).open();
             }
             // Not interested leaves no item in the queue, so it is looked for as if it had not been marked.
-            PickSettings unmarked = mark == AgendaDay.Mark.TOMORROW ? settings : new PickSettings(settings.pinned(), settings.muted(), settings.personalized(),
+            PickSettings unmarked = mark == AgendaDay.Mark.TOMORROW ? settings : new PickSettings(settings.aims(), settings.muted(), settings.personalized(),
                     settings.less(), settings.forgetBefore(), settings.seen(), settings.held(),
                     settings.dismissed().stream().filter(entry -> !entry.ref().equals(ref)).collect(toImmutableList()));
             boolean marked = mark == AgendaDay.Mark.LESS ? settings.dismissed(ref)
@@ -376,29 +379,29 @@ public class AgendaService
         PickSettings current = picks.get();
         Map<String, AreaChoice> choices = new LinkedHashMap<>();
         for (AreaProfile.Area area : areas.current().areas()) {
-            choices.put(area.key(), new AreaChoice(area.key(), Picks.folder(area.key()), area.name(), current.pinned().contains(area.key()),
-                    current.muted().contains(area.key())));
+            choices.put(area.key(), new AreaChoice(area.key(), Picks.folder(area.key()), area.name(), current.muted().contains(area.key())));
         }
-        // A cold start offers the busiest areas today's focus picks came from, so the user can pin one.
+        // A cold start offers the busiest areas today's focus picks came from, so the user can aim at one.
         AreaProfile profile = areas.current();
         if (!profile.known()) {
             store.find(today()).stream().flatMap(day -> day.items().stream())
                     .filter(item -> item.reason() == AgendaItem.Reason.FOCUS)
                     .flatMap(item -> item.area().stream())
-                    .forEach(key -> choices.putIfAbsent(key, new AreaChoice(key, Picks.folder(key), Optional.empty(), current.pinned().contains(key),
-                            current.muted().contains(key))));
+                    .forEach(key -> choices.putIfAbsent(key, new AreaChoice(key, Picks.folder(key), Optional.empty(), current.muted().contains(key))));
         }
         // An area the user chose stays listed after it leaves the recent ones, so it can be changed back.
-        Stream.concat(current.pinned().stream(), current.muted().stream()).forEach(key -> choices.putIfAbsent(key,
-                new AreaChoice(key, Picks.folder(key), Optional.empty(), current.pinned().contains(key), current.muted().contains(key))));
+        Stream.concat(current.aims().stream().map(Aim::area), current.muted().stream()).forEach(key -> choices.putIfAbsent(key,
+                new AreaChoice(key, Picks.folder(key), Optional.empty(), current.muted().contains(key))));
         // A rest is learned too, so the sheet shows it beside the marks; Reset clears it.
         List<String> resting = Picks.resting(current, clock.instant(), earlier(today())).stream().sorted().collect(toImmutableList());
-        return new PicksView(ImmutableList.copyOf(choices.values()), current.personalized(), current.less(), resting);
+        return new PicksView(current.aims(), ImmutableList.copyOf(choices.values()), current.personalized(), current.less(), resting);
     }
 
-    public PicksView savePicks(List<String> pinned, List<String> muted, boolean personalized)
+    /** An area is an aim or muted, never both: the aim wins. */
+    public PicksView savePicks(List<Aim> aims, List<String> muted, boolean personalized)
     {
-        picks.save(pinned, muted, personalized);
+        aimParts.check(aims, picks.get().aims());
+        picks.save(aims, muted.stream().filter(key -> aims.stream().noneMatch(aim -> aim.area().equals(key))).collect(toImmutableList()), personalized);
         return picksView();
     }
 

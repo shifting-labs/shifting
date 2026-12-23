@@ -41,7 +41,7 @@ export type TodayAgenda = {
   /** `words` are the user's own, added to the task's brief. */
   start: (ref: string, choice: ItemStartChoice, update?: boolean, words?: string) => Promise<void>;
   hold: (ref: string, until: HoldUntil, time?: string, pullRef?: string) => Promise<void>;
-  /** Reads the list again, as after a change in "How picks are chosen". */
+  /** Reads the list again, as after a change in "Aims and picks". */
   reload: () => void;
 };
 

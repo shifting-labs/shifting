@@ -161,8 +161,9 @@ class TestAgendaService
         AgendaDone done = new AgendaDone(cachedPulls, mock(WorkItemStore.class), mock(EpicStore.class), mock(RecentStore.class),
                 mock(ObjectProvider.class), workspaces, identities, mock(RepositoryIssueStore.class), mock(IssueDevelopmentService.class), mock(AgentTaskStore.class),
                 picks, reads, mock(OwnWords.class), clock);
-        agenda = new AgendaService(store, reader, calendars, done, new AgendaSettings(settings, AgendaFixtures.mapper()), picks, areas, growth, mock(Finishes.class),
-                starts, mock(Lessons.class), activities, mock(StoryLinks.class), reads, live, new AssistantSettings(settings, AgendaFixtures.mapper()), clock);
+        agenda = new AgendaService(store, reader, calendars, done, new AgendaSettings(settings, AgendaFixtures.mapper()), picks, mock(AimParts.class), areas, growth,
+                mock(Finishes.class), starts, mock(Lessons.class), activities, mock(StoryLinks.class), reads, live,
+                new AssistantSettings(settings, AgendaFixtures.mapper()), clock);
     }
 
     @Test
@@ -346,7 +347,7 @@ class TestAgendaService
     {
         Instant pullReturns = MORNING.plusSeconds(1800);
         settings.put("picks.settings", """
-                {"pinned": [], "muted": [], "personalized": true, "less": [],
+                {"pinned": ["owner/repo:plugin/storage"], "muted": [], "personalized": true, "less": [],
                  "held": [{"ref": "pr:owner/repo#34", "kind": "TIME", "until": "%s", "at": "%s"}]}
                 """.formatted(pullReturns, MORNING));
 

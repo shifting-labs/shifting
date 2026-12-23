@@ -73,7 +73,8 @@
 .home-plan i.is-known-1 { background: var(--heatmap-2); box-shadow: none; }
 .home-plan i.is-known-2 { background: var(--heatmap-3); box-shadow: none; }
 .home-plan i.is-known-3 { background: var(--heatmap-4); box-shadow: none; }
-.home-plan i.is-today { background: var(--card); box-shadow: inset 0 0 0 2px var(--foreground); }
+.home-plan i.is-today { box-shadow: inset 0 0 0 2px var(--foreground); }
+.home-plan i.is-today:not([class*='is-known']) { background: var(--card); }
 .home-plan__parts > li { display: flex; min-width: 0; min-height: 26px; align-items: center; gap: var(--space-2); }
 .home-plan__parts > li > i { flex: none; }
 .home-plan__parts > li > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -98,6 +99,29 @@ button.home-plan__step:hover { background: var(--fill); }
 .is-on > .home-plan__node { border: 0; background: var(--foreground); color: var(--background); }
 .home-plan__node.is-spinning > svg { animation: sh-spin 1.6s linear infinite; }
 
+.home-plan__title { padding: 0; border: 0; border-radius: var(--radius-sm); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.home-plan__title:hover { text-decoration: underline; text-underline-offset: 3px; }
+.home-plan__title:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+
+/* An area to make an aim of. */
+.home-plan__idea { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-2); }
+.home-plan__idea small, .home-plan__offer small { display: block; }
+.home-plan__head > small, .home-plan__idea small, .home-plan__offer small { line-height: 18px; white-space: normal; }
+.home-plan__answers { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.home-plan__idea + .home-plan__answers, ul + .home-plan__answers { padding: var(--space-1) 0 0 calc(18px + var(--space-1)); }
+.home-plan__offer { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-1-5) var(--space-2) 0 calc(18px + var(--space-4)); }
+
+/* The dialog that sets an aim (Aims.tsx). */
+.aim-parts__head { display: flex; align-items: center; gap: var(--space-1-5); margin-top: var(--space-4); }
+.aim-parts__head > button { margin-left: auto; }
+.aim-parts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1-5); margin: var(--space-1) 0 0; padding: 0; list-style: none; }
+.aim-parts > li:not(.is-add) { display: inline-flex; height: 26px; align-items: center; gap: var(--space-0-5); padding: 0 var(--space-1) 0 var(--space-2-5); border-radius: var(--radius-full); background: var(--muted); font-size: 13px; }
+.aim-parts > li:not(.is-add) > button { display: grid; width: 20px; height: 20px; place-items: center; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--muted-foreground); cursor: pointer; }
+.aim-parts > li:not(.is-add) > button:hover { background: var(--border); color: var(--foreground); }
+.setw-dialog-body .aim-parts input { width: 150px; height: 28px; padding: 0 var(--space-2-5); }
+.aim-parts__note { display: flex; align-items: center; gap: var(--space-1-5); margin: var(--space-3) 0 0; color: var(--muted-foreground); font-size: 13px; line-height: 20px; }
+.aim-spin { animation: sh-spin 1.6s linear infinite; }
+
 /* In a narrow window the plan follows the pick. */
 @container upfront (width < 620px) {
   .home-today__split { grid-template-columns: minmax(0, 1fr); }
@@ -106,5 +130,5 @@ button.home-plan__step:hover { background: var(--fill); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .home-plan__node.is-spinning > svg { animation: none; }
+  :is(.home-plan__node.is-spinning > svg, .aim-spin) { animation: none; }
 }

@@ -2194,16 +2194,29 @@ export type FinishDto = {
   story: { kind: 'opened' | 'round' | 'fixed' | 'merged'; at: string; round: number }[];
 };
 
-/** One longer piece of work beside today's picks: its pieces in order, what was finished last, today's picks in it by ref, and what comes next. */
+/** One longer piece of work beside today's picks: its parts, what was finished last, today's picks in it by ref, and what comes next. */
 export type PlanGroupDto = {
   key: string;
   title: string;
-  /** `today` is a piece one of today's picks works on. */
-  parts: { name: string; done: string | null; today: boolean }[];
+  /** An aim, whose parts are things to know; an Epic's are pieces to finish. */
+  aim: boolean;
+  /** `level` is 0 for what is ahead, 3 for a finished piece, and 1 to 3 for a part by how well the user knows it; `today` is one a pick works on. */
+  parts: { name: string; level: number; done: string | null; merged: number; reviews: number; today: boolean }[];
   last: string | null;
   picks: string[];
   next: string | null;
 };
+
+/** An area the user works in that could be an aim, with what they did there in the last two weeks. */
+export type AreaOfferDto = { area: string; name: string; merged: number; reviews: number };
+
+export type PlanDto = { groups: PlanGroupDto[]; offers: AreaOfferDto[] };
+
+/** One thing to know in an aim's area, and what the paths of its files say; a part the user names goes by its name. */
+export type AimPartDto = { name: string; paths: string[] };
+
+/** What the user wants to get better at, in their words. */
+export type AimDto = { area: string; sentence: string; parts: AimPartDto[] };
 
 /** Today's picks in the order they were first shown, which never changes. */
 export type AgendaDto = {
@@ -2409,9 +2422,10 @@ export type MedalKind = 'first' | 'merge' | 'asked' | 'r10' | 'r50' | 'contrib' 
 /** One medal earned: where and when, the item that earned it, its title when still known, and where it opens. */
 export type MedalEarnedDto = { area: string; at: string; subject: string; title: string | null; target: AgendaTargetDto | null };
 
-/** What "How picks are chosen" shows: the areas to pin or mute, the "less like this" marks to undo, and the switch. */
+/** What "Aims and picks" shows: the aims, the areas to aim at or mute, the "less like this" marks to undo, and the switch. */
 export type PicksDto = {
-  areas: { key: string; folder: string; name: string | null; pinned: boolean; muted: boolean }[];
+  aims: AimDto[];
+  areas: { key: string; folder: string; name: string | null; muted: boolean }[];
   personalized: boolean;
   less: { ref: string; title: string; area: string | null; at: string }[];
   /** Areas with no explore picks for now, after two explore picks there were left unfinished in the last 14 days. */
@@ -3503,7 +3517,7 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   /** Today's agenda; with a workspace, only its items, without the summary and recap. */
   getAgendaToday: (workspaceId?: string) => Promise<AgendaDto>;
   /** The longer work today's picks belong to, from what is stored. */
-  getPlan: () => Promise<PlanGroupDto[]>;
+  getPlan: () => Promise<PlanDto>;
   /** An empty mark lets stored facts decide again. */
   markAgendaItem: (ref: string, mark: 'DONE' | 'TOMORROW' | 'LESS' | null) => Promise<AgendaDto>;
   /** Closes a pick as seen, with what its card stood for on its pull request, until something newer happens on it. */
@@ -3544,7 +3558,9 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   recordHomeDecision: (decision: HomeDecisionRecord) => Promise<void>;
   /** The Assistant conversation a Home card's asks go to, shared with the phone; begun now when `create` and it has none. */
   cardThread: (card: string, create: boolean) => Promise<string | null>;
-  savePicks: (pinned: string[], muted: string[], personalized: boolean) => Promise<PicksDto>;
+  savePicks: (aims: AimDto[], muted: string[], personalized: boolean) => Promise<PicksDto>;
+  /** Asks the model, once, for the parts there are to know in an area, from the names of its files. */
+  suggestAimParts: (area: string, sentence: string) => Promise<AimPartDto[]>;
   undoLess: (ref: string) => Promise<PicksDto>;
   resetPicks: () => Promise<PicksDto>;
   getAgendaSchedule: () => Promise<AgendaScheduleDto>;

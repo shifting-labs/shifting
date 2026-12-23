@@ -231,6 +231,19 @@ public class AreaProfiles
         return placed;
     }
 
+    /** The files a pull request such as "acme/warehouse#12" changes, once its diff was read; none for anything else. */
+    public List<String> changedFiles(String subject)
+    {
+        return pullRequest(subject).map(this::paths).orElse(ImmutableList.of());
+    }
+
+    /** Every file the repository's stored pull requests change, of those whose diff was read. */
+    public List<String> changedPaths(String repository)
+    {
+        return pullRequests.findAttentionCandidates().stream().filter(pr -> pr.repo().equalsIgnoreCase(repository)).flatMap(pr -> paths(pr.id()).stream()).distinct()
+                .collect(toImmutableList());
+    }
+
     private Optional<Long> pullRequest(String subject)
     {
         return pullRequestId(pullRequests, subject);

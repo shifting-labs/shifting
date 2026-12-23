@@ -61,9 +61,9 @@ public class PickSettingsService
         return JsonSettings.read(settings, mapper, KEY, PickSettings.class, PickSettings.DEFAULT);
     }
 
-    public synchronized PickSettings save(List<String> pinned, List<String> muted, boolean personalized)
+    public synchronized PickSettings save(List<Aim> aims, List<String> muted, boolean personalized)
     {
-        return put(get().withPinned(pinned).withMuted(muted).withPersonalized(personalized));
+        return put(get().withAims(aims).withMuted(muted).withPersonalized(personalized));
     }
 
     synchronized void less(AgendaItem item)
@@ -107,12 +107,12 @@ public class PickSettingsService
     }
 
     /**
-     * Forgets pins, mutes, every "less like this" and every ignored explore pick; the switch, Got it, holds and Not interested stay, since none
-     * is learned.
+     * Forgets mutes, every "less like this" and every ignored explore pick; the aims, the switch, Got it, holds and Not interested stay, since
+     * none is learned.
      */
     public synchronized PickSettings reset()
     {
-        return put(get().withPinned(ImmutableList.of()).withMuted(ImmutableList.of()).withLess(ImmutableList.of()).withForgetBefore(Optional.of(clock.instant())));
+        return put(get().withMuted(ImmutableList.of()).withLess(ImmutableList.of()).withForgetBefore(Optional.of(clock.instant())));
     }
 
     private PickSettings put(PickSettings next)

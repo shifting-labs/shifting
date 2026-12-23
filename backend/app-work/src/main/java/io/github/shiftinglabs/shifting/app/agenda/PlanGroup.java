@@ -24,13 +24,13 @@ import static java.util.Objects.requireNonNull;
 /**
  * One longer piece of work that Today shows beside its picks: what is behind, what today adds, and what comes after.
  *
- * @param key the Epic's ref
- * @param parts its pieces, in their order
+ * @param key the Epic's ref, or "aim:" and the area of an aim
+ * @param aim whether it is an aim, whose parts are things to know, rather than an Epic, whose parts are pieces to finish
  * @param last what was finished last, besides today's picks
  * @param picks the refs of today's picks in it, in the day's order
  * @param next what comes after today's picks
  */
-public record PlanGroup(String key, String title, List<Part> parts, Optional<String> last, List<String> picks, Optional<String> next)
+public record PlanGroup(String key, String title, boolean aim, List<Part> parts, Optional<String> last, List<String> picks, Optional<String> next)
 {
     public PlanGroup
     {
@@ -43,11 +43,16 @@ public record PlanGroup(String key, String title, List<Part> parts, Optional<Str
     }
 
     /**
-     * @param done when the piece was finished
+     * @param level 0 for what is still ahead; 3 for a finished piece, and 1 to 3 for a part by how well the user knows it
+     * @param done when a piece was finished
+     * @param merged the user's own changes that touched a part
+     * @param reviews the changes of others there that the user reviewed
      * @param today whether one of today's picks works on it
      */
-    public record Part(String name, Optional<Instant> done, boolean today)
+    public record Part(String name, int level, Optional<Instant> done, int merged, int reviews, boolean today)
     {
+        static final int WELL_KNOWN = 3;
+
         public Part
         {
             requireNonNull(name, "name is null");

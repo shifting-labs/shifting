@@ -13,6 +13,7 @@
  */
 package io.github.shiftinglabs.shifting.app.agenda;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.google.common.collect.ImmutableList;
 import lombok.With;
 
@@ -25,16 +26,18 @@ import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.Objects.requireNonNull;
 
 /**
- * What the user told the picks, from "How picks are chosen": areas pinned or muted by area key, whether focus and explore picks are made
- * at all, and the items marked "less like this", each of which lowers its area for 14 days.
+ * What the user told the picks, from "Aims and picks": the areas they want to get better at, areas muted by area key, whether focus and
+ * explore picks are made at all, and the items marked "less like this", each of which lowers its area for 14 days.
  *
  * @param forgetBefore feedback older than this is forgotten: a reset sets it, so ignored explore picks no longer rest their areas
  * @param seen the items the user cleared with Got it, each until something newer happens on it
  * @param held the items of the queue the user held until a time or a fact, the newest hold of each
  * @param dismissed the pull requests the user marked Not interested, which stay out of the queue and the picks for a year
  */
+// Settings a released version saved hold the pinned areas that aims replaced.
+@JsonIgnoreProperties(ignoreUnknown = true)
 @With
-public record PickSettings(List<String> pinned, List<String> muted, boolean personalized, List<Less> less, Optional<Instant> forgetBefore, List<Seen> seen,
+public record PickSettings(List<Aim> aims, List<String> muted, boolean personalized, List<Less> less, Optional<Instant> forgetBefore, List<Seen> seen,
         List<Hold> held, List<Dismissed> dismissed)
 {
     public static final PickSettings DEFAULT = new PickSettings(ImmutableList.of(), ImmutableList.of(), true, ImmutableList.of(), Optional.empty(),
@@ -42,7 +45,8 @@ public record PickSettings(List<String> pinned, List<String> muted, boolean pers
 
     public PickSettings
     {
-        pinned = pinned == null ? ImmutableList.of() : ImmutableList.copyOf(pinned);
+        // Settings saved before aims have none.
+        aims = aims == null ? ImmutableList.of() : ImmutableList.copyOf(aims);
         muted = muted == null ? ImmutableList.of() : ImmutableList.copyOf(muted);
         less = less == null ? ImmutableList.of() : ImmutableList.copyOf(less);
         forgetBefore = forgetBefore == null ? Optional.empty() : forgetBefore;
@@ -50,6 +54,12 @@ public record PickSettings(List<String> pinned, List<String> muted, boolean pers
         seen = seen == null ? ImmutableList.of() : ImmutableList.copyOf(seen);
         held = held == null ? ImmutableList.of() : ImmutableList.copyOf(held);
         dismissed = dismissed == null ? ImmutableList.of() : ImmutableList.copyOf(dismissed);
+    }
+
+    /** The aim an area belongs to. */
+    public Optional<Aim> aim(Optional<String> area)
+    {
+        return aims.stream().filter(aim -> aim.holds(area)).findFirst();
     }
 
     /** Whether the user marked the item Not interested. */

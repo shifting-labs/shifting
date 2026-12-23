@@ -20,7 +20,8 @@ import { RuleSource } from '../cards/RuleSource';
 import type { RunningTask } from '../agents/runningTaskModel';
 import { useSeeded } from '../dataCache';
 import MarkdownBody from '../pulls/MarkdownBody';
-import type { AgendaDto, AgendaItemDto, AgendaTargetDto, PlanGroupDto, RecapDto } from '../types';
+import type { AgendaDto, AgendaItemDto, AgendaTargetDto, AreaOfferDto, PlanDto, PlanGroupDto, RecapDto } from '../types';
+import { AimDialog, FirstAims, MakeAim } from './Aims';
 import { useAsk, useCardAsk, type CardAsk } from './askInCard';
 import { cardAgents } from './cardAgents';
 import { useFold } from './foldState';
@@ -78,14 +79,16 @@ export const pickShort = (item: AgendaItemDto, key: string): string => item.targ
 export const aboutItem = (item: AgendaItemDto, key: string) => item.target.number === null ? key : `#${item.target.number}`;
 
 /** The longer work today's picks belong to, read again whenever the picks are. */
-function usePlan(agenda: AgendaDto | null): PlanGroupDto[] {
-  const { value, run, request } = useSeeded<PlanGroupDto[]>('seed:plan');
+function usePlan(agenda: AgendaDto | null): PlanDto {
+  const { value, run, request } = useSeeded<PlanDto>('seed:plan');
   // A failed read keeps the plan on screen, and without one the picks stand alone.
   const load = useCallback(() => run(() => window.bridge.getPlan()).catch(() => false), [run]);
   useReloads(load, request);
   useEffect(() => { if (agenda !== null) void load(); }, [agenda, load]);
-  return value ?? [];
+  return value ?? NO_PLAN;
 }
+
+const NO_PLAN: PlanDto = { groups: [], offers: [] };
 
 const TODAY: CardKind = { label: 'Today', icon: Sun };
 
@@ -116,7 +119,9 @@ export function Today({ today, picks, tasks, now, hold, undo, heldOf, heldRow, r
   onPlan: () => void;
 }) {
   const [headRef, setHeadRef] = useState<string | null>(null);
-  const plan = usePlan(today.agenda);
+  const { groups, offers } = usePlan(today.agenda);
+  // The area whose aim is open; null once the user picks another area first.
+  const [aiming, setAiming] = useState<{ area: string | null } | null>(null);
   const busy = (item: AgendaItemDto) => pullTask(tasks, item.target)?.status === 'RUNNING';
   const { open, handled } = todayProgress(picks, ran, busy);
   // A task waiting on the user keeps its pick in front.
@@ -133,23 +138,26 @@ export function Today({ today, picks, tasks, now, hold, undo, heldOf, heldRow, r
       </span>}
     </>} meta={back ?? <>
       {free !== null && <span className="home-today__free"><CalendarDays size={16} aria-hidden="true" />{free}</span>}
-      <Button variant="ghost" size="sm" type="button" aria-haspopup="dialog" title="Choose how picks are selected, pinned or muted" onClick={onPlan}>
-        <SlidersHorizontal size={16} aria-hidden="true" />Customize picks
+      <Button variant="ghost" size="sm" type="button" aria-haspopup="dialog" title="Set what you aim at, and see how picks are chosen" onClick={onPlan}>
+        <SlidersHorizontal size={16} aria-hidden="true" />Aims and picks
       </Button>
     </>} />
   );
-  const side = (picks.length > 0 || plan.length > 0) && (
-    <Plan groups={plan} picks={picks} head={head} word={item => heldOf(`pick:${item.ref}`)?.pending ?? null} tasks={tasks} ran={ran} onHead={item => setHeadRef(item.ref)} />
+  const aim = aiming !== null && <AimDialog area={aiming.area} onClose={() => setAiming(null)} />;
+  const side = (picks.length > 0 || groups.length > 0) && (
+    <Plan groups={groups} offers={offers} onAim={area => setAiming({ area })} picks={picks} head={head} word={item => heldOf(`pick:${item.ref}`)?.pending ?? null} tasks={tasks} ran={ran} onHead={item => setHeadRef(item.ref)} />
   );
   if (head !== undefined) {
     const held = heldOf(`pick:${head.ref}`);
-    return (
-      <PickHead key={head.ref} item={head} group={plan.find(group => group.picks.includes(head.ref))} today={today} hold={hold} cardHead={cardHead} heldRow={heldRow} plan={side}
+    return <>
+      {aim}
+      <PickHead key={head.ref} item={head} group={groups.find(group => group.picks.includes(head.ref))} today={today} hold={hold} cardHead={cardHead} heldRow={heldRow} plan={side}
         holding={holdingOf(held, now, `${held?.pending ?? ''} · ${head.title}`, () => undo(`pick:${head.ref}`))} />
-    );
+    </>;
   }
   return (
     <article className="home-today" aria-label="Today">
+      {aim}
       {cardHead()}
       <div className={`home-today__split${side === false ? ' is-alone' : ''}`}>
         <div className="home-today__pick">
@@ -352,7 +360,7 @@ function CriteriaWork({ item, target, talk }: { item: string; target: AgendaTarg
   );
 }
 
-type PlanState = { groups: PlanGroupDto[]; picks: AgendaItemDto[]; head: AgendaItemDto | undefined; tasks: RunningTask[];
+type PlanState = { groups: PlanGroupDto[]; offers: AreaOfferDto[]; onAim: (area: string | null) => void; picks: AgendaItemDto[]; head: AgendaItemDto | undefined; tasks: RunningTask[];
   /** What a pick's held action is about to do. */
   word: (item: AgendaItemDto) => string | null; ran: (key: string) => boolean; onHead: (item: AgendaItemDto) => void };
 
@@ -360,17 +368,19 @@ type PlanState = { groups: PlanGroupDto[]; picks: AgendaItemDto[]; head: AgendaI
  * The longer work beside the pick: each group with how far it is, the last thing finished, today's picks and what comes next, then the picks
  * that belong to none, and what else was finished today.
  */
-function Plan({ groups, ...state }: PlanState) {
+function Plan({ groups, offers, onAim, ...state }: PlanState) {
   const { picks } = state;
   const placed = new Set(groups.flatMap(group => group.picks));
   const others = picks.filter(item => !placed.has(item.ref));
   const open = others.filter(item => item.status !== 'done');
   const done = others.filter(item => item.status === 'done');
+  const aims = groups.some(group => group.aim);
+  const rest = aims ? 'Outside your aims' : groups.length === 0 ? 'Today' : 'Also today';
   return (
     <aside className="home-plan" aria-label="Your plan">
       {groups.map(group => (
         <section key={group.key} aria-label={group.title}>
-          <PlanHead group={group} />
+          <PlanHead group={group} onAim={onAim} />
           <ul>
             {group.last !== null && <li className="home-plan__step is-past"><i className="home-plan__node"><Check aria-hidden="true" /></i><span>{group.last}</span></li>}
             {picks.filter(item => group.picks.includes(item.ref)).map(item => <PickStep key={item.ref} item={item} {...state} />)}
@@ -378,10 +388,12 @@ function Plan({ groups, ...state }: PlanState) {
           </ul>
         </section>
       ))}
-      {open.length > 0 && <section aria-label={groups.length === 0 ? 'Today' : 'Also today'}>
-        <div className="home-plan__head">{groups.length === 0 ? 'Today' : 'Also today'}</div>
+      {open.length > 0 && <section aria-label={rest}>
+        <div className="home-plan__head">{rest}</div>
         <ul>{open.map(item => <PickStep key={item.ref} item={item} {...state} />)}</ul>
+        {aims && <MakeAim offers={offers} picks={open} onAim={onAim} />}
       </section>}
+      {!aims && <FirstAims offers={offers} onAim={onAim} />}
       {done.length > 0 && <section aria-label="Done today">
         <div className="home-plan__head is-quiet">Done today</div>
         <ul>{done.map(item => (
@@ -395,7 +407,7 @@ function Plan({ groups, ...state }: PlanState) {
 }
 
 /** One of today's picks in the plan. An open one takes the card; one already answered opens on its own page. */
-function PickStep({ item, head, tasks, word, ran, onHead }: { item: AgendaItemDto } & Omit<PlanState, 'groups' | 'picks'>) {
+function PickStep({ item, head, tasks, word, ran, onHead }: { item: AgendaItemDto } & Omit<PlanState, 'groups' | 'picks' | 'offers' | 'onAim'>) {
   const task = pullTask(tasks, item.target);
   const on = item === head;
   const sent = ran(`pick:${item.ref}`);
@@ -412,21 +424,27 @@ function PickStep({ item, head, tasks, word, ran, onHead }: { item: AgendaItemDt
   );
 }
 
+type PlanPart = PlanGroupDto['parts'][number];
+
 /** A group's name and how far it is; its bar opens the list of its parts. */
-function PlanHead({ group }: { group: PlanGroupDto }) {
+function PlanHead({ group, onAim }: { group: PlanGroupDto; onAim: (area: string) => void }) {
   const [open, setOpen] = useFold(`plan:${group.key}`, 'parts');
-  const done = group.parts.filter(part => part.done !== null).length;
-  const tone = (part: PlanGroupDto['parts'][number]) => part.done !== null ? 'is-known-3' : part.today ? 'is-today' : '';
+  const known = group.parts.filter(part => part.level > 0).length;
+  const tone = (part: PlanPart) => `${part.level > 0 ? `is-known-${part.level}` : ''}${part.today ? ' is-today' : ''}`;
+  // What the user did in a part, or when a piece was finished.
+  const note = (part: PlanPart) => part.today ? 'Today' : part.done !== null ? shortDay(part.done) : part.level > 0
+    ? [part.merged > 0 ? `${part.merged} merged` : '', part.reviews > 0 ? plural(part.reviews, 'review') : ''].filter(Boolean).join(', ') : part.name === group.next ? 'Next' : '';
   return (
     <div className="home-plan__head">
-      <span>{group.title}</span>
+      {group.aim ? <button type="button" className="home-plan__title" aria-haspopup="dialog" title="Change this aim" onClick={() => onAim(group.key.slice('aim:'.length))}>{group.title}</button>
+        : <span>{group.title}</span>}
       {group.parts.length > 0 && <button type="button" className="home-plan__bar" aria-expanded={open} onClick={() => setOpen(!open)}>
         <span className="home-plan__segs" aria-hidden="true">{group.parts.map((part, index) => <i key={index} className={tone(part)} />)}</span>
-        <span>{done} of {plural(group.parts.length, 'piece')} done</span><ChevronDown size={14} aria-hidden="true" />
+        <span>{known} of {plural(group.parts.length, group.aim ? 'part' : 'piece')} {group.aim ? 'known' : 'done'}</span><ChevronDown size={14} aria-hidden="true" />
       </button>}
       {open && <ul className="home-plan__parts">{group.parts.map((part, index) => (
-        <li key={index} className={part.done === null && !part.today ? 'is-ahead' : undefined}><i className={tone(part)} aria-hidden="true" /><span title={part.name}>{part.name}</span>
-          <small>{part.done !== null ? shortDay(part.done) : part.today ? 'Today' : part.name === group.next ? 'Next' : ''}</small></li>
+        <li key={index} className={part.level === 0 && !part.today ? 'is-ahead' : undefined}><i className={tone(part)} aria-hidden="true" /><span title={part.name}>{part.name}</span>
+          <small>{note(part)}</small></li>
       ))}</ul>}
     </div>
   );

@@ -682,6 +682,7 @@ const bridge: Bridge = {
   recordHomeDecision: invoke('home:decided'),
   cardThread: invoke('home:card-thread'),
   savePicks: invoke('agenda:picks:save'),
+  suggestAimParts: invoke('agenda:aims:parts'),
   undoLess: invoke('agenda:picks:undo-less'),
   resetPicks: invoke('agenda:picks:reset'),
   getAgendaSchedule: invoke('settings:agenda'),

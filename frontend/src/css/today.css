@@ -507,7 +507,7 @@
   cursor: help;
 }
 
-/* "How picks are chosen": a sheet from the window's bottom over a dimmed backdrop. */
+/* "Aims and picks": a sheet from the window's bottom over a dimmed backdrop. */
 .picks-sheet {
   position: fixed;
   z-index: 50;
@@ -701,6 +701,7 @@
 
 .picks-sheet__less-key { flex: none; color: var(--muted-foreground); font-size: var(--font-size-sm); }
 
+.picks-sheet__add { align-self: flex-start; }
 .picks-sheet__none {
   display: flex;
   height: 30px;
