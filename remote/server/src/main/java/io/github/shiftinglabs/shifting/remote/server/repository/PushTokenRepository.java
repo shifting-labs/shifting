@@ -18,9 +18,17 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
+import java.util.List;
+
 public interface PushTokenRepository
         extends JpaRepository<PushTokenEntity, String>
 {
+    /** Those of a person's phones that had chat on: the ones paired with their Macs, and the ones signed in themselves. */
+    @Query("SELECT t FROM PushTokenEntity t WHERE t.chat = true AND t.expiresAt > :now AND (" +
+            "t.phoneId IN (SELECT d.id FROM MacEntity d WHERE d.accountId = :accountId) OR " +
+            "t.phoneId IN (SELECT m.phoneId FROM MemberEntity m JOIN MacEntity d ON d.id = m.macId WHERE d.accountId = :accountId AND m.expiresAt > :now))")
+    List<PushTokenEntity> forChat(String accountId, long now);
+
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("DELETE FROM PushTokenEntity t WHERE t.expiresAt <= :now")
     int deleteExpired(long now);
