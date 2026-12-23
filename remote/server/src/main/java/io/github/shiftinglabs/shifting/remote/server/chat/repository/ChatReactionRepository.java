@@ -28,7 +28,10 @@ public interface ChatReactionRepository
 
     void deleteByMessageId(String messageId);
 
-    void deleteByAccountId(String accountId);
+    /** Those of someone, and those to what they wrote. */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("DELETE FROM ChatReactionEntity r WHERE r.accountId = :accountId OR r.messageId IN (SELECT m.id FROM ChatMessageEntity m WHERE m.fromId = :accountId)")
+    int deleteNaming(String accountId);
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("DELETE FROM ChatReactionEntity r WHERE r.messageId IN (SELECT m.id FROM ChatMessageEntity m WHERE m.conversationId IN :conversationIds)")

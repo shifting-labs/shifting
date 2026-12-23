@@ -16,6 +16,7 @@ package io.github.shiftinglabs.shifting.remote.server.chat;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
+import com.google.common.collect.ImmutableSetMultimap;
 import com.google.common.hash.Hashing;
 import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame;
 import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame.Conversation.Status;
@@ -26,7 +27,6 @@ import io.github.shiftinglabs.shifting.remote.protocol.GitHubUser;
 import io.github.shiftinglabs.shifting.remote.server.chat.Chats.Alert;
 import io.github.shiftinglabs.shifting.remote.server.chat.Chats.Out;
 import io.github.shiftinglabs.shifting.remote.server.chat.Chats.Tell;
-import io.github.shiftinglabs.shifting.remote.server.chat.entity.ChatBlockEntity;
 import io.github.shiftinglabs.shifting.remote.server.chat.entity.ChatConversationEntity;
 import io.github.shiftinglabs.shifting.remote.server.chat.entity.ChatFriendEntity;
 import io.github.shiftinglabs.shifting.remote.server.chat.entity.ChatGroupEntity;
@@ -35,7 +35,6 @@ import io.github.shiftinglabs.shifting.remote.server.chat.entity.ChatMemberEntit
 import io.github.shiftinglabs.shifting.remote.server.chat.entity.ChatMessageEntity;
 import io.github.shiftinglabs.shifting.remote.server.chat.entity.ChatPersonEntity;
 import io.github.shiftinglabs.shifting.remote.server.chat.entity.ChatReachEntity;
-import io.github.shiftinglabs.shifting.remote.server.chat.repository.ChatBlockRepository;
 import io.github.shiftinglabs.shifting.remote.server.chat.repository.ChatConversationRepository;
 import io.github.shiftinglabs.shifting.remote.server.chat.repository.ChatFriendRepository;
 import io.github.shiftinglabs.shifting.remote.server.chat.repository.ChatGroupMemberRepository;
@@ -46,6 +45,7 @@ import io.github.shiftinglabs.shifting.remote.server.chat.repository.ChatPersonR
 import io.github.shiftinglabs.shifting.remote.server.chat.repository.ChatReachRepository;
 import io.github.shiftinglabs.shifting.remote.server.chat.repository.ChatReactionRepository;
 import io.github.shiftinglabs.shifting.remote.server.repository.AccountRepository;
+import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Component;
 
 import java.nio.charset.StandardCharsets;
@@ -61,8 +61,8 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Function;
-import java.util.function.Supplier;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
@@ -81,6 +81,10 @@ class ChatGroups
 {
     static final String GENERAL = "General";
     static final int MOST_TOPICS = 500;
+    /** A message reaches at most this many of the people it names, as a comment on GitHub does. */
+    static final int MOST_NAMED = 50;
+    /** What reaches someone unread is counted among so many of a topic's newest messages. */
+    private static final int COUNTED_BACK = 1_000;
     private static final long DAY = 24 * 3_600_000L;
     /** A username after an @, which no word, address or path runs into. */
     private static final Pattern NAMED = Pattern.compile("(?<![\\p{L}\\p{N}_./-])@([A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?)(?![A-Za-z0-9_/-])");
@@ -89,7 +93,6 @@ class ChatGroups
     private final AccountRepository accounts;
     private final ChatPersonRepository people;
     private final ChatFriendRepository friends;
-    private final ChatBlockRepository blocks;
     private final ChatGroupRepository groups;
     private final ChatGroupMemberRepository groupMembers;
     private final ChatConversationRepository conversations;
@@ -99,14 +102,13 @@ class ChatGroups
     private final ChatReachRepository reaches;
     private final ChatMessages talk;
 
-    ChatGroups(AccountRepository accounts, ChatPersonRepository people, ChatFriendRepository friends, ChatBlockRepository blocks, ChatGroupRepository groups,
-            ChatGroupMemberRepository groupMembers, ChatConversationRepository conversations, ChatMemberRepository members, ChatMessageRepository messages,
-            ChatReactionRepository reactions, ChatReachRepository reaches, ChatMessages talk)
+    ChatGroups(AccountRepository accounts, ChatPersonRepository people, ChatFriendRepository friends, ChatGroupRepository groups, ChatGroupMemberRepository groupMembers,
+            ChatConversationRepository conversations, ChatMemberRepository members, ChatMessageRepository messages, ChatReactionRepository reactions, ChatReachRepository reaches,
+            ChatMessages talk)
     {
         this.accounts = requireNonNull(accounts, "accounts is null");
         this.people = requireNonNull(people, "people is null");
         this.friends = requireNonNull(friends, "friends is null");
-        this.blocks = requireNonNull(blocks, "blocks is null");
         this.groups = requireNonNull(groups, "groups is null");
         this.groupMembers = requireNonNull(groupMembers, "groupMembers is null");
         this.conversations = requireNonNull(conversations, "conversations is null");
@@ -241,21 +243,18 @@ class ChatGroups
         return found.isPresent();
     }
 
-    /** Each group the person is in, with its topics and what changed in each since the change the device holds. ponytail: a few queries a topic. */
-    void catchUp(String accountId, Map<String, Long> seen, long now, Out out)
+    /** A group as it stands, or one of its topics with what changed there since the change the device holds. False when it's neither; one the person isn't in brings nothing. */
+    boolean catchUp(String accountId, UUID id, Optional<Long> seen, long now, Out out)
     {
-        Map<String, GitHubUser> me = talk.github(accountId).map(github -> ImmutableMap.of(accountId, github)).orElse(ImmutableMap.of());
-        for (ChatGroupMemberEntity member : groupMembers.findByAccountIdOrderByJoinedAt(accountId)) {
-            ChatGroupEntity group = groups.findById(member.getGroupId()).orElseThrow();
-            out.answers.add(view(group, accountId, now));
-            for (ChatConversationEntity topic : topics(group)) {
-                seat(topic, accountId).filter(ChatMemberEntity::isListed).ifPresent(seat -> {
-                    views(topic, ImmutableList.of(seat), me).forEach(view -> out.answers.add(view.frame()));
-                    talk.since(topic, accountId, Optional.ofNullable(seen.get(topic.getId()))).ifPresent(out.answers::add);
-                    out.answers.add(talk.pins(topic.getId(), any -> true));
-                });
-            }
-        }
+        Optional<ChatGroupEntity> group = group(id, accountId);
+        group.ifPresent(found -> out.answers.add(view(found, accountId, now)));
+        Optional<ChatConversationEntity> topic = conversations.findById(id.toString()).filter(conversation -> conversation.getGroupId().isPresent());
+        topic.ifPresent(found -> seat(found, accountId).filter(ChatMemberEntity::isListed).ifPresent(seat -> {
+            views(found, ImmutableList.of(seat)).forEach(view -> out.answers.add(view.frame()));
+            talk.since(found, accountId, seen).ifPresent(out.answers::add);
+            out.answers.add(talk.pins(found.getId(), any -> true));
+        }));
+        return group.isPresent() || topic.isPresent();
     }
 
     /** Takes a person out of every group, and back what they wrote there; its place stays, so the threads under it do too. */
@@ -264,17 +263,17 @@ class ChatGroups
         for (ChatGroupMemberEntity member : groupMembers.findByAccountIdOrderByJoinedAt(accountId)) {
             leave(groups.findById(member.getGroupId()).orElseThrow(), member, now, out);
         }
-        // ponytail: a device that's connected shows what it holds of these until its app starts again. Telling everyone in a group each one is too much.
-        for (ChatMessageEntity message : messages.findByFromIdAndDeletedFalse(accountId)) {
-            ChatConversationEntity conversation = conversations.findById(message.getConversationId()).orElseThrow();
-            if (conversation.getGroupId().isPresent() && message.getEvent().isEmpty()) {
-                talk.delete(message);
-                message.changed(conversation.nextChange());
-                message.getThread().flatMap(messages::findById).ifPresent(first -> first.changed(conversation.nextChange()));
+        reactions.deleteNaming(accountId);
+        reaches.deleteNaming(accountId);
+        // All at once, however much they wrote. ponytail: a device that's connected shows what it holds of these until its app starts again.
+        for (String id : messages.writtenIn(accountId)) {
+            ChatConversationEntity conversation = conversations.findById(id).orElseThrow();
+            if (conversation.getGroupId().isPresent()) {
+                long change = conversation.nextChange();
+                messages.threadsChanged(id, accountId, change);
+                messages.takeBack(id, accountId, change);
             }
         }
-        reactions.deleteByAccountId(accountId);
-        reaches.deleteNaming(accountId);
     }
 
     private void start(String accountId, ChatFrame.NewGroup start, long now, Out out)
@@ -295,16 +294,15 @@ class ChatGroups
     {
         Optional<ChatConversationEntity> known = conversations.findByFoundBy(ChatConversationEntity.topic(group.getId(), start.name()));
         if (known.isPresent()) {
-            ChatMemberEntity seat = seat(known.get(), accountId).orElseThrow();
-            seat.list(true);
-            bring(known.get(), seat, out);
+            seat(known.get(), accountId).orElseThrow().list(true);
+            out.brings.put(accountId, UUID.fromString(known.get().getId()));
             return;
         }
         if (conversations.existsById(start.id().toString()) || topics(group).size() >= MOST_TOPICS || !mayStart(accountId, now)) {
             return;
         }
         ChatConversationEntity topic = conversations.save(ChatConversationEntity.topic(start.id(), group.getId(), start.name(), accountId, now));
-        membersOf(group).forEach(person -> members.save(new ChatMemberEntity(topic.getId(), person.getAccountId(), true, true)));
+        members.open(group.getId(), topic.getId());
         tellViews(topic, members.findByConversationId(topic.getId()), out);
     }
 
@@ -344,7 +342,7 @@ class ChatGroups
         long places = ChatFrame.MAX_PEOPLE - groupMembers.countByGroupId(group.getId());
         for (long githubId : ImmutableSet.copyOf(githubIds)) {
             Optional<String> friend = accounts.findByGithubId(githubId).map(person -> person.getId())
-                    .filter(id -> friends.existsById(ChatFriendEntity.id(accountId, id)) && !blocks.existsById(ChatBlockEntity.id(id, accountId)))
+                    .filter(id -> friends.existsById(ChatFriendEntity.id(accountId, id)) && !talk.blocked(id, accountId))
                     .filter(id -> member(group.getId(), id).isEmpty());
             if (friend.isPresent() && places > 0) {
                 enter(group, friend.get(), false, now);
@@ -359,11 +357,7 @@ class ChatGroups
     private void enter(ChatGroupEntity group, String accountId, boolean admin, long now)
     {
         groupMembers.save(new ChatGroupMemberEntity(group.getId(), accountId, admin, now));
-        for (ChatConversationEntity topic : topics(group)) {
-            ChatMemberEntity seat = new ChatMemberEntity(topic.getId(), accountId, true, true);
-            seat.read(topic.getMessages());
-            members.save(seat);
-        }
+        members.enter(group.getId(), accountId);
     }
 
     private void remove(String accountId, ChatGroupEntity group, ChatGroupMemberEntity person, long now, Out out)
@@ -382,13 +376,12 @@ class ChatGroups
     /** Takes someone out, and their link with them. Whoever came first is the admin of a group left without one; false when nobody is left, and the group is gone. */
     private boolean leave(ChatGroupEntity group, ChatGroupMemberEntity person, long now, Out out)
     {
-        List<ChatConversationEntity> topics = topics(group);
-        topics.forEach(topic -> seat(topic, person.getAccountId()).ifPresent(members::delete));
+        members.leave(group.getId(), person.getAccountId());
         groupMembers.delete(person);
         out.tells.add(new Tell(person.getAccountId(), new ChatFrame.Gone(UUID.fromString(group.getId()))));
         List<ChatGroupMemberEntity> left = membersOf(group);
         if (left.isEmpty()) {
-            List<String> ids = topics.stream().map(ChatConversationEntity::getId).collect(toImmutableList());
+            List<String> ids = topics(group).stream().map(ChatConversationEntity::getId).collect(toImmutableList());
             groups.delete(group);
             reaches.deleteIn(ids);
             reactions.deleteIn(ids);
@@ -440,13 +433,13 @@ class ChatGroups
     private Optional<ChatGroupEntity> behind(String accountId, String code, long now)
     {
         return groups.findByLinkHash(hash(code))
-                .filter(group -> group.getLinkBy(now).filter(by -> !blocks.existsById(ChatBlockEntity.id(by, accountId))).isPresent())
+                .filter(group -> group.getLinkBy(now).filter(by -> !talk.blocked(by, accountId)).isPresent())
                 .filter(group -> groupMembers.countByGroupId(group.getId()) < ChatFrame.MAX_PEOPLE || member(group.getId(), accountId).isPresent());
     }
 
     /**
-     * A message in a topic, or in the thread under one of its messages. It reaches whoever it names or answers and everyone who wrote in
-     * its thread, but not someone who blocked its sender; it comes back to every list that hid the topic.
+     * A message in a topic, or in the thread under one of its messages. It reaches whoever it names, up to {@link #MOST_NAMED}, or answers
+     * and everyone who wrote in its thread, but not someone who blocked its sender; it comes back to every list that hid the topic.
      */
     private void send(String accountId, Send send, ChatConversationEntity topic, long now, Out out)
     {
@@ -470,34 +463,34 @@ class ChatGroups
         List<ChatMemberEntity> back = seats.stream().filter(seat -> !seat.isListed()).collect(toImmutableList());
         seats.forEach(seat -> seat.list(true));
 
-        Map<String, GitHubUser> logins = githubs(seats);
+        Map<String, GitHubUser> logins = githubs(seats.stream().map(ChatMemberEntity::getAccountId).toList());
         Set<String> named = NAMED.matcher(send.text()).results().map(match -> match.group(1).toLowerCase(Locale.ROOT)).collect(toImmutableSet());
-        Set<String> reached = new LinkedHashSet<>();
-        logins.forEach((id, github) -> {
-            if (named.contains(github.login().toLowerCase(Locale.ROOT))) {
-                reached.add(id);
-            }
-        });
+        Set<String> reached = logins.entrySet().stream()
+                .filter(person -> named.contains(person.getValue().login().toLowerCase(Locale.ROOT)))
+                .limit(MOST_NAMED)
+                .map(Map.Entry::getKey)
+                .collect(Collectors.toCollection(LinkedHashSet::new));
         answered.map(ChatMessageEntity::getFromId).ifPresent(reached::add);
         first.ifPresent(under -> {
             reached.add(under.getFromId());
-            messages.replies(ImmutableList.of(under.getId())).forEach(reply -> reached.add(reply.getFromId()));
+            messages.replies(ImmutableList.of(under.getId())).forEach(reply -> reached.add(reply.fromId()));
         });
         reached.remove(accountId);
-        reached.removeIf(id -> !logins.containsKey(id) || blocks.existsById(ChatBlockEntity.id(id, accountId)));
+        Set<String> blockers = talk.blockers(ImmutableSet.of(accountId)).get(accountId);
+        reached.removeIf(id -> !logins.containsKey(id) || blockers.contains(id));
         reached.forEach(id -> reaches.save(new ChatReachEntity(kept.getId(), id)));
 
         tellViews(topic, seats, out);
         tell(topic, seats, Stream.concat(first.stream(), Stream.of(kept)).toList(), out);
         tellPins(topic, back, out);
-        alert(accountId, kept, topic, logins.keySet(), reached, out);
+        alert(accountId, kept, topic, logins.keySet(), reached, blockers, out);
     }
 
     /**
      * The phones of whoever it reaches hear it, and of whoever hears every message of the groups they didn't mute, unless it's in a thread or
      * they blocked its sender.
      */
-    private void alert(String accountId, ChatMessageEntity message, ChatConversationEntity topic, Set<String> inGroup, Set<String> reached, Out out)
+    private void alert(String accountId, ChatMessageEntity message, ChatConversationEntity topic, Set<String> inGroup, Set<String> reached, Set<String> blockers, Out out)
     {
         ChatGroupEntity group = group(topic);
         String from = talk.github(accountId).orElseThrow().login();
@@ -507,8 +500,8 @@ class ChatGroups
         for (String id : inGroup) {
             ChatPersonEntity them = settings.getOrDefault(id, new ChatPersonEntity(id));
             Notifications wants = them.notifications();
-            if (!id.equals(accountId) && (reached.contains(id) ? wants.mentions() : wants.groups() && !muted.contains(id) && message.getThread().isEmpty() &&
-                    !blocks.existsById(ChatBlockEntity.id(id, accountId)))) {
+            if (!id.equals(accountId) && !blockers.contains(id) &&
+                    (reached.contains(id) ? wants.mentions() : wants.groups() && !muted.contains(id) && message.getThread().isEmpty())) {
                 out.alerts.add(new Alert(id, UUID.fromString(topic.getId()), UUID.fromString(message.getId()), from, Optional.of(group.getName()),
                         talk.pushed(them, accountId, message.getText())));
             }
@@ -539,8 +532,7 @@ class ChatGroups
 
     private void tell(ChatConversationEntity topic, Collection<ChatMemberEntity> seats, List<ChatMessageEntity> changed, Out out)
     {
-        ChatFrame.Messages page = talk.page(topic.getId(), changed, false);
-        seats.stream().filter(ChatMemberEntity::isListed).forEach(seat -> out.tells.add(new Tell(seat.getAccountId(), page)));
+        out.tells.addAll(talk.news(topic.getId(), changed, seats.stream().filter(ChatMemberEntity::isListed).map(ChatMemberEntity::getAccountId).toList()));
     }
 
     private void tellPins(ChatConversationEntity topic, Collection<ChatMemberEntity> seats, Out out)
@@ -552,32 +544,37 @@ class ChatGroups
         }
     }
 
-    /** Someone new to a group hears each of its topics, with its newest messages. */
+    /** The devices of someone new to a group catch up on each of its topics. */
     private void bring(String accountId, ChatGroupEntity group, Out out)
     {
-        topics(group).forEach(topic -> bring(topic, seat(topic, accountId).orElseThrow(), out));
-    }
-
-    private void bring(ChatConversationEntity topic, ChatMemberEntity seat, Out out)
-    {
-        tellViews(topic, ImmutableList.of(seat), out);
-        talk.since(topic, seat.getAccountId(), Optional.empty()).ifPresent(page -> out.tells.add(new Tell(seat.getAccountId(), page)));
-        tellPins(topic, ImmutableList.of(seat), out);
+        topics(group).forEach(topic -> out.brings.put(accountId, UUID.fromString(topic.getId())));
     }
 
     private void tellGroup(ChatGroupEntity group, long now, Out out)
     {
-        membersOf(group).forEach(person -> out.tells.add(new Tell(person.getAccountId(), view(group, person.getAccountId(), now))));
+        List<ChatGroupMemberEntity> in = membersOf(group);
+        List<ChatFrame.Group.Member> shown = shown(in);
+        in.forEach(person -> out.tells.add(new Tell(person.getAccountId(), view(group, person, shown, now))));
     }
 
     private ChatFrame.Group view(ChatGroupEntity group, String accountId, long now)
     {
-        List<ChatGroupMemberEntity> in = membersOf(group);
-        ChatGroupMemberEntity me = in.stream().filter(person -> person.getAccountId().equals(accountId)).findFirst().orElseThrow();
-        return new ChatFrame.Group(UUID.fromString(group.getId()), group.getName(), UUID.fromString(group.getGeneralId()),
-                in.stream()
-                        .flatMap(person -> talk.github(person.getAccountId()).stream().map(github -> new ChatFrame.Group.Member(github, person.isAdmin())))
-                        .collect(toImmutableList()),
+        return view(group, member(group.getId(), accountId).orElseThrow(), shown(membersOf(group)), now);
+    }
+
+    private List<ChatFrame.Group.Member> shown(List<ChatGroupMemberEntity> in)
+    {
+        Map<String, GitHubUser> github = githubs(in.stream().map(ChatGroupMemberEntity::getAccountId).toList());
+        return in.stream()
+                .filter(person -> github.containsKey(person.getAccountId()))
+                .map(person -> new ChatFrame.Group.Member(github.get(person.getAccountId()), person.isAdmin()))
+                .collect(toImmutableList());
+    }
+
+    /** A group as one person in it hears it. */
+    private ChatFrame.Group view(ChatGroupEntity group, ChatGroupMemberEntity me, List<ChatFrame.Group.Member> shown, long now)
+    {
+        return new ChatFrame.Group(UUID.fromString(group.getId()), group.getName(), UUID.fromString(group.getGeneralId()), shown,
                 me.isMuted(),
                 me.isPinned(),
                 group.getLinkBy(now).filter(by -> me.isAdmin()).flatMap(talk::github).map(from -> new ChatFrame.Group.Link(from, group.getLinkExpiresAt(), group.getLinkUses())));
@@ -588,40 +585,43 @@ class ChatGroups
         out.tells.addAll(views(topic, seats.stream().filter(ChatMemberEntity::isListed).collect(toImmutableList())));
     }
 
-    /** A topic as it stands for each of these people. */
+    /**
+     * A topic as it stands for each of these people. What each hasn't read, but for what someone they blocked wrote, is counted among the
+     * newest messages alone, so a busy topic many are behind in stays quick.
+     */
     private List<Tell> views(ChatConversationEntity topic, List<ChatMemberEntity> seats)
-    {
-        return views(topic, seats, githubs(seats));
-    }
-
-    private List<Tell> views(ChatConversationEntity topic, List<ChatMemberEntity> seats, Map<String, GitHubUser> github)
     {
         String id = topic.getId();
         String groupId = topic.getGroupId().orElseThrow();
-        Set<String> behind = seats.stream().filter(seat -> seat.getRead() < topic.getMessages()).map(ChatMemberEntity::getAccountId).collect(toImmutableSet());
-        Map<String, Integer> unread = counts(behind, () -> messages.unread(id, behind));
-        Map<String, Integer> reachedInThreads = counts(behind, () -> messages.reached(id, behind, true));
-        Map<String, Integer> reached = counts(behind, () -> messages.reached(id, behind, false));
+        Map<String, GitHubUser> github = githubs(seats.stream().map(ChatMemberEntity::getAccountId).toList());
+        if (seats.size() > 1) {
+            // Read at once, so each is at hand below.
+            membersOf(group(topic));
+        }
+        boolean behind = seats.stream().anyMatch(seat -> seat.getRead() < topic.getMessages());
+        List<ChatMessageRepository.Newest> newest = behind ? messages.newest(id, Limit.of(Chats.MOST_COUNTED)) : ImmutableList.of();
+        ImmutableSetMultimap<String, String> blockers = talk.blockers(newest.stream().map(ChatMessageRepository.Newest::fromId).collect(toImmutableSet()));
+        Map<String, ChatMessageRepository.Reached> reached = !behind ? ImmutableMap.of()
+                : messages.reached(id, topic.getMessages() - COUNTED_BACK).stream().collect(toImmutableMap(ChatMessageRepository.Reached::accountId, identity()));
         Optional<ChatFrame.Conversation.Topic> about = Optional.of(new ChatFrame.Conversation.Topic(UUID.fromString(groupId), topic.getName(), topic.getMessages()));
         return seats.stream().filter(seat -> github.containsKey(seat.getAccountId())).map(seat -> {
             String accountId = seat.getAccountId();
             ChatGroupMemberEntity member = member(groupId, accountId).orElseThrow();
+            int unread = (int) newest.stream()
+                    .filter(message -> message.number() > seat.getRead() && !message.fromId().equals(accountId) && !blockers.containsEntry(message.fromId(), accountId))
+                    .count();
+            Optional<ChatMessageRepository.Reached> mine = Optional.ofNullable(reached.get(accountId));
             return new Tell(accountId, new ChatFrame.Conversation(UUID.fromString(id), seat.isListed() ? Status.OPEN : Status.HIDDEN,
                     ImmutableList.of(new ChatFrame.Conversation.Member(github.get(accountId), Optional.of(seat.getRead()))), about,
-                    unread.getOrDefault(accountId, 0) + reachedInThreads.getOrDefault(accountId, 0), reached.getOrDefault(accountId, 0),
+                    unread + mine.map(each -> (int) each.inThreads()).orElse(0), mine.map(each -> (int) each.messages()).orElse(0),
                     member.isMuted(), member.isPinned()));
         }).collect(toImmutableList());
     }
 
-    private static Map<String, Integer> counts(Set<String> behind, Supplier<List<ChatMessageRepository.Unread>> counted)
+    /** The people of these accounts. */
+    private Map<String, GitHubUser> githubs(Collection<String> accountIds)
     {
-        return behind.isEmpty() ? ImmutableMap.of() : counted.get().stream().collect(toImmutableMap(ChatMessageRepository.Unread::getAccountId, each -> (int) each.getMessages()));
-    }
-
-    /** The people of these seats, by account. */
-    private Map<String, GitHubUser> githubs(Collection<ChatMemberEntity> seats)
-    {
-        return accounts.findAllById(seats.stream().map(ChatMemberEntity::getAccountId).toList()).stream()
+        return accounts.findAllById(accountIds).stream()
                 .filter(account -> account.getGitHub().isPresent())
                 .collect(toImmutableMap(account -> account.getId(), account -> account.getGitHub().orElseThrow()));
     }

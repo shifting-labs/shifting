@@ -32,6 +32,8 @@ public interface ChatRequestRepository
 
     long countByFromIdAndAskedAtGreaterThan(String fromId, long after);
 
+    long countByFromIdAndToIdAndAskedAtGreaterThan(String fromId, String toId, long after);
+
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("DELETE FROM ChatRequestEntity r WHERE r.fromId = :accountId OR r.toId = :accountId")
     int deleteNaming(String accountId);

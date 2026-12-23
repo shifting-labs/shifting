@@ -43,8 +43,13 @@ public class ChatReachEntity
 
     public ChatReachEntity(String messageId, String accountId)
     {
-        this.id = messageId + ":" + accountId;
+        this.id = id(messageId, accountId);
         this.messageId = requireNonNull(messageId, "messageId is null");
         this.accountId = requireNonNull(accountId, "accountId is null");
+    }
+
+    public static String id(String messageId, String accountId)
+    {
+        return messageId + ":" + accountId;
     }
 }

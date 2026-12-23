@@ -17,7 +17,9 @@ import com.fasterxml.jackson.core.json.JsonWriteFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.ObjectWriter;
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
+import com.google.common.collect.ListMultimap;
 import com.google.common.collect.Maps;
 import com.google.common.collect.Sets;
 import com.google.common.util.concurrent.MoreExecutors;
@@ -91,6 +93,8 @@ import java.time.Duration;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -107,11 +111,14 @@ import java.util.function.Supplier;
 
 import static com.google.common.base.Suppliers.memoize;
 import static com.google.common.collect.ImmutableList.toImmutableList;
+import static com.google.common.collect.ImmutableListMultimap.toImmutableListMultimap;
+import static com.google.common.collect.ImmutableMap.toImmutableMap;
 import static com.google.common.collect.ImmutableSet.toImmutableSet;
 import static io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.PROTOCOL;
 import static io.github.shiftinglabs.shifting.support.DeviceSignatures.pairingKey;
 import static java.util.Objects.requireNonNull;
 import static java.util.concurrent.CompletableFuture.completedFuture;
+import static java.util.function.Function.identity;
 
 /**
  * Each device's one connection. A new connection gets a challenge and has a few seconds to answer with one signed hello, or,
@@ -266,6 +273,8 @@ public class ServerSocket
         private final Set<UUID> unpaired = Sets.newConcurrentHashSet();
         /** Its hello listed chat, so it hears its person's chat. */
         private volatile boolean chat;
+        /** What it last asked to catch up on in chat, which takes the place of what it asked before. */
+        private volatile CatchingUp catchingUp;
         /** Its account, for an admin's device the people, and its person's chat, as it last heard them, so it hears only changes. */
         private final Map<Class<?>, String> heard = new HashMap<>();
 
@@ -279,6 +288,9 @@ public class ServerSocket
             this.pingedAt = now;
         }
     }
+
+    /** The chats a device still has to hear as they stand, and the change it holds of each; {@code asked} when it waits to hear that those were all. */
+    private record CatchingUp(Iterator<UUID> left, Map<UUID, Long> seen, boolean asked) {}
 
     /** Whether a connection from this address may open. Asked before it does: an open one costs memory until its other side has answered the close. */
     boolean mayOpen(Optional<String> address)
@@ -663,6 +675,10 @@ public class ServerSocket
                 return;
             }
             connection.device = current.get();
+            // Each of the rest changes what's kept about the person, but for these, of which two have limits of their own.
+            if (!(frame instanceof Chat || frame instanceof ActivityUpdate || frame instanceof Exchange) && !limits.mayChange(connection.device)) {
+                throw new Refused(CloseReason.CloseCodes.TRY_AGAIN_LATER);
+            }
         }
         Admitted sender = connection.device;
         switch (frame) {
@@ -671,7 +687,8 @@ public class ServerSocket
             case Decide decide -> decide(sender, decide);
             case Manage manage when sender.admin() -> manage(connection, sender, manage);
             case InviteCodes codes when sender.admin() -> inviteCodes(sender, codes);
-            case Chat chat when connection.chat && !(chat.frame() instanceof ChatFrame.FromServer) -> chat(connection, sender, chat.frame());
+            case Chat chat when connection.chat && !(chat.frame() instanceof ChatFrame.FromServer) ->
+                    chat(connection, sender, chat.frame(), verdict == Limits.Verdict.FINE && limits.mayChat(sender.accountId(), chat.frame(), text.length()));
             case Exchange exchange -> exchange(sender, exchange);
             case Leave ignored when sender.role() == Role.MAC -> leave(connection, sender);
             // Another device let it in just before it could start over.
@@ -763,31 +780,90 @@ public class ServerSocket
 
     /**
      * The device hears its answers, every chat device of each person concerned hears what changed for them, and each new message
-     * goes to its recipient's phones that have chat on and aren't connected, as a push.
+     * goes to its recipient's phones that have chat on and aren't connected, as a push. Past its person's limits a frame is dropped,
+     * and its device shows a message as not sent; only what it catches up on it would wait for, so it comes back for that.
      */
-    private void chat(Connection connection, Admitted sender, ChatFrame frame)
+    private void chat(Connection connection, Admitted sender, ChatFrame frame, boolean within)
     {
+        String accountId = sender.accountId();
+        if (frame instanceof ChatFrame.CatchUp asked) {
+            if (!within) {
+                throw new Refused(CloseReason.CloseCodes.TRY_AGAIN_LATER);
+            }
+            Map<UUID, Long> seen = asked.seen().stream().collect(toImmutableMap(ChatFrame.CatchUp.Seen::conversation, ChatFrame.CatchUp.Seen::change, Math::max));
+            chats.toCatchUp(accountId).ifPresent(ids -> {
+                CatchingUp all = new CatchingUp(ids.iterator(), seen, true);
+                connection.catchingUp = all;
+                connection.outgoing.execute(() -> catchUp(connection, all));
+            });
+            return;
+        }
+        if (!within) {
+            return;
+        }
         Chats.Handled handled;
         synchronized (chatLock) {
-            handled = chats.handle(sender.accountId(), frame);
+            handled = chats.handle(accountId, frame);
         }
         if (frame instanceof ChatFrame.Send) {
-            counts.message(sender.accountId());
+            counts.message(accountId);
         }
-        handled.answers().forEach(answer -> send(connection, new Chat(answer)));
-        tell(handled);
-        handled.alerts().forEach(alert -> chatPush(sender, alert));
+        long told = 0;
+        for (ChatFrame answer : handled.answers()) {
+            String text = text(new Chat(answer));
+            send(connection, text);
+            told += text.length();
+        }
+        limits.toldInChat(accountId, told + tell(handled));
+        handled.alerts().stream().filter(alert -> limits.mayRing(accountId, alert.accountId())).forEach(alert -> chatPush(sender, alert));
     }
 
-    /** Every connected chat device of the people concerned hears it. */
-    private void tell(Chats.Handled handled)
+    /** Every connected chat device of the people concerned hears it; returns how many characters that sends. */
+    private long tell(Chats.Handled handled)
     {
-        for (Chats.Tell tell : handled.tells()) {
-            admitted.values().stream()
-                    .filter(to -> to.chat && to.device.accountId().equals(tell.accountId()))
-                    .forEach(to -> send(to, new Chat(tell.frame())));
-        }
         changed.addAll(handled.changed());
+        if (handled.tells().isEmpty() && handled.brings().isEmpty()) {
+            return 0;
+        }
+        ListMultimap<String, Connection> chatting = admitted.values().stream()
+                .filter(connection -> connection.chat)
+                .collect(toImmutableListMultimap(connection -> connection.device.accountId(), identity()));
+        // A whole group hears the same, written once.
+        Map<ChatFrame, String> texts = new IdentityHashMap<>();
+        long told = 0;
+        for (Chats.Tell tell : handled.tells()) {
+            for (Connection to : chatting.get(tell.accountId())) {
+                String text = texts.computeIfAbsent(tell.frame(), frame -> text(new Chat(frame)));
+                send(to, text);
+                told += text.length();
+            }
+        }
+        handled.brings().asMap().forEach((accountId, ids) ->
+                chatting.get(accountId).forEach(to -> to.outgoing.execute(() -> catchUp(to, new CatchingUp(ids.iterator(), ImmutableMap.of(), false)))));
+        return told;
+    }
+
+    /**
+     * Sends a device the next chat as it stands, on its own queue, so each is read only once the one before has gone out: however many
+     * its person is in and however long what others wrote there, no more is in memory, and everyone else's turn comes in between.
+     */
+    private void catchUp(Connection connection, CatchingUp chats)
+    {
+        if (connection.closing || chats.asked() && connection.catchingUp != chats) {
+            return;
+        }
+        if (!chats.left().hasNext()) {
+            if (chats.asked()) {
+                send(connection, new Chat(new ChatFrame.CaughtUp()));
+            }
+            return;
+        }
+        orClose(connection, () -> {
+            UUID id = chats.left().next();
+            this.chats.catchUp(connection.device.accountId(), id, Optional.ofNullable(chats.seen().get(id)))
+                    .forEach(frame -> write(connection, text(new Chat(frame))));
+            connection.outgoing.execute(() -> catchUp(connection, chats));
+        });
     }
 
     /** Everything kept about someone goes, and the others' chats hear it. False when there was nobody to take. */

@@ -15,6 +15,7 @@ package io.github.shiftinglabs.shifting.remote.server.chat.repository;
 
 import io.github.shiftinglabs.shifting.remote.server.chat.entity.ChatGroupMemberEntity;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
 
 import java.util.List;
 
@@ -29,4 +30,8 @@ public interface ChatGroupMemberRepository
     long countByGroupId(String groupId);
 
     int countByAccountId(String accountId);
+
+    /** Whether two people are in a group together. */
+    @Query("SELECT COUNT(a) > 0 FROM ChatGroupMemberEntity a JOIN ChatGroupMemberEntity b ON b.groupId = a.groupId WHERE a.accountId = :one AND b.accountId = :other")
+    boolean together(String one, String other);
 }

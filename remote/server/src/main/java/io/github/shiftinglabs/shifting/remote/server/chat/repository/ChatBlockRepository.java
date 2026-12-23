@@ -18,6 +18,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
+import java.util.Collection;
 import java.util.List;
 
 public interface ChatBlockRepository
@@ -25,7 +26,9 @@ public interface ChatBlockRepository
 {
     List<ChatBlockEntity> findByBlockerIdOrderByBlockedAt(String blockerId);
 
+    List<ChatBlockEntity> findByGithubIdIn(Collection<Long> githubIds);
+
     @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query("DELETE FROM ChatBlockEntity b WHERE b.blockerId = :accountId OR b.blockedId = :accountId")
-    int deleteNaming(String accountId);
+    @Query("DELETE FROM ChatBlockEntity b WHERE b.blockerId = :accountId")
+    int deleteBy(String accountId);
 }

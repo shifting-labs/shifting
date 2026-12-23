@@ -28,9 +28,15 @@ public interface ChatReachRepository
 
     void deleteByMessageId(String messageId);
 
+    /** Those of someone, and those of what they wrote. */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query("DELETE FROM ChatReachEntity r WHERE r.accountId = :accountId")
+    @Query("DELETE FROM ChatReachEntity r WHERE r.accountId = :accountId OR r.messageId IN (SELECT m.id FROM ChatMessageEntity m WHERE m.fromId = :accountId)")
     int deleteNaming(String accountId);
+
+    /** Those of someone by what another wrote. */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("DELETE FROM ChatReachEntity r WHERE r.accountId = :accountId AND EXISTS (SELECT 1 FROM ChatMessageEntity m WHERE m.id = r.messageId AND m.fromId = :fromId)")
+    int deleteBetween(String accountId, String fromId);
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("DELETE FROM ChatReachEntity r WHERE r.messageId IN (SELECT m.id FROM ChatMessageEntity m WHERE m.conversationId IN :conversationIds)")

@@ -99,6 +99,11 @@ class TestExamples
         assertThatThrownBy(() -> MAPPER.readValue(ask.replace("Hi Jane", "x".repeat(ChatFrame.MAX_NOTE)), ServerFrame.class)).isInstanceOf(IOException.class);
         // A note keeps its line breaks and no other control character, written as JSON escapes.
         assertThatThrownBy(() -> MAPPER.readValue(ask.replace("Hi Jane", "Hi\\u0007Jane"), ServerFrame.class)).isInstanceOf(IOException.class);
+        // Whatever kind of space it's of: to a Mac's app each of these is blank.
+        for (String blank : List.of(" ", "\\u00a0", "\\u202f", "\\ufeff", "\\u200b")) {
+            String note = ask.replaceFirst("(\"note\"\\s*:\\s*\")[^\"]*", "$1" + blank.replace("\\", "\\\\"));
+            assertThatThrownBy(() -> MAPPER.readValue(note, ServerFrame.class)).isInstanceOf(IOException.class).hasMessageContaining("Invalid text");
+        }
         assertThat(MAPPER.readValue(ask.replace("Hi Jane,", "Hi Jane,\\n"), ServerFrame.class)).isInstanceOf(Chat.class);
         assertThatThrownBy(() -> MAPPER.readValue(ask.replace("1002", "0"), ServerFrame.class)).isInstanceOf(IOException.class);
         // Friends never ask to be friends, and repositories go by lowercase owner/name.

@@ -17,6 +17,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
+import com.google.common.base.CharMatcher;
 import com.google.common.collect.ImmutableList;
 
 import java.util.List;
@@ -86,6 +87,8 @@ public sealed interface ChatFrame
 {
     /** What a device's hello and the server's welcome list when they speak chat. */
     String FEATURE = "chat";
+    /** What nobody sees: every kind of space, and marks that take no room. */
+    CharMatcher BLANK = CharMatcher.whitespace().or(CharMatcher.anyOf("\u200b\u2060\ufeff"));
     int MAX_NOTE = 280;
     int MAX_TEXT = 8000;
     int MAX_REPOSITORIES = 1000;
@@ -1056,7 +1059,7 @@ public sealed interface ChatFrame
     /** One line, without space at its ends. */
     private static void checkName(String name)
     {
-        checkArgument(name != null && !name.isBlank() && name.length() <= MAX_NAME && name.equals(name.strip()) && name.codePoints().noneMatch(Character::isISOControl),
+        checkArgument(name != null && !name.isEmpty() && name.length() <= MAX_NAME && name.equals(BLANK.trimFrom(name)) && name.codePoints().noneMatch(Character::isISOControl),
                 "Invalid name");
     }
 
@@ -1079,7 +1082,7 @@ public sealed interface ChatFrame
     /** Words a person wrote: not blank, and no control characters but line breaks and tabs. */
     private static void checkText(String text, int most)
     {
-        checkArgument(text != null && !text.isBlank() && text.length() <= most &&
+        checkArgument(text != null && !BLANK.matchesAllOf(text) && text.length() <= most &&
                 text.codePoints().allMatch(point -> !Character.isISOControl(point) || point == '\n' || point == '\t'), "Invalid text");
     }
 }

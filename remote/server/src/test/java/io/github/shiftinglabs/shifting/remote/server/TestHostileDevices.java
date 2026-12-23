@@ -14,13 +14,19 @@
 package io.github.shiftinglabs.shifting.remote.server;
 
 import com.google.common.collect.ImmutableList;
+import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame;
+import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame.Privacy;
+import io.github.shiftinglabs.shifting.remote.protocol.GitHubUser;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Account;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Chat;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Decide;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.DeleteAccount;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Manage;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.PushToken;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Revoke;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Taken;
 import io.github.shiftinglabs.shifting.remote.server.TestServerSocket.TestClock;
+import io.github.shiftinglabs.shifting.remote.server.chat.Chats;
 import io.github.shiftinglabs.shifting.remote.server.entity.AccountEntity;
 import io.github.shiftinglabs.shifting.remote.server.entity.JoinRequestEntity;
 import io.github.shiftinglabs.shifting.remote.server.entity.MacEntity;
@@ -28,6 +34,9 @@ import io.github.shiftinglabs.shifting.remote.server.repository.AccountRepositor
 import io.github.shiftinglabs.shifting.remote.server.repository.JoinRequestRepository;
 import io.github.shiftinglabs.shifting.remote.server.repository.MacRepository;
 import io.github.shiftinglabs.shifting.remote.server.repository.SealingKeyRepository;
+import jakarta.persistence.EntityManagerFactory;
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -43,6 +52,7 @@ import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.UncheckedIOException;
+import java.lang.management.ManagementFactory;
 import java.net.Socket;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -54,6 +64,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
+import java.util.stream.IntStream;
 
 import static java.nio.charset.StandardCharsets.ISO_8859_1;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -86,6 +97,12 @@ class TestHostileDevices
     private JoinRequestRepository requests;
     @Autowired
     private SealingKeyRepository sealingKeys;
+    @Autowired
+    private Chats chats;
+    @Autowired
+    private Limits limits;
+    @Autowired
+    private EntityManagerFactory entities;
     @Autowired
     private JdbcTemplate jdbc;
     @Autowired
@@ -243,6 +260,345 @@ class TestHostileDevices
             assertThat(answer.readLine()).contains("101");
             assertThat(answer.lines().takeWhile(line -> !line.isEmpty())).noneMatch(line -> line.toLowerCase(Locale.ROOT).startsWith("sec-websocket-extensions"));
         }
+    }
+
+    @Test
+    void aSearchHoldsNobodyUpAndFindsTheRest()
+    {
+        String jane = person("jane-example", 1002);
+        String sam = person("sam-example", 1003);
+        String kim = person("kim-example", 1004);
+        befriend(jane, sam);
+        befriend(jane, kim);
+        UUID filled = talk(jane, sam);
+        chats.handle(kim, send(1002, "The harbor retries twice"));
+        chats.handle(sam, send(filled, "The harbor is quiet"));
+        // The longest messages, each of which nearly has the words everywhere.
+        fill(filled, sam, 1_500, "中".repeat(ChatFrame.MAX_TEXT));
+
+        assertThat(cost(() -> assertThat(search(jane, "中".repeat(ChatFrame.MAX_SEARCH - 1) + "x").hits()).isEmpty())).isLessThan(Duration.ofMillis(500));
+        // It doesn't go back through all of that, and finds what others wrote all the same.
+        assertThat(search(jane, "HARBOR").hits()).extracting(hit -> hit.message().text()).containsExactly("The harbor retries twice");
+        assertThat(search(jane, "中").more()).isTrue();
+    }
+
+    @Test
+    void aGroupsChatAsksTheDatabaseLittleHoweverManyAreInIt()
+    {
+        String jane = person("jane-example", 1002);
+        List<String> others = IntStream.range(0, 150).mapToObj(index -> person("person-" + index, 2000 + index)).toList();
+        others.forEach(other -> befriend(other, jane));
+        UUID group = UUID.randomUUID();
+        chats.handle(jane, new ChatFrame.NewGroup(group, "example/harbor", IntStream.range(0, 150).mapToObj(index -> 2000L + index).toList()));
+        UUID topic = UUID.randomUUID();
+        assertThat(statements(() -> chats.handle(jane, new ChatFrame.NewTopic(topic, group, "Release 1.8")))).isLessThan(40);
+        // Nobody else has read any of it.
+        fill(topic, jane, 3_000, "Nightly run");
+
+        ChatFrame.Send words = send(topic, "@person-3 can you look?");
+        Chats.Handled handled = chats.handle(jane, words);
+        assertThat(handled.tells()).filteredOn(tell -> tell.frame() instanceof ChatFrame.Conversation).hasSize(151);
+        assertThat(told(handled, others.get(3), ChatFrame.Conversation.class)).singleElement()
+                .satisfies(stands -> assertThat(ImmutableList.of(stands.unread() > 99, stands.mentions() == 1)).containsOnly(true));
+        assertThat(statements(() -> chats.handle(jane, send(topic, "@person-4 or you?")))).isLessThan(40);
+        assertThat(statements(() -> chats.handle(others.getFirst(), new ChatFrame.React(words.id(), "👍", true)))).isLessThan(40);
+        assertThat(statements(() -> chats.handle(jane, new ChatFrame.Rename(group, "example/quay")))).isLessThan(40);
+        assertThat(statements(() -> chats.handle(others.getFirst(), new ChatFrame.RemovePerson(group, 2000)))).isLessThan(40);
+    }
+
+    @Test
+    void chatsFullOfTheLongestWordsKeepNobodyOut()
+            throws Exception
+    {
+        TestDevice jane = chatter(JANE, "jane-example", 1002);
+        TestDevice sam = chatter(SAM, "sam-example", 1003);
+        String janes = account(1002);
+        befriend(janes, account(1003));
+        UUID group = UUID.randomUUID();
+        chats.handle(janes, new ChatFrame.NewGroup(group, "example/harbor", ImmutableList.of()));
+        // More than may wait in memory for one device, several times over.
+        for (int index = 0; index < 5; index++) {
+            UUID topic = UUID.randomUUID();
+            chats.handle(janes, new ChatFrame.NewTopic(topic, group, "Topic " + index));
+            fill(topic, janes, ChatFrame.MAX_PAGE, "中".repeat(ChatFrame.MAX_TEXT));
+            jdbc.update("UPDATE chat_message SET pinned_by = from_id, pinned_at = number WHERE conversation_id = ?", topic.toString());
+        }
+
+        // Someone put in that group hears all of it, as does a device that's back, and neither is cut off.
+        jane.send(new Chat(new ChatFrame.AddPeople(group, ImmutableList.of(1003L))));
+        for (int index = 0; index < 5; index++) {
+            assertThat(sam.talk(ChatFrame.Messages.class, page -> page.messages().size() == ChatFrame.MAX_PAGE)).isNotNull();
+        }
+        await(() -> pins(sam).size() == 5);
+        assertThat(pins(sam)).allSatisfy(pins -> assertThat(pins.pins()).hasSize(ChatFrame.MAX_PINS).allSatisfy(pin -> assertThat(pin.message().text()).hasSizeLessThan(600)));
+        TestDevice back = sam.twin().speaksChat().connect(port);
+        back.greet(TestServerSocket.HOST);
+        back.send(new Chat(new ChatFrame.CatchUp(ImmutableList.of())));
+        for (int index = 0; index < 5; index++) {
+            assertThat(back.talk(ChatFrame.Messages.class, page -> page.messages().size() == ChatFrame.MAX_PAGE)).isNotNull();
+        }
+        assertThat(back.talk(ChatFrame.CaughtUp.class, any -> true)).isNotNull();
+        assertThat(back.closing()).isNotDone();
+    }
+
+    @Test
+    void whatOnePersonWritesAMinuteAndHasSentIsLimited()
+            throws Exception
+    {
+        TestDevice jane = chatter(JANE, "jane-example", 1002);
+        TestDevice sam = chatter(SAM, "sam-example", 1003);
+        UUID conversation = talk(account(1002), account(1003));
+        for (int index = 0; index <= Limits.CHAT_WRITES_A_MINUTE; index++) {
+            jane.send(new Chat(send(conversation, "Message " + index)));
+        }
+        sam.talk(ChatFrame.Messages.class, page -> page.messages().getLast().text().equals("Message " + (Limits.CHAT_WRITES_A_MINUTE - 1)));
+        // The next one goes unheard, while Sam still writes; a minute later Jane does again.
+        jane.send(new Chat(send(conversation, "Too much")));
+        sam.send(new Chat(send(conversation, "Slow down")));
+        assertThat(jane.talk(ChatFrame.Messages.class, page -> page.messages().getLast().text().equals("Slow down"))).isNotNull();
+        clock.advance(Duration.ofMinutes(1));
+        jane.send(new Chat(send(conversation, "Better")));
+        assertThat(sam.talk(ChatFrame.Messages.class, page -> !page.messages().getLast().from().login().equals("sam-example")).messages().getLast().text()).isEqualTo("Better");
+
+        // What goes out because of someone counts too, however little they send for it.
+        String janes = account(1002);
+        ChatFrame lookup = new ChatFrame.Older(conversation, Optional.empty(), 100);
+        assertThat(limits.mayChat(janes, lookup, 100)).isTrue();
+        limits.toldInChat(janes, Limits.CHAT_TOLD_A_MINUTE);
+        assertThat(limits.mayChat(janes, lookup, 100)).isFalse();
+        assertThat(limits.mayChat(janes, new ChatFrame.Read(conversation, 1), 100)).isTrue();
+        clock.advance(Duration.ofMinutes(1));
+        assertThat(limits.mayChat(janes, lookup, 100)).isTrue();
+        // Nor does anyone's phone ring for everything one person writes, and it does for the others.
+        assertThat(limits.mayRing(janes, account(1003))).isFalse();
+        assertThat(limits.mayRing(account(1003), janes)).isTrue();
+
+        // A device that changes what's kept again and again is in a loop.
+        for (int index = 0; index <= Limits.CHANGES_A_MINUTE; index++) {
+            jane.send(new Revoke(UUID.randomUUID()));
+        }
+        assertThat(jane.closeCode()).isEqualTo(1013);
+    }
+
+    @Test
+    void aBlockHoldsWhateverTheyTry()
+    {
+        String jane = person("jane-example", 1002);
+        String sam = person("sam-example", 1003);
+        befriend(jane, sam);
+        UUID conversation = talk(jane, sam);
+        ChatFrame.Send first = send(conversation, "See you there");
+        chats.handle(sam, first);
+        chats.handle(jane, new ChatFrame.Block(1003));
+
+        // Words put into an old message, or into a reaction, reach her no more than new ones; taking his own back he still may.
+        assertThat(chats.handle(sam, new ChatFrame.Edit(first.id(), "Why did you do that?")).tells()).isEmpty();
+        assertThat(chats.handle(sam, new ChatFrame.React(first.id(), "answer-me", true)).tells()).isEmpty();
+        assertThat(told(chats.handle(sam, new ChatFrame.Delete(first.id())), jane, ChatFrame.Messages.class)).isNotEmpty();
+        for (int index = 0; index < Chats.MOST_WITHHELD + 5; index++) {
+            assertThat(told(chats.handle(sam, send(conversation, "Message " + index)), jane, ChatFrame.class)).isEmpty();
+        }
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM chat_message WHERE withheld = 1", Integer.class)).isEqualTo(Chats.MOST_WITHHELD);
+
+        // Nor with a new account.
+        devices.removePerson("sam-example@example.com");
+        assertThat(chats.state(jane).orElseThrow().blocked()).isEmpty();
+        String again = person("sam-example", 1003);
+        assertThat(chats.state(jane).orElseThrow().blocked()).extracting(who -> who.github().login()).containsExactly("sam-example");
+        assertThat(told(chats.handle(again, send(1002, "It's me")), jane, ChatFrame.class)).isEmpty();
+        chats.handle(again, new ChatFrame.Ask(1002, Optional.empty()));
+        assertThat(chats.state(jane).orElseThrow().incoming()).isEmpty();
+        chats.handle(jane, new ChatFrame.Unblock(1003));
+        assertThat(chats.state(jane).orElseThrow().blocked()).isEmpty();
+    }
+
+    @Test
+    void aRequestStaysOneMessageAndOneAsk()
+    {
+        String jane = person("jane-example", 1002);
+        String sam = person("sam-example", 1003);
+        chats.handle(jane, new ChatFrame.Settings(new Privacy(Privacy.Who.ANYONE, Privacy.Who.ANYONE, true, true, true), ChatFrame.Notifications.DEFAULT));
+        ChatFrame.Send first = send(1002, "Hi Jane");
+        assertThat(told(chats.handle(sam, first), jane, ChatFrame.Messages.class)).hasSize(1);
+        assertThat(chats.handle(sam, new ChatFrame.Edit(first.id(), "Answer me")).tells()).isEmpty();
+        for (int index = 0; index < Chats.ASKS_PER_PERSON; index++) {
+            chats.handle(sam, new ChatFrame.Ask(1002, Optional.of("Note " + index)));
+            chats.handle(sam, new ChatFrame.Cancel(chats.state(sam).orElseThrow().outgoing().getFirst().id()));
+        }
+        chats.handle(sam, new ChatFrame.Ask(1002, Optional.of("One more")));
+        assertThat(chats.state(jane).orElseThrow().incoming()).isEmpty();
+    }
+
+    @Test
+    void whatSomeoneTurnedOffStaysTheirs()
+    {
+        String jane = person("jane-example", 1002);
+        String sam = person("sam-example", 1003);
+        String kim = person("kim-example", 1004);
+        chats.handle(sam, new ChatFrame.Settings(new Privacy(Privacy.Who.ANYONE, Privacy.Who.ANYONE, false, false, true), ChatFrame.Notifications.DEFAULT));
+
+        // Nobody learns that he's here by trying his GitHub user.
+        chats.handle(jane, new ChatFrame.Block(1003));
+        chats.handle(jane, new ChatFrame.Ask(1003, Optional.empty()));
+        assertThat(chats.handle(jane, send(1003, "Are you here?")).tells()).isEmpty();
+        assertThat(chats.state(jane).orElseThrow()).satisfies(state -> assertThat(ImmutableList.of(state.blocked().isEmpty(), state.outgoing().isEmpty())).containsOnly(true));
+
+        // In a group they know each other, and he may be asked.
+        UUID group = UUID.randomUUID();
+        befriend(kim, jane);
+        chats.handle(kim, new ChatFrame.NewGroup(group, "example/harbor", ImmutableList.of(1002L)));
+        String code = chats.handle(kim, new ChatFrame.Link(group, 1, Optional.empty())).answers().stream()
+                .map(ChatFrame.Linked.class::cast).findFirst().orElseThrow().code();
+        chats.handle(sam, new ChatFrame.Join(code));
+        chats.handle(jane, new ChatFrame.Ask(1003, Optional.empty()));
+        chats.handle(sam, new ChatFrame.Ask(1002, Optional.empty()));
+        assertThat(chats.state(jane).orElseThrow().friends()).extracting(who -> who.github().login()).contains("sam-example");
+
+        // With receipts off, the other hears nothing when he reads.
+        UUID conversation = talk(jane, sam);
+        assertThat(chats.handle(sam, new ChatFrame.Read(conversation, 99)).tells()).extracting(Chats.Tell::accountId).containsOnly(sam);
+        assertThat(chats.handle(jane, new ChatFrame.Read(conversation, 99)).tells()).extracting(Chats.Tell::accountId).contains(sam);
+
+        // Kim can't tell from what her words reach that he blocked her.
+        chats.handle(sam, new ChatFrame.Block(1004));
+        UUID general = UUID.fromString(jdbc.queryForObject("SELECT general_id FROM chat_group", String.class));
+        Chats.Handled named = chats.handle(kim, send(general, "@sam-example @jane-example look"));
+        assertThat(told(named, kim, ChatFrame.Messages.class).getFirst().messages().getFirst().reaches()).isEmpty();
+        assertThat(told(named, sam, ChatFrame.Messages.class).getFirst().messages().getFirst().reaches()).isEmpty();
+        assertThat(told(named, jane, ChatFrame.Messages.class).getFirst().messages().getFirst().reaches()).containsExactly(1002L);
+    }
+
+    @Test
+    void someoneWhoWroteALotLeavesAtOnceAndASuspendedPersonsPhoneStaysQuiet()
+            throws Exception
+    {
+        String jane = person("jane-example", 1002);
+        String sam = person("sam-example", 1003);
+        befriend(jane, sam);
+        UUID group = UUID.randomUUID();
+        UUID topic = UUID.randomUUID();
+        chats.handle(jane, new ChatFrame.NewGroup(group, "example/harbor", ImmutableList.of(1003L)));
+        chats.handle(jane, new ChatFrame.NewTopic(topic, group, "Release 1.8"));
+        ChatFrame.Send first = send(topic, "Shall we cut it?");
+        chats.handle(jane, first);
+        chats.handle(sam, new ChatFrame.Send(UUID.randomUUID(), Optional.of(topic), Optional.empty(), "Yes", Optional.empty(), Optional.of(first.id())));
+        fill(topic, sam, 4_000, "Nightly run");
+        long seen = jdbc.queryForObject("SELECT changes FROM chat_conversation WHERE id = ?", Long.class, topic.toString());
+        assertThat(statements(() -> devices.removePerson("sam-example@example.com"))).isLessThan(60);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM chat_message WHERE from_id = ? AND deleted = 0 AND event IS NULL", Integer.class, sam)).isZero();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM chat_message WHERE text = 'Nightly run'", Integer.class)).isZero();
+        // Whoever was away hears of it, and that nobody answers in the thread any more.
+        assertThat(jdbc.queryForObject("SELECT change_number FROM chat_message WHERE id = ?", Long.class, first.id().toString())).isGreaterThan(seen);
+        assertThat(chats.catchUp(jane, topic, Optional.of(seen))).filteredOn(ChatFrame.Messages.class::isInstance).isNotEmpty();
+
+        TestDevice kim = chatter("kim@example.com", "kim-example", 1004);
+        TestDevice phone = new TestDevice().speaksChat();
+        kim.send(kim.member(phone, clock.millis()));
+        await(() -> devices.admitted(phone.id).isPresent());
+        phone.connect(port).greet(TestServerSocket.HOST);
+        phone.send(new PushToken(new byte[] {1, 2, 3}, "io.github.shifting-labs.shifting.iphone", PushToken.Environment.DEVELOPMENT));
+        await(() -> !devices.chatPushTokens(account(1004)).isEmpty());
+        devices.suspend("kim@example.com");
+        assertThat(devices.chatPushTokens(account(1004))).isEmpty();
+    }
+
+    /** Someone with a GitHub user and no devices, for the rules of chat alone. */
+    private String person(String login, long githubId)
+    {
+        AccountEntity account = new AccountEntity(UUID.randomUUID(), login + "@example.com", false, UUID.randomUUID(), clock.millis());
+        account.github(new GitHubUser(githubId, login));
+        return accounts.save(account).getId();
+    }
+
+    /** The same with a device, connected, that speaks chat. */
+    private TestDevice chatter(String email, String login, long githubId)
+            throws Exception
+    {
+        TestDevice device = member(email, false, new TestDevice().speaksChat());
+        AccountEntity account = accounts.findByEmail(email).orElseThrow();
+        account.github(new GitHubUser(githubId, login));
+        accounts.save(account);
+        return device;
+    }
+
+    private String account(long githubId)
+    {
+        return accounts.findByGithubId(githubId).orElseThrow().getId();
+    }
+
+    private void befriend(String one, String other)
+    {
+        chats.handle(one, new ChatFrame.Ask(accounts.findById(other).orElseThrow().getGitHub().orElseThrow().id(), Optional.empty()));
+        chats.handle(other, new ChatFrame.Ask(accounts.findById(one).orElseThrow().getGitHub().orElseThrow().id(), Optional.empty()));
+    }
+
+    /** Two people's conversation, open to both. */
+    private UUID talk(String one, String other)
+    {
+        Chats.Handled first = chats.handle(one, send(accounts.findById(other).orElseThrow().getGitHub().orElseThrow().id(), "Hi"));
+        UUID conversation = told(first, one, ChatFrame.Conversation.class).getLast().id();
+        chats.handle(other, send(conversation, "Hello"));
+        return conversation;
+    }
+
+    private static ChatFrame.Send send(long githubId, String text)
+    {
+        return new ChatFrame.Send(UUID.randomUUID(), Optional.empty(), Optional.of(githubId), text, Optional.empty(), Optional.empty());
+    }
+
+    private static ChatFrame.Send send(UUID conversation, String text)
+    {
+        return new ChatFrame.Send(UUID.randomUUID(), Optional.of(conversation), Optional.empty(), text, Optional.empty(), Optional.empty());
+    }
+
+    private static <T extends ChatFrame> List<T> told(Chats.Handled handled, String accountId, Class<T> kind)
+    {
+        return handled.tells().stream().filter(tell -> tell.accountId().equals(accountId)).map(Chats.Tell::frame).filter(kind::isInstance).map(kind::cast).toList();
+    }
+
+    /** The pins a device heard of each chat that has any. */
+    private static List<ChatFrame.Pins> pins(TestDevice device)
+    {
+        return ImmutableList.copyOf(device.log).stream()
+                .filter(Chat.class::isInstance)
+                .map(frame -> ((Chat) frame).frame())
+                .filter(frame -> frame instanceof ChatFrame.Pins pins && !pins.pins().isEmpty())
+                .map(ChatFrame.Pins.class::cast)
+                .toList();
+    }
+
+    private ChatFrame.Searched search(String accountId, String query)
+    {
+        return (ChatFrame.Searched) chats.handle(accountId, new ChatFrame.Search(query, Optional.empty(), 0)).answers().getFirst();
+    }
+
+    /** So many messages of someone's after those a conversation has, as if sent one after another. */
+    private void fill(UUID conversation, String from, int count, String text)
+    {
+        long last = jdbc.queryForObject("SELECT MAX(messages, changes) FROM chat_conversation WHERE id = ?", Long.class, conversation.toString());
+        jdbc.batchUpdate("INSERT INTO chat_message (id, conversation_id, number, change_number, from_id, text, sent_at, deleted, withheld) VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0)",
+                IntStream.rangeClosed(1, count)
+                        .mapToObj(index -> new Object[] {UUID.randomUUID().toString(), conversation.toString(), last + index, last + index, from, text, clock.millis() + index})
+                        .toList());
+        jdbc.update("UPDATE chat_conversation SET messages = ?, changes = ? WHERE id = ?", last + count, last + count, conversation.toString());
+    }
+
+    /** How many statements something takes, which is what makes everyone else wait: the database does one after another. */
+    private long statements(Runnable something)
+    {
+        Statistics statistics = entities.unwrap(SessionFactory.class).getStatistics();
+        statistics.setStatisticsEnabled(true);
+        statistics.clear();
+        something.run();
+        return statistics.getPrepareStatementCount();
+    }
+
+    /** The processor time something takes, the database's too, however busy the computer is with other things. */
+    private static Duration cost(Runnable something)
+    {
+        long before = ManagementFactory.getThreadMXBean().getCurrentThreadCpuTime();
+        something.run();
+        return Duration.ofNanos(ManagementFactory.getThreadMXBean().getCurrentThreadCpuTime() - before);
     }
 
     /** Someone with an account here, and its first device, connected. */
