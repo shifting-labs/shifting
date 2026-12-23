@@ -21,6 +21,9 @@ import type { RemoteComparison, RemoteDeviceKind } from '../contracts';
 /** The settings cards' small parts, for a server of your own and for the one anyone may sign up to. */
 export const icon = { size: 16, strokeWidth: 1.7, 'aria-hidden': true } as const;
 
+/** What a server knows of whoever is on it. */
+export const SEEN = 'Your email, your GitHub username, your devices’ names, which devices talk, when, and how big each message is. It can’t read them, except your chats with people, if you turn chat on.';
+
 export function Tile({ tone, spin, children }: { tone?: 'good' | 'warning' | 'bad'; spin?: boolean; children: ReactNode }) {
   return <span className={`setw-tile${tone === undefined ? '' : ` is-${tone}`}`} aria-hidden="true">
     {spin === true ? <span className="sh-spinner is-spinning">{children}</span> : children}
@@ -87,6 +90,15 @@ export function DeviceTile({ kind }: { kind: RemoteDeviceKind }) {
 
 export function day(at: number): string {
   return new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}
+
+/** "just now", "2 min ago", "3 h ago", then the day. */
+export function ago(at: number, now: number): string {
+  const minutes = Math.floor((now - at) / 60_000);
+  if (minutes < 1) return 'just now';
+  if (minutes < 60) return `${minutes} min ago`;
+  if (minutes < 24 * 60) return `${Math.floor(minutes / 60)} h ago`;
+  return day(at);
 }
 
 /** 482913 as 482 913, easier to read aloud. */

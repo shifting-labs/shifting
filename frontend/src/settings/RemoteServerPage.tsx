@@ -14,6 +14,7 @@
 
 import { RemoteServerSettings, type RemoteHost } from '@shifting/remote/renderer';
 import { isClientWindow } from '../clientWindow';
+import { RowMenu } from '../WorkRowMenu';
 import { Dialog } from './primitives';
 
 // A Mac joins by the name it has for iPhone access. One without it, or working on its Cloud host as a client, goes by this computer's own.
@@ -23,6 +24,7 @@ export const remoteHost = (): RemoteHost => ({
   openExternal: url => window.bridge.openInAppBrowser(url),
   findGitHubUser: login => window.bridge.findGitHubUser(login),
   Dialog,
+  RowMenu,
   client: isClientWindow(),
 });
 

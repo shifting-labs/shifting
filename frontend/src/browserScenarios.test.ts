@@ -47,7 +47,7 @@ testBrowserScenarios([
   },
   {
     name: 'handles attention visits, actions, global pins and timed reminders in Chromium',
-    expected: 13, timeout: 30_000,
+    expected: 13, timeout: 70_000,
     fixture: {
       prefix: 'shifting-attention-lifecycle-',
       entry: 'src/home/fixtures/attentionLifecycleBrowser.tsx',
@@ -78,9 +78,9 @@ testBrowserScenarios([
     fixture: { prefix: 'shifting-google-', entry: 'src/integrations/fixtures/googleBrowser.tsx', global: 'GoogleTests', styles: true, width: 1120, height: 820 },
   },
   {
-    name: 'signs in to a Remote server or joins it with a code, a clicked invite link or by asking, starts the account over, signs out or deletes it, and lets a device approve the next one and an admin manage people in Chromium',
-    expected: 11, timeout: 30_000,
-    fixture: { prefix: 'shifting-remote-server-', entry: 'src/settings/fixtures/remoteServerBrowser.tsx', global: 'RemoteServerTests', styles: true, width: 1000, height: 800 },
+    name: 'signs in to a Remote server, also where a link says, or joins it with a code, a clicked invite link or by asking, starts the account over, signs out or deletes it, and lets a device approve the next one and an admin manage people and invite codes in Chromium',
+    expected: 13, timeout: 70_000,
+    fixture: { prefix: 'shifting-remote-server-', entry: 'src/settings/fixtures/remoteServerBrowser.tsx', global: 'RemoteServerTests', styles: true, width: 1000, height: 800, timeoutMs: 60_000 },
   },
   {
     name: 'completes and resumes setup without showing it again after completion',

@@ -499,7 +499,7 @@ const pendingLinks: string[] = [];
 const remoteInvites = new RemoteInvites();
 app.on('open-url', (event, url) => {
   event.preventDefault();
-  // An invite to a Remote server opens its settings page, which takes the link.
+  // An invite to a Remote server, or where to sign in to one, opens its settings page, which takes the link.
   if (remoteInvites.open(url)) {
     void showRemoteInvite();
     return;
@@ -2727,7 +2727,7 @@ function registerIpc(): void {
   });
   registerRemoteIpc({ ipc: ipcMain, invites: remoteInvites, helper: remoteHelper, chat: chatFeed,
     openHost: host => cloudHostWindows.show(host),
-    // ponytail: only a test server until the hosted one has its address, which becomes the default here.
+    // ponytail: a link names the server to sign in to; the hosted one becomes the default here once it has its address.
     signInServer: process.env.SHIFTING_REMOTE_SIGN_IN?.trim().toLowerCase(),
     openBrowser: openOutside });
   ipcMain.handle('jira:issue:local-child', (_event, location: JiraLocation, id: string, title: string, description: string) => {

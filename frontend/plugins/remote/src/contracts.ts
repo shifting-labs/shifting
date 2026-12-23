@@ -36,12 +36,24 @@ export type RemoteAccount = {
 /** Who a person is on GitHub, as an admin named them: the ID GitHub gave their account, which a rename keeps, and their username. */
 export type RemoteGitHubUser = { id: number; login: string };
 
-/** What an admin's Mac sees: everyone with an account and their devices, and the invites, each with who they are on GitHub. */
+/** What an admin's Mac sees: people with an account and their devices, and the invites, each with who they are on GitHub. */
 export type RemotePeople = {
   people: { email: string; github?: RemoteGitHubUser; admin: boolean; joinedAt: number;
     devices: { deviceID: string; name: string; kind: RemoteDeviceKind; joinedAt: number }[] }[];
   invites: { email: string; github?: RemoteGitHubUser; madeAt: number; expiresAt: number; usedAt?: number }[];
+  /** How many people there are in all: `people` has only the newest of very many. */
+  total?: number;
+  /** Where a new account takes an invite code: how many nobody has used, how many made an account, and the newest, those left first. */
+  codes?: { left: number; used: number; newest: RemoteInviteCode[] };
 };
+
+/** A code that makes one account: when an admin last copied it to give it to someone, and, once used, whose account it made and when. */
+export type RemoteInviteCode = { code: string; copiedAt?: number; usedBy?: string; usedAt?: number };
+
+/** What an admin does with invite codes: makes some, says they copied one, or deletes one nobody has used. */
+export type RemoteInviteCodes = { action: 'make'; count: number } | { action: 'copied' | 'delete'; code: string };
+/** Codes made at once. */
+export const MOST_CODES = 50;
 
 /** A device of the account comparing with this Mac: the six digits both show, and whether this Mac's person said they match. */
 export type RemoteComparison = { name: string; digits: string; confirmed: boolean };
@@ -118,12 +130,13 @@ export type RemoteBridge = {
   decideRemoteDevice: (deviceID: string, choice: RemoteChoice) => Promise<RemoteServerStatus | null>;
   /** An invite names who the person is on GitHub; `github` says it for someone with an account. */
   manageRemotePerson: (action: RemotePeopleAction, email: string, github?: RemoteGitHubUser) => Promise<RemoteServerStatus | null>;
+  changeRemoteInviteCodes: (change: RemoteInviteCodes) => Promise<RemoteServerStatus | null>;
   /** Opens the Cloud host's own window, or brings it forward; fails while the host isn't on the server. */
   openRemoteHost: (deviceID: string) => Promise<void>;
-  /** The server with open sign-up that Sign in uses, or null where there's none. */
+  /** The server the app names for Sign in, or null: then it's the one a link named or this Mac signed in to last. */
   remoteSignInServer: () => Promise<string | null>;
-  /** Opens that server's sign-in page in the browser; the link it hands back comes in as an invite. */
-  signInToRemote: () => Promise<void>;
+  /** Opens a server's sign-in page in the browser, with the invite code of a link pasted here; the link it hands back comes in as an invite. */
+  signInToRemote: (host: string, inviteCode?: string) => Promise<void>;
   /**
    * While this Mac waits: every other device leaves the account, which goes on with this Mac alone; fails, changing nothing, unless
    * the server lets it in.
@@ -176,6 +189,25 @@ export function parseAddress(text: string): { host: string; fingerprint?: string
   const name = host.split(':')[0];
   if (fingerprint === undefined && /^[0-9.]+$/.test(name) && name !== '127.0.0.1') return null;
   return { host, ...(fingerprint === undefined ? {} : { fingerprint }), ...(code === undefined ? {} : { code }) };
+}
+
+/**
+ * Where a link says to sign in: `shifting://sign-in?server=…`, as an invite's page opens Shifting, or that page's own address when it's
+ * pasted here, `https://…/invite/ABCD-EFGH-JKLM-NPQR`, with its code.
+ */
+export function parseSignIn(text: string): { host: string; code?: string } | null {
+  const link = /^shifting:\/\/sign-in\?(.+)$/i.exec(text.trim());
+  const invite = /^https?:\/\/([^/]+)\/invite\/([^/?#]+)$/i.exec(text.trim());
+  const server = parseAddress(link === null ? invite?.[1] ?? '' : new URLSearchParams(link[1]).get('server') ?? '');
+  const code = invite?.[2].toUpperCase();
+  if (server === null || server.fingerprint !== undefined || server.code !== undefined || code !== undefined && !CODE.test(code)) return null;
+  return { host: server.host, ...(code === undefined ? {} : { code }) };
+}
+
+/** A server's own web pages: over HTTPS, unless the server runs on this Mac. */
+export function webAddress(host: string): string {
+  const name = host.replace(/:[0-9]+$/, '');
+  return `${name === 'localhost' || name === '127.0.0.1' ? 'http' : 'https'}://${host}`;
 }
 
 /** The address as people share it: the host, and a private address's fingerprint after a dot. */

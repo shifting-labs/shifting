@@ -16,6 +16,11 @@
 /* Addresses, invites and links, as typed or pasted. */
 :root:root:root .remote-mono { font-family: var(--font-mono); font-size: var(--font-size-sm); line-height: 20px; }
 .remote-mono::placeholder { font-family: var(--font-sans); font-size: var(--ui-font-size); }
+/* Invite codes: one an admin gives out, its open menu's button, and how many to make. */
+.remote-invite-code { font-family: var(--font-mono); font-size: 13px; font-weight: var(--font-weight-medium); white-space: nowrap; }
+.remote-page [aria-haspopup="menu"][aria-expanded="true"] { background: var(--accent); }
+.remote-many { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-4) 0 var(--space-1); }
+.setw-dialog-body .remote-many input { width: 80px; }
 /* A person's devices, opened under them. */
 :root:root .remote-page .setw-row.remote-indent { padding-left: var(--space-16); }
 /* A person's email opens their devices; it reads as the row's title. */

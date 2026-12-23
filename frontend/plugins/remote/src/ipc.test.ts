@@ -14,7 +14,7 @@
 
 import type { IpcMainInvokeEvent } from 'electron';
 import { expect, it, vi } from 'vitest';
-import { RemoteInvites, registerRemoteIpc, signInPage, type RemoteMainHost } from './main';
+import { RemoteInvites, registerRemoteIpc, type RemoteMainHost } from './main';
 import { NO_CHAT } from './chat';
 import { createRemoteBridge } from './preload';
 
@@ -40,36 +40,41 @@ function connect(signInServer?: string, signInKey: unknown = KEY) {
   return { bridge, helper, invites, heard, openHost, openBrowser, chat };
 }
 
-it('opens the sign-in page for this Mac’s key, only when there’s a server to sign in to', async () => {
+it('opens a server’s sign-in page for this Mac’s key, with the invite code a link brought', async () => {
   const { bridge, helper, openBrowser } = connect('shifting.example.com');
   expect(await bridge.remoteSignInServer()).toBe('shifting.example.com');
-  await bridge.signInToRemote();
+  await bridge.signInToRemote('shifting.example.com');
   expect(helper).toHaveBeenLastCalledWith('serverSignIn');
-  expect(openBrowser).toHaveBeenCalledWith(`https://shifting.example.com/sign-in?key=${KEY}`);
-  expect(signInPage('localhost:8080', KEY)).toBe(`http://localhost:8080/sign-in?key=${KEY}`);
+  expect(openBrowser).toHaveBeenLastCalledWith(`https://shifting.example.com/sign-in?key=${KEY}`);
+  await bridge.signInToRemote('localhost:8080', 'K7PM-4XQ2-VRTN-9HBE');
+  expect(openBrowser).toHaveBeenLastCalledWith(`http://localhost:8080/sign-in?key=${KEY}&invite=K7PM-4XQ2-VRTN-9HBE`);
   // A key that isn't one opens nothing.
   const odd = connect('shifting.example.com', 'not a key');
-  await expect(odd.bridge.signInToRemote()).rejects.toThrow('This Mac’s key couldn’t be read. Try again.');
+  await expect(odd.bridge.signInToRemote('shifting.example.com')).rejects.toThrow('This Mac’s key couldn’t be read. Try again.');
   expect(odd.openBrowser).not.toHaveBeenCalled();
-  for (const none of [connect(), connect('https://shifting.example.com/')]) {
-    expect(await none.bridge.remoteSignInServer()).toBeNull();
-    await expect(none.bridge.signInToRemote()).rejects.toThrow('Invalid Remote server request.');
-    expect(none.helper).not.toHaveBeenCalled();
+  for (const none of [connect(), connect('https://shifting.example.com/')]) expect(await none.bridge.remoteSignInServer()).toBeNull();
+  const none = connect();
+  for (const wrong of [[undefined], ['https://shifting.example.com'], ['shifting.example.com/?'], ['shifting.example.com', 'K7PM'], ['shifting.example.com', '&x=y']]) {
+    await expect(none.bridge.signInToRemote(...wrong as [string]), String(wrong)).rejects.toThrow('Invalid Remote server request.');
   }
+  expect(none.helper).not.toHaveBeenCalled();
 });
 
-it('keeps the newest invite link clicked in another app until the page takes it', async () => {
+it('keeps the newest link clicked in another app until the page takes it', async () => {
   const { bridge, invites, heard } = connect();
   const link = 'shifting://join?server=10.0.4.20&key=7F3A-91C2&invite=K7QF-2M9D-XW4H-PT6R';
   expect(await bridge.remoteInviteWaiting()).toBe(false);
   for (const other of ['https://example.com/', 'shifting://join?server=shifting.example.com', 'shifting://join?server=10.0.4.20&invite=K7QF-2M9D-XW4H-PT6R',
-    'shifting://pair?server=shifting.example.com&invite=K7QF-2M9D-XW4H-PT6R', `shifting://join?server=shifting.example.com&invite=K7QF-2M9D-XW4H-PT6R&x=${'a'.repeat(2048)}`]) {
+    'shifting://pair?server=shifting.example.com&invite=K7QF-2M9D-XW4H-PT6R', 'shifting://sign-in?server=a%20b', 'https://shifting.example.com/invite/K7QF-2M9D-XW4H-PT6R', `shifting://join?server=shifting.example.com&invite=K7QF-2M9D-XW4H-PT6R&x=${'a'.repeat(2048)}`]) {
     expect(invites.open(other), other).toBe(false);
   }
   expect(invites.open('shifting://join?server=shifting.example.com&invite=ABCD-EFGH-JKLM-NPQR') && invites.open(link)).toBe(true);
   expect(await bridge.remoteInviteWaiting()).toBe(true);
   expect(await bridge.takeRemoteInvite()).toBe(link);
   expect(await bridge.takeRemoteInvite()).toBeNull();
+  // An invite code's page opens Shifting to sign in, with the server alone.
+  expect(invites.open('shifting://sign-in?server=shifting.example.com')).toBe(true);
+  expect(await bridge.takeRemoteInvite()).toBe('shifting://sign-in?server=shifting.example.com');
   const stop = bridge.onRemoteInvite(() => undefined);
   expect(heard.has('remote:invite')).toBe(true);
   stop();
@@ -131,6 +136,12 @@ it('passes each server operation to the helper as it expects', async () => {
     await bridge.manageRemotePerson(action, 'jane@example.com', jane);
     expect(helper).toHaveBeenLastCalledWith('serverManage', { action, email: 'jane@example.com', github: jane });
   }
+  await bridge.changeRemoteInviteCodes({ action: 'make', count: 50 });
+  expect(helper).toHaveBeenLastCalledWith('serverInviteCodes', { action: 'make', count: 50 });
+  for (const action of ['copied', 'delete'] as const) {
+    await bridge.changeRemoteInviteCodes({ action, code: 'K7PM-4XQ2-VRTN-9HBE' });
+    expect(helper).toHaveBeenLastCalledWith('serverInviteCodes', { action, code: 'K7PM-4XQ2-VRTN-9HBE' });
+  }
   helper.mockResolvedValueOnce({});
   expect(await bridge.getRemoteServer()).toBeNull();
 });
@@ -161,6 +172,10 @@ it('refuses anything else before it reaches the helper', async () => {
   for (const github of [{ id: 0, login: 'jane' }, { id: 1.5, login: 'jane' }, { id: 1002, login: '-jane' }, { id: 1002, login: 'a'.repeat(40) },
     { id: 1002, login: 'jane', name: 'Jane' }, { id: '1002', login: 'jane' }, 'jane']) {
     await refused(bridge.manageRemotePerson('invite', 'jane@example.com', github as never), github);
+  }
+  for (const change of [{ action: 'make', count: 0 }, { action: 'make', count: 51 }, { action: 'make', count: 1.5 }, { action: 'make' }, { action: 'make', count: 1, code: 'K7PM-4XQ2-VRTN-9HBE' },
+    { action: 'delete', code: 'K7PM' }, { action: 'copied', count: 1 }, { action: 'use', code: 'K7PM-4XQ2-VRTN-9HBE' }, null]) {
+    await refused(bridge.changeRemoteInviteCodes(change as never), change);
   }
   expect(helper).not.toHaveBeenCalled();
 });

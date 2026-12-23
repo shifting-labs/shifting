@@ -13,7 +13,7 @@
  */
 
 import { expect, it } from 'vitest';
-import { addressText, parseAddress } from './contracts';
+import { addressText, parseAddress, parseSignIn, webAddress } from './contracts';
 
 it('reads an address as admins share it and the setup line a new server prints', () => {
   expect(parseAddress('  Shifting.Example.com ')).toEqual({ host: 'shifting.example.com' });
@@ -47,4 +47,16 @@ it('reads an invite link the way it reads a setup line', () => {
   }
   // A link without an invite names only its server, which joining with a code turns away.
   expect(parseAddress('shifting://join?server=shifting.example.com')).toEqual({ host: 'shifting.example.com' });
+});
+
+it('reads where to sign in from a link, or from an invite code’s page pasted here', () => {
+  expect(parseSignIn(' shifting://sign-in?server=Shifting.Example.com ')).toEqual({ host: 'shifting.example.com' });
+  expect(parseSignIn('shifting://sign-in?server=localhost%3A8080')).toEqual({ host: 'localhost:8080' });
+  expect(parseSignIn('https://shifting.example.com/invite/k7pm-4xq2-vrtn-9hbe')).toEqual({ host: 'shifting.example.com', code: 'K7PM-4XQ2-VRTN-9HBE' });
+  for (const unreadable of ['', 'shifting://sign-in', 'shifting://sign-in?server=', 'shifting://sign-in?server=a%20b', 'shifting://sign-in?server=shifting.example.com/ABCD-EFGH-JKLM-NPQR',
+    'shifting://join?server=shifting.example.com&invite=K7PM-4XQ2-VRTN-9HBE', 'https://shifting.example.com/invite/K7PM', 'https://shifting.example.com/',
+    'https://jane@shifting.example.com/invite/K7PM-4XQ2-VRTN-9HBE', 'shifting.example.com']) {
+    expect(parseSignIn(unreadable), unreadable).toBeNull();
+  }
+  expect([webAddress('shifting.example.com'), webAddress('localhost:8080')]).toEqual(['https://shifting.example.com', 'http://localhost:8080']);
 });

@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 
-import type { RemoteAccount, RemoteGitHubUser, RemoteInvitation, RemotePeople, RemoteServerJoin, RemoteServerStatus } from '@shifting/remote/contracts';
+import type { RemoteAccount, RemoteGitHubUser, RemoteInvitation, RemoteInviteCodes, RemotePeople, RemoteServerJoin, RemoteServerStatus } from '@shifting/remote/contracts';
 import { createRoot, type Root } from 'react-dom/client';
 import { assert, button, changeInput, element, runScenarios, settle, until } from '../../fixtures/harness';
 import type { Bridge } from '../../types';
@@ -31,6 +31,7 @@ type Helper = {
   startOver: () => boolean;
   deleteAccount: () => boolean;
   manage: (action: string, email: string, github?: RemoteGitHubUser) => void;
+  inviteCodes: (change: RemoteInviteCodes) => void;
 };
 
 let root: Root | null = null;
@@ -60,6 +61,13 @@ async function mount(initial: RemoteServerStatus | null, helper: Partial<Helper>
   document.body.innerHTML = '<div id="root" style="width:680px;height:100vh;overflow:auto;padding:34px 44px;box-sizing:border-box"></div>';
   status = initial === null ? null : structuredClone(initial);
   calls = [];
+  window.localStorage.removeItem('shifting.remote.sign-in-server');
+  await show(helper, macName, signInServer);
+}
+
+/** The page anew, as after the app starts again, with what this Mac kept. */
+async function show(helper: Partial<Helper> = {}, macName: string | null = 'Studio Mac', signInServer: string | null = null) {
+  root?.unmount();
   const answer = async () => structuredClone(status);
   const bridge: Partial<Bridge> = {
     remoteInviteWaiting: async () => invites.length > 0,
@@ -83,9 +91,10 @@ async function mount(initial: RemoteServerStatus | null, helper: Partial<Helper>
     },
     decideRemoteDevice: async (deviceID, choice) => { calls.push(`${choice} ${deviceID}`); helper.decide?.(deviceID, choice); return answer(); },
     manageRemotePerson: async (action, email, github) => { calls.push(`${action} ${email}`); helper.manage?.(action, email, github); return answer(); },
+    changeRemoteInviteCodes: async change => { calls.push(JSON.stringify(change)); helper.inviteCodes?.(change); return answer(); },
     findGitHubUser: async login => GITHUB.find(user => user.login === login.toLowerCase()) ?? null,
     remoteSignInServer: async () => signInServer,
-    signInToRemote: async () => { calls.push('sign in'); },
+    signInToRemote: async (host, code) => { calls.push(`sign in ${host}${code === undefined ? '' : ` ${code}`}`); },
     startRemoteAccountOver: async () => {
       calls.push('start over');
       if (helper.startOver?.() === false) throw new Error('Your account wasn’t started over: the server didn’t answer. Try again.');
@@ -184,7 +193,7 @@ export async function run() {
       button('Sign in').click();
       await until(() => text().includes('Your browser opened to sign you in. This page moves on by itself.'), 'The page waits for the browser');
       button('Open it again').click(); await settle();
-      assert(calls.join() === 'sign in,sign in', 'It opens the browser each time, and sends nothing');
+      assert(calls.join() === `sign in ${server.host},sign in ${server.host}`, 'It opens the browser each time, and sends nothing');
       button('Cancel').click(); await settle();
       assert(has('Sign in') && !has('Open it again'), 'Cancel goes back to the start');
       button('Sign in').click(); await settle();
@@ -226,9 +235,50 @@ export async function run() {
       status = { ...server, name: 'Travel Mac', state: 'declined', declinedBy: 'Studio Mac' };
       await until(() => text().includes('Studio Mac declined this Mac.') && has('Sign in again'), 'A declined Mac can sign in again');
       button('Sign in again').click();
-      await until(() => calls.slice(-2).join() === 'leave,sign in' && has('Open it again'), 'Signing in again forgets the last try and opens the browser');
+      await until(() => calls.slice(-2).join() === `leave,sign in ${server.host}` && has('Open it again'), 'Signing in again forgets the last try and opens the browser');
       button('Cancel').click(); await settle();
       assert(text().includes('Your iPhone and this Mac reach each other') && has('Sign in'), 'What happened before is gone');
+    },
+    async 'signs in where a link says, which this Mac knows from then on'() {
+      const to = (host: string) => `shifting://sign-in?server=${host}`;
+      await mount(null);
+      assert(document.querySelector('#remote-invite') !== null && !has('Sign in'), 'Without a server to sign in to there’s only the form');
+      clicked(to(server.host));
+      await until(() => has('Sign in') && row(server.host).textContent?.includes('in under a second') === true && document.querySelector('#remote-invite') === null,
+        'The link’s server shows first');
+      assert(calls.length === 0, 'Nothing opens or is sent until Sign in');
+      button('Sign in').click();
+      await until(() => has('Open it again') && calls.join() === `sign in ${server.host}`, 'Sign in goes there');
+      await show();
+      assert(has('Sign in') && text().includes(server.host), 'The app knows it when it starts again');
+
+      // The invite's page itself, pasted instead of opened.
+      await mount(null);
+      changeInput(element<HTMLInputElement>('#remote-invite'), `https://${server.host}/invite/${INVITE}`);
+      button('Continue').click();
+      await until(() => has('Open it again') && calls.join() === `sign in ${server.host} ${INVITE}`, 'Its code goes along to the browser');
+
+      // On a server already, this Mac leaves it first; a link to the same one does nothing.
+      const account: RemoteAccount = { email: 'jane@example.com', admin: false, mostDevices: 10, waiting: [], devices: [] };
+      await mount(connected(account));
+      assert(has('Sign out'), 'A server where people sign in is one to sign out of, however this Mac joined it');
+      clicked(to(server.host));
+      await settle(); await settle();
+      assert(invites.length === 0 && document.querySelector('.setw-error') === null && calls.length === 0, 'A link to it changes nothing');
+      clicked(to('other.example.com'));
+      await until(() => text().includes('This Mac is on shifting.example.com already. To sign in to other.example.com, sign out first.'), 'One to another says what to do');
+      button('Sign out').click(); await settle();
+      button('Sign out', element('dialog[open]')).click();
+      await until(() => has('Sign in') && row('other.example.com').textContent?.includes('in under a second') === true, 'Signed out, it goes there');
+
+      // Out of its account on one server, a link to another forgets it.
+      await mount(null);
+      window.localStorage.setItem('shifting.remote.sign-in-server', server.host);
+      status = { ...server, state: 'removed' };
+      await show();
+      assert(text().includes('This Mac isn’t in your account any more.') && has('Sign in again'), 'Out of its account, it can sign in again');
+      clicked(to('other.example.com'));
+      await until(() => calls.join() === 'leave' && has('Sign in') && text().includes('other.example.com'), 'The link’s server takes its place');
     },
     async 'joins a server of your own beside the one to sign in to'() {
       const check = (code: string) => code === INVITE ? { email: 'jane@example.com', admin: false, invitedBy: 'admin@example.com' } : null;
@@ -444,7 +494,7 @@ export async function run() {
           if (choice === 'remove') ofPeople().people = ofPeople().people.map(person => ({ ...person, devices: person.devices.filter(one => one.deviceID !== deviceID) }));
         },
       });
-      assert(text().includes('Connected as admin@example.com · you’re an admin') && text().includes('admin@example.com You · no GitHub username · admin · 2 devices Add GitHub username Step down'),
+      assert(text().includes('Connected as admin@example.com · admin') && text().includes('admin@example.com You · no GitHub username · admin · 2 devices Add GitHub username Step down'),
         'An admin sees People, themselves first');
 
       // The setup line named nobody on GitHub, so the first admin says who they are.
@@ -504,6 +554,70 @@ export async function run() {
       button('Make member', row('sam@example.com')).click();
       await until(() => calls.includes('member sam@example.com') && text().includes('sam@example.com @sam-example · Member') && !text().includes('Step down'),
         'Making the other admin a member leaves you the last admin, who can’t step down');
+    },
+    async 'makes invite codes, gives them out as links, and shows who came in'() {
+      const copied: string[] = [];
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (words: string) => { copied.push(words); } } });
+      const CODES = ['K7PM-4XQ2-VRTN-9HBE', 'Q3WD-8JYK-FH6C-ZN5T', 'M9TV-X2RA-7GEP-C4LW'];
+      const account: RemoteAccount = { email: 'admin@example.com', admin: true, mostDevices: 10, waiting: [], devices: [] };
+      const me = { email: 'admin@example.com', github: GITHUB[0], admin: true, joinedAt: Date.now(), devices: [] };
+      const now = () => {
+        const codes = status?.people?.codes;
+        assert(codes !== undefined, 'The server takes invite codes');
+        return codes;
+      };
+      const count = () => { now().left = now().newest.filter(code => code.usedBy === undefined).length; now().used = now().newest.length - now().left; };
+      await mount(connected(account, { people: { people: [me], invites: [], total: 1, codes: { left: 0, used: 0, newest: [] } } }), { inviteCodes: change => {
+        if (change.action === 'make') now().newest = CODES.slice(0, change.count).map(code => ({ code }));
+        else if (change.action === 'delete') now().newest = now().newest.filter(one => one.code !== change.code);
+        else now().newest.forEach(one => { if (one.code === change.code) one.copiedAt = Date.now(); });
+        count();
+      } });
+      assert(text().includes('No codes yet Make some now and give them to friends whenever you like.') && !has('Invite someone')
+        && text().includes('New people come in with a code.'), 'People come in with a code, not an email’s invite');
+      button('Make codes').click(); await settle();
+      const many = element<HTMLInputElement>('#remote-many');
+      assert(many.value === '3' && button('Make 3 codes').disabled === false, 'It starts with three');
+      for (const wrong of ['0', '51', '1.5', '']) {
+        changeInput(many, wrong); await settle();
+        assert(button('Make codes', element('dialog[open]')).disabled, `Not ${wrong} codes`);
+      }
+      changeInput(many, '1'); await settle();
+      assert(has('Make 1 code'), 'One is one code');
+      changeInput(many, '3'); await settle();
+      button('Make 3 codes').click();
+      await until(() => dialog() === null && document.querySelectorAll('.remote-invite-code').length === 3 && text().includes('3 left.'), 'Made, they show');
+      assert(calls.join() === '{"action":"make","count":3}' && text().includes('Nobody has it yet'), 'It asks for three once');
+
+      button('Copy link', row(CODES[0])).click();
+      await until(() => has('Copied') && text().includes(`${CODES[0]} Copied just now · not used yet`), 'Copying says so, there and for later');
+      assert(copied.join() === `https://shifting.example.com/invite/${CODES[0]}` && calls.at(-1) === `{"action":"copied","code":"${CODES[0]}"}`, 'It’s the code’s link');
+      await until(() => !has('Copied'), 'For a moment');
+      // One nobody has goes at once; one someone has asks first.
+      const menu = () => [...document.querySelectorAll<HTMLElement>('[role="menu"]')].find(one => one.matches(':popover-open'));
+      button(`More for ${CODES[1]}`).click();
+      await until(() => menu() !== undefined, 'More opens its menu');
+      button('Copy code', menu()).click();
+      await until(() => copied.at(-1) === CODES[1] && menu() === undefined, 'Copy code copies only the code');
+      button(`More for ${CODES[2]}`).click();
+      await until(() => menu() !== undefined, 'Another row’s menu opens');
+      button('Delete code', menu()).click();
+      await until(() => calls.at(-1) === `{"action":"delete","code":"${CODES[2]}"}` && !text().includes(CODES[2]), 'One nobody has goes at once');
+      button(`More for ${CODES[0]}`).click();
+      await until(() => menu() !== undefined, 'The first row’s menu opens');
+      button('Delete code', menu()).click();
+      await until(() => dialog()?.innerText.includes(`Whoever you gave ${CODES[0]} can’t make an account with it any more.`) === true, 'One someone has asks first');
+      button('Cancel').click(); await settle();
+
+      // Used, it says whose account it made; very many fold away.
+      now().newest = [now().newest[1], { ...now().newest[0], usedBy: 'sam@example.com', usedAt: Date.now() }];
+      count();
+      await until(() => text().includes(`${CODES[0]} Used by sam@example.com`) && text().includes('1 left, 1 used.'), 'A used one says who came in');
+      button('Hide used').click();
+      await until(() => !text().includes('sam@example.com') && has('Show used'), 'Used ones can be hidden');
+      await mount(connected(account, { people: { people: [me], invites: [], total: 312, codes: { left: 0, used: 311, newest: [{ code: CODES[0], usedBy: 'sam@example.com', usedAt: Date.now() }] } } }));
+      assert(text().includes('No codes left') && text().includes('None left, 311 used.') && !text().includes('sam@example.com') && has('Show used'), 'Very many used ones start hidden');
+      assert(text().includes('The newest 1 of 312 people. On the server, shifting-server people lists everyone.'), 'Very many people say where the rest are');
     },
     async 'offers chat where the server has it'() {
       const account: RemoteAccount = { email: 'jane@example.com', admin: false, waiting: [], devices: [] };

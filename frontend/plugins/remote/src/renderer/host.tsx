@@ -15,6 +15,9 @@
 import { createContext, useContext, type ComponentType, type ReactNode } from 'react';
 import type { RemoteBridge } from '../contracts';
 
+/** An open row menu: what it's for, its choices, and the button it hangs from. */
+export type RemoteRowMenu = { label: string; items: { label: string; icon: ReactNode; run: () => void; destructive?: boolean }[]; anchor: HTMLElement };
+
 export type RemoteHost = {
   bridge: RemoteBridge;
   /** This Mac's name as iPhone access keeps it; the server shows it to the account's other devices and its admins. */
@@ -24,6 +27,8 @@ export type RemoteHost = {
   findGitHubUser: (login: string) => Promise<{ id: number; login: string } | null>;
   /** A client of the account, which runs no work and has no iPhone access: the page says this computer, never this Mac or iCloud. */
   client?: boolean;
+  /** The app's menu for a row, held under the … that opens it. */
+  RowMenu: ComponentType<{ menu: RemoteRowMenu | null; onClose: () => void }>;
   /** The settings window's dialog, so removing asks first the way other settings do. */
   Dialog: ComponentType<{ title: string; children: ReactNode; confirmLabel: string; confirmDisabled?: boolean; danger?: boolean; onConfirm: () => void; onCancel: () => void }>;
 };

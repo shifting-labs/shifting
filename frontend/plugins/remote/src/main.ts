@@ -13,23 +13,23 @@
  */
 
 import type { IpcMain } from 'electron';
-import { CODE, EMAIL, FINGERPRINT, GITHUB_LOGIN, HOST, MAC_NAME, parseAddress, type RemoteGitHubUser, type RemoteInvitation, type RemoteServerCode, type RemoteServerJoin,
-  type RemoteServerStatus } from './contracts';
+import { CODE, EMAIL, FINGERPRINT, GITHUB_LOGIN, HOST, MAC_NAME, MOST_CODES, parseAddress, parseSignIn, webAddress, type RemoteGitHubUser, type RemoteInvitation,
+  type RemoteServerCode, type RemoteServerJoin, type RemoteServerStatus } from './contracts';
 import type { ChatFeed } from './chatFeed';
 
 export { ChatFeed, type ChatFeedHost } from './chatFeed';
 export { Forwarder, type ForwarderHelper } from './forwarder';
 
 export type RemoteOperation = 'configureServer' | 'checkServerCode' | 'serverStatus' | 'serverRetry' | 'serverCompare' | 'serverConfirm' | 'serverDecide'
-  | 'serverManage' | 'serverSignIn' | 'serverStartOver' | 'serverDeleteAccount' | 'serverChat' | 'chatInbox' | 'chatSend';
+  | 'serverManage' | 'serverInviteCodes' | 'serverSignIn' | 'serverStartOver' | 'serverDeleteAccount' | 'serverChat' | 'chatInbox' | 'chatSend';
 
-/** An invite link clicked in another app, kept until the Remote server page takes it: the newest one. */
+/** A link clicked in another app that says which server to join or sign in to, kept until the Remote server page takes it: the newest one. */
 export class RemoteInvites {
   private pending: string | null = null;
 
-  /** Keeps a `shifting://join?…` link that names a server and an invite; false for anything else. */
+  /** Keeps a `shifting://join?…` link that names a server and an invite, or a `shifting://sign-in?…` one that names a server; false for anything else. */
   open(url: string): boolean {
-    if (url.length > 2048 || !/^shifting:\/\/join\?/i.test(url) || parseAddress(url)?.code === undefined) return false;
+    if (url.length > 2048 || !/^shifting:/i.test(url) || parseAddress(url)?.code === undefined && parseSignIn(url) === null) return false;
     this.pending = url;
     return true;
   }
@@ -52,18 +52,12 @@ export type RemoteMainHost = {
   helper: (operation: RemoteOperation, payload?: object) => Promise<{ server?: unknown; serverInvitation?: unknown; signInKey?: unknown }>;
   /** Opens the window onto a task host of this Mac's account, or brings it forward. */
   openHost: (host: RemoteHostWindow) => Promise<void>;
-  /** The server with open sign-up that Sign in uses, as `shifting.example.com`; none leaves Sign in out. */
+  /** The server Sign in uses, as `shifting.example.com`; without one, the one a link named or this Mac signed in to last. */
   signInServer?: string;
   /** Opens a web page in the person's own browser, where Google lets them sign in. */
   openBrowser: (url: string) => Promise<void>;
   chat: Pick<ChatFeed, 'snapshot' | 'act' | 'discard' | 'hint'>;
 };
-
-/** A server's sign-in page for this Mac's key: over HTTPS, unless the server runs on this Mac. */
-export function signInPage(host: string, keyHash: string): string {
-  const name = host.replace(/:[0-9]+$/, '');
-  return `${name === 'localhost' || name === '127.0.0.1' ? 'http' : 'https'}://${host}/sign-in?key=${keyHash}`;
-}
 
 /** A task host whose own window opens on this Mac: its device, its name and the server it's on. */
 export type RemoteHostWindow = { deviceID: string; name: string; server: string };
@@ -107,11 +101,11 @@ export function registerRemoteIpc({ ipc, invites, helper, openHost, signInServer
   const service = signInServer !== undefined && text(signInServer, HOST, 253) ? signInServer : null;
   ipc.handle('remote:sign-in-server', () => service);
   // The page makes its code for this Mac's key only, so an app that catches the link that brings it back can't use it.
-  ipc.handle('remote:sign-in', async () => {
-    if (service === null) throw invalid();
+  ipc.handle('remote:sign-in', async (_event, host: unknown, inviteCode: unknown) => {
+    if (!text(host, HOST, 253) || inviteCode !== undefined && !text(inviteCode, CODE, 19)) throw invalid();
     const key = (await helper('serverSignIn')).signInKey;
     if (!text(key, /^[A-Za-z0-9_-]{43}$/, 43)) throw new Error('This Mac’s key couldn’t be read. Try again.');
-    await openBrowser(signInPage(service, key as string));
+    await openBrowser(`${webAddress(host as string)}/sign-in?key=${key as string}${inviteCode === undefined ? '' : `&invite=${inviteCode as string}`}`);
   });
   ipc.handle('remote:status', () => status('serverStatus'));
   // Another server starts without chat, which the window hears of at once.
@@ -148,6 +142,12 @@ export function registerRemoteIpc({ ipc, invites, helper, openHost, signInServer
     if (github === undefined && action !== 'github') return status('serverManage', { action, email });
     if (!oneOf(action, ['invite', 'github']) || !gitHubUser(github)) throw invalid();
     return status('serverManage', { action, email, github: { id: github.id, login: github.login } });
+  });
+  ipc.handle('remote:invite-codes', (_event, change: unknown) => {
+    const { action, count, code } = fields(change, ['action', 'count', 'code']);
+    const making = action === 'make' && code === undefined && Number.isInteger(count) && (count as number) >= 1 && (count as number) <= MOST_CODES;
+    if (!making && !(oneOf(action, ['copied', 'delete']) && count === undefined && text(code, CODE, 19))) throw invalid();
+    return status('serverInviteCodes', making ? { action, count } : { action, code });
   });
   // Only onto a task host of this Mac's own account, as the server lists it, and only while it's there.
   ipc.handle('remote:open-host', async (_event, deviceID: unknown) => {

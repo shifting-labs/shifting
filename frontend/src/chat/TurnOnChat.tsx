@@ -58,14 +58,13 @@ function TurnOn() {
       <div><h1>Turn on chat</h1><p className="chat-muted">Message the people you work with on GitHub. They find you by your GitHub username.</p></div>
       <div className="chat-group">
         <h2>Server</h2>
-        {!joined && <p className="chat-muted">Chat runs on your team’s or company’s own server. You join with an invite from its admin.</p>}
+        {!joined && (connected || signInServer === null) && <p className="chat-muted">Chat runs on your team’s or company’s own server. You join with an invite from its admin.</p>}
         {(failure ?? error) !== null && <p className="chat-error" role="alert">{failure ?? error}</p>}
         {status === undefined ? null
           : connected ? <ServerRow status={status}>{!joined && <Button type="button" variant="outline" size="sm"
             onClick={() => { window.location.hash = settingsRoute('remote-server'); }}>Remote server</Button>}</ServerRow>
           : <div className="remote-page"><RemoteServerContents status={status} now={now} macName={name} busy={busy} retrying={retrying} act={act}
-            // Signing in names nobody on GitHub yet, so chat starts only from a server of one's own.
-            signInServer={status === null ? null : signInServer} /></div>}
+            signInServer={signInServer} /></div>}
       </div>
       {joined && <>
         <fieldset className="chat-group">

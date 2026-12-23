@@ -16,9 +16,9 @@ import { SettingsCard, SettingsRow } from '@shifting/ui/settings';
 import { Badge } from '@shifting/ui/slate';
 import { ArrowUpRight, CircleAlert, CircleX, Clock, Cloud, LoaderCircle, Server } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
-import type { RemoteAccount, RemoteServerStatus } from '../contracts';
+import type { RemoteAccount, RemoteInvitation, RemoteServerStatus } from '../contracts';
 import { useRemoteHost } from './host';
-import { Foot, Outline, Primary, SeveralDigits, Tile, TileRow, icon, listed, spaced } from './parts';
+import { Foot, Outline, Primary, SEEN, SeveralDigits, Tile, TileRow, icon, listed, spaced } from './parts';
 
 const GUIDE = 'https://github.com/shifting-labs/shifting/tree/main/remote';
 const CONTACT = 'https://github.com/shifting-labs/shifting/issues';
@@ -80,14 +80,16 @@ export function BrowserCard({ service, onOpen, onCancel }: { service: string; on
 }
 
 /** What signing in for the first time means, before anything is sent. */
-export function SignInReview({ service, email, busy, onCancel, onConnect }: { service: string; email: string; busy: boolean; onCancel: () => void; onConnect: () => void }) {
+export function SignInReview({ service, invitation: { email, github }, busy, onCancel, onConnect }: {
+  service: string; invitation: RemoteInvitation; busy: boolean; onCancel: () => void; onConnect: () => void;
+}) {
   return <SettingsCard footer={<Foot>
     <span>Your iPhones join through this Mac. Nothing to type on them.</span>
     <Outline disabled={busy} onClick={onCancel}>Cancel</Outline><Primary disabled={busy} onClick={onConnect}>Connect</Primary>
   </Foot>}>
-    <TileRow tile={<Tile><Cloud {...icon} /></Tile>} title={service} sub={`Signed in as ${email}`} />
+    <TileRow tile={<Tile><Cloud {...icon} /></Tile>} title={service} sub={`Signed in as ${email}${github === undefined ? '' : `, ${github.login} on GitHub`}`} />
     <SettingsRow title="What goes through it" subtitle="Messages between your devices, each sealed so only the device it’s for can open it." />
-    <SettingsRow title="What it can see" subtitle="Your email, your devices’ names, which devices talk, when, and how big each message is. It can’t read them." />
+    <SettingsRow title="What it can see" subtitle={SEEN} />
     <SettingsRow title="Where your work runs" subtitle="On this Mac. What the iPhone shows passes through sealed, as it passes through iCloud today." />
     <SettingsRow title="Stopping" subtitle="Any time: sign out, or delete your account. iCloud keeps working." />
   </SettingsCard>;

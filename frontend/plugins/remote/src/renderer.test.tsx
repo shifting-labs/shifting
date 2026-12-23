@@ -15,7 +15,7 @@
 import type { ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it, vi } from 'vitest';
-import type { RemoteAccount, RemoteComparison, RemoteServerStatus } from './contracts';
+import type { RemoteAccount, RemoteComparison, RemoteInviteCode, RemoteServerStatus } from './contracts';
 import { createRemoteBridge } from './preload';
 import { RemoteServerContents, RemoteServerSettings, type RemoteActions, type RemoteHost } from './renderer';
 import { DeleteAccountDialog, SignInReview, SignOutDialog, StartOverDialog } from './renderer/Hosted';
@@ -25,10 +25,10 @@ import { JoinReview, lookUpGitHubUser } from './renderer/RemoteServerSettings';
 const invoke = vi.fn();
 const host: RemoteHost = {
   bridge: createRemoteBridge({ invoke, subscribe: () => () => undefined }), macName: vi.fn(), openExternal: vi.fn(),
-  findGitHubUser: vi.fn(), Dialog: ({ title, children, confirmLabel }) => <>{title}{children}<button>{confirmLabel}</button></>,
+  findGitHubUser: vi.fn(), RowMenu: () => null, Dialog: ({ title, children, confirmLabel }) => <>{title}{children}<button>{confirmLabel}</button></>,
 };
 const act: RemoteActions = { join: vi.fn(), leave: vi.fn(), retry: vi.fn(), check: vi.fn(), compare: vi.fn(), confirm: vi.fn(), decide: vi.fn(), manage: vi.fn(),
-  openHost: vi.fn(), signIn: vi.fn(), startOver: vi.fn(), deleteAccount: vi.fn() };
+  inviteCodes: vi.fn(), openHost: vi.fn(), signIn: vi.fn(), startOver: vi.fn(), deleteAccount: vi.fn() };
 const now = Date.UTC(2026, 11, 10, 12);
 const at = (day: number) => Date.UTC(2026, 11, day, 12);
 const base: RemoteServerStatus = { host: 'shifting.example.com', email: 'jane@example.com', name: 'Studio Mac', state: 'connecting' };
@@ -103,9 +103,11 @@ it('starts with the server to sign in to, a server of your own under it', () => 
 });
 
 it('shows what a first sign-in means before anything is sent', () => {
-  expect(words(markup(<SignInReview service={base.host} email="jane@example.com" busy={false} onCancel={vi.fn()} onConnect={vi.fn()} />))).toContain(
-    'shifting.example.com Signed in as jane@example.com What goes through it Messages between your devices, each sealed so only the device it’s for can open it. '
-    + 'What it can see Your email, your devices’ names, which devices talk, when, and how big each message is. It can’t read them. '
+  expect(words(markup(<SignInReview service={base.host} invitation={{ email: 'jane@example.com', admin: false, github: { id: 1002, login: 'jane-example' } }}
+    busy={false} onCancel={vi.fn()} onConnect={vi.fn()} />))).toContain(
+    'shifting.example.com Signed in as jane@example.com, jane-example on GitHub What goes through it Messages between your devices, each sealed so only the device it’s for can open it. '
+    + 'What it can see Your email, your GitHub username, your devices’ names, which devices talk, when, and how big each message is. '
+    + 'It can’t read them, except your chats with people, if you turn chat on. '
     + 'Where your work runs On this Mac. What the iPhone shows passes through sealed, as it passes through iCloud today. '
     + 'Stopping Any time: sign out, or delete your account. iCloud keeps working. Your iPhones join through this Mac. Nothing to type on them. Cancel Connect');
 });
@@ -271,6 +273,21 @@ it('lets you approve your own next devices, once the digits show and the device 
   expect(settled).toContain('Your devices Studio Mac This Mac · joined Dec 8');
 });
 
+it('shows an admin the invite codes where a new account takes one', () => {
+  const account: RemoteAccount = { email: 'admin@example.com', admin: true, mostDevices: 10, waiting: [], devices: [] };
+  const me = { email: 'admin@example.com', github: { id: 1001, login: 'admin-example' }, admin: true, joinedAt: at(1), devices: [] };
+  const shown = (left: number, used: number, ...newest: RemoteInviteCode[]) => page({ ...base, email: 'admin@example.com', state: 'connected', admin: true, account,
+    people: { people: [me], invites: [], total: 1, codes: { left, used, newest } } });
+  expect(shown(0, 0)).toContain('People admin@example.com You · @admin-example · admin · no devices New people come in with a code. Admins never see anyone’s tasks, prompts or code. '
+    + 'Invite codes No codes yet Make some now and give them to friends whenever you like. Each code makes one account, once. Make codes');
+  const [one, two, three] = ['K7PM-4XQ2-VRTN-9HBE', 'Q3WD-8JYK-FH6C-ZN5T', 'M9TV-X2RA-7GEP-C4LW'];
+  const used = { code: three, copiedAt: at(5), usedBy: 'sam@example.com', usedAt: at(8) };
+  expect(shown(2, 1, { code: one }, { code: two, copiedAt: at(9) }, used)).toContain(`Invite codes ${one} Nobody has it yet Copy link ${two} Copied Dec 9 · not used yet Copy link `
+    + `${three} Used by sam@example.com · Dec 8 Each code makes one account, once. 2 left, 1 used. Hide used Make codes`);
+  // Very many used ones start folded away.
+  expect(shown(0, 311, used)).toContain('Invite codes No codes left Make some and give them to friends whenever you like. Each code makes one account, once. None left, 311 used. Show used Make codes');
+});
+
 it('shows an admin the people, their devices and the open invites', () => {
   const studio = { deviceID: '16FD2706-8BAF-433B-82EB-8C7FADA847DA', name: 'Studio Mac', kind: 'mac', joinedAt: at(1) } as const;
   const iphone = { deviceID: '7C9E6679-7425-40DE-944B-E07FC1F90AE7', name: 'iPhone 15', kind: 'phone', joinedAt: at(2) } as const;
@@ -289,7 +306,7 @@ it('shows an admin the people, their devices and the open invites', () => {
     devices: [{ ...studio, thisDevice: true, online: true }, { ...iphone, approvedBy: 'Studio Mac', thisDevice: false, online: false }] };
   const admin: RemoteServerStatus = { ...base, email: 'admin@example.com', state: 'connected', admin: true, account, people: { people: [you, sam, jane], invites } };
   const people = page(admin);
-  expect(people).toContain('shifting.example.com Connected as admin@example.com · you’re an admin Remove');
+  expect(people).toContain('shifting.example.com Connected as admin@example.com · admin Remove');
   expect(people).toContain('Your devices Studio Mac This Mac · first device iPhone 15 Approved by Studio Mac · joined Dec 2 Remove');
   // The setup line names nobody on GitHub, so the first admin adds their own username.
   expect(people).toContain('People admin@example.com You · no GitHub username · admin · 2 devices Add GitHub username Step down '
