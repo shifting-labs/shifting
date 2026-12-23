@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { fields, nullable, object, readChecks, UUID, type Parse } from './contracts';
+import { companionID, fields, nullable, object, readChecks, UUID, type Parse } from './contracts';
 import { parseAssistantDetails, parseAssistantHome } from './assistantReadTransport';
 import { parseTaskRead, parseTaskStep, parseTaskTurnFile, parseTaskTurns } from './taskReadTransport';
 import { parseWorkItemRead } from './workItemReadTransport';
@@ -364,7 +364,7 @@ export function readRequests(value: unknown): ReadRequest[] {
 }
 
 /** Reads phones watch on the link or the server, each until its time in epoch milliseconds. */
-export type WatchedRead = ReadRequest & { until: number };
+export type WatchedRead = ReadRequest & { phoneID: string; until: number };
 
 export function watchedReads(value: unknown): WatchedRead[] {
   if (value === undefined || value === null) return [];
@@ -372,7 +372,7 @@ export function watchedReads(value: unknown): WatchedRead[] {
   return value.map(value => {
     const row = object(value);
     if (!Number.isSafeInteger(row.until)) throw new Error('Invalid watched companion read.');
-    return { request: signedRequests([row.request])[0], query: query(row.query), until: row.until as number };
+    return { request: signedRequests([row.request])[0], query: query(row.query), phoneID: companionID(row.phoneID), until: row.until as number };
   });
 }
 

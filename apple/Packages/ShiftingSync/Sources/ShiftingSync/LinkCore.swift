@@ -61,7 +61,7 @@ public struct LinkCore: Sendable {
       default: continue
       }
       guard let interest = try? verifyInterest(signed, state: state, identity: identity, scope: scope) else { continue }
-      watching[WatchKey(phone: interest.phoneID, query: interest.query)] = on ? HelperWatch(request: signed, query: interest.query, until: min(interest.expiresAt, Self.milliseconds() + Self.watchLifetime)) : nil
+      watching[WatchKey(phone: interest.phoneID, query: interest.query)] = on ? HelperWatch(request: signed, query: interest.query, phoneID: interest.phoneID, until: min(interest.expiresAt, Self.milliseconds() + Self.watchLifetime)) : nil
     }
   }
 

@@ -261,6 +261,8 @@ const requestID = '44444444-4444-4444-8444-444444444444';
 const paired: CompanionState = { ...state, grants: [{ version: 1, grantID, claimID: requestID, macID: id, accountScope: 'a'.repeat(64), macName: 'Office Mac',
   macPublicKey: 'YQ==', phoneID, phoneName: 'My iPhone', phonePublicKey: 'YQ==', issuedAt: 1, expiresAt: 100_000_000, revision: 1, status: 'active' }] };
 const signed = { payload: 'YQ==', signature: 'YQ==' };
+const workspace = { id: 'workspace', name: 'sample/project', repository: 'sample/project', watched: true, hostingAccountID: 1, hostingRepositoryID: 1,
+  provider: 'github', serverHost: 'github.com', lastMetadataSyncAt: null, hostingLogin: null };
 const receipt = { version: 1, requestID, grantID, phoneID, macID: id, accountScope: state.accountScope, wireHash: 'b'.repeat(64), requestExpiresAt: 300_000,
   revision: 1, status: 'accepted', protectedOutcome: true, message: 'Accepted by the Mac', acceptedAt: 10, updatedAt: 10, expiresAt: 100_000_000, result: null };
 const acknowledgement = { requestID, revision: receipt.revision, expiresAt: receipt.expiresAt, wireHash: receipt.wireHash };
@@ -1002,11 +1004,12 @@ it('answers a watched read again as its task changes: at once, at most every 250
     if (path !== '/catalog') return normal(path);
     reads += 1;
     if (held !== null) await held;
-    return { version: 1, generatedAt: 1, workspaces, circles: [], truncated: false };
+    // The answer's own time moves on every read, which shows nothing new.
+    return { version: 1, generatedAt: Date.now(), workspaces, circles: [], truncated: false };
   });
   const until = Date.now() + 120_000;
   helper.request.mockImplementation(async operation => operation === 'linkInbox'
-    ? { id, status: 'ok', requests: [], readRequests: [], watchedReads: [{ request: signed, query: { kind: 'catalog' }, until }] } : { id, status: 'ok' });
+    ? { id, status: 'ok', requests: [], readRequests: [], watchedReads: [{ request: signed, query: { kind: 'catalog' }, phoneID, until }] } : { id, status: 'ok' });
   const announce = announcer(changes);
   let version = 0;
   const taskChanged = () => announce({ version: ++version, tasks: version, requests: 0 });
@@ -1027,7 +1030,7 @@ it('answers a watched read again as its task changes: at once, at most every 250
   // Changes while a run is under way make one more run after it, not one each.
   let release!: () => void;
   held = new Promise(resolve => { release = resolve; });
-  workspaces = [{ id: 'workspace', name: 'sample/project' }];
+  workspaces = [workspace];
   await taskChanged();
   await taskChanged();
   await taskChanged();
@@ -1043,6 +1046,35 @@ it('answers a watched read again as its task changes: at once, at most every 250
   await taskChanged();
   await vi.advanceTimersByTimeAsync(600);
   expect(reads).toBe(before + 3);
+});
+
+it.each([['serverPhones', 3], ['linkedPhones', 21]])('sends a 30 KB page that changes every second to a phone in %s %i times in 20 seconds', async (route, times) => {
+  vi.useFakeTimers({ now: 1_800_000_000_000 });
+  const { host, helper, backend, changes } = readFixture();
+  const normal = backend.getMockImplementation();
+  if (!normal) throw new Error('Missing backend fixture.');
+  let step = 0;
+  backend.mockImplementation(async path => path !== '/catalog' ? normal(path) : { version: 1, generatedAt: Date.now(), circles: [], truncated: false,
+    workspaces: Array.from({ length: 15 }, (_, index) => ({ ...workspace, id: `workspace-${index}`, name: `${step} ${'x'.repeat(1_900)}` })) });
+  const until = Date.now() + 120_000;
+  helper.request.mockImplementation(async operation => operation === 'linkInbox' ? { id, status: 'ok', requests: [], readRequests: [], [route]: [phoneID],
+    watchedReads: [{ request: signed, query: { kind: 'catalog' }, phoneID, until }] } : { id, status: 'ok' });
+  const announce = announcer(changes);
+  const sent = () => helper.request.mock.calls.filter(([operation]) => operation === 'linkReadResult').map(([, body]) => body as { status: string; data: string });
+  await host.start();
+  await announce({ version: 1, tasks: 1, requests: 0 });
+  host.linkHint();
+  await vi.waitFor(() => expect(sent().length).toBe(1));
+  while (step < 20) {
+    step += 1;
+    await announce({ version: step + 1, tasks: step + 1, requests: 0 });
+    await vi.advanceTimersByTimeAsync(980);
+  }
+  expect([sent().length, new Set(sent().map(answer => answer.status))]).toEqual([times, new Set(['ok'])]);
+
+  // The page as it ends up still goes, once its turn comes.
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(Buffer.from(sent().at(-1)?.data ?? '', 'base64').toString()).toContain('"name":"20 x');
 });
 
 /** The backend's word on what changed, answered by the test one call at a time. */
