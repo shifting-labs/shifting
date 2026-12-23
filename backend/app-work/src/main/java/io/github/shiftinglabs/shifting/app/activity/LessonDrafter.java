@@ -53,6 +53,7 @@ import java.util.Optional;
 import java.util.stream.Stream;
 
 import static com.google.common.collect.ImmutableMap.toImmutableMap;
+import static io.github.shiftinglabs.shifting.app.service.ai.TextOnlyHelper.BACKGROUND_RUNTIME;
 import static io.github.shiftinglabs.shifting.app.utils.ContextText.clip;
 import static io.github.shiftinglabs.shifting.app.utils.ContextText.unfence;
 import static java.util.Objects.requireNonNull;
@@ -73,7 +74,6 @@ public class LessonDrafter
 
     private static final Logger log = LoggerFactory.getLogger(LessonDrafter.class);
     private static final Duration RETRY = Duration.ofHours(1);
-    private static final Duration MAXIMUM_RUNTIME = Duration.ofMinutes(2);
     private static final String INSTRUCTIONS = """
             You draft one lesson a developer may keep for their coding agents, from a code change that just finished and its review \
             discussion. Reply with one sentence of at most 140 characters and nothing else: a concrete rule for this repository, saying what \
@@ -144,7 +144,7 @@ public class LessonDrafter
         agents.checkWorkspaceAccess(lane, Optional.empty());
         WorkflowAgentTasks.requireReady(agents, lane, Optional.of(model.model()));
         Optional<PullDiscussion> discussion = github.discussion(credentials.resolveGitHubCredential().token(), RepoRef.of(ref.owner(), ref.repo()), ref.number());
-        String answer = textOnly.answer(model, facts(hardest.get(), discussion), INSTRUCTIONS, "The day's lesson could not be drafted", MAXIMUM_RUNTIME, "lesson-draft");
+        String answer = textOnly.answer(model, facts(hardest.get(), discussion), INSTRUCTIONS, "The day's lesson could not be drafted", BACKGROUND_RUNTIME, "lesson-draft");
         answered = today;
         String area = hardest.get().area();
         lesson(answer).ifPresent(text -> drafts.save(new LessonDraft(today, now, gain.subject(), gain.title(), repository,

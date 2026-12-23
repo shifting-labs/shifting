@@ -59,6 +59,7 @@ import java.util.Set;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static com.google.common.collect.ImmutableMap.toImmutableMap;
 import static com.google.common.collect.ImmutableSet.toImmutableSet;
+import static io.github.shiftinglabs.shifting.app.service.ai.TextOnlyHelper.BACKGROUND_RUNTIME;
 import static io.github.shiftinglabs.shifting.app.utils.ContextText.unfence;
 import static java.util.Comparator.comparingInt;
 import static java.util.Objects.requireNonNull;
@@ -86,7 +87,6 @@ public class AreaNamer
     private static final int OTHER_AREAS = 10;
     private static final int OTHER_TITLES = 2;
     private static final Duration RETRY = Duration.ofHours(1);
-    private static final Duration MAXIMUM_RUNTIME = Duration.ofMinutes(2);
     private static final Duration EXPLORED = Duration.ofDays(30);
     private static final Duration CAME_BACK = Duration.ofDays(14);
     // Looking, being asked and opening a pick are no work of the user's in an area.
@@ -185,7 +185,7 @@ public class AreaNamer
         agents.checkWorkspaceAccess(lane, Optional.empty());
         WorkflowAgentTasks.requireReady(agents, lane, Optional.of(model.model()));
         List<OtherArea> others = others(profile);
-        String answer = textOnly.answer(model, facts(profile, others, explored(now)), INSTRUCTIONS, "The areas could not be named", MAXIMUM_RUNTIME, "area-naming");
+        String answer = textOnly.answer(model, facts(profile, others, explored(now)), INSTRUCTIONS, "The areas could not be named", BACKGROUND_RUNTIME, "area-naming");
         // A reply with nothing usable is not saved, so yesterday's names stay until the retry an hour later.
         named(answer, profile, others, today, now).ifPresent(namings::save);
         namings.deleteBefore(today.minusDays(KEPT_DAYS));

@@ -40,6 +40,11 @@ import static java.util.Objects.requireNonNull;
 @Component
 public class TextOnlyHelper
 {
+    /**
+     * For a read in the background, which nobody waits on. It runs at the effort the user picked for their tasks, and at Claude's highest
+     * one read takes up to three minutes.
+     */
+    public static final Duration BACKGROUND_RUNTIME = Duration.ofMinutes(5);
     private static final Duration MAXIMUM_RUNTIME = Duration.ofSeconds(45);
 
     private final LaneAgents agents;

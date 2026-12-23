@@ -104,6 +104,7 @@ import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
+import static io.github.shiftinglabs.shifting.app.service.ai.TextOnlyHelper.BACKGROUND_RUNTIME;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.Comparator.comparing;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -204,7 +205,7 @@ class TestAssistantFollowing
     private AssistantRead.Input given()
     {
         ArgumentCaptor<String> prompt = ArgumentCaptor.forClass(String.class);
-        verify(textOnly).answer(any(), any(), any(), prompt.capture(), any(), any(), any());
+        verify(textOnly).answer(any(), any(), any(), prompt.capture(), any(), any(), eq(BACKGROUND_RUNTIME));
         return new AssistantRead.Input(sha256(prompt.getValue()), sha256(prompt.getValue().substring(prompt.getValue().indexOf(EVIDENCE) + EVIDENCE.length())),
                 OptionalLong.empty());
     }

@@ -84,6 +84,7 @@ import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.collect.ImmutableSet.toImmutableSet;
 import static io.github.shiftinglabs.shifting.agent.core.AgentEventPayload.ApprovalOutcome.ALLOWED;
 import static io.github.shiftinglabs.shifting.agent.core.AgentEventPayload.ApprovalOutcome.DENIED;
+import static io.github.shiftinglabs.shifting.app.service.ai.TextOnlyHelper.BACKGROUND_RUNTIME;
 import static io.github.shiftinglabs.shifting.app.utils.ContextText.clip;
 import static io.github.shiftinglabs.shifting.app.utils.ContextText.ellipsize;
 import static io.github.shiftinglabs.shifting.app.utils.ContextText.unfence;
@@ -109,7 +110,6 @@ public class AssistantDecisions
     static final long VERSION = 1;
     static final String QUESTION = "question:";
     public static final int READY_IN_ROW = 5;
-    private static final Duration READ_TIME = Duration.ofMinutes(2);
     private static final Duration COMPARED = Duration.ofDays(90);
     static final Duration ANSWER_TIMES = Duration.ofDays(30);
     private static final int USER_CHARACTERS = 6000;
@@ -686,7 +686,7 @@ public class AssistantDecisions
         Optional<String> effort = chosen.map(AgentTurnSettings::effort).orElseGet(() -> task.defaults().effort());
         // The task's words stay with the account that runs the task.
         lanes.checkWorkspaceAccess(lane, task.workspaceId());
-        return textOnly.answer(lane, model, effort, prompt, instructions, failure, READ_TIME);
+        return textOnly.answer(lane, model, effort, prompt, instructions, failure, BACKGROUND_RUNTIME);
     }
 
     // Only the user's own words count as theirs: turns Shifting started carry its prompts, including the Assistant's own answers.

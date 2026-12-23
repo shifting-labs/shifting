@@ -81,6 +81,7 @@ import java.util.stream.Stream;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static com.google.common.collect.ImmutableSet.toImmutableSet;
+import static io.github.shiftinglabs.shifting.app.service.ai.TextOnlyHelper.BACKGROUND_RUNTIME;
 import static io.github.shiftinglabs.shifting.app.utils.ContextText.clip;
 import static io.github.shiftinglabs.shifting.app.utils.ContextText.unfence;
 import static java.util.Objects.requireNonNull;
@@ -118,7 +119,6 @@ public class EventReader
     private static final Duration KEPT = Duration.ofDays(30);
     private static final Duration DAY = Duration.ofDays(1);
     private static final Duration FRESH_ENOUGH = Duration.ofMinutes(1);
-    private static final Duration MAXIMUM_RUNTIME = Duration.ofMinutes(2);
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm", Locale.ROOT).withZone(ZoneId.systemDefault());
     private static final String INSTRUCTIONS = """
             You read new activity on a pull request or an issue for a developer and tell them, at a glance, what is happening, whether it needs them, \
@@ -536,7 +536,7 @@ public class EventReader
         AgentLaneId lane = new AgentLaneId(model.configId());
         agents.checkWorkspaceAccess(lane, Optional.empty());
         WorkflowAgentTasks.requireReady(agents, lane, Optional.of(model.model()));
-        return textOnly.answer(model, facts, INSTRUCTIONS, "The activity could not be read", MAXIMUM_RUNTIME, "event-read");
+        return textOnly.answer(model, facts, INSTRUCTIONS, "The activity could not be read", BACKGROUND_RUNTIME, "event-read");
     }
 
     private String samples(PullRequest pr)

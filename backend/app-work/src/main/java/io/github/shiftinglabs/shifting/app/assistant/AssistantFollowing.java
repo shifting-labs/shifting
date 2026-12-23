@@ -93,6 +93,7 @@ import static com.google.common.collect.ImmutableMap.toImmutableMap;
 import static io.github.shiftinglabs.shifting.agent.spi.ProviderApprovalRequest.QUESTION_TOOL;
 import static io.github.shiftinglabs.shifting.app.config.AsyncConfig.IO_EXECUTOR;
 import static io.github.shiftinglabs.shifting.app.service.ai.AgentAttribution.asksForDisclosure;
+import static io.github.shiftinglabs.shifting.app.service.ai.TextOnlyHelper.BACKGROUND_RUNTIME;
 import static io.github.shiftinglabs.shifting.app.utils.ContextText.clip;
 import static io.github.shiftinglabs.shifting.app.utils.ContextText.unfence;
 import static io.github.shiftinglabs.shifting.core.domain.Checks.checkText;
@@ -658,7 +659,7 @@ class AssistantFollowing
         Optional<String> agent = Optional.of(lane.value());
         String answered;
         try {
-            answered = textOnly.answer(lane, model, effort, prompt, INSTRUCTIONS, "The Assistant could not read the result", Duration.ofMinutes(2));
+            answered = textOnly.answer(lane, model, effort, prompt, INSTRUCTIONS, "The Assistant could not read the result", BACKGROUND_RUNTIME);
         }
         catch (RuntimeException failure) {
             log.warn("Could not interpret assistant result {}", job.id(), failure);

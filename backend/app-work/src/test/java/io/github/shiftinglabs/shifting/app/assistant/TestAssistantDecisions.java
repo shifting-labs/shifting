@@ -84,6 +84,7 @@ import static io.github.shiftinglabs.shifting.agent.core.AgentEventPayload.Appro
 import static io.github.shiftinglabs.shifting.agent.core.AgentEventPayload.ApprovalOutcome.EXPIRED;
 import static io.github.shiftinglabs.shifting.agent.spi.ProviderApprovalRequest.Decision.ALLOW_ONCE;
 import static io.github.shiftinglabs.shifting.agent.spi.ProviderApprovalRequest.Decision.DENY;
+import static io.github.shiftinglabs.shifting.app.service.ai.TextOnlyHelper.BACKGROUND_RUNTIME;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.entry;
@@ -166,7 +167,7 @@ class TestAssistantDecisions
                 "You asked to rebase onto the merged fix.", true, false, false, NOW));
         ArgumentCaptor<String> prompt = ArgumentCaptor.forClass(String.class);
         verify(textOnly).answer(eq(new AgentLaneId("claude")), eq(Optional.of("sonnet")), eq(Optional.empty()), prompt.capture(), eq(AssistantDecisions.INSTRUCTIONS),
-                any(), eq(Duration.ofMinutes(2)));
+                any(), eq(BACKGROUND_RUNTIME));
         assertThat(prompt.getValue()).contains("Fix the flaky retry test", "- The fix is merged on main now, so yes, rebase it.", "Push task branch",
                 "moving it from cccccccccccc", "which count as their requests:\n## Pushing\nNever force-push a branch someone else pushed to.")
                 // Only the user's enabled Global skills: implementation and review skills are about other work.
