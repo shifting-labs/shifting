@@ -194,7 +194,7 @@ actor CompanionTransport {
           presence(&response, authorized: true)
         }
       case .linkInbox, .linkReceipts, .linkReadResult, .linkStatus, .activityUpdates, .configureServer, .checkServerCode, .serverStatus, .serverRetry,
-           .serverCompare, .serverConfirm, .serverDecide, .serverManage, .serverInviteCodes, .serverSignIn, .serverStartOver, .serverDeleteAccount,
+           .serverCompare, .serverConfirm, .serverDecide, .serverManage, .serverInviteCodes, .serverConnectGitHub, .serverSignIn, .serverStartOver, .serverDeleteAccount,
            .accountPhones, .linkCalls, .linkAnswer, .callBackend, .backendAnswers, .serverChat, .chatInbox, .chatSend:
         throw HelperError.invalidRequest
       }
@@ -292,6 +292,13 @@ actor CompanionTransport {
       case let .serverInviteCodes(action, count, code):
         guard server.inviteCodes(action, count: count, code: code) else { throw HelperError.invalidRequest }
         response.server = server.status()
+      case let .serverConnectGitHub(code, secret):
+        if let answer = await server.link?.connectGitHub(code: code, secret: secret) {
+          response.gitHub = answer
+          response.server = server.status()
+        } else {
+          response = HelperResponse(id: request.id, status: .unavailable, message: "GitHub isn’t connected: the server didn’t answer. Try again.")
+        }
       case .serverSignIn:
         response.signInKey = try await ServerLink.signInKey(of: identities.loadOrCreate().publicIdentity.publicKey)
       case .serverStartOver:

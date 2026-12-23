@@ -64,6 +64,11 @@ public enum ServerFrame: Equatable, Sendable {
   /// An admin's device to server, where a new account takes an invite code: make some, say it copied one, or delete one nobody has
   /// used.
   case inviteCodes(InviteCodes)
+  /// Mac to server: its person is whom GitHub just named on the page this Mac opened. The page handed it the code, and only this Mac
+  /// has the secret whose SHA-256 the page's address had.
+  case connectGitHub(code: String, secret: String)
+  /// Server to the Mac that asked: who its person is on GitHub now, or whom they can't be.
+  case gitHubConnected(ServerGitHub)
   /// Server to device once its hello checks out: the server's run, the sealing-key notes of its own devices, where each of those
   /// devices is now, and whether its account is an admin's.
   case welcome(protocolVersion: Int, features: [String], run: UUID, keys: [SignedPayload], peers: [Presence], admin: Bool)
@@ -244,7 +249,7 @@ public enum ServerFrame: Equatable, Sendable {
 extension ServerFrame: Codable {
   private enum Field: String, CodingKey {
     case type, nonce, signed, code, email, name, kind, publicKey, hello, again, features, run, keys, peers, admin, deviceID, document, choice, entry, action,
-         github, phoneID, id, from, to, expiresAt, wake, sealed, activityID
+         github, phoneID, id, from, to, expiresAt, wake, sealed, activityID, secret
     case protocolVersion = "protocol"
   }
 
@@ -283,6 +288,8 @@ extension ServerFrame: Codable {
       self = try .invited(email: values.decode(String.self, forKey: .email), code: values.decode(String.self, forKey: .code),
                           expiresAt: values.decode(Int64.self, forKey: .expiresAt))
     case "inviteCodes": self = try .inviteCodes(InviteCodes(from: decoder))
+    case "connectGitHub": self = try .connectGitHub(code: values.decode(String.self, forKey: .code), secret: values.decode(String.self, forKey: .secret))
+    case "gitHubConnected": self = try .gitHubConnected(ServerGitHub(from: decoder))
     case "welcome":
       self = try .welcome(protocolVersion: values.decode(Int.self, forKey: .protocolVersion), features: values.decode([String].self, forKey: .features),
                           run: values.decode(UUID.self, forKey: .run), keys: values.decode([SignedPayload].self, forKey: .keys),
@@ -375,6 +382,13 @@ extension ServerFrame: Codable {
     case let .inviteCodes(codes):
       try values.encode("inviteCodes", forKey: .type)
       try codes.encode(to: encoder)
+    case let .connectGitHub(code, secret):
+      try values.encode("connectGitHub", forKey: .type)
+      try values.encode(code, forKey: .code)
+      try values.encode(secret, forKey: .secret)
+    case let .gitHubConnected(answer):
+      try values.encode("gitHubConnected", forKey: .type)
+      try answer.encode(to: encoder)
     case let .welcome(protocolVersion, features, run, keys, peers, admin):
       try values.encode("welcome", forKey: .type)
       try values.encode(protocolVersion, forKey: .protocolVersion)

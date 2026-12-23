@@ -87,8 +87,13 @@ abstract class SignInProvider
         return !clientId.isBlank();
     }
 
-    /** Where the browser picks an account: this sign-in's state, its PKCE challenge, and where the provider sends the answer. */
+    /** Where the browser picks an account to sign in with: this sign-in's state, its PKCE challenge, and where the provider sends the answer. */
     public URI page(String state, String challenge, String returnAddress)
+    {
+        return page(state, challenge, returnAddress, scope);
+    }
+
+    URI page(String state, String challenge, String returnAddress, String scope)
     {
         return UriComponentsBuilder.fromUri(page)
                 .queryParam("client_id", clientId)
@@ -106,6 +111,12 @@ abstract class SignInProvider
 
     /** Whose account a code is for; empty when the provider turns the code down or vouches for no email. */
     public Optional<SignedIn> signedIn(String code, String verifier, String returnAddress)
+    {
+        return given(code, verifier, returnAddress, this::signedIn).filter(person -> ServerFrame.isEmail(person.email()));
+    }
+
+    /** What the provider's tokens for a code lead to; empty when it turns the code down. */
+    <T> Optional<T> given(String code, String verifier, String returnAddress, Answer<T> answer)
     {
         Map<String, String> fields = ImmutableMap.of(
                 "code", code,
@@ -128,7 +139,7 @@ abstract class SignInProvider
                 log.warn("{} turned down a sign-in's code: {} {}", name, response.statusCode(), given.error().orElse(""));
                 return Optional.empty();
             }
-            return signedIn(given).filter(person -> ServerFrame.isEmail(person.email()));
+            return answer.of(given);
         }
         catch (IOException | IllegalArgumentException failed) {
             log.warn("Signing in with {} failed: {}", name, failed.toString());
@@ -143,6 +154,12 @@ abstract class SignInProvider
     /** Whom the provider vouches for, by what it gave for the code; empty when it vouches for no email. */
     abstract Optional<SignedIn> signedIn(Tokens given)
             throws IOException, InterruptedException;
+
+    interface Answer<T>
+    {
+        Optional<T> of(Tokens given)
+                throws IOException, InterruptedException;
+    }
 
     /**
      * Someone who signed in: their account at the provider, by the number it keeps for good, as in {@code github:1002}, an email the

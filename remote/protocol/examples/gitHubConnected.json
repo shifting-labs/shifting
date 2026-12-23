@@ -1,0 +1,8 @@
+{
+  "github" : {
+    "id" : 1003,
+    "login" : "sam-example"
+  },
+  "taken" : false,
+  "type" : "gitHubConnected"
+}

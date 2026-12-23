@@ -185,6 +185,12 @@ class TestOpenSignUp
                     return google.signedIn(code, verifier, returnAddress)
                             .map(person -> new SignedIn("github:" + user.map(found -> "" + found.id()).orElse(person.email()), person.email(), user));
                 }
+
+                @Override
+                public Optional<GitHubUser> user(String code, String verifier, String returnAddress)
+                {
+                    return Optional.ofNullable(google.onGitHub.get());
+                }
             };
         }
 

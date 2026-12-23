@@ -23,6 +23,8 @@ import io.github.shiftinglabs.shifting.remote.protocol.GitHubUser;
 import io.github.shiftinglabs.shifting.remote.protocol.SealingKey;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Account;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.ActivityToken;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.ConnectGitHub;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.GitHubConnected;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Invitation;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.InviteCodes;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Invited;
@@ -130,6 +132,9 @@ public class Devices
     /** Sign-ins whose code is still unused, by the code's hash. ponytail: in memory, so a restart means signing in again. */
     private final Cache<String, SignIn> signIns = CacheBuilder.newBuilder().expireAfterWrite(Duration.ofMillis(2 * SIGN_IN_LIFETIME)).maximumSize(10_000).build();
 
+    /** People GitHub named, whose code is still unused, by the code's hash. A sign-in's code is never among them, nor one of these there. */
+    private final Cache<String, Named> named = CacheBuilder.newBuilder().expireAfterWrite(Duration.ofMillis(2 * SIGN_IN_LIFETIME)).maximumSize(10_000).build();
+
     private final AccountRepository accounts;
     private final ProviderAccountRepository providerAccounts;
     private final MacRepository macs;
@@ -196,6 +201,9 @@ public class Devices
             return keyHash.equals(Devices.keyHash(publicKey));
         }
     }
+
+    /** Who GitHub said someone is, for the Mac whose secret has this hash, until when. */
+    private record Named(GitHubUser github, String secretHash, long expiresAt) {}
 
     /** What signing in leads to: a code for the device that opened the page, or why there's none. */
     public sealed interface SignInAnswer
@@ -294,6 +302,57 @@ public class Devices
         return new Code(code);
     }
 
+    /**
+     * A code for someone GitHub just named on this server's page: it works once, within {@link #SIGN_IN_LIFETIME}, and only for the
+     * Mac whose secret has this hash, so neither another app that catches it nor another person's Mac can use it.
+     */
+    public String named(GitHubUser github, String secretHash)
+    {
+        String code = code();
+        named.put(hash(code), new Named(github, secretHash, clock.millis() + SIGN_IN_LIFETIME));
+        return code;
+    }
+
+    /**
+     * A Mac's person is whom GitHub named from now on, and that account there opens theirs here, unless someone here has it already:
+     * then nothing changes. Nobody when the code isn't this Mac's or is over, or its person needs none.
+     */
+    @Transactional
+    public GitHubConnected connect(Admitted mac, ConnectGitHub connect)
+    {
+        String hash = hash(connect.code());
+        Optional<Named> code = Optional.ofNullable(named.getIfPresent(hash))
+                .filter(found -> found.expiresAt() > clock.millis() && found.secretHash().equals(keyHash(connect.secret().getBytes(StandardCharsets.UTF_8))));
+        Optional<AccountEntity> account = accounts.findById(mac.accountId()).filter(this::connectsGitHub);
+        if (code.isEmpty() || account.isEmpty()) {
+            return new GitHubConnected(Optional.empty(), false);
+        }
+        named.invalidate(hash);
+        GitHubUser github = code.get().github();
+        String providerAccount = "github:" + github.id();
+        if (taken(github, account.get().getEmail()) ||
+                providerAccounts.findById(providerAccount).filter(known -> !known.getAccountId().equals(mac.accountId())).isPresent()) {
+            return new GitHubConnected(Optional.of(github), true);
+        }
+        account.get().github(github);
+        open(providerAccount, account.get());
+        return new GitHubConnected(Optional.of(github), false);
+    }
+
+    /** Whether someone here has this GitHub user already. */
+    @Transactional(readOnly = true)
+    public boolean isHere(GitHubUser github)
+    {
+        return taken(github, "") || providerAccounts.existsById("github:" + github.id());
+    }
+
+    /** Whether someone may say who they are on GitHub through GitHub itself: they came with Google, and people chat by those names here. */
+    private boolean connectsGitHub(AccountEntity account)
+    {
+        return account.getGitHub().isEmpty() && properties.signup() == Signup.CODE && !properties.githubClientId().isBlank() &&
+                providerAccounts.existsByAccountIdAndIdStartingWith(account.getId(), "google:");
+    }
+
     /** The account of someone who signed in: the one a device came in to with their account at Google or GitHub, else the one with their email. */
     private Optional<AccountEntity> findAccount(SignedIn person)
     {
@@ -345,14 +404,14 @@ public class Devices
         return inviteCodes.findById(inviteCode).filter(code -> code.getUsedAt().isEmpty());
     }
 
-    /** New invite codes, each for one new account. */
+    /** New invite codes, each for one new account, made by the admin with this account, or on the server's command line. */
     @Transactional
-    public List<String> makeInviteCodes(int count)
+    public List<String> makeInviteCodes(int count, Optional<String> madeBy)
     {
         InviteCodes.checkCount(count);
         List<String> made = Stream.generate(this::code).limit(count).collect(toImmutableList());
         long now = clock.millis();
-        inviteCodes.saveAll(made.stream().map(code -> new InviteCodeEntity(code, now)).collect(toImmutableList()));
+        inviteCodes.saveAll(made.stream().map(code -> new InviteCodeEntity(code, madeBy, now)).collect(toImmutableList()));
         return made;
     }
 
@@ -374,6 +433,13 @@ public class Devices
     public Optional<InviteCodeEntity> inviteCode(String code)
     {
         return inviteCodes.findById(code);
+    }
+
+    /** Whom someone chats with once they come with this code: the admin who made it, unless they don't chat themselves. */
+    @Transactional(readOnly = true)
+    public Optional<GitHubUser> inviter(InviteCodeEntity code)
+    {
+        return code.getMadeBy().flatMap(accounts::findById).filter(chats::isOn).flatMap(AccountEntity::getGitHub);
     }
 
     /** The invite codes there are, oldest first, with who used them. */
@@ -685,7 +751,9 @@ public class Devices
                         .collect(toImmutableList()),
                 removed.stream().map(JoinRequestEntity::getDeviceId).map(UUID::fromString).collect(toImmutableList()),
                 removed.stream().map(JoinRequestEntity::getAskedAt).collect(toImmutableList()),
-                properties.peopleSignIn() ? OptionalInt.of(MOST_DEVICES) : OptionalInt.empty()));
+                properties.peopleSignIn() ? OptionalInt.of(MOST_DEVICES) : OptionalInt.empty(),
+                inviteCodes.findFirstByUsedByOrderByUsedAtDesc(account.get().getEmail()).filter(code -> !code.isMet()).flatMap(this::inviter),
+                connectsGitHub(account.get())));
     }
 
     /**
@@ -711,10 +779,18 @@ public class Devices
     private People.Codes codes()
     {
         Limit most = Limit.of(People.MOST);
-        return new People.Codes(inviteCodes.countByUsedAtIsNull(), inviteCodes.countByUsedAtIsNotNull(),
-                Stream.concat(inviteCodes.findByUsedAtIsNullOrderByMadeAtDescCodeAsc(most).stream(), inviteCodes.findByUsedAtIsNotNullOrderByUsedAtDesc(most).stream())
-                        .map(code -> new People.Code(code.getCode(), code.getCopiedAt(), code.getUsedBy(), code.getUsedAt()))
-                        .collect(toImmutableList()));
+        List<InviteCodeEntity> newest = Stream.concat(inviteCodes.findByUsedAtIsNullOrderByMadeAtDescCodeAsc(most).stream(),
+                inviteCodes.findByUsedAtIsNotNullOrderByUsedAtDesc(most).stream()).collect(toImmutableList());
+        Map<String, String> makers = accounts.findAllById(newest.stream().flatMap(code -> code.getMadeBy().stream()).collect(toImmutableSet())).stream()
+                .collect(toImmutableMap(AccountEntity::getId, AccountEntity::getEmail));
+        Set<String> met = newest.stream().filter(InviteCodeEntity::isMet).flatMap(code -> code.getUsedBy().stream()).collect(toImmutableSet());
+        Map<String, GitHubUser> friends = accounts.findByEmailIn(met).stream()
+                .filter(account -> account.getGitHub().isPresent())
+                .collect(toImmutableMap(AccountEntity::getEmail, account -> account.getGitHub().orElseThrow()));
+        return new People.Codes(inviteCodes.countByUsedAtIsNull(), inviteCodes.countByUsedAtIsNotNull(), newest.stream()
+                .map(code -> new People.Code(code.getCode(), code.getMadeBy().map(makers::get), code.getCopiedAt(), code.getUsedBy(), code.getUsedAt(),
+                        code.getUsedBy().map(friends::get)))
+                .collect(toImmutableList()));
     }
 
     /**
@@ -806,6 +882,7 @@ public class Devices
         joins.deleteByEmail(person);
         invites.deleteByEmail(person);
         inviteCodes.deleteByUsedBy(person);
+        inviteCodes.forgetMaker(accountId);
         Chats.Handled heard = chats.forget(accountId);
         accounts.delete(account.get());
         return Optional.of(heard);

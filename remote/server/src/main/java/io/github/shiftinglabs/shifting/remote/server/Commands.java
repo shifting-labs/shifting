@@ -108,7 +108,7 @@ public class Commands
                     out.println("Usage: shifting-server codes [how many new ones, " + InviteCodes.MOST + " at most]");
                     return 2;
                 }
-                devices.makeInviteCodes(count.get()).forEach(code -> out.println(setupLine.inviteCode(code)));
+                devices.makeInviteCodes(count.get(), Optional.empty()).forEach(code -> out.println(setupLine.inviteCode(code)));
                 out.println("Each makes one new account, once, while SHIFTING_SERVER_SIGNUP is code.");
                 return 0;
             }

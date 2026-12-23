@@ -57,6 +57,8 @@ import static java.util.Objects.requireNonNull;
         @JsonSubTypes.Type(value = ServerFrame.Manage.class, name = "manage"),
         @JsonSubTypes.Type(value = ServerFrame.Invited.class, name = "invited"),
         @JsonSubTypes.Type(value = ServerFrame.InviteCodes.class, name = "inviteCodes"),
+        @JsonSubTypes.Type(value = ServerFrame.ConnectGitHub.class, name = "connectGitHub"),
+        @JsonSubTypes.Type(value = ServerFrame.GitHubConnected.class, name = "gitHubConnected"),
         @JsonSubTypes.Type(value = ServerFrame.Welcome.class, name = "welcome"),
         @JsonSubTypes.Type(value = ServerFrame.Member.class, name = "member"),
         @JsonSubTypes.Type(value = ServerFrame.Revoke.class, name = "revoke"),
@@ -84,6 +86,8 @@ public sealed interface ServerFrame
     int MAX_EXCHANGE_BYTES = 16 * 1024;
     /** A setup line's or an invite's code. */
     Pattern JOIN_CODE = Pattern.compile("[A-HJ-NP-Z2-9]{4}(-[A-HJ-NP-Z2-9]{4}){3}");
+    /** 32 bytes in base64url. */
+    Pattern SECRET = Pattern.compile("[A-Za-z0-9_-]{43}");
     Pattern EMAIL = Pattern.compile("[^@\\s]+@[^@\\s]+");
     Pattern DEVICE_NAME = Pattern.compile("[^\\p{Cc}\\p{Cs}]{1,64}");
     Pattern FEATURE = Pattern.compile("[a-z0-9-]{1,40}");
@@ -260,10 +264,12 @@ public sealed interface ServerFrame
     }
 
     /**
-     * Server to each device of an account, on connecting and whenever it changes: the account's email, who an admin said it is on
-     * GitHub, and whether it's an admin's, its first device, the devices asking to join it, its devices, the signed entries that let
-     * them in, approvals and the notes that let phones in, the devices removed from it and when, in the same order, and where anyone
-     * may sign up, how many devices it can have at most. A Mac ends its pairing with a removed phone, unless that's newer.
+     * Server to each device of an account, on connecting and whenever it changes: the account's email, who its person is on GitHub, and
+     * whether it's an admin's, its first device, the devices asking to join it, its devices, the signed entries that let them in,
+     * approvals and the notes that let phones in, the devices removed from it and when, in the same order, and where anyone may sign up,
+     * how many devices it can have at most. A Mac ends its pairing with a removed phone, unless that's newer. {@code invitedBy} is whose
+     * invite code made the account, until the two meet in chat. {@code connectsGitHub} for someone signed in with Google while nobody has
+     * said who they are on GitHub: GitHub can, on the server's page.
      */
     @JsonInclude(JsonInclude.Include.NON_ABSENT)
     record Account(
@@ -276,7 +282,9 @@ public sealed interface ServerFrame
             List<SignedPayload> entries,
             List<UUID> removed,
             List<Long> removedAt,
-            OptionalInt mostDevices)
+            OptionalInt mostDevices,
+            Optional<GitHubUser> invitedBy,
+            boolean connectsGitHub)
             implements ServerFrame
     {
         public Account
@@ -290,6 +298,8 @@ public sealed interface ServerFrame
             removed = ImmutableList.copyOf(removed);
             removedAt = ImmutableList.copyOf(removedAt);
             requireNonNull(mostDevices, "mostDevices is null");
+            requireNonNull(invitedBy, "invitedBy is null");
+            checkArgument(github.isEmpty() || !connectsGitHub, "This person has a GitHub user already");
             checkArgument(waiting.size() <= 16 && devices.size() <= 64 && entries.size() <= 128 && removed.size() <= 64, "Too many devices");
             checkArgument(removedAt.size() == removed.size(), "Each removed device has its time");
         }
@@ -407,17 +417,23 @@ public sealed interface ServerFrame
             }
         }
 
-        /** An invite code, when an admin last copied it to give it to someone, and, once used, whose account it made and when. */
+        /**
+         * An invite code, the admin who made it, when one last copied it to give it to someone, and, once used, whose account it made and
+         * when. {@code friend} is that person, once they and whoever made it have met in chat.
+         */
         @JsonInclude(JsonInclude.Include.NON_ABSENT)
-        public record Code(String code, OptionalLong copiedAt, Optional<String> usedBy, OptionalLong usedAt)
+        public record Code(String code, Optional<String> madeBy, OptionalLong copiedAt, Optional<String> usedBy, OptionalLong usedAt, Optional<GitHubUser> friend)
         {
             public Code
             {
                 checkCode(code);
+                requireNonNull(madeBy, "madeBy is null");
+                madeBy.ifPresent(ServerFrame::checkEmail);
                 requireNonNull(copiedAt, "copiedAt is null");
                 requireNonNull(usedBy, "usedBy is null");
                 usedBy.ifPresent(ServerFrame::checkEmail);
                 requireNonNull(usedAt, "usedAt is null");
+                requireNonNull(friend, "friend is null");
             }
         }
     }
@@ -492,6 +508,35 @@ public sealed interface ServerFrame
             @JsonProperty("make") MAKE,
             @JsonProperty("copied") COPIED,
             @JsonProperty("delete") DELETE
+        }
+    }
+
+    /**
+     * Mac to server: its person is whom GitHub just said they are, on the page this Mac opened. The page handed it the {@code code}; the
+     * {@code secret}, which the page's address had only the SHA-256 of, says that this Mac asked.
+     */
+    record ConnectGitHub(String code, String secret)
+            implements ServerFrame
+    {
+        public ConnectGitHub
+        {
+            checkCode(code);
+            checkArgument(secret != null && SECRET.matcher(secret).matches(), "Invalid secret");
+        }
+    }
+
+    /**
+     * Server to the Mac that asked: who its person is on GitHub from now on; or, {@code taken}, whom they can't be, as that one has an
+     * account here already. Nobody when the code is over.
+     */
+    @JsonInclude(JsonInclude.Include.NON_ABSENT)
+    record GitHubConnected(Optional<GitHubUser> github, boolean taken)
+            implements ServerFrame
+    {
+        public GitHubConnected
+        {
+            requireNonNull(github, "github is null");
+            checkArgument(github.isPresent() || !taken, "Someone is taken");
         }
     }
 

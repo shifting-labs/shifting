@@ -33,9 +33,12 @@ public interface ChatMessageRepository
     @Query("SELECT m.number FROM ChatMessageEntity m WHERE m.conversationId = :conversationId AND m.fromId = :fromId AND m.withheld = true ORDER BY m.number DESC")
     List<Long> withheld(String conversationId, String fromId, Limit limit);
 
-    /** What someone hasn't read of a direct conversation, by its numbers, as far as the limit: the more waits unread, the longer counting all of it takes. */
+    /**
+     * What someone hasn't read of a direct conversation, by its numbers, as far as the limit: the more waits unread, the longer counting all of
+     * it takes. That the other came with their invite is news; what one pinned isn't.
+     */
     @Query("SELECT m.number FROM ChatMessageEntity m WHERE m.conversationId = :conversationId AND m.number > :read AND m.fromId <> :viewerId " +
-            "AND m.withheld = false AND m.event IS NULL AND m.deleted = false")
+            "AND m.withheld = false AND (m.event IS NULL OR m.event = JOINED) AND m.deleted = false")
     List<Long> unread(String conversationId, String viewerId, long read, Limit limit);
 
     /** The newest messages of a group's topic outside its threads, without their words. */

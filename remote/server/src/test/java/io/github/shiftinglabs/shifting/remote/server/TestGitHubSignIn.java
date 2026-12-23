@@ -124,6 +124,20 @@ class TestGitHubSignIn
     }
 
     @Test
+    void saysWhoSomeoneIsWithoutTheirEmail()
+    {
+        emailsStatus = 403;
+        assertThat(user()).hasValue(new GitHubUser(1002, "jane-example"));
+        assertThat(tokens).containsExactly("Bearer gho_test");
+        user = "{\"login\":\"jane_example\",\"id\":1002}";
+        assertThat(user()).isEmpty();
+        user = "{\"login\":\"jane-example\",\"id\":0}";
+        assertThat(user()).isEmpty();
+        token = "{\"error\":\"bad_verification_code\"}";
+        assertThat(user()).isEmpty();
+    }
+
+    @Test
     void takesNoOtherEmail()
     {
         // Anyone can add an address that isn't theirs; only its owner can verify it.
@@ -158,8 +172,18 @@ class TestGitHubSignIn
 
     private Optional<SignedIn> signIn()
     {
+        return gitHub().signedIn("a code", "verifier", "https://test.example/sign-in/github");
+    }
+
+    private Optional<GitHubUser> user()
+    {
+        return gitHub().user("a code", "verifier", "https://test.example/sign-in/github");
+    }
+
+    private GitHubSignIn gitHub()
+    {
         URI address = URI.create("http://127.0.0.1:" + server.getAddress().getPort());
-        return new GitHubSignIn("client", "a secret", address, address, namesPeople).signedIn("a code", "verifier", "https://test.example/sign-in/github");
+        return new GitHubSignIn("client", "a secret", address, address, namesPeople);
     }
 
     private static void answer(HttpExchange exchange, int status, String body)

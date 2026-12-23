@@ -33,7 +33,7 @@ private struct Devices: Decodable {
 
 @Test func everyExampleReadsAndWritesBack() throws {
   let names = try FileManager.default.contentsOfDirectory(atPath: examples.path).filter { $0.hasSuffix(".json") && $0 != "devices.json" }
-  #expect(names.count == 36)
+  #expect(names.count == 38)
   for name in names {
     let value = try frame(String(name.dropLast(5)))
     if case .unknown = value {
@@ -59,6 +59,11 @@ private struct Devices: Decodable {
   #expect(people.total == 2 && people.codes?.left == 2 && people.codes?.used == 1 && people.codes?.newest.map(\.usedBy) == [nil, nil, "jane@example.com"]
     && people.codes?.newest[1].copiedAt == 2_000_000_150_000)
   #expect(account.github?.login == "admin-example" && people.people.map(\.github?.login) == ["admin-example", "jane-example"] && people.invites.first?.github == github)
+  // Whose invite code made an account, until the two meet in chat, and who a Mac's person is on GitHub, as the server took it from there.
+  #expect(account.invitedBy == GitHubUser(id: 1002, login: "jane-example") && account.connectsGitHub == false)
+  #expect(people.codes?.newest.map(\.madeBy) == Array(repeating: "admin@example.com", count: 3) && people.codes?.newest.map(\.friend) == [nil, nil, account.invitedBy])
+  #expect(try frame("connectGitHub") == .connectGitHub(code: "K7PM-4XQ2-VRTN-9HBE", secret: "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"))
+  #expect(try frame("gitHubConnected") == .gitHubConnected(ServerGitHub(github: github, taken: false)))
   let hello = try ServerHello.open(signed, publicKey: devices.phone.publicKey)
   #expect(hello.deviceID == devices.phone.id && hello.nonce == nonce && hello.server == "shifting.example.com")
   #expect(throws: (any Error).self) { try ServerHello.open(signed, publicKey: devices.mac.publicKey) }

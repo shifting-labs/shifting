@@ -3,15 +3,22 @@
     "left" : 2,
     "newest" : [
       {
-        "code" : "Q3WD-8JYK-FH6C-ZN5T"
+        "code" : "Q3WD-8JYK-FH6C-ZN5T",
+        "madeBy" : "admin@example.com"
       },
       {
         "code" : "BX9R-T2VG-5MEA-7KUP",
-        "copiedAt" : 2000000150000
+        "copiedAt" : 2000000150000,
+        "madeBy" : "admin@example.com"
       },
       {
         "code" : "K7PM-4XQ2-VRTN-9HBE",
         "copiedAt" : 2000000050000,
+        "friend" : {
+          "id" : 1002,
+          "login" : "jane-example"
+        },
+        "madeBy" : "admin@example.com",
         "usedAt" : 2000000100000,
         "usedBy" : "jane@example.com"
       }

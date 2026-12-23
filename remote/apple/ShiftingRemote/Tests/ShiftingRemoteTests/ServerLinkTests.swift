@@ -530,6 +530,24 @@ private final class Saved: @unchecked Sendable {
   #expect(await silent.link.deleteAccount() == false)
 }
 
+@Test func whoSomeoneIsOnGitHubIsTheServersWord() async throws {
+  let connected = try await Connected()
+  let asked = ServerFrame.connectGitHub(code: "K7PM-4XQ2-VRTN-9HBE", secret: "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk")
+  let sam = ServerGitHub(github: GitHubUser(id: 1003, login: "sam-example"), taken: false)
+  async let named = connected.link.connectGitHub(code: "K7PM-4XQ2-VRTN-9HBE", secret: "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk")
+  try await eventually { connected.socket.sent.last == asked }
+  try connected.socket.deliver(.gitHubConnected(sam))
+  #expect(await named == sam)
+
+  // Without an answer there's nobody, and one that comes late ends nothing else that waits.
+  #expect(await connected.link.connectGitHub(code: "K7PM-4XQ2-VRTN-9HBE", secret: "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk", answerWithin: 0.2) == nil)
+  async let deleted = connected.link.deleteAccount(answerWithin: 1)
+  try await eventually { connected.socket.sent.last == .deleteAccount }
+  try connected.socket.deliver(.gitHubConnected(sam))
+  #expect(await deleted == false)
+  #expect(connected.link.currentState == .connected(admin: false))
+}
+
 /// Someone who lost every other device starts their account over on the one that waits: it's the account's first device from then
 /// on, whichever it heard of before.
 @Test func aWaitingDeviceStartsTheAccountOver() async throws {

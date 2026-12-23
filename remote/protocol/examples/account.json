@@ -1,5 +1,6 @@
 {
   "admin" : true,
+  "connectsGitHub" : false,
   "devices" : [
     {
       "deviceID" : "551473EB-4F3D-41B0-BA1A-E5CCB2A5D649",
@@ -24,6 +25,10 @@
   "github" : {
     "id" : 1001,
     "login" : "admin-example"
+  },
+  "invitedBy" : {
+    "id" : 1002,
+    "login" : "jane-example"
   },
   "mostDevices" : 10,
   "removed" : [

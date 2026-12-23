@@ -269,7 +269,7 @@ public final class ServerPath {
                                  .init(deviceID: $0.deviceID, name: $0.name, kind: $0.kind, joinedAt: $0.joinedAt,
                                        approvedBy: members[$0.deviceID]?.approvedBy.flatMap { names[$0] }, thisDevice: $0.deviceID == link.deviceID,
                                        online: $0.deviceID == link.deviceID || online.contains($0.deviceID))
-                               }, mostDevices: account.mostDevices)
+                               }, mostDevices: account.mostDevices, invitedBy: account.invitedBy, connectsGitHub: account.connectsGitHub)
   }
 
   /// Pushes each new alert, sealed and signed, to each phone on the server that said it wants its kind, and waits for Apple's

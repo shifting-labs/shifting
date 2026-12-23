@@ -62,7 +62,7 @@ class TestExamples
         try (Stream<Path> listed = Files.list(EXAMPLES)) {
             files = listed.filter(Files::isRegularFile).filter(path -> !path.getFileName().toString().equals("devices.json")).collect(toImmutableList());
         }
-        assertThat(files).hasSize(36);
+        assertThat(files).hasSize(38);
         for (Path file : files) {
             ServerFrame frame = frame(file);
             JsonNode written = MAPPER.readTree(MAPPER.writerFor(ServerFrame.class).writeValueAsBytes(frame));
@@ -257,6 +257,13 @@ class TestExamples
                 codes.replace("\"count\" : 3", "\"code\" : \"K7PM-4XQ2-VRTN-9HBE\""))) {
             assertThatThrownBy(() -> MAPPER.readValue(wrong, ServerFrame.class)).isInstanceOf(IOException.class);
         }
+        // GitHub says who someone is once, a secret is 32 bytes, and only someone can be taken.
+        String account = Files.readString(EXAMPLES.resolve("account.json"));
+        assertThatThrownBy(() -> MAPPER.readValue(account.replace("\"connectsGitHub\" : false", "\"connectsGitHub\" : true"), ServerFrame.class)).isInstanceOf(IOException.class);
+        String connect = Files.readString(EXAMPLES.resolve("connectGitHub.json"));
+        assertThatThrownBy(() -> MAPPER.readValue(connect.replace("dBjftJeZ4CVP", "dBjftJeZ4"), ServerFrame.class)).isInstanceOf(IOException.class);
+        assertThatThrownBy(() -> MAPPER.readValue("{\"type\":\"gitHubConnected\",\"taken\":true}", ServerFrame.class)).isInstanceOf(IOException.class);
+        assertThat(MAPPER.readValue("{\"type\":\"gitHubConnected\",\"taken\":false}", ServerFrame.class)).isInstanceOf(ServerFrame.GitHubConnected.class);
         // An approval carries the entry that lets the device in, and nothing else does.
         String decide = Files.readString(EXAMPLES.resolve("decide.json"));
         assertThatThrownBy(() -> MAPPER.readValue(decide.replace("\"approve\"", "\"decline\""), ServerFrame.class)).isInstanceOf(IOException.class);

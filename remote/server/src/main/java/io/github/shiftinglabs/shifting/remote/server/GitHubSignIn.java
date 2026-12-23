@@ -32,7 +32,8 @@ import static java.util.Objects.requireNonNull;
 
 /**
  * Signing in with GitHub: the account's primary email, once GitHub verified it, asked of GitHub's API with a token that reads email
- * addresses and nothing more. Where people chat, by their GitHub names, it asks whose account it is too.
+ * addresses and nothing more. Where people chat, by their GitHub names, it asks whose account it is too. Someone who signed in with
+ * Google says who they are on GitHub with a token that reads what anyone can see there.
  */
 @Component
 public class GitHubSignIn
@@ -60,6 +61,24 @@ public class GitHubSignIn
         this.namesPeople = namesPeople;
     }
 
+    /** Where the browser picks the account that says who its person is on GitHub, and lets nothing of it be read that isn't public. */
+    public URI userPage(String state, String challenge, String returnAddress)
+    {
+        return page(state, challenge, returnAddress, "");
+    }
+
+    /** Who a code's person is on GitHub; empty when GitHub turns the code down, or their name is one chat can't show. */
+    public Optional<GitHubUser> user(String code, String verifier, String returnAddress)
+    {
+        return given(code, verifier, returnAddress, given -> given.accessToken().isEmpty() ? Optional.empty() : ask(user, given.accessToken().get(), User.class))
+                .flatMap(GitHubSignIn::named);
+    }
+
+    private static Optional<GitHubUser> named(User found)
+    {
+        return Optional.of(found).filter(user -> GitHubUser.isLogin(user.login())).map(user -> new GitHubUser(user.id(), user.login()));
+    }
+
     @Override
     Optional<SignedIn> signedIn(Tokens given)
             throws IOException, InterruptedException
@@ -75,8 +94,8 @@ public class GitHubSignIn
         if (email.isEmpty()) {
             return Optional.empty();
         }
-        return ask(user, given.accessToken().get(), User.class).map(found -> new SignedIn("github:" + found.id(), email.get(),
-                namesPeople && GitHubUser.isLogin(found.login()) ? Optional.of(new GitHubUser(found.id(), found.login())) : Optional.empty()));
+        return ask(user, given.accessToken().get(), User.class)
+                .map(found -> new SignedIn("github:" + found.id(), email.get(), namesPeople ? named(found) : Optional.empty()));
     }
 
     private <T> Optional<T> ask(URI address, String token, Class<T> type)

@@ -16,9 +16,11 @@ package io.github.shiftinglabs.shifting.remote.server.entity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
+import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import lombok.AccessLevel;
 import lombok.Getter;
+import org.hibernate.annotations.ColumnDefault;
 
 import java.util.Optional;
 import java.util.OptionalLong;
@@ -28,10 +30,12 @@ import static java.util.Objects.requireNonNull;
 
 /**
  * An invite code: it makes one new account, once, for whoever has it and signs in. It's kept as it is, so an admin can send its link
- * again, and once used it says whose account it made.
+ * again, and once used it says whose account it made. Whoever made it and whoever used it become friends in chat, once.
  */
 @Entity
-@Table(name = "invite_code")
+@Table(name = "invite_code", indexes = {
+        @Index(name = "ix_invite_code_made_by", columnList = "made_by"),
+        @Index(name = "ix_invite_code_used_by", columnList = "used_by")})
 @Getter
 public class InviteCodeEntity
 {
@@ -40,6 +44,11 @@ public class InviteCodeEntity
 
     @Column(name = "made_at", nullable = false)
     private long madeAt;
+
+    /** The account of the admin who made it, as long as there's one; none for a code of the server's command line. */
+    @Getter(AccessLevel.NONE)
+    @Column(name = "made_by")
+    private String madeBy;
 
     /** When an admin last copied it, to give it to someone. */
     @Getter(AccessLevel.NONE)
@@ -55,12 +64,23 @@ public class InviteCodeEntity
     @Column(name = "used_at")
     private Long usedAt;
 
+    /** Whoever made it and whoever used it met in chat, so they're friends unless one of them ended that since. */
+    @Column(nullable = false)
+    @ColumnDefault("false")
+    private boolean met;
+
     protected InviteCodeEntity() {}
 
-    public InviteCodeEntity(String code, long madeAt)
+    public InviteCodeEntity(String code, Optional<String> madeBy, long madeAt)
     {
         this.code = requireNonNull(code, "code is null");
+        this.madeBy = madeBy.orElse(null);
         this.madeAt = madeAt;
+    }
+
+    public Optional<String> getMadeBy()
+    {
+        return Optional.ofNullable(madeBy);
     }
 
     public OptionalLong getCopiedAt()
@@ -88,5 +108,10 @@ public class InviteCodeEntity
         checkState(usedAt == null, "An invite code is used once");
         usedBy = requireNonNull(email, "email is null");
         usedAt = now;
+    }
+
+    public void meet()
+    {
+        met = true;
     }
 }

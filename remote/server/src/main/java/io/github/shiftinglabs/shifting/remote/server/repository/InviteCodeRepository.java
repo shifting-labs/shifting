@@ -20,6 +20,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
 import java.util.List;
+import java.util.Optional;
 
 public interface InviteCodeRepository
         extends JpaRepository<InviteCodeEntity, String>
@@ -34,7 +35,20 @@ public interface InviteCodeRepository
 
     int countByUsedAtIsNotNull();
 
+    /** The code someone's account was made with; there's one at most. */
+    Optional<InviteCodeEntity> findFirstByUsedByOrderByUsedAtDesc(String email);
+
+    /** Of the codes this person made or came with, those whose two people haven't met in chat. */
+    @Query("SELECT e FROM InviteCodeEntity e WHERE e.usedAt IS NOT NULL AND e.met = false AND e.madeBy IS NOT NULL AND (e.madeBy = :accountId OR e.usedBy = :email) " +
+            "ORDER BY e.usedAt")
+    List<InviteCodeEntity> notMet(String accountId, String email);
+
     void deleteByUsedBy(String email);
+
+    /** Someone who made codes is gone; the codes stay. */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("UPDATE InviteCodeEntity e SET e.madeBy = NULL WHERE e.madeBy = :accountId")
+    int forgetMaker(String accountId);
 
     /** Someone's email changed. */
     @Modifying(clearAutomatically = true, flushAutomatically = true)

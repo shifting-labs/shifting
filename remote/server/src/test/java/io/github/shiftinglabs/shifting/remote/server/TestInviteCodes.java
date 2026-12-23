@@ -16,7 +16,10 @@ package io.github.shiftinglabs.shifting.remote.server;
 import com.google.common.collect.ImmutableList;
 import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame;
 import io.github.shiftinglabs.shifting.remote.protocol.GitHubUser;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Chat;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.ConnectGitHub;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Decide;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.GitHubConnected;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Invitation;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.InviteCodes;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.People;
@@ -28,6 +31,8 @@ import io.github.shiftinglabs.shifting.remote.server.Devices.NoCode;
 import io.github.shiftinglabs.shifting.remote.server.Devices.SignInAnswer;
 import io.github.shiftinglabs.shifting.remote.server.SignInProvider.SignedIn;
 import io.github.shiftinglabs.shifting.remote.server.TestOpenSignUp.StandInGoogle;
+import io.github.shiftinglabs.shifting.remote.server.TestServerSocket.TestClock;
+import io.github.shiftinglabs.shifting.remote.server.chat.Chats;
 import io.github.shiftinglabs.shifting.remote.server.entity.AccountEntity;
 import io.github.shiftinglabs.shifting.remote.server.repository.AccountRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -50,6 +55,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -80,6 +86,11 @@ class TestInviteCodes
 {
     private static final String JANE = "jane@example.com";
     private static final String SAM = "sam@example.com";
+    /** What a Mac makes up when it asks who its person is on GitHub. */
+    private static final String SECRET = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
+    private static final GitHubUser ADMIN_GITHUB = new GitHubUser(1001, "admin-example");
+    private static final GitHubUser JANE_GITHUB = new GitHubUser(1002, "jane-example");
+    private static final GitHubUser SAM_GITHUB = new GitHubUser(1003, "sam-example");
     private static final Pattern LINK = Pattern.compile("shifting://join\\?server=test\\.example&amp;invite=([A-Z2-9-]{19})");
     private static final Path DATA = folder();
 
@@ -90,7 +101,11 @@ class TestInviteCodes
     @Autowired
     private Commands commands;
     @Autowired
+    private Chats chats;
+    @Autowired
     private StandInGoogle google;
+    @Autowired
+    private TestClock clock;
     @Autowired
     private AccountRepository accounts;
     @Autowired
@@ -108,6 +123,7 @@ class TestInviteCodes
         jdbc.queryForList("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'", String.class)
                 .forEach(table -> jdbc.update("DELETE FROM " + table));
         google.onGitHub.set(null);
+        clock.ahead.set(0);
     }
 
     @Test
@@ -368,12 +384,315 @@ class TestInviteCodes
     }
 
     @Test
+    void aLinkNamesItsAdminWhileItsCodeWorks()
+            throws Exception
+    {
+        TestDevice admin = admin();
+        List<String> made = made(admin, 3);
+        String link = "/invite/" + made.getFirst();
+        // They have no chat yet, so there's nobody to meet.
+        assertThat(get(link, Optional.empty()).body()).contains("<title>You’re invited to test.example</title>").doesNotContain("admin-example");
+        turnsChatOn(admin);
+        assertThat(get(link, Optional.empty()).body())
+                .contains("<title>admin-example invited you to chat</title>", "<span class=\"face\">AE</span>", "Shifting is a Mac app", "This browser keeps your code")
+                .doesNotContain("You’re invited to", "href=\"http://", "src=");
+        assertThat(open(link, "Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X)").body())
+                .contains("<title>admin-example invited you to chat</title>", "Send the link to your Mac", ">" + made.getFirst() + "<");
+
+        // Nobody learns who runs this from a code that makes no account, nor from one nobody in chat made.
+        joined("google", JANE, "https://test.example" + link);
+        admin.send(new InviteCodes(InviteCodes.Action.DELETE, OptionalInt.empty(), Optional.of(made.getLast())));
+        codes(admin, codes -> codes.left() == 1);
+        for (String nobodys : ImmutableList.of(link, "/invite/" + made.getLast(), "/invite/ABCD-EFGH-JKLM-NPQR", "/invite/ABCD", URI.create(links(1).getFirst()).getPath())) {
+            assertThat(get(nobodys, Optional.empty()).body()).doesNotContain("admin-example", "invited you to chat");
+        }
+
+        // Gone, their codes still work, without a name.
+        assertThat(devices.setAdmin(JANE, true)).isTrue();
+        assertThat(run("remove", TestServerSocket.ADMIN)).startsWith("Removed");
+        assertThat(get("/invite/" + made.get(1), Optional.empty()).body()).contains("<title>You’re invited to test.example</title>", ">" + made.get(1) + "<");
+    }
+
+    @Test
+    void whoeverComesWithACodeMeetsItsAdminInChat()
+            throws Exception
+    {
+        TestDevice admin = admin();
+        turnsChatOn(admin);
+        String code = made(admin, 1).getFirst();
+        google.onGitHub.set(JANE_GITHUB);
+        TestDevice jane = joined("github", JANE, "https://test.example/invite/" + code);
+        assertThat(jane.account(heard -> true).invitedBy()).hasValue(ADMIN_GITHUB);
+        assertThat(codes(admin, codes -> codes.used() == 1).newest()).singleElement().satisfies(used -> {
+            assertThat(used.madeBy()).hasValue(TestServerSocket.ADMIN);
+            assertThat(used.friend()).isEmpty();
+        });
+
+        jane.send(new Chat(new ChatFrame.CatchUp(ImmutableList.of())));
+        ChatFrame.Conversation told = admin.talk(ChatFrame.Conversation.class, heard -> heard.unread() == 1);
+        assertThat(told.status()).isEqualTo(ChatFrame.Conversation.Status.OPEN);
+        ChatFrame.Messages line = admin.talk(ChatFrame.Messages.class, heard -> heard.conversation().equals(told.id()));
+        assertThat(line.messages()).singleElement().satisfies(message -> {
+            assertThat(message.event()).hasValue(ChatFrame.Message.Event.JOINED);
+            assertThat(message.from()).isEqualTo(JANE_GITHUB);
+            assertThat(message.text()).isEqualTo("admin-example");
+        });
+        assertThat(jane.talk(ChatFrame.Conversation.class, heard -> heard.id().equals(told.id())).unread()).isZero();
+        admin.chat(state -> state.friends().stream().anyMatch(friend -> friend.github().equals(JANE_GITHUB)));
+        jane.chat(state -> state.friends().stream().anyMatch(friend -> friend.github().equals(ADMIN_GITHUB)));
+        assertThat(codes(admin, codes -> codes.newest().getFirst().friend().isPresent()).newest().getFirst().friend()).hasValue(JANE_GITHUB);
+        assertThat(jane.account(heard -> heard.invitedBy().isEmpty()).email()).isEqualTo(JANE);
+
+        // It's once: whoever ends it isn't brought back by turning chat on again.
+        jane.send(new Chat(new ChatFrame.Unfriend(ADMIN_GITHUB.id())));
+        jane.chat(state -> state.friends().isEmpty());
+        turnsChatOn(jane);
+        turnsChatOn(admin);
+        assertThat(chats.state(accountId(JANE)).orElseThrow().friends()).isEmpty();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM chat_message", Integer.class)).isEqualTo(1);
+    }
+
+    @Test
+    void theyMeetWhoeverTurnsChatOnLast()
+            throws Exception
+    {
+        TestDevice admin = admin();
+        List<String> made = made(admin, 3);
+        google.onGitHub.set(JANE_GITHUB);
+        joined("github", JANE, "https://test.example/invite/" + made.get(0));
+        google.onGitHub.set(null);
+        joined("google", SAM, "https://test.example/invite/" + made.get(1));
+        String adminId = accountId(TestServerSocket.ADMIN);
+        String janeId = accountId(JANE);
+        assertThat(chats.meet(janeId)).isEqualTo(Chats.Handled.nothing());
+        assertThat(devices.account(janeId).orElseThrow().invitedBy()).isEmpty();
+        // Nobody is on GitHub here before an admin or GitHub says who they are.
+        assertThat(chats.meet(accountId(SAM))).isEqualTo(Chats.Handled.nothing());
+
+        Chats.Handled met = chats.meet(adminId);
+        assertThat(met.changed()).containsExactlyInAnyOrder(adminId, janeId);
+        assertThat(met.alerts()).singleElement().satisfies(alert -> {
+            assertThat(alert.accountId()).isEqualTo(adminId);
+            assertThat(alert.from()).isEqualTo("jane-example");
+            assertThat(alert.text()).hasValue("Joined with your invite");
+        });
+        assertThat(chats.meet(adminId)).isEqualTo(Chats.Handled.nothing());
+
+        // Once an admin says who someone is on GitHub, they meet as well. Phones stay quiet for whoever wants no word of direct messages.
+        chats.handle(adminId, new ChatFrame.Settings(chats.state(adminId).orElseThrow().privacy(), new ChatFrame.Notifications(false, true, true, true)));
+        assertThat(devices.setGitHub(SAM, SAM_GITHUB)).isTrue();
+        assertThat(devices.account(accountId(SAM)).orElseThrow().invitedBy()).hasValue(ADMIN_GITHUB);
+        assertThat(chats.meet(accountId(SAM))).satisfies(last -> {
+            assertThat(last.changed()).hasSize(2);
+            assertThat(last.alerts()).isEmpty();
+        });
+    }
+
+    @Test
+    void nobodyMeetsWhoTheyBlockedNorWhoIsSuspended()
+            throws Exception
+    {
+        TestDevice admin = admin();
+        turnsChatOn(admin);
+        List<String> made = made(admin, 2);
+        String adminId = accountId(TestServerSocket.ADMIN);
+        google.onGitHub.set(JANE_GITHUB);
+        joined("github", JANE, "https://test.example/invite/" + made.get(0));
+        google.onGitHub.set(SAM_GITHUB);
+        joined("github", SAM, "https://test.example/invite/" + made.get(1));
+
+        // Someone found before they turned chat on, and blocked.
+        chats.handle(accountId(JANE), new ChatFrame.Settings(chats.state(accountId(JANE)).orElseThrow().privacy(), chats.state(accountId(JANE)).orElseThrow().notifications()));
+        chats.handle(adminId, new ChatFrame.Find("jane-example"));
+        chats.handle(adminId, new ChatFrame.Block(JANE_GITHUB.id()));
+        assertThat(chats.state(adminId).orElseThrow().blocked()).hasSize(1);
+        assertThat(chats.meet(accountId(JANE)).tells()).isEmpty();
+        assertThat(chats.state(accountId(JANE)).orElseThrow().friends()).isEmpty();
+        // Taken off the blocked, they're still two people who never met.
+        chats.handle(adminId, new ChatFrame.Unblock(JANE_GITHUB.id()));
+        assertThat(chats.meet(accountId(JANE))).isEqualTo(Chats.Handled.nothing());
+
+        assertThat(devices.suspend(SAM)).isTrue();
+        assertThat(chats.meet(accountId(SAM))).isEqualTo(Chats.Handled.nothing());
+        assertThat(devices.unsuspend(SAM)).isTrue();
+        assertThat(chats.meet(accountId(SAM)).changed()).hasSize(2);
+    }
+
+    @Test
+    void whoCameWithGoogleHasGitHubSayWhoTheyAre()
+            throws Exception
+    {
+        TestDevice admin = admin();
+        turnsChatOn(admin);
+        TestDevice sam = joined("google", SAM, "https://test.example/invite/" + made(admin, 1).getFirst());
+        assertThat(sam.account(heard -> true)).satisfies(account -> {
+            assertThat(account.connectsGitHub()).isTrue();
+            assertThat(account.invitedBy()).hasValue(ADMIN_GITHUB);
+        });
+
+        // GitHub is asked for nothing but what anyone can see there.
+        HttpResponse<String> away = get("/sign-in/name?for=" + Devices.keyHash(SECRET.getBytes(UTF_8)), Optional.empty());
+        assertThat(away.statusCode()).isEqualTo(302);
+        assertThat(away.headers().firstValue("Location").orElseThrow()).startsWith("https://github.com/login/oauth/authorize?client_id=github-client&")
+                .contains("scope=&", "code_challenge=", "redirect_uri=https://test.example/sign-in/github&");
+        google.onGitHub.set(SAM_GITHUB);
+        HttpResponse<String> named = named(SECRET);
+        assertThat(named.body()).contains("<title>GitHub is connected</title>", "You’re sam-example in Chat. Shifting opens by itself and turns it on.")
+                // Its link is for this Mac alone, so there's nothing to copy and hand on.
+                .doesNotContain("href=\"shifting:");
+
+        assertThat(connects(sam, code(named), SECRET)).isEqualTo(new GitHubConnected(Optional.of(SAM_GITHUB), false));
+        // Its account says so before the answer does.
+        assertThat(sam.account(heard -> heard.github().isPresent()).connectsGitHub()).isFalse();
+        assertThat(sam.chat(heard -> true).friends()).isEmpty();
+        turnsChatOn(sam);
+        sam.chat(heard -> heard.friends().size() == 1);
+        // It's one more way into the account, whatever its email there is.
+        assertThat(answer("github:1003", "sam@new.example")).isInstanceOf(Code.class);
+        assertThat(accounts.findAll()).hasSize(2);
+
+        // Once is enough.
+        assertThat(connects(sam, code(named), SECRET)).isEqualTo(new GitHubConnected(Optional.empty(), false));
+        assertThat(connects(sam, code(named(SECRET)), SECRET)).isEqualTo(new GitHubConnected(Optional.empty(), false));
+    }
+
+    @Test
+    void nobodyGetsAGitHubNameThatIsntTheirs()
+            throws Exception
+    {
+        List<String> links = links(3);
+        google.onGitHub.set(JANE_GITHUB);
+        TestDevice jane = joined("github", JANE, links.get(0));
+        TestDevice sam = joined("google", SAM, links.get(1));
+        TestDevice other = joined("google", "other@example.com", links.get(2));
+
+        // Jane has a name here already, so it can't be Sam's.
+        HttpResponse<String> hers = named(SECRET);
+        assertThat(hers.body()).contains("<title>jane-example already has an account here</title>").doesNotContain("GitHub is connected");
+        assertThat(connects(sam, code(hers), SECRET)).isEqualTo(new GitHubConnected(Optional.of(JANE_GITHUB), true));
+        assertThat(accounts.findByEmail(SAM).orElseThrow().getGitHub()).isEmpty();
+
+        // What Sam's browser hands over is of use only to the Mac that asked: neither to someone else's, nor with a secret made up.
+        google.onGitHub.set(SAM_GITHUB);
+        String code = code(named(SECRET));
+        String made = "A".repeat(43);
+        for (TestDevice stranger : ImmutableList.of(other, jane)) {
+            assertThat(connects(stranger, code, made)).isEqualTo(new GitHubConnected(Optional.empty(), false));
+        }
+        // Nor does it sign anyone in, and a sign-in's code names nobody.
+        assertThat(new TestDevice().connect(port).check(code)).isNull();
+        assertThat(connects(sam, signIn(new TestDevice(), "google", SAM, Optional.empty()).orElseThrow(), SECRET)).isEqualTo(new GitHubConnected(Optional.empty(), false));
+        // It still works for Sam, and then for nobody.
+        assertThat(connects(sam, code, SECRET)).isEqualTo(new GitHubConnected(Optional.of(SAM_GITHUB), false));
+        assertThat(connects(other, code, SECRET)).isEqualTo(new GitHubConnected(Optional.empty(), false));
+        // An account at GitHub that opens someone's account here is theirs, even when an admin named them otherwise since.
+        assertThat(devices.setGitHub(SAM, new GitHubUser(1009, "sam-other"))).isTrue();
+        String again = code(named(SECRET));
+        assertThat(connects(other, again, SECRET)).isEqualTo(new GitHubConnected(Optional.of(SAM_GITHUB), true));
+
+        // A code is over after five minutes, and a page that isn't whole leads nowhere.
+        google.onGitHub.set(new GitHubUser(1010, "other-example"));
+        String late = code(named(SECRET));
+        clock.advance(Duration.ofMinutes(5));
+        assertThat(devices.connect(devices.admitted(other.id).orElseThrow(), new ConnectGitHub(late, SECRET))).isEqualTo(new GitHubConnected(Optional.empty(), false));
+        assertThat(get("/sign-in/name", Optional.empty()).statusCode()).isEqualTo(400);
+        assertThat(get("/sign-in/name?for=short", Optional.empty()).statusCode()).isEqualTo(400);
+    }
+
+    @Test
+    void whoCancelsAtGitHubMayTryAgain()
+            throws Exception
+    {
+        String address = "/sign-in/name?for=" + Devices.keyHash(SECRET.getBytes(UTF_8));
+        assertThat(get("/sign-in/github?error=access_denied&state=" + state(address), Optional.empty()).body())
+                .contains("<title>GitHub isn’t connected</title>", "href=\"" + address + "\"");
+        // Nor does GitHub name everyone: some names chat can't show.
+        google.onGitHub.set(null);
+        HttpResponse<String> unnamed = get("/sign-in/github?code=4/0Ab&state=" + state(address), Optional.empty());
+        assertThat(unnamed.statusCode()).isEqualTo(502);
+        assertThat(unnamed.body()).contains("<title>GitHub didn’t confirm your username</title>", "href=\"" + address + "\"");
+        // Google's answer never passes for GitHub's, and each comes back once.
+        String state = state(address);
+        assertThat(get("/sign-in/google?code=4/0Ab&state=" + state, Optional.empty()).body()).contains("This sign-in has ended");
+        assertThat(get("/sign-in/github?code=4/0Ab&state=" + state, Optional.empty()).body()).contains("This sign-in has ended");
+    }
+
+    @Test
     void theCommandMakesFiftyCodesAtMost()
     {
         assertThat(links(50)).doesNotHaveDuplicates().hasSize(50);
         for (String count : ImmutableList.of("0", "51", "some")) {
             assertThat(run(2, "codes", count)).startsWith("Usage: shifting-server codes");
         }
+    }
+
+    /** The page someone sees once GitHub said who they are, for the Mac with this secret. */
+    private HttpResponse<String> named(String secret)
+            throws Exception
+    {
+        HttpResponse<String> back = get("/sign-in/github?code=4/0Ab&state=" + state("/sign-in/name?for=" + Devices.keyHash(secret.getBytes(UTF_8))), Optional.empty());
+        assertThat(back.statusCode()).isEqualTo(200);
+        return back;
+    }
+
+    /** The state a browser takes along from this page to Google or GitHub. */
+    private String state(String page)
+            throws Exception
+    {
+        Matcher state = Pattern.compile("state=([A-Za-z0-9_-]{43})").matcher(get(page, Optional.empty()).headers().firstValue("Location").orElseThrow());
+        assertThat(state.find()).isTrue();
+        return state.group(1);
+    }
+
+    /** What this Mac hears once it says its person is whom GitHub named for this code. */
+    private static GitHubConnected connects(TestDevice mac, String code, String secret)
+            throws Exception
+    {
+        mac.send(new ConnectGitHub(code, secret));
+        while (true) {
+            if (mac.next() instanceof GitHubConnected answer) {
+                return answer;
+            }
+        }
+    }
+
+    private static String code(HttpResponse<String> named)
+    {
+        Matcher link = Pattern.compile("shifting://github\\?server=test\\.example&amp;code=([A-Z2-9-]{19})").matcher(named.body());
+        assertThat(link.find()).isTrue();
+        return link.group(1);
+    }
+
+    /** The admin's Mac, whose person an admin said is on GitHub. */
+    private TestDevice admin()
+            throws Exception
+    {
+        TestDevice admin = new TestDevice().speaksChat();
+        admin.connect(port).join(devices.setupCode(), TestServerSocket.HOST);
+        assertThat(devices.setGitHub(TestServerSocket.ADMIN, ADMIN_GITHUB)).isTrue();
+        return admin;
+    }
+
+    /** Codes this admin's Mac makes. */
+    private static List<String> made(TestDevice admin, int count)
+            throws Exception
+    {
+        admin.send(new InviteCodes(InviteCodes.Action.MAKE, OptionalInt.of(count), Optional.empty()));
+        return codes(admin, codes -> codes.left() == count).newest().stream().map(People.Code::code).collect(toImmutableList());
+    }
+
+    /** What a Mac says once its person turned chat on, each time it connects. */
+    private static void turnsChatOn(TestDevice mac)
+            throws Exception
+    {
+        mac.send(new Chat(new ChatFrame.Repositories(ImmutableList.of("example/harbor"))));
+        mac.send(new Chat(new ChatFrame.CatchUp(ImmutableList.of())));
+        mac.talk(ChatFrame.CaughtUp.class, heard -> true);
+    }
+
+    private String accountId(String email)
+    {
+        return accounts.findByEmail(email).orElseThrow().getId();
     }
 
     /** New invite codes' links, as the command prints them. */

@@ -14,10 +14,13 @@
 package io.github.shiftinglabs.shifting.remote.server;
 
 import com.google.common.collect.ImmutableMap;
+import io.github.shiftinglabs.shifting.remote.protocol.GitHubUser;
 
 import java.util.Base64;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.stream.Collectors.joining;
@@ -28,7 +31,7 @@ import static org.springframework.web.util.HtmlUtils.htmlEscape;
  * with, or that says what happened, with a button when there's something to do. It's drawn as the app draws its own, in the light or dark
  * the browser asks for, and loads nothing from elsewhere.
  */
-record SignInPage(Optional<Look> look, String title, String text, String action)
+record SignInPage(String picture, String title, String text, String action)
 {
     private static final String CONTACT = "https://github.com/shifting-labs/shifting/issues";
     private static final String TICKET =
@@ -74,6 +77,8 @@ record SignInPage(Optional<Look> look, String title, String text, String action)
               box-shadow: 0 1px 3px rgb(0 0 0 / .1), 0 1px 2px -1px rgb(0 0 0 / .1) }
             .tile { display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; margin-bottom: 4px; border-radius: 6px }
             .tile svg { width: 16px; height: 16px }
+            .face { display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; margin-bottom: 4px; border-radius: 20px; background: var(--tile);
+              font-weight: 500 }
             .line { flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round }
             .plain { border: 1px solid var(--line); background: var(--tile) }
             .good { background: var(--good-tile); color: var(--good) }
@@ -148,11 +153,15 @@ record SignInPage(Optional<Look> look, String title, String text, String action)
         }
     }
 
-    /** Someone with an invite, on a Mac: how to get Shifting, and to sign in with it. Their browser keeps the code for that. */
-    static SignInPage invited(String server, String code, String download)
+    /**
+     * Someone with an invite, on a Mac: how to get Shifting, and to sign in with it. Their browser keeps the code for that. {@code from}
+     * is whom they'll chat with, once they have it.
+     */
+    static SignInPage invited(String server, Optional<GitHubUser> from, String code, String download)
     {
-        return new SignInPage(Optional.of(Look.INVITED), "You’re invited to " + server,
-                "Your iPhone and your Macs reach each other in under a second, and you can chat with friends.", """
+        return new SignInPage(picture(from), invitation(server, from), from.isPresent()
+                ? "Shifting is a Mac app for code reviews and coding agents, with chat built in."
+                : "Your iPhone and your Macs reach each other in under a second, and you can chat with friends.", """
                 <ol class="steps">
                 <li><b>1</b><div>Get Shifting for Mac<small>Version 0.7 or later. It needs Apple silicon and macOS 14.</small></div><a class="button" href="%s">%sDownload</a></li>
                 <li><b>2</b><div>Sign in from the app<small>In Settings → Remote server</small></div>%s</li>
@@ -164,9 +173,9 @@ record SignInPage(Optional<Look> look, String title, String text, String action)
     }
 
     /** The same on anything but a Mac, such as their iPhone: how to get the invite to one. */
-    static SignInPage invitedElsewhere(String server, String code)
+    static SignInPage invitedElsewhere(String server, Optional<GitHubUser> from, String code)
     {
-        return new SignInPage(Optional.of(Look.INVITED), "You’re invited to " + server,
+        return new SignInPage(picture(from), invitation(server, from),
                 "Shifting runs on a Mac, so open this link there. Or sign in on your Mac and type this code.", """
                 %s<button type="button" class="button" id="send" hidden>%sSend the link to your Mac</button>
                 <small>Shifting for iPhone joins through your Mac, with nothing to type.</small>
@@ -180,7 +189,7 @@ record SignInPage(Optional<Look> look, String title, String text, String action)
 
     static SignInPage inviteUsed(String server)
     {
-        return new SignInPage(Optional.of(Look.INVITE_OVER), "This invite was used already", "Each invite makes one account.", """
+        return new SignInPage(Look.INVITE_OVER.tile(), "This invite was used already", "Each invite makes one account.", """
                 <p class="said">Was that you? Then open Shifting and sign in; you need no code any more.</p>
                 <p class="said">If not, ask for a new invite.</p>
                 %s
@@ -190,14 +199,14 @@ record SignInPage(Optional<Look> look, String title, String text, String action)
     /** One deleted since, or a link that isn't whole. */
     static SignInPage inviteUnknown()
     {
-        return new SignInPage(Optional.of(Look.INVITE_OVER), "This invite doesn’t work", "Check the link for typos, or ask for a new one: each invite makes one account.", "");
+        return new SignInPage(Look.INVITE_OVER.tile(), "This invite doesn’t work", "Check the link for typos, or ask for a new one: each invite makes one account.", "");
     }
 
     /** Someone who signed in, is new here and brought no code that works types one; {@code typed} is what they typed last. */
     static SignInPage askCode(String email, String state, Optional<String> typed)
     {
         String wrong = "<span class=\"wrong\" id=\"wrong\">This code doesn’t work. Check it for typos, or ask for a new one: each code makes one account.</span>\n";
-        return new SignInPage(Optional.of(Look.INVITED), "Enter your invite code", email + " is new here. For now, a new account needs an invite code.", """
+        return new SignInPage(Look.INVITED.tile(), "Enter your invite code", email + " is new here. For now, a new account needs an invite code.", """
                 <form method="post" action="/sign-in/code">
                 <input type="hidden" name="state" value="%s">
                 <div class="field">
@@ -229,7 +238,7 @@ record SignInPage(Optional<Look> look, String title, String text, String action)
         // People chat where they need a code to come in, by the username GitHub gives them.
         String chat = takesCodes && providers.containsKey("github") ? "With GitHub, friends can find you by your GitHub username in Chat. " : "";
         String keeps = privacy.isEmpty() ? "" : "<br><a href=\"%s\" target=\"_blank\">What we keep about you</a>".formatted(escaped(privacy));
-        return new SignInPage(Optional.empty(), "Sign in to " + server,
+        return new SignInPage("", "Sign in to " + server,
                 inviteCode.isPresent() ? makes + "." : "New here? " + makes + (takesCodes ? ", with an invite code." : "."),
                 ready + buttons + "<small>" + chat + "Shifting never sees your password." + keeps + "</small>\n");
     }
@@ -237,49 +246,93 @@ record SignInPage(Optional<Look> look, String title, String text, String action)
     /** Hands Shifting this link by itself; the button does so again. */
     static SignInPage signedIn(String email, String link)
     {
-        return new SignInPage(Optional.of(Look.DONE), "You’re signed in", "As " + email + ". Shifting opens by itself to finish.", """
-                <a class="button" id="open" href="%s">Open Shifting</a>
-                <small>Then you can close this tab.</small>
-                <script>location.replace(document.getElementById('open').href)</script>
-                """.formatted(escaped(link)));
+        return new SignInPage(Look.DONE.tile(), "You’re signed in", "As " + email + ". Shifting opens by itself to finish.", opening(link));
     }
 
-    /** {@code again} is the address that starts the same sign-in anew. */
-    static SignInPage cancelled(String again)
+    /** The same once GitHub said who someone is; {@code here} when that's someone with an account, who Shifting says what to do. */
+    static SignInPage named(String login, boolean here, String link)
     {
-        return new SignInPage(Optional.of(Look.CANCELLED), "You’re not signed in", "Nothing changed. You can try again, or close this tab.", tryAgain(again));
+        return here
+                ? new SignInPage(Look.UNCONFIRMED.tile(), login + " already has an account here", "Shifting opens by itself and says what you can do.", openingHere(link))
+                : new SignInPage(Look.DONE.tile(), "GitHub is connected", "You’re " + login + " in Chat. Shifting opens by itself and turns it on.", openingHere(link));
+    }
+
+    static SignInPage unnamed(String again)
+    {
+        return new SignInPage(Look.UNCONFIRMED.tile(), "GitHub didn’t confirm your username", "Try again, or with another GitHub account.", tryAgain(again));
+    }
+
+    /** {@code again} is the address that starts the same sign-in anew, or, with {@code names}, asks GitHub again who they are. */
+    static SignInPage cancelled(boolean names, String again)
+    {
+        return new SignInPage(Look.CANCELLED.tile(), names ? "GitHub isn’t connected" : "You’re not signed in",
+                "Nothing changed. You can try again, or close this tab.", tryAgain(again));
     }
 
     static SignInPage unconfirmed(SignInProvider provider, String again)
     {
-        return new SignInPage(Optional.of(Look.UNCONFIRMED), provider.name() + " didn’t confirm your email", provider.advice(), tryAgain(again));
+        return new SignInPage(Look.UNCONFIRMED.tile(), provider.name() + " didn’t confirm your email", provider.advice(), tryAgain(again));
     }
 
     /** Over its time, used already, or a link that isn't whole. */
     static SignInPage ended()
     {
-        return new SignInPage(Optional.of(Look.LATER), "This sign-in has ended", "Go back to Shifting and choose Sign in again.", "");
+        return new SignInPage(Look.LATER.tile(), "This sign-in has ended", "Go back to Shifting and choose Sign in again.", "");
     }
 
     static SignInPage tooMany()
     {
-        return new SignInPage(Optional.of(Look.LATER), "Too many sign-ins from your network", "Try again in an hour.", "");
+        return new SignInPage(Look.LATER.tile(), "Too many sign-ins from your network", "Try again in an hour.", "");
     }
 
     static SignInPage full()
     {
-        return new SignInPage(Optional.of(Look.FULL), "Sign-up is full for now", "More people get in as we grow. Try again in a few days. Shifting works without an account.", "");
+        return new SignInPage(Look.FULL.tile(), "Sign-up is full for now", "More people get in as we grow. Try again in a few days. Shifting works without an account.", "");
     }
 
     static SignInPage blocked(String email)
     {
-        return new SignInPage(Optional.of(Look.BLOCKED), "This account is blocked", email + " can’t be used here. If that’s a mistake, contact us.",
+        return new SignInPage(Look.BLOCKED.tile(), "This account is blocked", email + " can’t be used here. If that’s a mistake, contact us.",
                 "<a class=\"button outline\" href=\"" + CONTACT + "\">Contact us</a>\n");
+    }
+
+    private static String invitation(String server, Optional<GitHubUser> from)
+    {
+        return from.map(user -> user.login() + " invited you to chat").orElse("You’re invited to " + server);
+    }
+
+    /** Whoever invites, by the first letters of their name: their picture would come from another site. */
+    private static String picture(Optional<GitHubUser> from)
+    {
+        return from.map(user -> Stream.of(user.login().split("-"))
+                .filter(part -> !part.isEmpty())
+                .limit(2)
+                .map(part -> part.substring(0, 1).toUpperCase(Locale.ROOT))
+                .collect(joining("", "<span class=\"face\">", "</span>\n"))).orElse(Look.INVITED.tile());
     }
 
     private static String openShifting(String server)
     {
         return "<a class=\"button outline\" href=\"shifting://sign-in?server=" + escaped(server) + "\">Open Shifting</a>";
+    }
+
+    private static String opening(String link)
+    {
+        return """
+                <a class="button" id="open" href="%s">Open Shifting</a>
+                <small>Then you can close this tab.</small>
+                <script>location.replace(document.getElementById('open').href)</script>
+                """.formatted(escaped(link));
+    }
+
+    /** The same with a link that isn't there to copy: whoever is talked into handing it to someone else gives them their name here. */
+    private static String openingHere(String link)
+    {
+        return """
+                <button class="button" id="open" type="button" value="%s">Open Shifting</button>
+                <small>Then you can close this tab.</small>
+                <script>(document.getElementById('open').onclick = () => location.replace(document.getElementById('open').value))()</script>
+                """.formatted(escaped(link));
     }
 
     private static String copyable(String code)
@@ -328,7 +381,7 @@ record SignInPage(Optional<Look> look, String title, String text, String action)
                 </body>
                 </html>
                 """.formatted(escaped(title), Base64.getEncoder().encodeToString(MARK.getBytes(UTF_8)), STYLE, MARK,
-                look.map(Look::tile).orElse(""), escaped(text), action);
+                picture, escaped(text), action);
     }
 
     /** Only what HTML needs escaped; the page is UTF-8. */

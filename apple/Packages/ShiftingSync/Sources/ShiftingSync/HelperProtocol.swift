@@ -65,6 +65,8 @@ public struct HelperRequest: Decodable, Sendable {
     case serverManage(action: String, email: String, github: GitHubUser?)
     /// An admin makes invite codes, says they copied one to give it to someone, or deletes one nobody has used.
     case serverInviteCodes(action: String, count: Int?, code: String?)
+    /// Say who this Mac's person is on GitHub, with the code of the page GitHub sent them back to and the secret Shifting opened it with.
+    case serverConnectGitHub(code: String, secret: String)
     /// The hash of this Mac's key, which a server with open sign-up gets on its sign-in page: the code the page hands back works only
     /// with that key.
     case serverSignIn
@@ -101,7 +103,7 @@ public struct HelperRequest: Decodable, Sendable {
     public var isLink: Bool {
       switch self {
       case .linkInbox, .linkReceipts, .linkReadResult, .linkStatus, .activityUpdates, .configureServer, .checkServerCode, .serverStatus, .serverRetry,
-           .serverCompare, .serverConfirm, .serverDecide, .serverManage, .serverInviteCodes, .serverSignIn, .serverStartOver, .serverDeleteAccount,
+           .serverCompare, .serverConfirm, .serverDecide, .serverManage, .serverInviteCodes, .serverConnectGitHub, .serverSignIn, .serverStartOver, .serverDeleteAccount,
            .accountPhones, .linkCalls, .linkAnswer, .callBackend, .backendAnswers, .serverChat, .chatInbox, .chatSend: true
       default: false
       }
@@ -258,6 +260,12 @@ public struct HelperRequest: Decodable, Sendable {
         : ["copied", "delete"].contains(action) && keys == ["action", "code"] && Self.isCode(code ?? "")
       else { throw HelperError.invalidRequest }
       operation = .serverInviteCodes(action: action, count: count, code: code)
+    case "serverConnectGitHub":
+      guard keys == ["code", "secret"] else { throw HelperError.invalidRequest }
+      let code = try payload.decode(String.self, forKey: Field("code"))
+      let secret = try payload.decode(String.self, forKey: Field("secret"))
+      guard Self.isCode(code), secret.range(of: #"^[A-Za-z0-9_-]{43}$"#, options: .regularExpression) != nil else { throw HelperError.invalidRequest }
+      operation = .serverConnectGitHub(code: code, secret: secret)
     case "linkAnswer":
       guard keys.isSubset(of: ["callID", "to", "part", "response", "body", "end", "failed"]) else { throw HelperError.invalidRequest }
       let answer = try root.decode(HelperAnswer.self, forKey: Field("payload"))
@@ -472,6 +480,8 @@ public struct HelperResponse: Encodable, Sendable {
   public var serverInvitation: ServerInvitation?
   /// The hash of this Mac's key, for a server's sign-in page.
   public var signInKey: String?
+  /// Who this Mac's person is on GitHub, as its server answered.
+  public var gitHub: ServerGitHub?
   /// A task host's phones, once its account's list is checked; each gets a grant from the host's backend.
   public var accountPhones: [HelperAccountPhone]?
   /// Pieces of backend calls from the account's computers, checked, for a task host's backend.
@@ -657,20 +667,28 @@ public struct HelperServerAccount: Encodable, Equatable, Sendable {
   }
 
   public let email: String
-  /// Who its person is on GitHub, as an admin said; chat needs it.
+  /// Who its person is on GitHub; chat needs it.
   public let github: GitHubUser?
   public let admin: Bool
   public let waiting: [Waiting]
   public let devices: [Device]
   public let mostDevices: Int?
+  /// Whose invite code made the account, until the two meet in chat.
+  public let invitedBy: GitHubUser?
+  /// Its person can say who they are on GitHub through GitHub itself.
+  public let connectsGitHub: Bool?
 
-  public init(email: String, github: GitHubUser? = nil, admin: Bool, waiting: [Waiting], devices: [Device], mostDevices: Int? = nil) {
+  public init(email: String, github: GitHubUser? = nil, admin: Bool, waiting: [Waiting], devices: [Device], mostDevices: Int? = nil,
+              invitedBy: GitHubUser? = nil, connectsGitHub: Bool? = nil)
+  {
     self.email = email
     self.github = github
     self.admin = admin
     self.waiting = waiting
     self.devices = devices
     self.mostDevices = mostDevices
+    self.invitedBy = invitedBy
+    self.connectsGitHub = connectsGitHub
   }
 }
 
@@ -689,8 +707,8 @@ public struct HelperServerInvite: Encodable, Equatable, Sendable {
   }
 }
 
-/// Who a person is on GitHub, as an admin named them: the ID GitHub gave their account, which a rename keeps, and their username
-/// when the admin's Mac looked it up.
+/// Who a person is on GitHub, as an admin or GitHub itself named them: the ID GitHub gave their account, which a rename keeps, and
+/// their username when it was looked up.
 public struct GitHubUser: Codable, Equatable, Sendable {
   public let id: Int64
   public let login: String
@@ -703,6 +721,18 @@ public struct GitHubUser: Codable, Equatable, Sendable {
   /// GitHub's usernames: letters, digits and hyphens, at most 39, not starting with a hyphen.
   public var valid: Bool {
     id > 0 && login.range(of: #"^[A-Za-z0-9][A-Za-z0-9-]{0,38}$"#, options: .regularExpression) != nil
+  }
+}
+
+/// The server's answer to who a Mac's person is on GitHub: them, from now on, or someone they can't be, as that account at GitHub is
+/// `taken` by someone's here. Nobody when the code was over.
+public struct ServerGitHub: Codable, Equatable, Sendable {
+  public let github: GitHubUser?
+  public let taken: Bool
+
+  public init(github: GitHubUser?, taken: Bool) {
+    self.github = github
+    self.taken = taken
   }
 }
 
@@ -727,9 +757,9 @@ public struct ServerInvitation: Codable, Equatable, Sendable {
   }
 }
 
-/// What the server tells each device of an account: its email, who an admin said it is on GitHub, and whether it's an admin's, its
-/// first device, the devices asking to join it, its devices, the signed entries that let them in (approvals and the notes that let
-/// phones in), and the devices removed from it: the others this past week, phones until they're paired again.
+/// What the server tells each device of an account: its email, who its person is on GitHub, and whether it's an admin's, its first
+/// device, the devices asking to join it, its devices, the signed entries that let them in (approvals and the notes that let phones
+/// in), and the devices removed from it: the others this past week, phones until they're paired again.
 public struct ServerAccount: Codable, Equatable, Sendable {
   public struct Waiting: Codable, Equatable, Sendable {
     public let deviceID: UUID
@@ -782,9 +812,13 @@ public struct ServerAccount: Codable, Equatable, Sendable {
   public let removedAt: [Int64]?
   /// How many devices it can have at most, where anyone may sign up.
   public let mostDevices: Int?
+  /// Whose invite code made it, until the two meet in chat; and whether its person can say who they are on GitHub through GitHub
+  /// itself. None from a server that doesn't say.
+  public let invitedBy: GitHubUser?
+  public let connectsGitHub: Bool?
 
   public init(email: String, github: GitHubUser? = nil, admin: Bool, rootID: UUID, waiting: [Waiting], devices: [Device], entries: [SignedPayload],
-              removed: [UUID], removedAt: [Int64]? = nil, mostDevices: Int? = nil)
+              removed: [UUID], removedAt: [Int64]? = nil, mostDevices: Int? = nil, invitedBy: GitHubUser? = nil, connectsGitHub: Bool? = nil)
   {
     self.email = email
     self.github = github
@@ -796,6 +830,8 @@ public struct ServerAccount: Codable, Equatable, Sendable {
     self.removed = removed
     self.removedAt = removedAt
     self.mostDevices = mostDevices
+    self.invitedBy = invitedBy
+    self.connectsGitHub = connectsGitHub
   }
 }
 
@@ -825,12 +861,15 @@ public struct ServerPeople: Codable, Equatable, Sendable {
     public let newest: [Code]
   }
 
-  /// An invite code, when an admin last copied it, and, once used, whose account it made and when.
+  /// An invite code, the admin who made it, when one last copied it, and, once used, whose account it made and when; and that
+  /// person, once they and whoever made it have met in chat.
   public struct Code: Codable, Equatable, Sendable {
     public let code: String
+    public let madeBy: String?
     public let copiedAt: Int64?
     public let usedBy: String?
     public let usedAt: Int64?
+    public let friend: GitHubUser?
   }
 
   public let people: [Person]

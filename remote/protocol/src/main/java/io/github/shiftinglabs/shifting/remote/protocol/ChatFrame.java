@@ -815,8 +815,8 @@ public sealed interface ChatFrame
         }
 
         /**
-         * What {@code from} did: joined the group by a link of the person in {@code text}, added or removed them, left, renamed it so, or
-         * pinned the message in {@code replyTo}.
+         * What {@code from} did: joined the group by a link of the person in {@code text}, or, between two people, came with the other's
+         * invite; added or removed them, left, renamed it so, or pinned the message in {@code replyTo}.
          */
         public enum Event
         {

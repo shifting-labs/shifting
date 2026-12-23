@@ -119,6 +119,8 @@ private actor Answers {
     case .serverManage("admin", "jane@example.com", nil) = try operation("serverManage", #"{"action":"admin","email":"jane@example.com"}"#),
     case .serverManage("invite", "jane@example.com", GitHubUser(id: 1002, login: "jane-example")) =
     try operation("serverManage", #"{"action":"invite","email":"jane@example.com","github":{"id":1002,"login":"jane-example"}}"#),
+    case .serverConnectGitHub("K7PM-4XQ2-VRTN-9HBE", "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk") =
+    try operation("serverConnectGitHub", #"{"code":"K7PM-4XQ2-VRTN-9HBE","secret":"dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"}"#),
     case .serverInviteCodes("make", 50, nil) = try operation("serverInviteCodes", #"{"action":"make","count":50}"#),
     case .serverInviteCodes("copied", nil, "K7PM-4XQ2-VRTN-9HBE") = try operation("serverInviteCodes", #"{"action":"copied","code":"K7PM-4XQ2-VRTN-9HBE"}"#)
   else { throw HelperError.invalidRequest }
@@ -142,6 +144,8 @@ private actor Answers {
                           ("serverManage", #"{"action":"admin","email":"jane@example.com","github":{"id":1002,"login":"jane-example"}}"#),
                           ("serverManage", #"{"action":"github","email":"jane@example.com","github":{"id":1002,"login":"-jane"}}"#),
                           ("serverManage", #"{"action":"github","email":"jane@example.com","github":{"id":0,"login":"jane-example"}}"#),
+                          ("serverConnectGitHub", #"{"code":"K7PM-4XQ2-VRTN-9HBE"}"#), ("serverConnectGitHub", #"{"code":"K7PM-4XQ2-VRTN-9HBE","secret":"short"}"#),
+                          ("serverConnectGitHub", #"{"code":"K7PM","secret":"dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"}"#),
                           ("serverInviteCodes", #"{"action":"make","count":0}"#), ("serverInviteCodes", #"{"action":"make","count":51}"#),
                           ("serverInviteCodes", #"{"action":"make","code":"K7PM-4XQ2-VRTN-9HBE"}"#), ("serverInviteCodes", #"{"action":"delete","code":"K7PM"}"#),
                           ("serverInviteCodes", #"{"action":"use","code":"K7PM-4XQ2-VRTN-9HBE"}"#),

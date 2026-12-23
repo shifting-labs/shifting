@@ -38,12 +38,14 @@ import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Challenge;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Chat;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Check;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.CloseCode;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.ConnectGitHub;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Decide;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.DeleteAccount;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Delivered;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Envelope;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Exchange;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Full;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.GitHubConnected;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Hello;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.InviteCodes;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Join;
@@ -690,6 +692,7 @@ public class ServerSocket
             case Chat chat when connection.chat && !(chat.frame() instanceof ChatFrame.FromServer) ->
                     chat(connection, sender, chat.frame(), verdict == Limits.Verdict.FINE && limits.mayChat(sender.accountId(), chat.frame(), text.length()));
             case Exchange exchange -> exchange(sender, exchange);
+            case ConnectGitHub connect when sender.role() == Role.MAC -> connectGitHub(connection, sender, connect);
             case Leave ignored when sender.role() == Role.MAC -> leave(connection, sender);
             // Another device let it in just before it could start over.
             case StartOver ignored -> {}
@@ -753,6 +756,15 @@ public class ServerSocket
         changed.add(sender.accountId());
     }
 
+    /** A Mac's person is whom GitHub named: its account says so before the answer does, so it can turn chat on right then. */
+    private void connectGitHub(Connection connection, Admitted mac, ConnectGitHub connect)
+    {
+        GitHubConnected answer = devices.connect(mac, connect);
+        changed.add(mac.accountId());
+        refresh(connection, devices::account, devices::people);
+        send(connection, answer);
+    }
+
     /** An admin invites someone, cancels an invite, makes someone an admin or a member, or removes them. */
     private void manage(Connection connection, Admitted admin, Manage manage)
     {
@@ -771,7 +783,7 @@ public class ServerSocket
     private void inviteCodes(Admitted admin, InviteCodes codes)
     {
         switch (codes.action()) {
-            case MAKE -> devices.makeInviteCodes(codes.count().orElseThrow());
+            case MAKE -> devices.makeInviteCodes(codes.count().orElseThrow(), Optional.of(admin.accountId()));
             case COPIED -> devices.inviteCodeCopied(codes.code().orElseThrow());
             case DELETE -> devices.deleteInviteCode(codes.code().orElseThrow());
         }
@@ -786,10 +798,16 @@ public class ServerSocket
     private void chat(Connection connection, Admitted sender, ChatFrame frame, boolean within)
     {
         String accountId = sender.accountId();
+        Chats.Handled handled;
         if (frame instanceof ChatFrame.CatchUp asked) {
             if (!within) {
                 throw new Refused(CloseReason.CloseCodes.TRY_AGAIN_LATER);
             }
+            // With chat on, someone meets who invited them, or whom they did, and then catches up on that too.
+            synchronized (chatLock) {
+                handled = chats.meet(accountId);
+            }
+            told(sender, 0, handled);
             Map<UUID, Long> seen = asked.seen().stream().collect(toImmutableMap(ChatFrame.CatchUp.Seen::conversation, ChatFrame.CatchUp.Seen::change, Math::max));
             chats.toCatchUp(accountId).ifPresent(ids -> {
                 CatchingUp all = new CatchingUp(ids.iterator(), seen, true);
@@ -801,20 +819,26 @@ public class ServerSocket
         if (!within) {
             return;
         }
-        Chats.Handled handled;
         synchronized (chatLock) {
             handled = chats.handle(accountId, frame);
         }
         if (frame instanceof ChatFrame.Send) {
             counts.message(accountId);
         }
-        long told = 0;
+        long answered = 0;
         for (ChatFrame answer : handled.answers()) {
             String text = text(new Chat(answer));
             send(connection, text);
-            told += text.length();
+            answered += text.length();
         }
-        limits.toldInChat(accountId, told + tell(handled));
+        told(sender, answered, handled);
+    }
+
+    /** Everyone a person's chat concerns hears it, on their phones too; it counts as theirs, with the characters that went to their own device. */
+    private void told(Admitted sender, long answered, Chats.Handled handled)
+    {
+        String accountId = sender.accountId();
+        limits.toldInChat(accountId, answered + tell(handled));
         handled.alerts().stream().filter(alert -> limits.mayRing(accountId, alert.accountId())).forEach(alert -> chatPush(sender, alert));
     }
 

@@ -35,6 +35,8 @@ public interface AccountRepository
 
     List<AccountEntity> findByGithubIdIn(Collection<Long> githubIds);
 
+    List<AccountEntity> findByEmailIn(Collection<String> emails);
+
     List<AccountEntity> findTop50ByGithubLoginStartingWithIgnoreCaseOrderByGithubLogin(String prefix);
 
     List<AccountEntity> findByAdminTrueOrderByJoinedAt();

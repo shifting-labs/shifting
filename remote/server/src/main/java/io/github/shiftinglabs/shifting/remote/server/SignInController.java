@@ -20,6 +20,7 @@ import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import com.google.common.collect.Iterators;
 import com.google.common.net.HostAndPort;
+import io.github.shiftinglabs.shifting.remote.protocol.GitHubUser;
 import io.github.shiftinglabs.shifting.remote.server.Devices.Code;
 import io.github.shiftinglabs.shifting.remote.server.Devices.NoCode;
 import io.github.shiftinglabs.shifting.remote.server.RemoteServerProperties.Signup;
@@ -41,6 +42,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RequestParam;
 
+import java.net.URI;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
@@ -61,12 +63,13 @@ import static java.util.Objects.requireNonNull;
  * key's hash; the person picks Google or GitHub, and their account there; the answer comes back to {@code /sign-in/google} or
  * {@code /sign-in/github}, and the page hands Shifting a code for that key in a {@code shifting://join} link, as an invite's. With it,
  * Shifting makes the person's account, or asks to join it. An invite code's link, {@code /invite/<code>}, leaves the code in the
- * browser for when that happens; someone new who comes without one types it at {@code /sign-in/code}.
+ * browser for when that happens; someone new who comes without one types it at {@code /sign-in/code}. Whoever came in with Google says
+ * who they are on GitHub by {@code /sign-in/name}, which hands their Mac a code of its own.
  */
 @Controller
 public class SignInController
 {
-    private static final Pattern KEY_HASH = Pattern.compile("[A-Za-z0-9_-]{43}");
+    private static final Pattern HASH = Pattern.compile("[A-Za-z0-9_-]{43}");
     /** An invite code as people type it: in either case, with or without its hyphens. */
     private static final Pattern INVITE_CODE = Pattern.compile("([A-Z2-9]{4})[\\s-]*([A-Z2-9]{4})[\\s-]*([A-Z2-9]{4})[\\s-]*([A-Z2-9]{4})");
     /** Holds an invite code from its link until its person signs in, in the same browser. */
@@ -79,6 +82,7 @@ public class SignInController
 
     private final RemoteServerProperties properties;
     private final Devices devices;
+    private final GitHubSignIn github;
     /** Those this server is registered with, by their name in addresses. */
     private final ImmutableMap<String, SignInProvider> providers;
     private final Limits limits;
@@ -92,13 +96,24 @@ public class SignInController
     {
         this.properties = requireNonNull(properties, "properties is null");
         this.devices = requireNonNull(devices, "devices is null");
+        this.github = requireNonNull(github, "github is null");
         providers = Stream.of(google, github).filter(SignInProvider::isSetUp)
                 .collect(toImmutableMap(provider -> provider.name().toLowerCase(Locale.ROOT), provider -> provider));
         this.limits = requireNonNull(limits, "limits is null");
     }
 
-    /** A sign-in under way: whom it's with, the hash of the key it's for, and its PKCE verifier. */
-    private record Started(String with, String keyHash, String verifier) {}
+    /**
+     * A sign-in under way: whom it's with, the hash of the key it's for, and its PKCE verifier. {@code names} when a Mac that's in
+     * already only asks who its person is on GitHub: then the hash is of that Mac's secret.
+     */
+    private record Started(String with, String hash, String verifier, boolean names)
+    {
+        /** Where it starts anew. */
+        String again()
+        {
+            return (names ? "/sign-in/name?for=" : "/sign-in?key=") + hash;
+        }
+    }
 
     /** Someone without an account here who signed in, for the key with this hash. */
     private record Newcomer(SignedIn person, String keyHash) {}
@@ -121,8 +136,9 @@ public class SignInController
             return page(HttpStatus.OK, SignInPage.inviteUsed(properties.host()));
         }
         String code = invite.get().getCode();
-        return keeping(code, browser.contains("Macintosh") ? SignInPage.invited(properties.host(), code, properties.download())
-                : SignInPage.invitedElsewhere(properties.host(), code));
+        Optional<GitHubUser> from = devices.inviter(invite.get());
+        return keeping(code, browser.contains("Macintosh") ? SignInPage.invited(properties.host(), from, code, properties.download())
+                : SignInPage.invitedElsewhere(properties.host(), from, code));
     }
 
     /**
@@ -136,7 +152,7 @@ public class SignInController
         if (!properties.peopleSignIn()) {
             return ResponseEntity.notFound().build();
         }
-        if (!KEY_HASH.matcher(keyHash).matches()) {
+        if (!HASH.matcher(keyHash).matches()) {
             return page(HttpStatus.BAD_REQUEST, SignInPage.ended());
         }
         Optional<SignInProvider> provider = Optional.ofNullable(providers.get(with));
@@ -146,13 +162,33 @@ public class SignInController
             SignInPage choose = SignInPage.choose(properties.host(), keyHash, providers, takesCodes(), ready, properties.privacy());
             return ready.map(code -> keeping(code, choose)).orElseGet(() -> page(HttpStatus.OK, choose));
         }
+        return away(request, with, keyHash, false);
+    }
+
+    /** The way to GitHub for someone who's in with Google and says who they are there, for the Mac whose secret has this hash. */
+    @GetMapping("/sign-in/name")
+    public ResponseEntity<String> name(@RequestParam(name = "for", defaultValue = "") String secretHash, HttpServletRequest request)
+    {
+        if (!takesCodes() || !github.isSetUp()) {
+            return ResponseEntity.notFound().build();
+        }
+        if (!HASH.matcher(secretHash).matches()) {
+            return page(HttpStatus.BAD_REQUEST, SignInPage.ended());
+        }
+        return away(request, "github", secretHash, true);
+    }
+
+    /** Sends the browser to where its person picks their account, to come back by the state it takes along. */
+    private ResponseEntity<String> away(HttpServletRequest request, String with, String hash, boolean names)
+    {
         if (!limits.maySignIn(address(request))) {
             return page(HttpStatus.TOO_MANY_REQUESTS, SignInPage.tooMany());
         }
         String state = randomText();
         String verifier = randomText();
-        started.put(state, new Started(with, keyHash, verifier));
-        return ResponseEntity.status(HttpStatus.FOUND).location(provider.get().page(state, sha256(verifier), returnAddress(with))).build();
+        started.put(state, new Started(with, hash, verifier, names));
+        URI there = names ? github.userPage(state, sha256(verifier), returnAddress(with)) : providers.get(with).page(state, sha256(verifier), returnAddress(with));
+        return ResponseEntity.status(HttpStatus.FOUND).location(there).build();
     }
 
     /** Where Google or GitHub sends the person back. */
@@ -170,16 +206,30 @@ public class SignInController
         if (signIn.isEmpty()) {
             return page(HttpStatus.BAD_REQUEST, SignInPage.ended());
         }
-        String again = "/sign-in?key=" + signIn.get().keyHash();
+        String again = signIn.get().again();
         // It comes back without a code when the person cancels.
         if (code.isEmpty()) {
-            return page(HttpStatus.OK, SignInPage.cancelled(again));
+            return page(HttpStatus.OK, SignInPage.cancelled(signIn.get().names(), again));
+        }
+        if (signIn.get().names()) {
+            return named(code.get(), signIn.get());
         }
         Optional<SignedIn> person = provider.get().signedIn(code.get(), signIn.get().verifier(), returnAddress(with));
         if (person.isEmpty()) {
             return page(HttpStatus.BAD_GATEWAY, SignInPage.unconfirmed(provider.get(), again));
         }
-        return signedIn(new Newcomer(person.get(), signIn.get().keyHash()), inviteCode, randomText(), Optional.empty());
+        return signedIn(new Newcomer(person.get(), signIn.get().hash()), inviteCode, randomText(), Optional.empty());
+    }
+
+    /** What someone sees once GitHub said who they are, with the link that tells the Mac that asked: only its account says whether they can be. */
+    private ResponseEntity<String> named(String code, Started asked)
+    {
+        Optional<GitHubUser> user = github.user(code, asked.verifier(), returnAddress(asked.with()));
+        if (user.isEmpty()) {
+            return page(HttpStatus.BAD_GATEWAY, SignInPage.unnamed(asked.again()));
+        }
+        String link = "shifting://github?server=" + properties.host() + "&code=" + devices.named(user.get(), asked.hash());
+        return page(HttpStatus.OK, SignInPage.named(user.get().login(), devices.isHere(user.get()), link));
     }
 
     /** Someone new who came without an invite code that works types one. Opened by its address alone, the page says to sign in again. */

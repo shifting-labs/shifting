@@ -169,6 +169,9 @@ public final class ServerLink: @unchecked Sendable {
   private var outcomes: [UUID: @Sendable (Bool) -> Void] = [:]
   /// The outcome that waits to hear the person's account is gone, or started over.
   private var changing: UUID?
+  /// The same for who this Mac's person is on GitHub, with the server's answer.
+  private var naming: UUID?
+  private var named: ServerGitHub?
   /// Where each peer is, as the server says while this device is connected to it.
   private var presence: [UUID: ServerFrame.Presence] = [:]
   private var reachable: Set<UUID> = []
@@ -501,6 +504,23 @@ public final class ServerLink: @unchecked Sendable {
         request?.devices != nil
       } else {
         false
+      }
+    }
+  }
+
+  /// Says GitHub named this Mac's person, with the code its page handed over and the secret this Mac asked with: who they are there
+  /// from now on, or whom they can't be. Nil when the server didn't answer.
+  public func connectGitHub(code: String, secret: String, answerWithin: TimeInterval = 10) async -> ServerGitHub? {
+    await withCheckedContinuation { continuation in
+      queue.async { [self] in
+        guard isMac, isConnected else { return continuation.resume(returning: nil) }
+        let id = UUID()
+        naming = id
+        outcomes[id] = { [self] in continuation.resume(returning: $0 ? named : nil) }
+        write(.connectGitHub(code: code, secret: secret))
+        queue.asyncAfter(deadline: .now() + answerWithin) { [self] in
+          outcomes.removeValue(forKey: id)?(false)
+        }
       }
     }
   }
@@ -1023,6 +1043,9 @@ public final class ServerLink: @unchecked Sendable {
       drop()
       set(told == nil ? .refused(ServerFrame.CloseCode.notAdmitted.rawValue) : .stopped)
       told?(true)
+    case let .gitHubConnected(answer):
+      named = answer
+      naming.flatMap { outcomes.removeValue(forKey: $0) }?(true)
     case let .request(request):
       self.request = request
       if request.state != .waiting {

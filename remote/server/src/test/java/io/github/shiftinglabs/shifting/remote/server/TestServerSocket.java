@@ -39,6 +39,7 @@ import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.ActivityUpdat
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Asleep;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.CaughtUp;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Chat;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.ConnectGitHub;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Decide;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.DeleteAccount;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Delivered;
@@ -483,6 +484,11 @@ class TestServerSocket
         assertThat(later.greet(HOST).peers()).containsExactly(away);
         later.send(new Asleep());
         assertThat(later.closeCode()).isEqualTo(4400);
+        // Nor does it say who its person is on GitHub.
+        TestDevice again = phone.twin().connect(port);
+        again.greet(HOST);
+        again.send(new ConnectGitHub("K7QF-2M9D-XW4H-PT6R", "s".repeat(43)));
+        assertThat(again.closeCode()).isEqualTo(4400);
     }
 
     @Test

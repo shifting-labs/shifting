@@ -72,7 +72,9 @@ import io.github.shiftinglabs.shifting.remote.server.chat.repository.ChatPersonR
 import io.github.shiftinglabs.shifting.remote.server.chat.repository.ChatReactionRepository;
 import io.github.shiftinglabs.shifting.remote.server.chat.repository.ChatRequestRepository;
 import io.github.shiftinglabs.shifting.remote.server.entity.AccountEntity;
+import io.github.shiftinglabs.shifting.remote.server.entity.InviteCodeEntity;
 import io.github.shiftinglabs.shifting.remote.server.repository.AccountRepository;
+import io.github.shiftinglabs.shifting.remote.server.repository.InviteCodeRepository;
 import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -107,7 +109,7 @@ import static java.util.function.Function.identity;
  *
  * <p>A first message to someone who isn't a friend opens a request: it waits under their Requests, and its sender can't write more
  * until they accept or write back. A message their privacy or a block keeps from them is withheld: its sender sees it sent, and they
- * never see it, so nobody is told no.
+ * never see it, so nobody is told no. Whoever comes with someone's invite code is their friend from the start.
  */
 @Service
 public class Chats
@@ -125,11 +127,14 @@ public class Chats
     static final int MOST_COUNTED = 200;
     /** A push shows at most this many characters of a message, as does what's pinned. */
     static final int PUSHED_TEXT = 500;
+    /** What a push says of someone who came with an invite code. It's nobody's words, so it's there for those who hide a message's text too. */
+    static final String JOINED = "Joined with your invite";
     private static final long DAY = 24 * 3_600_000L;
     /** What its sender sees as waiting: anything but accepted or cancelled. */
     private static final Set<ChatRequestEntity.State> PENDING = ImmutableSet.of(WAITING, DECLINED, DROPPED);
 
     private final AccountRepository accounts;
+    private final InviteCodeRepository inviteCodes;
     private final ChatPersonRepository people;
     private final ChatFriendRepository friends;
     private final ChatRequestRepository requests;
@@ -145,11 +150,13 @@ public class Chats
     private final RemoteServerProperties properties;
     private final Clock clock;
 
-    public Chats(AccountRepository accounts, ChatPersonRepository people, ChatFriendRepository friends, ChatRequestRepository requests, ChatBlockRepository blocks,
-            ChatConversationRepository conversations, ChatGroupMemberRepository groupMembers, ChatMemberRepository members, ChatMessageRepository messages,
-            ChatReactionRepository reactions, ChatMessages talk, ChatGroups groups, ChatReports reports, RemoteServerProperties properties, Clock clock)
+    public Chats(AccountRepository accounts, InviteCodeRepository inviteCodes, ChatPersonRepository people, ChatFriendRepository friends, ChatRequestRepository requests,
+            ChatBlockRepository blocks, ChatConversationRepository conversations, ChatGroupMemberRepository groupMembers, ChatMemberRepository members,
+            ChatMessageRepository messages, ChatReactionRepository reactions, ChatMessages talk, ChatGroups groups, ChatReports reports,
+            RemoteServerProperties properties, Clock clock)
     {
         this.accounts = requireNonNull(accounts, "accounts is null");
+        this.inviteCodes = requireNonNull(inviteCodes, "inviteCodes is null");
         this.people = requireNonNull(people, "people is null");
         this.friends = requireNonNull(friends, "friends is null");
         this.requests = requireNonNull(requests, "requests is null");
@@ -270,6 +277,52 @@ public class Chats
                 Optional.of(properties.contact()).filter(contact -> !contact.isEmpty()),
                 reports.reported(accountId),
                 account.filter(AccountEntity::isAdmin).map(admin -> reports.reports(accountId))));
+    }
+
+    /** Whether someone turned chat on here, so others may count on meeting them there. */
+    @Transactional(readOnly = true)
+    public boolean isOn(AccountEntity account)
+    {
+        return account.getGitHub().isPresent() && !account.isSuspended() && people.existsById(account.getId());
+    }
+
+    /**
+     * This person's chat is on: they're friends from now on with whoever made the invite code they came with, and with whoever came with
+     * one of theirs, once both have chat on. Their chat starts with a line that says so, a message like any other to whoever made the
+     * code. It happens once, so it doesn't undo what either does later, and not to someone who blocked the other before.
+     */
+    @Transactional
+    public Handled meet(String accountId)
+    {
+        Out out = new Out();
+        chatting(accountId).ifPresent(account -> {
+            kept(accountId);
+            for (InviteCodeEntity code : inviteCodes.notMet(accountId, account.getEmail())) {
+                Optional<AccountEntity> maker = code.getMadeBy().flatMap(accounts::findById).filter(this::isOn);
+                Optional<AccountEntity> guest = code.getUsedBy().flatMap(accounts::findByEmail).filter(this::isOn);
+                if (maker.isPresent() && guest.isPresent()) {
+                    code.meet();
+                    welcome(guest.get().getId(), maker.get().getId(), clock.millis(), out);
+                }
+            }
+        });
+        return out.handled();
+    }
+
+    private void welcome(String guestId, String makerId, long now, Out out)
+    {
+        if (talk.blocked(guestId, makerId) || talk.blocked(makerId, guestId)) {
+            return;
+        }
+        befriend(guestId, makerId, now);
+        out.changed.add(guestId);
+        out.changed.add(makerId);
+        Seat seat = between(guestId, makerId).orElseGet(() -> start(guestId, makerId, now));
+        ChatConversationEntity conversation = seat.conversation();
+        ChatMessageEntity line = ChatMessageEntity.event(conversation.getId(), conversation.nextNumber(), conversation.nextChange(), guestId, Event.JOINED, login(makerId),
+                Optional.empty(), now, false);
+        say(seat, line, out);
+        ring(seat, line, Optional.of(JOINED), out);
     }
 
     /** What a device of this person says. Someone without a GitHub user here says nothing. */
@@ -507,15 +560,17 @@ public class Chats
     private void accept(ChatRequestEntity request, long now, Out out)
     {
         request.state(ACCEPTED);
-        List<ChatFriendEntity> sides = ImmutableList.of(
-                new ChatFriendEntity(request.getFromId(), request.getToId(), now),
-                new ChatFriendEntity(request.getToId(), request.getFromId(), now));
-        for (ChatFriendEntity side : sides) {
+        befriend(request.getFromId(), request.getToId(), now);
+        retell(request.getFromId(), request.getToId(), out);
+    }
+
+    private void befriend(String accountId, String otherId, long now)
+    {
+        for (ChatFriendEntity side : ImmutableList.of(new ChatFriendEntity(accountId, otherId, now), new ChatFriendEntity(otherId, accountId, now))) {
             if (!friends.existsById(side.getId())) {
                 friends.save(side);
             }
         }
-        retell(request.getFromId(), request.getToId(), out);
     }
 
     /**
@@ -545,16 +600,26 @@ public class Chats
         if (withheld && messages.withheld(conversationId, accountId, Limit.of(MOST_WITHHELD)).size() == MOST_WITHHELD) {
             return;
         }
-        seat.mine().accept();
-        List<Seat> back = Stream.of(seat, seat.flipped()).filter(side -> !side.mine().isListed()).collect(toImmutableList());
-        seat.mine().list(true);
         Optional<UUID> replyTo = send.replyTo().filter(id -> messages.findById(id.toString())
                 .filter(message -> message.getConversationId().equals(conversationId) && (!message.isWithheld() || message.getFromId().equals(accountId)))
                 .isPresent());
-        ChatMessageEntity message = messages.save(new ChatMessageEntity(send.id(), conversationId, seat.conversation().nextNumber(), seat.conversation().nextChange(),
-                accountId, send.text(), replyTo, now, withheld));
-        if (withheld) {
-            out.tells.add(new Tell(accountId, view(seat)));
+        ChatMessageEntity message = new ChatMessageEntity(send.id(), conversationId, seat.conversation().nextNumber(), seat.conversation().nextChange(),
+                accountId, send.text(), replyTo, now, withheld);
+        say(seat, message, out);
+        if (!withheld && open) {
+            ring(seat, message, talk.pushed(person(otherId), accountId, send.text()), out);
+        }
+    }
+
+    /** Something new in a conversation, which is back on the lists of those who see it. */
+    private void say(Seat seat, ChatMessageEntity message, Out out)
+    {
+        seat.mine().accept();
+        List<Seat> back = Stream.of(seat, seat.flipped()).filter(side -> !side.mine().isListed()).collect(toImmutableList());
+        seat.mine().list(true);
+        messages.save(message);
+        if (message.isWithheld()) {
+            out.tells.add(new Tell(seat.mine().getAccountId(), view(seat)));
         }
         else {
             seat.theirs().list(true);
@@ -562,10 +627,15 @@ public class Chats
         }
         tellMessage(seat, message, out);
         back.stream().filter(side -> side.mine().isListed()).forEach(side -> tellPins(side, out));
-        ChatPersonEntity them = person(otherId);
-        if (!withheld && open && !seat.theirs().isMuted() && them.notifications().direct()) {
-            out.alerts.add(new Alert(otherId, UUID.fromString(conversationId), send.id(), login(accountId), Optional.empty(),
-                    talk.pushed(them, accountId, send.text())));
+    }
+
+    /** The other's phones hear of a message too, unless they muted the conversation or turned direct messages off. */
+    private void ring(Seat seat, ChatMessageEntity message, Optional<String> text, Out out)
+    {
+        String accountId = seat.theirs().getAccountId();
+        if (!seat.theirs().isMuted() && person(accountId).notifications().direct()) {
+            out.alerts.add(new Alert(accountId, UUID.fromString(message.getConversationId()), UUID.fromString(message.getId()), login(message.getFromId()),
+                    Optional.empty(), text));
         }
     }
 
@@ -586,18 +656,26 @@ public class Chats
             return Optional.empty();
         }
         String otherId = other.get().getId();
-        Optional<ChatConversationEntity> known = conversations.findByFoundBy(ChatConversationEntity.pair(accountId, otherId));
-        if (known.isPresent()) {
-            return seat(known.get().getId(), accountId);
+        Optional<Seat> known = between(accountId, otherId);
+        if (known.isPresent() || talk.blocked(accountId, otherId) || conversations.countByStartedByAndStartedAtGreaterThan(accountId, now - DAY) >= STARTS_PER_DAY) {
+            return known;
         }
-        if (talk.blocked(accountId, otherId) || conversations.countByStartedByAndStartedAtGreaterThan(accountId, now - DAY) >= STARTS_PER_DAY) {
-            return Optional.empty();
-        }
+        return Optional.of(start(accountId, otherId, now));
+    }
+
+    /** One person's side of their direct conversation with another, if they have one. */
+    private Optional<Seat> between(String accountId, String otherId)
+    {
+        return conversations.findByFoundBy(ChatConversationEntity.pair(accountId, otherId)).flatMap(conversation -> seat(conversation.getId(), accountId));
+    }
+
+    private Seat start(String accountId, String otherId, long now)
+    {
         ChatConversationEntity started = conversations.save(new ChatConversationEntity(UUID.randomUUID(), accountId, otherId, now));
-        return Optional.of(new Seat(
+        return new Seat(
                 started,
                 members.save(new ChatMemberEntity(started.getId(), accountId, true, true)),
-                members.save(new ChatMemberEntity(started.getId(), otherId, false, false))));
+                members.save(new ChatMemberEntity(started.getId(), otherId, false, false)));
     }
 
     /** Whether this person takes a message request from someone who isn't their friend. */
@@ -737,9 +815,7 @@ public class Chats
     private void tellOne(String accountId, String otherId, Out out)
     {
         out.changed.add(accountId);
-        conversations.findByFoundBy(ChatConversationEntity.pair(accountId, otherId))
-                .flatMap(conversation -> seat(conversation.getId(), accountId))
-                .ifPresent(seat -> tellView(seat, out));
+        between(accountId, otherId).ifPresent(seat -> tellView(seat, out));
     }
 
     /**
