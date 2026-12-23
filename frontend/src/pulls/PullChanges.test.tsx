@@ -756,7 +756,7 @@ describe('the same finding in Changes', () => {
   });
 
   it('keeps an outdated finding visible without changing its assessment', () => {
-    const outdated = reviewFixture({ findings: [{ ...review.findings[0], outdated: true }] });
+    const outdated = reviewFixture({ findings: [{ ...review.findings[0], outdated: true }], runs: [...review.runs, { ...review.runs[0], id: 'run-2', headSha: 'e'.repeat(40) }] });
     expect(changes(outdated)).toContain('data-finding-id');
     expect(changes(outdated)).toContain('Outdated');
   });

@@ -122,7 +122,7 @@ async function runFindingNavigation(): Promise<{ name: string; error?: string }[
   const name = 'Old findings open their inline or file-end cards on the current diff';
   const host = document.createElement('div');
   document.body.append(host);
-  const root = createRoot(host);
+  let root = createRoot(host);
   const patch = `@@ -0,0 +1,300 @@\n${Array.from({ length: 300 }, (_, index) => `+line ${index + 1}`).join('\n')}`;
   let files: DiffFileDto[] = Array.from({ length: 13 }, (_, index) => ({
     filename: `File${index}.ts`, status: 'added', additions: 300, deletions: 0, patch,
@@ -161,6 +161,18 @@ async function runFindingNavigation(): Promise<{ name: string; error?: string }[
     projection = { ...projection, review: { ...projection.review, findings: [{ ...finding }] } };
     render(); await settle();
     assert(Math.abs(scroll.scrollTop) < 1, `Refreshing the review must not repeat an old navigation request (scroll top ${scroll.scrollTop})`);
+    const painted = () => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(done))));
+    files = files.map(file => ({ ...file }));
+    render(); await painted(); await settle();
+    assert(Math.abs(scroll.scrollTop) < 1, `Neither must a reloaded diff (scroll top ${scroll.scrollTop})`);
+    flushSync(() => root.unmount());
+    root = createRoot(host);
+    render(); await painted(); await settle();
+    assert(host.querySelector('[data-finding-id]') === null, 'Coming back to Changes must not open the old finding’s file again');
+    const again = host.querySelector<HTMLElement>('.pull-changes__scroll');
+    assert(again !== null, 'The diff must mount its scroll container again');
+    again.style.height = '240px';
+    again.style.overflow = 'auto';
 
     files = files.map(file => file.filename === finding.path ? { ...file, patch: patch.replace('+line 290\n', '+changed code\n') } : file);
     await navigate(2);

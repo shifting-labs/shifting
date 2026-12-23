@@ -134,10 +134,20 @@ export function findingInResults(review: AgentReviewDto, finding: ReviewFindingD
   if (review.draft?.items.some(item => item.findingId === finding.id && (item.published || item.publication !== null))) return true;
   const source = review.runs.find(run => run.id === finding.runId);
   // A running review shows each finding once it is saved, so the wait is not blank; it stays unpublishable until accepted.
-  if (source?.state === 'RUNNING' && finding.origin === 'AUTOMATIC') return true;
+  // Stopping keeps them, until another review starts.
+  if (finding.origin === 'AUTOMATIC' && (source?.state === 'RUNNING' || source?.state === 'STOPPED' && source === latestRun(review))) return true;
   if (source?.state !== 'ACCEPTED' || !completeCoverage(source)) return false;
   return finding.origin === 'DISCUSSION'
     || source.steps.findLast(step => step.validation !== null)?.validation?.selectedFindingIds.includes(finding.id) === true;
+}
+
+/**
+ * Whether the code moved on since a finding was made. A newer review marks every finding `outdated` until it looks at it again,
+ * also one that reads the same commit.
+ */
+export function codeChangedSince(review: AgentReviewDto, finding: ReviewFindingDto): boolean {
+  const run = latestRun(review);
+  return finding.outdated && finding.validatedHeadSha !== (run?.worktreeTreeSha ?? run?.headSha);
 }
 
 /** Selected and discussion findings the user can still act on. */

@@ -15,7 +15,7 @@ import type { IdeContext } from './contracts';
 import type { IdeRuntime } from './runtime';
 import type { ReviewCodeFilesDto } from '../pulls/code-tests/contracts';
 import type { ReviewDraftCodeLine, ReviewSide } from '../pulls/agent-review/contracts';
-import { draftCommentCommit, findingInResults, findingPill, messagesFor } from '../pulls/agent-review/model';
+import { codeChangedSince, draftCommentCommit, findingInResults, findingPill, messagesFor } from '../pulls/agent-review/model';
 
 export type ReviewCommentTarget = { path: string; start: number | null; end: number | null; revision: string | null };
 export type ReviewCommentCard = {
@@ -55,7 +55,7 @@ export function reviewCommentCards({ review, comments }: Pick<IdeContext, 'revie
     const commit = item === undefined ? finding.validatedHeadSha : draftCommentCommit(item, review.findings);
     const revision = side === 'LEFT' ? review.runs.find(run => item === undefined ? run.id === finding.runId : run.headSha === commit)?.mergeBaseSha ?? null : commit;
     cards.push({ id: `finding:${finding.id}`, path, location: location(path, side, start, end),
-      kind: 'Agent', status: findingPill(review, finding).text, resolved: finding.state === 'RESOLVED', outdated: finding.outdated, title: finding.title,
+      kind: 'Agent', status: findingPill(review, finding).text, resolved: finding.state === 'RESOLVED', outdated: codeChangedSince(review, finding), title: finding.title,
       messages: [item === undefined ? { author: 'Reviewer', body: finding.body, timestamp: finding.updatedAt }
         : { author: user, body: item.body, timestamp: null },
         ...messagesFor(review, finding.id).map(message => ({ author: message.author === 'USER' ? user : 'Reviewer', body: message.body, timestamp: message.createdAt }))],

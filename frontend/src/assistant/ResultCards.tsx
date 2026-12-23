@@ -251,7 +251,9 @@ function currentReviewResult(digest: DigestReview, review: AgentReviewDto): Dige
   const run = latestRun(review);
   const source = run?.state === 'ACCEPTED' ? run.worktreeTreeSha ?? run.headSha : digest.reviewedHead;
   const citedCommands = new Map(digest.findings.map(finding => [finding.id, finding]));
-  const findings = review.findings.filter(finding => finding.state === 'OPEN' && finding.validatedHeadSha === source && findingInResults(review, finding))
+  // A review stopped since then keeps its findings in Changes, but they are no part of a finished result.
+  const stopped = new Set(review.runs.filter(each => each.state === 'STOPPED').map(each => each.id));
+  const findings = review.findings.filter(finding => finding.state === 'OPEN' && finding.validatedHeadSha === source && !stopped.has(finding.runId) && findingInResults(review, finding))
     .map((finding): DigestFinding => {
       const cited = citedCommands.get(finding.id);
       return { ...finding, severity: finding.severity?.toLowerCase() ?? null, line: finding.startLine, ran: cited?.revision === finding.revision ? cited.ran : null };

@@ -28,7 +28,7 @@ import ReviewComposer from './ReviewComposer';
 import ReviewThread from './ReviewThread';
 import { findingLines, findingSuggestion } from './contracts';
 import type { AgentReviewDto, ReviewFindingDto } from './contracts';
-import { askLabel, draftItemFor, findingPublication, findingReviewText, firstLine, messagesFor, queued } from './model';
+import { askLabel, codeChangedSince, draftItemFor, findingPublication, findingReviewText, firstLine, messagesFor, queued } from './model';
 import { shortSha } from '@shifting/ui/displayText';
 import { MenuButton, SeverityTile, severityOf } from './parts';
 import { usePointTarget } from '../../assistant/pointTargets';
@@ -51,8 +51,8 @@ export type FindingActions = {
   onNavigate?: (finding: ReviewFindingDto) => void;
 };
 
-/** Where the card is drawn: Summary, under its line in Changes, below a file in Changes, or inside a pull request's card on Home. */
-export type FindingPlace = 'summary' | 'inline' | 'file';
+/** Where the card is drawn: Summary, under its line in Changes, below a file in Changes, after the files when its own is not among them, or inside a pull request's card on Home. */
+export type FindingPlace = 'summary' | 'inline' | 'file' | 'outside';
 
 // An excerpt longer than this folds; a narrow card folds two lines sooner, which the stylesheet does.
 const EXCERPT_LINES = 8;
@@ -115,6 +115,7 @@ export default function ReviewFindingCard({
   const withdrawn = finding.state === 'WITHDRAWN';
   const resolved = finding.state === 'RESOLVED';
   const posted = publication.kind === 'published' || review.draft?.postedSummaryFindingIds.includes(finding.id) === true;
+  const codeChanged = codeChangedSince(review, finding);
   const mine = publication.kind === 'draft' || publication.kind === 'inReviewText';
   const provisional = publication.kind === 'blocked' && publication.reason.startsWith('Publishing unlocks');
   // Deleted ranges can omit intervening context; do not invent their individual line numbers.
@@ -181,10 +182,11 @@ export default function ReviewFindingCard({
     : publication.kind === 'uncertain' ? { tone: 'outdated', icon: Clock, label: 'Unconfirmed', tip: `${provider} did not confirm this comment` }
       : publication.kind === 'sending' ? { tone: 'posted', icon: Clock, label: 'Sending', tip: 'Being posted on GitHub' }
         : closed !== null ? null
-          : provisional ? { tone: 'prov', icon: Clock, label: 'Provisional', tip: 'Found while the review still runs. It can change or be withdrawn.' }
-            : finding.outdated ? { tone: 'outdated', icon: Clock, label: 'Outdated', tip: `The code changed after this was found at ${shortSha(finding.validatedHeadSha)}.` }
-              : mine ? { tone: 'mine', icon: Check, label: 'In my review', tip: 'In your draft review on GitHub. Posts when you submit that review.' }
-                : null;
+          : provisional ? { tone: 'prov', icon: Clock, label: 'Provisional', tip: 'Found before the review finished. It can change or be withdrawn.' }
+            : codeChanged ? { tone: 'outdated', icon: Clock, label: 'Outdated', tip: `The code changed after this was found at ${shortSha(finding.validatedHeadSha)}.` }
+              : finding.outdated ? { tone: 'outdated', icon: Clock, label: 'Not rechecked', tip: 'A newer review of the same code hasn’t looked at this again yet.' }
+                : mine ? { tone: 'mine', icon: Check, label: 'In my review', tip: 'In your draft review on GitHub. Posts when you submit that review.' }
+                  : null;
   // A resolved or withdrawn finding says why in its one row, and again above its comment once opened.
   const reason = resolved ? finding.stateReason || (finding.resolvedByTaskId != null ? 'Resolved by the developer.' : 'Resolved by you.')
     : withdrawn ? finding.stateReason || 'The reviewer withdrew it.' : null;
@@ -202,7 +204,7 @@ export default function ReviewFindingCard({
       : publication.kind === 'blocked' ? publication.reason : posted ? 'Already posted' : awaitingConfirmation ? 'Wait for delivery confirmation' : undefined);
   const canPost = !actionsDisabled && publication.kind === 'publishable' && lines !== null;
   const navigable = actions.onNavigate !== undefined && lines !== null;
-  const fromChanges = place === 'inline' || place === 'file';
+  const fromChanges = place !== 'summary';
   const edit = () => {
     if (mine) { setEditVersion(review.draft?.version ?? 0); openComposer('draft', outgoingBody ?? ''); }
     else openComposer('post', findingReviewText(finding));
@@ -265,7 +267,7 @@ export default function ReviewFindingCard({
                 : mine ? 'In your draft review. Untick to take it out.' : 'Tick to add it to your draft review. Nothing posts until you submit it.')}`}
               onChange={() => { if (mine) remove(); else add(); }} />
             : <SeverityTile severity={severity} quiet={resolved || withdrawn} />}
-          {place === 'summary'
+          {place === 'summary' || place === 'outside'
             ? lines === null ? <span className="fc__where is-whole is-open"><Layers size={14} aria-hidden="true" />Whole change</span>
               : <span className="fc__where is-open" title={`${lines.path}:${span}`}>
                 <span className="fc__path"><bdi>{lines.path.slice(0, cut + 1)}<b>{file}</b></bdi></span><span className="fc__range">:{span}</span>
@@ -290,7 +292,7 @@ export default function ReviewFindingCard({
           {publication.kind === 'uncertain' && <div className="fc__reason" role="alert">
             <span>{provider} did not confirm this comment. Open <strong>Submit review</strong> to check delivery. Shifting saved your comment and won’t resend it automatically.</span>
           </div>}
-          {(place === 'summary' || place === 'file') && lines !== null && rows.length > 0 && !suggests && <div className={`cx${folds ? ' is-folded' : ''}`}>
+          {place !== 'inline' && lines !== null && rows.length > 0 && !suggests && <div className={`cx${folds ? ' is-folded' : ''}`}>
             <CodeExcerpt path={lines.path} lines={[...above, ...allLines ? rows : rows.slice(0, EXCERPT_LINES)]} />
             {folds && <button type="button" className={`cx__more${rows.length > EXCERPT_LINES ? '' : ' is-narrow-only'}`} onClick={() => setAllLines(true)}>
               <ChevronDown size={12} aria-hidden="true" />
@@ -299,7 +301,7 @@ export default function ReviewFindingCard({
             </button>}
           </div>}
           <div className="fc__comment"
-            {...commentIndexTarget('agent', `Agent review · ${finding.label} · ${finding.state.toLowerCase()} · ${finding.outdated ? 'Outdated · ' : ''}${finding.title}`, finding.body)}>
+            {...commentIndexTarget('agent', `Agent review · ${finding.label} · ${finding.state.toLowerCase()} · ${codeChanged ? 'Outdated · ' : ''}${finding.title}`, finding.body)}>
             <MarkdownBody body={comment} repository={review.repo} suggestion={suggestion} />
           </div>
         </div>
