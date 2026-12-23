@@ -438,38 +438,42 @@ methods. Do unsupported operations on the GitLab website.
 
 ### Plan the day with Today
 
-**Today**, a tab on Home, lists the few things worth doing first, each with
-one reason. Fixed rules pick them from what Shifting already stores, so making
-the list uses no model. It never writes to GitHub or starts work on its own.
+**Today**, a tab on Home, shows a few small steps worth doing first, and the
+longer work each belongs to. Fixed rules pick them from what Shifting already
+stores, so making the list uses no model. It never writes to GitHub or starts
+work on its own.
 What people ask of you, the issues and Jira tickets assigned to you, and your
 own pull requests' next steps wait in **Decide** instead.
 
 - **Unfinished** comes first: the next ready item of an Epic. Then **Your
   focus**: open pull requests, and open issues nobody has taken, in the areas
   you work in most.
-- At most one **Explore** pick a day: a small change near your work, by someone
-  whose changes you often review, in an area you left, or in an area the day's
-  summary suggests. Two ignored ones rest that area for 14 days. The summary
-  leans toward areas like the ones you came back to after exploring, and away
-  from ones you left or asked less of.
+- At most one **Explore** pick a day: a small change in a part of one of your
+  aims that is new to you, or near your work, by someone whose changes you often
+  review, in an area you left, or in an area the day's summary suggests. Two
+  ignored ones rest that area for 14 days. The summary leans toward areas like
+  the ones you came back to after exploring, and away from ones you left or
+  asked less of.
 - Up to five picks, fewer on a busy calendar day, and none on a day off. With
-  a calendar connected, a line over the first pick shows your day: what has
-  gone by, your busy times, and each pick in the free time it fills, in order,
-  with how long you are free now.
-- Today is one card: the first pick's number in the day, its state and key,
-  its title and why it is here. A pull request's **Description**,
-  **Comments**, **Conversations** and **Files**, or a Jira ticket's
-  **Description** and **Linked**, fold under it, as on a Decide card. Under its
-  buttons, the other picks are numbered rows with their state and key; click a
-  row to bring it up. **Done** folds what you finished today. If a step can't
-  start, a red box says why, with **Try again**. Click the title, the key,
-  or **Open**, to open the pick. **Start** lets you review the workspace and
-  change the agent or automation for this task. On a pull request in a
-  watched repository, **Review** starts Shifting's review
-  of it. Each step waits five seconds with **Undo**. While a
-  review or another task works on a pick, the card says what runs, and the
-  pick steps behind the next one until the work ends; its button then opens
-  the finished review.
+  a calendar connected, the card says until when you are free.
+- Today is one card. On the left is a pick: **Why this one**, **What you gain**
+  and **What it changes**, with its files and, folded under them, its
+  **Description** and **Activity**. On the right is your plan: each aim or Epic
+  with how far you are, what was finished last, today's picks in it and what
+  comes next. Click a pick there to bring it up, and the bar to see every part.
+- For an open pull request, your development model writes why it is a good step,
+  what it does and where to start reading, marked with a sparkle. It reads each
+  change once, at most five a day, and again only after new commits. Until then
+  the card shows the rule's own reason. What you gain is always counted, never
+  written by AI. Turning off **Today's picks** in **Settings → Agents → Rules**
+  stops the reading too.
+- If a step can't start, a red box says why, with **Try again**. Click the
+  title, the key, or **Open**, to open the pick. **Start** lets you review the
+  workspace and change the agent or automation for this task. On a pull request
+  in a watched repository, **Review** starts Shifting's review of it. Each step
+  waits five seconds with **Undo**. While a review or another task works on a
+  pick, the card says what runs, and the pick steps behind the next one until
+  the work ends; its button then opens the finished review.
 - A review pick finishes once you submit a review on GitHub; **Done**, under
   the card's **…**, finishes a pick yourself, such as a review you read and
   chose not to post. **Tomorrow** sets a pick aside; **Less like this**, also
@@ -479,17 +483,25 @@ own pull requests' next steps wait in **Decide** instead.
   pick finishes and the day still has room, **Up next** suggests what fits
   after it. Finishing a pick counts toward its area, and opening one counts a
   little.
-- **Change the plan** opens **How picks are chosen**: the rules, and **Points** with
-  what each fact adds; a pick shows from 30 points. Pin or mute an area there,
-  take back a "less like this", or turn off **Personalized picks**. It also
-  lists areas resting from Explore picks after two there were left unfinished;
-  **Reset** clears them.
+- An aim is something you want to get better at, such as "Know everything about
+  the query planner". Choose an area on the card or in **Aims and picks**, say
+  it in your words, and your development model suggests its parts from the names
+  of the area's files. Remove parts, or add your own by a word from their
+  files. You can have three aims. Today favors changes there, and the plan
+  shows which parts you know: a part is darker the more you merged or reviewed
+  in it. Only changes whose files Shifting has read count. Click an aim to
+  change or remove it.
+- **Aims and picks** also shows the rules, and **Points** with what each fact
+  adds; a pick shows from 30 points. Mute an area there, take back a "less like
+  this", or turn off **Personalized picks**. It also lists areas resting from
+  Explore picks after two there were left unfinished; **Reset** clears those and
+  keeps your aims.
 - An area is a folder your changes touch. A pull request whose changes you
   never opened goes by a label that names one of those folders, or by a title
   tag such as `[core]`.
 - With little history yet, under two areas or 20 actions, there is no Explore
-  pick. Focus picks come from the busiest areas of your repositories, and the
-  sheet offers those areas for pinning.
+  pick. Focus picks come from the busiest areas of your repositories, and
+  **Aims and picks** offers those areas for an aim.
 
 ### Week, Growth and recaps
 
@@ -512,15 +524,16 @@ own pull requests' next steps wait in **Decide** instead.
   Medals mark firsts and levels, and each names the pull request, issue or
   task that earned it. Open a medal to see every one it counts, and choose a
   row to open that item.
-- When the day's picks are done, or at your usual end of day, **Your day**
-  lists what you finished. On a week's first day, the Assistant's **All** view
+- When the day's picks are done, Today says what you gained, under the aim or
+  Epic it belongs to, and what likely comes tomorrow. **Copy stand-up** copies
+  the day as notes. On a week's first day, the Assistant's **All** view
   also offers **Step up**: a change one size larger than your usual work in an
   area where you are Regular or Go-to.
 - Once a day, after your hardest finish of card size, the Assistant drafts a
   one-sentence lesson from its review discussion. It shows on that finish's
-  card, then in the day's recap. **Keep** saves it as a memory your agents
-  receive in that area, **Edit** changes the words first, and **Discard**
-  drops it. Nothing is kept unless you keep it.
+  card, and on Today once the day's picks are done. **Keep** saves it as a
+  memory your agents receive in that area, **Edit** changes the words first, and
+  **Discard** drops it. Nothing is kept unless you keep it.
 - A pick in an area where you kept lessons shows the newest one, so you recall
   it before starting.
 - A story tells a larger piece of work as a page in that repository's

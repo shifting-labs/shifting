@@ -2200,8 +2200,11 @@ export type PlanGroupDto = {
   title: string;
   /** An aim, whose parts are things to know; an Epic's are pieces to finish. */
   aim: boolean;
-  /** `level` is 0 for what is ahead, 3 for a finished piece, and 1 to 3 for a part by how well the user knows it; `today` is one a pick works on. */
-  parts: { name: string; level: number; done: string | null; merged: number; reviews: number; today: boolean }[];
+  /**
+   * `level` is 0 for what is ahead, 3 for a finished piece, and 1 to 3 for a part by how well the user knows it; `today` is one a pick
+   * works on, `fresh` one today's picks finished or are all the user knows of.
+   */
+  parts: { name: string; level: number; done: string | null; merged: number; reviews: number; today: boolean; fresh: boolean }[];
   last: string | null;
   picks: string[];
   next: string | null;

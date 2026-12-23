@@ -181,7 +181,7 @@ public class Plans
                     .filter(piece -> !today(piece, here)).findFirst().map(WorkItemView::title);
             PlanGroup plan = new PlanGroup(AgendaRefs.epic(epicId), source.title(), false,
                     pieces.stream()
-                            .map(piece -> piece(piece, ReadyWork.open(piece) && today(piece, here)))
+                            .map(piece -> piece(piece, today(piece, here)))
                             .collect(toImmutableList()),
                     last, here.stream().map(AgendaItem::ref).collect(toImmutableList()), next);
             Map<String, List<PickGain>> gains = here.stream().collect(toImmutableMap(AgendaItem::ref, pick -> gains(pick, all, pieces)));
@@ -206,7 +206,8 @@ public class Plans
     private static PlanGroup.Part piece(WorkItemView piece, boolean today)
     {
         boolean done = piece.state() == WorkItem.State.DONE;
-        return new PlanGroup.Part(piece.title(), done ? PlanGroup.Part.WELL_KNOWN : 0, Optional.of(piece.updatedAt()).filter(ignored -> done), 0, 0, today);
+        return new PlanGroup.Part(piece.title(), done ? PlanGroup.Part.WELL_KNOWN : 0, Optional.of(piece.updatedAt()).filter(ignored -> done), 0, 0,
+                !done && today, done && today);
     }
 
     /** An aim with the parts the user knows best first, then what today adds, then what is still ahead. */
@@ -222,7 +223,7 @@ public class Plans
                     Aim.Part part = aim.parts().get(index);
                     AimProgress.Known known = progress.parts().get(index);
                     return new PlanGroup.Part(part.name(), known.level(), Optional.empty(), known.merged(), known.reviews(),
-                            touched.values().stream().anyMatch(names -> names.contains(part.name())));
+                            touched.values().stream().anyMatch(names -> names.contains(part.name())), known.fresh());
                 })
                 .sorted(Comparator.comparingInt(PlanGroup.Part::level).reversed().thenComparing(part -> !part.today()))
                 .collect(toImmutableList());

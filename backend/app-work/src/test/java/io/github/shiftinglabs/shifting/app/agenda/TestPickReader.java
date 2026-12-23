@@ -78,7 +78,8 @@ class TestPickReader
     {
         when(assistant.permissions()).thenReturn(AssistantPermissions.DEFAULT);
         when(plans.plan()).thenReturn(new Plans.Plan(ImmutableList.of(new PlanGroup("aim:owner/repo:planner", "Know everything about the planner", true,
-                ImmutableList.of(new PlanGroup.Part("Join order", 1, Optional.empty(), 0, 2, false), new PlanGroup.Part("Sort order", 0, Optional.empty(), 0, 0, true)),
+                ImmutableList.of(new PlanGroup.Part("Join order", 1, Optional.empty(), 0, 2, false, false),
+                        new PlanGroup.Part("Sort order", 0, Optional.empty(), 0, 0, true, false)),
                 Optional.empty(), ImmutableList.of("pr:owner/repo#1"), Optional.of("Limits"))), ImmutableList.of(),
                 ImmutableMap.of("pr:owner/repo#1", new Plans.About(Optional.empty(), ImmutableList.of(new PickGain(PickGain.Kind.PLAN, "2 of 2 parts known after this"))))));
         when(rows.findById(anyLong())).thenAnswer(call -> Optional.of(AgendaFixtures.pullRequest(call.getArgument(0), "owner/repo", (int) (long) call.getArgument(0))));

@@ -439,35 +439,14 @@
 }
 
 .upfront-pick__main { display: flex; min-width: 0; flex-direction: column; gap: var(--space-2-5); padding: var(--card-pad-y) var(--space-3-5); }
-.upfront-pick__wait { display: inline-flex; flex: none; align-items: center; gap: var(--space-1); color: var(--muted-foreground); font-size: var(--font-size-sm); white-space: nowrap; }
 /* A chore says so quietly beside the step's tag; why is on hover. */
 .upfront-chore { flex: none; font-size: var(--font-size-sm); color: var(--muted-foreground); background: var(--fill); border-radius: var(--radius-sm); padding: 1px var(--space-1-5);
   white-space: nowrap; cursor: default; }
 .upfront-pick__refusal { color: var(--destructive); font-size: var(--font-size-sm); }
 .upfront-pick__foot { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: var(--space-1-5); padding: 0 var(--space-3-5) var(--card-pad-y); }
 
-.upfront-caught {
-  display: flex;
-  min-width: 0;
-  min-height: 40px;
-  box-sizing: border-box;
-  align-items: center;
-  gap: var(--space-2-5);
-}
-
-.upfront-caught__tile {
-  display: grid;
-  flex: none;
-  color: var(--success-text);
-}
-
-.upfront-caught__title { flex: none; font-size: var(--ui-font-size); }
-.upfront-caught__facts { min-width: 0; overflow: hidden; color: var(--muted-foreground); font-size: var(--font-size-sm); text-overflow: ellipsis; white-space: nowrap; }
-
 .upfront-quiet { display: flex; flex-direction: column; align-items: center; gap: var(--space-1-5); padding: var(--space-5) var(--space-4); text-align: center; }
-.upfront-quiet__icon { color: var(--muted-foreground); }
 .upfront-quiet__title { font-size: var(--ui-font-size); }
-.upfront-quiet__note { color: var(--muted-foreground); font-size: var(--font-size-sm); }
 
 .upfront-link {
   display: inline-flex;
@@ -542,118 +521,6 @@
   .hold-status__bar > span { width: var(--left); }
   .upfront-back__bar > span { transition: none; }
 }
-
-/* Your day: the day's wrap-up once every pick is handled. */
-.your-day {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--card);
-}
-
-.your-day__main { display: flex; min-width: 0; flex-direction: column; gap: var(--space-2-5); padding: var(--card-pad-y) var(--space-3-5); }
-.your-day__head { display: flex; min-width: 0; align-items: center; gap: var(--space-2); font-size: var(--font-size-sm); line-height: 18px; }
-
-.your-day__pill {
-  flex: none;
-  padding: 1px var(--space-1-5);
-  border-radius: var(--radius-sm);
-  background: var(--success-subtle);
-  color: var(--success-text);
-  font-size: var(--font-size-sm);
-  line-height: 18px;
-}
-
-.your-day__date { color: var(--muted-foreground); }
-.your-day__verdict { font-size: var(--font-size-title); line-height: 22px; }
-
-.your-day__list {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--assistant-band);
-}
-
-.your-day__row {
-  display: grid;
-  min-height: 34px;
-  align-items: center;
-  grid-template-columns: minmax(48px, auto) minmax(0, 1fr) auto;
-  column-gap: var(--space-2-5);
-  padding: 0 var(--space-3);
-}
-
-.your-day__row + .your-day__row { border-top: 1px solid var(--border); }
-.your-day__ticks { display: flex; gap: var(--space-0-5); }
-.your-day__ticks > span { width: 2px; height: 10px; border-radius: 1px; background: var(--success); }
-.your-day__line { min-width: 0; overflow: hidden; font-size: var(--ui-font-size); text-overflow: ellipsis; white-space: nowrap; }
-.your-day__lead { color: var(--merged-text); }
-.your-day__key { color: var(--muted-foreground); font-size: var(--font-size-sm); white-space: nowrap; }
-.your-day__gains { display: flex; flex-wrap: wrap; gap: var(--space-1-5); }
-
-.your-day__gain {
-  display: inline-flex;
-  max-width: 100%;
-  height: 24px;
-  box-sizing: border-box;
-  align-items: center;
-  gap: var(--space-1);
-  padding: 0 var(--space-2);
-  overflow: hidden;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-full);
-  font-size: var(--font-size-sm);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.your-day__gain > svg { flex: none; }
-.your-day__gain > .is-shipped { color: var(--merged-text); }
-.your-day__gain > .is-unblocked { color: var(--foreground); }
-.your-day__gain > .is-learned { color: var(--warning-text); }
-.your-day__gain > .is-closed { color: var(--muted-foreground); }
-.your-day__gain > .is-grown { color: var(--success-text); }
-.your-day__open { display: flex; min-width: 0; flex-direction: column; gap: var(--space-1); }
-.your-day__still { display: flex; min-width: 0; min-height: 28px; align-items: center; gap: var(--space-2); font-size: var(--ui-font-size); }
-.your-day__still-icon { flex: none; color: var(--muted-foreground); }
-
-.your-day__still-title {
-  min-width: 0;
-  overflow: hidden;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.your-day__still-title:hover { color: var(--foreground); }
-.your-day__still-meta { flex: none; color: var(--muted-foreground); font-size: var(--font-size-sm); }
-.your-day__still-kept { display: inline-flex; flex: none; align-items: center; gap: var(--space-1); color: var(--muted-foreground); font-size: var(--font-size-sm); }
-
-.your-day__foot {
-  display: flex;
-  min-width: 0;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-1);
-  padding: var(--space-2) var(--space-2-5);
-  border-top: 1px solid var(--border);
-  background: var(--assistant-band);
-}
-
-.your-day__divider { width: 1px; height: 16px; margin: 0 var(--space-1); background: var(--border); }
-.your-day__ask { color: var(--muted-foreground); font-size: var(--font-size-sm); }
-.your-day__foot .upfront-button:disabled { border-color: transparent; background: var(--muted); color: var(--foreground); opacity: 1; }
 
 /* A review card's comments. */
 

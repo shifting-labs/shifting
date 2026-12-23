@@ -15,18 +15,13 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { RECAP_SEED, useRecap } from '../assistant/useRecap';
 import { setCached } from '../dataCache';
-import type { AgendaItemDto, RecapDayDto, RecapLineDto, RecapWeekDto } from '../types';
-import { DayRecap } from './Recaps';
-import type { TodayAgenda } from './useTodayAgenda';
+import type { AgendaItemDto, PlanGroupDto, RecapDayDto, RecapLineDto, RecapWeekDto } from '../types';
+import { FinishedDay, gainedToday, likelyTomorrow } from './Recaps';
 
 const pick = (number: number, status: AgendaItemDto['status'], action: AgendaItemDto['action'], reason: AgendaItemDto['reason'] = 'asked'): AgendaItemDto => ({
   ref: `pr:owner/repo#${number}`, reason, action, title: `Change ${number}`, why: '', at: null, workspaceId: null, where: null, area: null, size: null,
   upNextOf: null, explore: null, status, byYou: false, doneText: null, doneAt: null, finish: null,
   target: { kind: 'PULL', workspaceId: null, repo: 'owner/repo', number, id: null, connectionId: null, cloudId: null },
-});
-
-const today = (items: AgendaItemDto[]): TodayAgenda => ({
-  agenda: { day: '2026-11-13', generatedAt: '2026-11-13T09:00:00Z', items, calendar: null, stepUp: null, lesson: null, lessons: {}, stories: {}, reads: {} }, error: null, mark: () => {}, gotIt: () => {}, start: async () => {}, hold: async () => {}, reload: () => {},
 });
 
 const line = (kind: RecapLineDto['kind'], subject: string, effort: number, facts: RecapLineDto['facts'] = null): RecapLineDto => ({
@@ -42,55 +37,31 @@ const day: RecapDayDto = {
   grew: [{ area: 'owner/repo:plugin/storage', before: 39, after: 48, level: 'regular', levelChanged: true }],
 };
 
-describe('the day recap', () => {
-  it('leads with the hardest of at most five items, a tick per unit of effort, and tallies all of them', () => {
-    const html = renderToStaticMarkup(<DayRecap day={day} today={today([])} work={[]} onRate={() => {}} onOpen={() => {}} />);
-    expect(html).toContain('<span class="your-day__pill">Your day</span><span class="your-day__date">Fri 13 Nov</span>');
-    expect(html).toContain('6 finished, hardest first. 1 lesson kept.');
-    expect(html.match(/class="your-day__row"/g)).toHaveLength(5);
-    expect(html.indexOf('Title of owner/repo#12')).toBeLessThan(html.indexOf('Title of owner/repo#34'));
-    expect(html).toContain('title="Shipped: Title of owner/repo#12 (#12) · Effort 9 of 14 · size L, 640 lines · 2 review rounds after the first · 11 days open · 1 failed check fixed"');
-    expect(html).toContain('<span class="your-day__lead">Merged</span> Title of owner/repo#12</span><span class="your-day__key">repo#12</span>');
-    expect(html).toContain('<span class="your-day__lead">Review merged</span>');
-    expect(html.match(/title="Effort 9 of 14">((<span><\/span>)+)/)?.[1].match(/<span>/g)).toHaveLength(9);
-    expect(html).toContain('3 closed</span>');
-    expect(html).toContain('1 lesson kept</span>');
-    expect(html).toContain('title="plugin/storage reached Regular"');
-    expect(html).toContain('plugin/storage · Regular</span>');
-    expect(html).toContain('aria-label="Worth it" aria-pressed="true"');
-    expect(html).not.toContain('Still open');
-    expect(html).not.toContain('Keep for tomorrow');
-    expect(html).toContain('Copy stand-up');
-    expect(html).not.toContain('<b>');
+describe('the finished day', () => {
+  const part = (name: string, level: number, fresh = false) => ({ name, level, done: null, merged: 0, reviews: 0, today: false, fresh });
+  const group = (over: Partial<PlanGroupDto>): PlanGroupDto => ({ key: 'aim:owner/repo:planner', title: 'Know the planner', aim: true, parts: [], last: null, picks: [], next: null, ...over });
+
+  it('names each thing the day gave under the work it belongs to', () => {
+    const groups = [group({ parts: [part('Join order', 2), part('Sort order', 1, true)] }), group({ key: 'epic:e1', title: 'Compaction', aim: false, parts: [part('one', 3), part('two', 3, true), part('three', 0)] })];
+    const reviewed = { ...pick(12, 'done', 'review'), author: 'leo', doneText: 'Review submitted' };
+    // One marked done by hand, or merged before the user looked, got no review.
+    const others = [{ ...reviewed, ref: 'b', author: 'sam', byYou: true }, { ...reviewed, ref: 'c', author: 'kim', doneText: 'Merged' }];
+    expect(gainedToday(groups, [reviewed, ...others], day).map(({ text, under }) => `${text} (${under})`)).toEqual([
+      'Sort order is now a part you know (Know the planner)', '2 of 3 pieces done (Compaction)', 'leo has your review (Change 12)', 'You reached Regular (plugin/storage)']);
+    expect(gainedToday(groups.slice(0, 1).map(each => ({ ...each, parts: each.parts.slice(0, 1) })), [], null)).toEqual([]);
   });
 
-  it('lists what is still open, with one click to carry it to tomorrow', () => {
-    const html = renderToStaticMarkup(<DayRecap day={day} today={today([pick(57, 'open', 'reply'), pick(41, 'tomorrow', 'rerun', 'unfinished'), pick(8, 'less', 'review')])}
-      work={[]} onRate={() => {}} onOpen={() => {}} />);
-    expect(html.match(/class="your-day__still"/g)).toHaveLength(2);
-    expect(html).toContain('title="Reply: Change 57"');
-    expect(html).toContain('class="your-day__still-kept"');
-    expect(html).toContain('Keep for tomorrow');
-  });
-});
-
-describe('the day\'s drafted lesson in the recap', () => {
-  const lesson = { subject: 'owner/repo#12', text: 'Read snapshot ids from committed metadata, not the staged copy.', state: 'drafted' as const };
-  const recap = (items: AgendaItemDto[]) =>
-    renderToStaticMarkup(<DayRecap day={{ ...day, lesson }} today={today(items)} work={[]} onRate={() => {}} onOpen={() => {}} />);
-
-  it('sits under what finished once its change\'s done card has gone', () => {
-    const html = recap([]);
-    expect(html).toContain('<div class="recap-draft"><span class="recap-label">Lesson</span>');
-    expect(html).toContain('Read snapshot ids from committed metadata, not the staged copy.');
-    expect(html.indexOf('your-day__list')).toBeLessThan(html.indexOf('recap-draft'));
+  it('expects what was set aside first, then what comes next, two at most', () => {
+    const groups = [group({ next: 'Limits' }), group({ key: 'epic:e1', title: 'Compaction', aim: false, picks: ['pr:owner/repo#41'], next: 'Allow writes' })];
+    expect(likelyTomorrow(groups, [pick(57, 'done', 'review'), pick(41, 'tomorrow', 'review')])).toEqual([{ title: 'Change 41', under: 'Compaction' }, { title: 'Limits', under: 'Know the planner' }]);
   });
 
-  it('stays on the done card while that card is fresh', () => {
-    const done: AgendaItemDto = { ...pick(12, 'done', 'review'), doneAt: new Date(Date.now() - 5 * 60_000).toISOString(),
-      finish: { kind: 'shipped', effort: 9, lines: 640, rounds: 2, repairs: 1, daysOpen: 11, unblocked: null, area: null, story: [] } };
-    expect(recap([done])).not.toContain('recap-draft');
-    expect(recap([{ ...done, doneAt: new Date(Date.now() - 90 * 60_000).toISOString() }])).toContain('recap-draft');
+  it('ends with the stand-up notes and Worth it only once something finished', () => {
+    const render = (recap: RecapDayDto | null) => renderToStaticMarkup(<FinishedDay groups={[]} picks={[pick(57, 'tomorrow', 'review')]} day={recap} work={[]} onRate={() => {}} onLesson={() => {}} />);
+    expect(render(day)).toContain('aria-label="Worth it" aria-pressed="true"');
+    expect(render(day)).toContain('Copy stand-up');
+    expect(render(null)).toContain('Nothing left for today');
+    expect(render(null)).not.toContain('Worth it');
   });
 });
 

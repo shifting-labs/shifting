@@ -48,8 +48,9 @@ public record PlanGroup(String key, String title, boolean aim, List<Part> parts,
      * @param merged the user's own changes that touched a part
      * @param reviews the changes of others there that the user reviewed
      * @param today whether one of today's picks works on it
+     * @param fresh whether today's picks finished the piece, or are all the user knows of the part
      */
-    public record Part(String name, int level, Optional<Instant> done, int merged, int reviews, boolean today)
+    public record Part(String name, int level, Optional<Instant> done, int merged, int reviews, boolean today, boolean fresh)
     {
         static final int WELL_KNOWN = 3;
 

@@ -33,7 +33,7 @@ import { MoreMenu } from './MoreMenu';
 import { PickNote, pickHistory, reasonTag } from './PickParts';
 import { ownNames, sortFiles, useStoredFiles, whereOf } from './pullFiles';
 import { PullFolds, TalkFold, describe } from './PullFolds';
-import { DayRecap } from './Recaps';
+import { FinishedDay } from './Recaps';
 import { ItemFacts, pickRefs, repoKey } from './RefChips';
 import { doneText, freeText, pickKey, shortDay } from './today';
 import { openTarget, pullTask, usePickStep, workState } from './TodayList';
@@ -127,7 +127,6 @@ export function Today({ today, picks, tasks, now, hold, undo, heldOf, heldRow, r
   // A task waiting on the user keeps its pick in front.
   const head = todayHead(open, item => heldOf(`pick:${item.ref}`) !== null, headRef, busy);
   const done = picks.filter(item => item.status === 'done').length;
-  const tomorrow = picks.filter(item => item.status === 'tomorrow').length;
   const free = freeText(today.agenda?.calendar ?? null, now);
   const cardHead = (back: ReactNode = null) => (
     <CardHead kind={TODAY} lead={<>
@@ -168,14 +167,7 @@ export function Today({ today, picks, tasks, now, hold, undo, heldOf, heldRow, r
               {quiet ? <Button variant="outline" size="sm" type="button" onClick={onWeek}>See this week</Button>
                 : <Button size="sm" type="button" onClick={onDecide}>View pending decisions</Button>}
             </div>
-          ) : heldRow === null && <>
-            <div className="upfront-caught" role="status">
-              <span className="upfront-caught__tile" aria-hidden="true"><Check size={14} /></span>
-              <span className="upfront-caught__title">All caught up</span>
-              <span className="upfront-caught__facts">{[done > 0 ? `${done} finished` : '', tomorrow > 0 ? `${tomorrow} tomorrow` : ''].filter(Boolean).join(' · ')}</span>
-            </div>
-            {recap?.day != null && <DayRecap day={recap.day} today={today} work={work} onRate={rate} onOpen={openTarget} stories={recap.stories} />}
-          </>}
+          ) : heldRow === null && <FinishedDay groups={groups} picks={picks} day={recap?.day ?? null} work={work} onRate={rate} onLesson={today.reload} />}
         </div>
         {side}
       </div>
@@ -448,9 +440,9 @@ type PlanPart = PlanGroupDto['parts'][number];
 function PlanHead({ group, onAim }: { group: PlanGroupDto; onAim: (area: string) => void }) {
   const [open, setOpen] = useFold(`plan:${group.key}`, 'parts');
   const known = group.parts.filter(part => part.level > 0).length;
-  const tone = (part: PlanPart) => `${part.level > 0 ? `is-known-${part.level}` : ''}${part.today ? ' is-today' : ''}`;
+  const tone = (part: PlanPart) => `${part.level > 0 ? `is-known-${part.level}` : ''}${part.today || part.fresh ? ' is-today' : ''}`;
   // What the user did in a part, or when a piece was finished.
-  const note = (part: PlanPart) => part.today ? 'Today' : part.done !== null ? shortDay(part.done) : part.level > 0
+  const note = (part: PlanPart) => part.today || part.fresh ? 'Today' : part.done !== null ? shortDay(part.done) : part.level > 0
     ? [part.merged > 0 ? `${part.merged} merged` : '', part.reviews > 0 ? plural(part.reviews, 'review') : ''].filter(Boolean).join(', ') : part.name === group.next ? 'Next' : '';
   return (
     <div className="home-plan__head">

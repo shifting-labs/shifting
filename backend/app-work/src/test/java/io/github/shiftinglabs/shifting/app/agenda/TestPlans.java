@@ -84,7 +84,8 @@ class TestPlans
     private final PickReadStore reads = mock(PickReadStore.class);
     private final Clock clock = Clock.fixed(NOW, ZoneId.systemDefault());
     private final List<WorkItem> stored = new ArrayList<>();
-    private final AimProgress progress = new AimProgress(gains, activities, profiles, new WriteVersion(), clock);
+    private final WriteVersion writes = new WriteVersion();
+    private final AimProgress progress = new AimProgress(gains, activities, profiles, writes, clock);
     private final Plans plans = new Plans(days, reader, workspaces, items, work, epics, settings,
             progress, profiles, agenda, gained, reads, clock);
 
@@ -160,7 +161,7 @@ class TestPlans
 
         today(pick("work:last", AgendaTarget.of(AgendaTarget.Kind.WORK, "ws1", "last")));
         assertThat(plans.plan().groups()).singleElement().satisfies(group -> {
-            assertThat(group.parts()).extracting(part -> part.done().isPresent(), PlanGroup.Part::today).containsExactly(tuple(true, false));
+            assertThat(group.parts()).extracting(part -> part.done().isPresent(), PlanGroup.Part::today, PlanGroup.Part::fresh).containsExactly(tuple(true, false, true));
             // The pick itself says what was finished.
             assertThat(group.last()).isEmpty();
         });
@@ -201,6 +202,13 @@ class TestPlans
             assertThat(about.written()).contains(written);
             assertThat(about.gains()).extracting(PickGain::text).containsExactly("3 of 4 parts known after this, up from 2", "leo has waited 2 days for a review");
         });
+        assertThat(plans.plan().groups().getFirst().parts()).extracting(PlanGroup.Part::fresh).containsOnly(false);
+        // Reviewed, today's pick is all the user knows of Sort order.
+        when(gains.all()).thenReturn(ImmutableList.of(
+                gain(Gain.Kind.UNBLOCKED, "owner/repo#41", "Keep the sort order", 0, 2),
+                gain(Gain.Kind.SHIPPED, "owner/repo#1", "Push filters down", 9, 4)));
+        writes.written("gain");
+        assertThat(plans.plan().groups().getFirst().parts()).filteredOn(PlanGroup.Part::fresh).extracting(PlanGroup.Part::name).containsExactly("Sort order");
         // A change in a part the user knows a little adds practice, not a part.
         files("owner/repo#41", "planner/join/Order.java");
         assertThat(plans.plan().picks().get("pr:owner/repo#41").gains()).first().extracting(PickGain::text).isEqualTo("More practice in Join order, a part you know a little");

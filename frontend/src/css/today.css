@@ -139,13 +139,6 @@
   color: var(--muted-foreground);
 }
 
-.today-start-divider {
-  width: 1px;
-  height: 16px;
-  margin: 0 var(--space-1);
-  background: var(--border);
-}
-
 /* The Key's button stays down while the key shows. */
 .today-fact--button[aria-pressed="true"] {
   background: var(--accent);

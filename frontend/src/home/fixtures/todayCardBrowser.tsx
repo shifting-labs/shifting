@@ -18,7 +18,7 @@ import '../../css/upfront.css';
 import type { RunningTask } from '../../agents/runningTaskModel';
 import { assert, button, changeInput, element, runScenarios, settle, until } from '../../fixtures/harness';
 import { pr, timelineActivity } from '../../pulls/fixtures/pullRequest';
-import type { AgendaDto, AgendaItemDto, AgendaTargetDto, AreaOfferDto, Bridge, DiffFileDto, PicksDto, PlanDto, PlanGroupDto } from '../../types';
+import type { AgendaDto, AgendaItemDto, AgendaTargetDto, AreaOfferDto, Bridge, DiffFileDto, PicksDto, PlanDto, PlanGroupDto, RecapDto } from '../../types';
 import { resetDeclined } from '../Aims';
 import { forgetCached } from '../../dataCache';
 import { AskProvider } from '../askInCard';
@@ -45,7 +45,7 @@ const PIECE = pick('work:merge', { reason: 'unfinished', action: 'start', title:
 const MIRROR = pick('pr:owner/mirror#497', { title: 'Close connections when a mirror is removed', target: pull('owner/mirror', 497), area: 'owner/mirror', why: 'In downloads, your busiest area', author: 'kenji-mori' });
 const DONE = pick('pr:owner/query-engine#4790', { title: 'Reuse region size math in the array and map blocks', target: pull('owner/query-engine', 4790), status: 'done', doneText: 'Merged', doneAt: ago(0) });
 
-const part = (name: string, level: number, extra: Partial<PlanGroupDto['parts'][number]> = {}) => ({ name, level, done: null, merged: 0, reviews: 0, today: false, ...extra });
+const part = (name: string, level: number, extra: Partial<PlanGroupDto['parts'][number]> = {}) => ({ name, level, done: null, merged: 0, reviews: 0, today: false, fresh: false, ...extra });
 
 const EPIC: PlanGroupDto = {
   key: 'epic:compaction', aim: false, title: 'Faster nightly compaction', last: 'Group files by partition', picks: [PIECE.ref], next: 'Allow writes during a run',
@@ -79,7 +79,7 @@ const AGENDA: AgendaDto = {
   calendar: { state: 'used', busyHours: 1, allDay: false, busy: [{ from: '23:58', to: '23:59' }], free: [] },
 };
 
-type View = { host: HTMLElement; marks: [string, string | null][]; held: string[]; saves: unknown[]; asked: string[]; dispose: () => void };
+type View = { host: HTMLElement; marks: [string, string | null][]; held: string[]; saves: unknown[]; asked: string[]; rated: (boolean | null)[]; dispose: () => void };
 
 /** The card in Home's frame, on a bridge that holds only what is stored. */
 /** What the reader wrote about the first pick, and what the rules counted. */
@@ -93,7 +93,7 @@ const ABOUT: PlanDto['picks'] = {
   [PIECE.ref]: { written: null, gains: [{ kind: 'UNBLOCKS', text: '2 more pieces wait for it' }, { kind: 'PLAN', text: '6 of 8 pieces done after this' }] },
 };
 
-function mount({ agenda = AGENDA, plan = [AIM, EPIC], offers = [], about = {}, tasks = [], width = 912 }: { agenda?: AgendaDto; plan?: PlanGroupDto[]; offers?: AreaOfferDto[]; about?: PlanDto['picks']; tasks?: RunningTask[]; width?: number } = {}): View {
+function mount({ agenda = AGENDA, plan = [AIM, EPIC], offers = [], about = {}, tasks = [], recap = null, width = 912 }: { agenda?: AgendaDto; plan?: PlanGroupDto[]; offers?: AreaOfferDto[]; about?: PlanDto['picks']; tasks?: RunningTask[]; recap?: RecapDto | null; width?: number } = {}): View {
   localStorage.removeItem('shifting.home-folds');
   localStorage.removeItem('shifting.aims-declined');
   resetFolds();
@@ -108,6 +108,7 @@ function mount({ agenda = AGENDA, plan = [AIM, EPIC], offers = [], about = {}, t
   const held: string[] = [];
   const saves: unknown[] = [];
   const asked: string[] = [];
+  const rated: (boolean | null)[] = [];
   const picks: PicksDto = { aims: [], personalized: true, less: [], resting: [], areas: [{ key: 'owner/query-engine:planner', folder: 'planner', name: 'Query planner', muted: false },
     { key: 'owner/mirror', folder: 'mirror', name: null, muted: false }] };
   const base = window.bridge;
@@ -127,10 +128,10 @@ function mount({ agenda = AGENDA, plan = [AIM, EPIC], offers = [], about = {}, t
   flushSync(() => root.render(<AskProvider enabled viewer={{ login: 'you', avatarUrl: null }}>
     <section className="upfront"><div className="upfront__stack"><div className="upfront__body is-today">
       <Today today={today} picks={agenda.items} tasks={tasks} now={Date.now()} hold={(key, words) => { held.push(`${key} ${words.pending}`); }} undo={() => {}} heldOf={() => null} heldRow={null} ran={() => false}
-        recap={null} rate={() => {}} work={[]} date="Wed 23 Dec" quiet={false} onWeek={() => {}} onDecide={() => {}} onPlan={() => {}} />
+        recap={recap} rate={worth => { rated.push(worth); }} work={[]} date="Wed 23 Dec" quiet={false} onWeek={() => {}} onDecide={() => {}} onPlan={() => {}} />
     </div></div></section>
   </AskProvider>));
-  return { host, marks, held, saves, asked, dispose: () => { flushSync(() => root.unmount()); host.remove(); window.bridge = base; } };
+  return { host, marks, held, saves, asked, rated, dispose: () => { flushSync(() => root.unmount()); host.remove(); window.bridge = base; } };
 }
 
 const text = (root: ParentNode, selector: string) => root.querySelector(selector)?.textContent ?? null;
@@ -194,6 +195,32 @@ async function saysWhyAndWhereToStartOnceWritten(): Promise<void> {
     await until(() => text(view.host, '.home-today__title') === PIECE.title, 'The next pick leads');
     assert(text(view.host, '.home-today__why') === PIECE.why && view.host.querySelector('.home-today__ai') === null, 'A pick nobody read keeps the rule’s own line');
     assert(view.host.querySelectorAll('.home-today__gains > li').length === 2, 'Its gains are counted all the same');
+  }
+  finally { view.dispose(); }
+}
+
+/** The day once its picks are handled: a review sent, a piece finished and one pick set aside. */
+const FINISHED = {
+  agenda: { ...AGENDA, items: [{ ...SORT, status: 'done' as const, doneText: 'Review submitted' }, { ...PIECE, status: 'done' as const, doneText: 'Done' }, { ...MIRROR, status: 'tomorrow' as const }, DONE] },
+  plan: [{ ...AIM, parts: AIM.parts.map(each => each.name === 'Sort order' ? { ...each, level: 1, reviews: 1, fresh: true } : each) },
+    { ...EPIC, parts: EPIC.parts.map(each => each.name === PIECE.title ? { ...each, level: 3, done: ago(0), today: false, fresh: true } : each) }],
+  recap: { day: { day: '2026-12-23', worth: null, finished: [], grew: [], lesson: { subject: 'owner/query-engine#4823', text: 'Compare sort orders column by column, not by their size.', state: 'drafted' as const } },
+    week: null, thisWeek: null, stories: {} },
+};
+
+async function endsWithWhatTheDayGave(): Promise<void> {
+  const view = mount(FINISHED);
+  try {
+    await until(() => view.host.querySelectorAll('.home-plan__title').length === 1, 'The plan arrives');
+    assert(text(view.host, '.home-today__title') === 'That was today’s plan' && text(view.host, '.home-today__moved') === 'Your aim moved.', 'It says how far the aims moved');
+    const lists = [...view.host.querySelectorAll('.home-today__gains')].map(list => [...list.children].map(each => each.textContent).join('|'));
+    assert(lists[0] === `Sort order is now a part you know${AIM.title}|6 of 8 pieces done${EPIC.title}|leo-brandt has your review${SORT.title}`, `What the day gave, each under its plan: ${lists[0]}`);
+    assert(lists[1] === `${MIRROR.title}|${AIM.next}${AIM.title}`, `What was set aside comes before what is next: ${lists[1]}`);
+    assert(view.host.textContent?.includes('Compare sort orders column by column') === true, 'The lesson is there to keep');
+    button('Worth it', view.host).click();
+    await settle();
+    assert(view.rated.join() === 'true', 'Worth it answers');
+    assert(view.host.querySelectorAll('.home-plan__segs > .is-today').length === 2, 'The bars outline what today added');
   }
   finally { view.dispose(); }
 }
@@ -291,6 +318,7 @@ export const run = () => runScenarios([
   ['fits a narrow window', fitsANarrowWindow],
   ['stands alone without a plan', standsAloneWithoutAPlan],
   ['says why and where to start once written', saysWhyAndWhereToStartOnceWritten],
+  ['ends with what the day gave', endsWithWhatTheDayGave],
   ['the first day offers an aim', theFirstDayOffersAnAim],
   ['offers the pick’s area as one more aim', offersThePicksAreaAsOneMoreAim],
 ]);
@@ -298,10 +326,10 @@ export const run = () => runScenarios([
 let shown: View | null = null;
 
 /** Leaves one state on screen for a screenshot. */
-export async function preview(name: 'day' | 'open' | 'piece' | 'running' | 'narrow' | 'first' | 'outside' | 'aim'): Promise<void> {
+export async function preview(name: 'day' | 'open' | 'piece' | 'running' | 'narrow' | 'first' | 'outside' | 'aim' | 'finished'): Promise<void> {
   shown?.dispose();
   shown = mount({ width: name === 'narrow' ? 440 : 912, tasks: name === 'running' ? [REVIEWING] : [], about: name === 'running' || name === 'first' ? {} : ABOUT,
-    ...name === 'first' || name === 'aim' ? { plan: [], offers: OFFERS } : name === 'outside' ? { plan: [AIM], offers: OFFERS.slice(1) } : {} });
+    ...name === 'first' || name === 'aim' ? { plan: [], offers: OFFERS } : name === 'outside' ? { plan: [AIM], offers: OFFERS.slice(1) } : name === 'finished' ? FINISHED : {} });
   await settle();
   await settle();
   if (name === 'aim') button('Choose Query planner', shown.host).click();

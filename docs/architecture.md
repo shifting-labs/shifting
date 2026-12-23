@@ -1090,7 +1090,7 @@ picked for tasks, with Extra in place of Claude's Max, which takes minutes over
 so short a read. One read is kept per item and newest event, and a
 read is dropped once the user acts after it or says Got it; reads are capped at
 10 a pass and 150 a day, and the `events.read.off` setting stops them. Any open
-pick shows its unanswered read in place of its stored why line. A read that asks
+pick with no written why shows its unanswered read in place of its rule's line. A read that asks
 nothing turns its ask into an FYI line that takes no slot, and a mention's alert
 waits for its read and is skipped for an FYI. Got it clears an ask without a
 finish until a newer event is read; a review asked for again shows at once, and
@@ -1107,6 +1107,26 @@ Today's picks follow fixed rules over the agenda snapshot and the profile:
 reasons, points, slots by free calendar hours, caps per area and repository, at
 most one explore pick, and a list that never reorders. Focus candidates are
 other people's open pull requests and the stored open issues nobody has taken.
+An aim is an area the user wants to get better at, a sentence of theirs and up
+to twelve parts, each with texts its files' paths hold. It is kept with the
+pick settings, at most three, and has no tasks or state of its own: its area
+earns a pick points, and a small change in a part not touched yet can be the
+day's explore pick. One tool-free call proposes an aim's parts from file names
+when the user makes it, and code keeps those whose files exist. How well a part
+is known is counted on read from the gain log and the ledger's reviews, by the
+files of those changes that were ever read.
+
+The plan beside the picks is read on its own: the aims, and the Epics being
+worked on, each with its parts or pieces, what was finished last and what comes
+next, and what each pick gives the user, counted from stored rows. A pick
+reader writes, for each open pull request pick, why it is a step of that plan,
+what the change does and a few words on up to five of its files. It runs once
+for each head commit, at most five times a day and only while Today's picks are
+on, and reads the change's files from the host when they are not stored for
+that commit. The call has no tools and other people's text is data to it. Code
+keeps a line only when it is short, names a file of the change and states no
+number the facts do not, so a failed read leaves the rule's own line.
+
 One row per day holds the list, the user's marks and the week's step up.
 Because a pick is written when the day fills, what changes during the day is
 read when Today is: an open pull request pick says whether its checks, a

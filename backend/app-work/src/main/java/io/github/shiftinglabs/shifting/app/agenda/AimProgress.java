@@ -73,16 +73,23 @@ class AimProgress
     private record Cached(String version, List<Change> changes) {}
 
     /** One change of the user's, or one they reviewed, and the effort behind it. */
-    private record Change(String subject, String title, String repository, Instant at, boolean merged, int effort) {}
+    private record Change(String subject, String title, String repository, Instant at, boolean merged, int effort)
+    {
+        boolean on(Set<String> list)
+        {
+            return list.contains("pr:" + subject.toLowerCase(Locale.ROOT));
+        }
+    }
 
     /**
      * What the user did in one part.
      *
      * @param level 0 for a part they have not touched, then 1 to 3 by the effort they put in
+     * @param fresh all of it is from today's list
      */
-    record Known(int level, int merged, int reviews)
+    record Known(int level, int merged, int reviews, boolean fresh)
     {
-        static final Known NONE = new Known(0, 0, 0);
+        static final Known NONE = new Known(0, 0, 0, false);
     }
 
     /**
@@ -107,8 +114,8 @@ class AimProgress
                 }
             }
         }
-        return new Progress(aim.parts().stream().map(part -> known(part, here)).collect(toImmutableList()),
-                here.keySet().stream().filter(change -> !today.contains("pr:" + change.subject().toLowerCase(Locale.ROOT)))
+        return new Progress(aim.parts().stream().map(part -> known(part, here, today)).collect(toImmutableList()),
+                here.keySet().stream().filter(change -> !change.on(today))
                         .max(Comparator.comparing(Change::at)).map(Change::title));
     }
 
@@ -152,7 +159,7 @@ class AimProgress
         return pull.repo().orElseThrow() + "#" + pull.number().orElseThrow();
     }
 
-    private static Known known(Aim.Part part, Map<Change, List<String>> changes)
+    private static Known known(Aim.Part part, Map<Change, List<String>> changes, Set<String> today)
     {
         List<Change> touched = changes.entrySet().stream().filter(entry -> part.covers(entry.getValue())).map(Map.Entry::getKey).collect(toImmutableList());
         if (touched.isEmpty()) {
@@ -160,7 +167,8 @@ class AimProgress
         }
         int effort = touched.stream().mapToInt(Change::effort).sum();
         int merged = (int) touched.stream().filter(Change::merged).count();
-        return new Known(effort >= KNOWN_WELL ? PlanGroup.Part.WELL_KNOWN : effort >= KNOWN_BETTER ? 2 : 1, merged, touched.size() - merged);
+        return new Known(effort >= KNOWN_WELL ? PlanGroup.Part.WELL_KNOWN : effort >= KNOWN_BETTER ? 2 : 1, merged, touched.size() - merged,
+                touched.stream().allMatch(change -> change.on(today)));
     }
 
     /** Every change that counts, once each: the kept gains, then reviews of changes that have not merged, which count least. */
