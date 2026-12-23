@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { ArrowDown, Check, Copy, Ellipsis, MessagesSquare, Pencil, Pin, PinOff, Reply, SmilePlus, Trash2, UserMinus, UserPlus, X } from 'lucide-react';
 import { CHAT_PAGE, MOST_PINS, MOST_TEXT, NEWEST, type ChatAction, type ChatConversation, type ChatMessage, type ChatPin, type RemoteGitHubUser } from '@shifting/remote/contracts';
 import { clock, plural } from '@shifting/ui/displayText';
@@ -238,14 +238,18 @@ export function Talk({ name, conversation, githubID, under, empty, instead, peop
     ] satisfies RowMenuItem[] : []),
   ] });
   const open = onThread && ((message: string) => { setOpened(before => ({ ...before, [message]: newest ?? 0 })); onThread(message); });
+  const actions: RowActs = { act, reply: message => { setEditing(null); setReplyTo(message); input.current?.focus(); }, open,
+    jump: (id, number) => { if (conversation !== undefined) jumpToMessage(conversation.id, { id, number }, under); },
+    react: (message, anchor) => setReacting(reacting === null ? { message, anchor } : null), menu: (message, anchor) => menu === null ? messageMenu(message, anchor) : setMenu(null) };
+  const acts = useRef(actions);
+  acts.current = actions;
   const row = (each: LogRow) => each.line !== undefined ? <Fragment key={each.message.id}><Dividers row={each} /><ReviewRow line={each.line} you={you.login} /></Fragment> : <MessageRow key={each.message.id} row={each} you={you} now={now}
     quoted={each.message.replyTo === undefined ? undefined : byID.get(each.message.replyTo) ?? null}
     read={each.message.id === lastMine?.id && theirRead >= lastMine.number}
     open={menu !== null && menu.anchor.closest(`[id="${each.message.id}"]`) !== null || reacting?.message.id === each.message.id}
     picked={openThread === each.message.id} newReply={each.message.replies !== undefined && openThread !== each.message.id
       && each.message.replies.lastNumber > Math.max(readTo, opened[each.message.id] ?? 0) && each.message.replies.people[0]?.id !== you.id}
-    canAct={conversation?.status === 'open'} onAct={act} onReply={message => { setEditing(null); setReplyTo(message); input.current?.focus(); }} onThread={open} onJump={(id, number) => { if (conversation !== undefined) jumpToMessage(conversation.id, { id, number }, under); }}
-    onReact={(message, anchor) => setReacting(reacting === null ? { message, anchor } : null)} onMenu={(message, anchor) => menu === null ? messageMenu(message, anchor) : setMenu(null)} />;
+    canAct={conversation?.status === 'open'} acts={acts} />;
   const [root, ...replies] = rows;
 
   return <PeopleInChat.Provider value={named}>
@@ -334,14 +338,19 @@ type RowProps = {
   /** Its thread has replies you haven't seen. */
   newReply: boolean;
   canAct: boolean;
-  onAct: (action: ChatAction) => Promise<boolean>;
-  onReply: (message: LogRow['message']) => void;
+  acts: RefObject<RowActs>;
+};
+
+/** What a row can do, looked up at the click: a row that isn't drawn again would go by how things stood when it was. */
+type RowActs = {
+  act: (action: ChatAction) => Promise<boolean>;
+  reply: (message: LogRow['message']) => void;
   /** Opens its thread; left out where there are none. */
-  onThread: ((message: string) => void) | undefined;
+  open: ((message: string) => void) | undefined;
   /** Goes to a message it answers or pinned. */
-  onJump: (id: string, number: number) => void;
-  onReact: (message: ChatMessage, anchor: HTMLElement) => void;
-  onMenu: (message: ChatMessage, anchor: HTMLElement) => void;
+  jump: (id: string, number: number) => void;
+  react: (message: ChatMessage, anchor: HTMLElement) => void;
+  menu: (message: ChatMessage, anchor: HTMLElement) => void;
 };
 
 const Dividers = ({ row }: { row: LogRow }) => <>
@@ -349,14 +358,14 @@ const Dividers = ({ row }: { row: LogRow }) => <>
   {row.isNew && <MessageDivider tone="new">New</MessageDivider>}
 </>;
 
-function MessageRowView({ row, you, now, quoted, read, open, picked, newReply, canAct, onAct, onReply, onThread, onJump, onReact, onMenu }: RowProps) {
+function MessageRowView({ row, you, now, quoted, read, open, picked, newReply, canAct, acts }: RowProps) {
   const { message, outgoing } = row;
   const sent = outgoing === undefined ? message as ChatMessage : null;
   const names = (people: RemoteGitHubUser[]) => people.map(each => each.id === you.id ? 'you' : each.login).join(', ');
   // One on its way has no number to go to yet.
-  const goTo = quoted?.number === undefined ? undefined : () => onJump(quoted.id, quoted.number ?? 0);
+  const goTo = quoted?.number === undefined ? undefined : () => acts.current.jump(quoted.id, quoted.number ?? 0);
   if (sent?.event !== undefined) return <><Dividers row={row} /><SystemMessage icon={EVENT_ICONS[sent.event]} time={clock(sent.sentAt)} dateTime={new Date(sent.sentAt).toISOString()}>
-    {goTo === undefined ? eventText(sent, you.id) : <button type="button" className="chat-event" title="Go to this message" onClick={goTo}>{eventText(sent, you.id)}</button>}</SystemMessage></>;
+    {goTo === undefined ? eventText(sent, you) : <button type="button" className="chat-event" title="Go to this message" onClick={goTo}>{eventText(sent, you)}</button>}</SystemMessage></>;
   return <>
     <Dividers row={row} />
     <Message id={message.id} avatar={message.from.id === 0 ? undefined : <UserAvatar login={message.from.login} size={32} />} author={message.from.login} time={row.continued ? clock(message.sentAt).replace(/ [AP]M$/, '') : clock(message.sentAt)} dateTime={new Date(message.sentAt).toISOString()}
@@ -364,23 +373,23 @@ function MessageRowView({ row, you, now, quoted, read, open, picked, newReply, c
       failure={outgoing !== undefined && <>
         <button type="button" className="slate-msg-link" onClick={() => {
           const { unsent: _unsent, sentAt: _sentAt, ...again } = outgoing;
-          void onAct({ kind: 'send', ...again });
+          void acts.current.act({ kind: 'send', ...again });
         }}>Try again</button>
         <button type="button" className="slate-msg-link" onClick={() => void window.bridge.discardChatMessage(outgoing.id)}>Discard</button>
       </>}
       actionsOpen={open} actions={sent === null || sent.deleted ? undefined : <MessageActions>
-        {canAct && <><MessageAction icon={<SmilePlus aria-hidden="true" />} label="Add reaction" aria-haspopup="menu" onClick={event => onReact(sent, event.currentTarget)} />
-          <MessageAction icon={<Reply aria-hidden="true" />} label="Reply" onClick={() => onReply(message)} />
-          {onThread !== undefined && <MessageAction icon={<MessagesSquare aria-hidden="true" />} label="Reply in thread" onClick={() => onThread(message.id)} />}</>}
-        <MessageAction icon={<Ellipsis aria-hidden="true" />} label="More" aria-haspopup="menu" onClick={event => onMenu(sent, event.currentTarget)} />
+        {canAct && <><MessageAction icon={<SmilePlus aria-hidden="true" />} label="Add reaction" aria-haspopup="menu" onClick={event => acts.current.react(sent, event.currentTarget)} />
+          <MessageAction icon={<Reply aria-hidden="true" />} label="Reply" onClick={() => acts.current.reply(message)} />
+          {acts.current.open !== undefined && <MessageAction icon={<MessagesSquare aria-hidden="true" />} label="Reply in thread" onClick={() => acts.current.open?.(message.id)} />}</>}
+        <MessageAction icon={<Ellipsis aria-hidden="true" />} label="More" aria-haspopup="menu" onClick={event => acts.current.menu(sent, event.currentTarget)} />
       </MessageActions>}
       reactions={sent === null || sent.reactions.length === 0 ? undefined : <Reactions>{sent.reactions.map(({ emoji, people }) => {
         const active = people.some(each => each.id === you.id);
         return <Reaction key={emoji} emoji={emoji} count={people.length} active={active} label={names(people)} disabled={!canAct}
-          onClick={() => void onAct({ kind: 'react', id: message.id, emoji, on: !active })} />;
+          onClick={() => void acts.current.act({ kind: 'react', id: message.id, emoji, on: !active })} />;
       })}</Reactions>}
-      thread={sent?.replies === undefined || onThread === undefined ? undefined : <ThreadSummary count={sent.replies.count} lastReply={listTime(sent.replies.lastAt, now)} isNew={newReply}
-        avatars={sent.replies.people.map(each => <Avatar key={each.id} login={each.login} size={20} />)} onClick={() => onThread(message.id)} />}>
+      thread={sent?.replies === undefined || acts.current.open === undefined ? undefined : <ThreadSummary count={sent.replies.count} lastReply={listTime(sent.replies.lastAt, now)} isNew={newReply}
+        avatars={sent.replies.people.map(each => <Avatar key={each.id} login={each.login} size={20} />)} onClick={() => acts.current.open?.(message.id)} />}>
       {quoted !== undefined && <button type="button" className="chat-quote" disabled={goTo === undefined} title={goTo && 'Go to this message'} onClick={goTo}><span>{quoted === null ? 'An earlier message' : quoted.from.login}</span>
         {quoted !== null && <span className="chat-cut">{wordsOf(quoted)}</span>}</button>}
       {message.deleted === true ? <p className="chat-muted">Message deleted</p> : <><MarkdownBody typed body={message.text} /><LinkCards text={message.text} /></>}

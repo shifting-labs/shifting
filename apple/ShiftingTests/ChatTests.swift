@@ -17,6 +17,7 @@ import os
 @testable import Shifting
 import ShiftingRemote
 import ShiftingSync
+import SwiftUI
 import Testing
 
 private let jane = GitHubUser(id: 1002, login: "jane-example")
@@ -248,6 +249,7 @@ struct ChatFindTests {
   }
 
   @Test func saysAMessageInPlainWordsOnOneLine() {
+    #expect(message(1, text: "lee-example, jane-example", event: .added).eventText(you: jane) == "sam-example added lee-example, you")
     for (text, words) in [
       ("**One** thing on the `backoff`,\nsee [the *docs*](https://example.com/a_b)", "One thing on the backoff, see the docs"), ("> quoted\n\n- first\n- second", "quoted first second"),
       ("Cap `max_wait_ms` in harbor/mirror#482, not https://github.com/harbor/mirror/pull/9", "Cap max_wait_ms in #482, not #9"),
@@ -542,6 +544,74 @@ struct ChatsTests {
     server.deliver(words(id(2), 2, from: jane))
     try await eventually { went }
     #expect(chats.state.outbox.isEmpty)
+  }
+
+  /// The chat as its screen shows it, kept up with the messages that come.
+  private struct Shown: View {
+    @Environment(Chats.self) private var chats
+
+    var body: some View {
+      ChatTalk(conversation: chats.state.conversations[talk], empty: "", prompt: "", deleting: "") {} instead: {}
+    }
+  }
+
+  private func scroll(in view: UIView) -> UIScrollView? {
+    if let scroll = view as? UIScrollView, !(view is UITextView) {
+      return scroll
+    }
+    return view.subviews.lazy.compactMap { scroll(in: $0) }.first
+  }
+
+  /// Going back down from the first message shows the newest ones with their top on screen for a moment, which asked for the page
+  /// before them, and that page then held the top in place.
+  @Test func goingDownFromTheFirstMessageReachesTheNewest() async throws {
+    let (chats, companion, servers) = try await connect()
+    try await eventually { servers.all.count == 1 }
+    let server = servers.all[0]
+    try welcome(server)
+    func page(_ numbers: Range<Int>, _ rest: String) -> String {
+      let messages = numbers.map { #"{"id":"\#(id($0))","number":\#($0),"change":\#($0),"from":{"id":1003,"login":"sam-example"},"text":"Message \#($0)","reaches":[],"sentAt":1,"deleted":false,"reactions":[]}"# }
+      return #"{"type":"chat","frame":{"kind":"messages","conversation":"\#(talk)",\#(rest),"messages":[\#(messages.joined(separator: ","))]}}"#
+    }
+    [Self.state, Self.opened, page(251 ..< 301, #""gap":true"#), Self.caughtUp].forEach(server.deliver)
+    try await eventually { chats.state.caughtUp }
+    var answered = 0
+    let answers = Task {
+      while !Task.isCancelled {
+        let older = asked(server).compactMap { $0.firstMatch(of: /"before":(\d+)/).flatMap { Int($0.1) } }
+        for before in older.dropFirst(answered) {
+          server.deliver(page(max(1, before - 50) ..< before, #""gap":false,"before":\#(before)"#))
+        }
+        answered = older.count
+        try? await Task.sleep(for: .milliseconds(5))
+      }
+    }
+    defer { answers.cancel() }
+
+    let store = try AppStore(defaults: #require(UserDefaults(suiteName: "chats-\(UUID())")), recentFile: nil)
+    let sync = CompanionSyncService(isEnabled: false)
+    sync.enterSample(store: store, board: .answered)
+    chats.jump = ChatJump(conversation: talk, to: message(2))
+    await OnScreen.take()
+    defer { OnScreen.free() }
+    let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+    let window = UIWindow(windowScene: scene)
+    let host = UIHostingController(rootView: Shown().environment(chats).environment(store).environment(sync).environment(companion).environment(Shell()).environment(Overlays()).environment(HomeMemory()).environment(Talk()))
+    window.rootViewController = host
+    window.isHidden = false
+    defer {
+      window.isHidden = true
+      window.rootViewController = nil
+    }
+    try await eventually { chats.jump == nil && chats.state.conversations[talk]?.past?.messages.first?.number == 1 }
+    try await Task.sleep(for: .milliseconds(800))
+    let view = try #require(scroll(in: host.view))
+    #expect(view.contentOffset.y <= 40, "At the first message")
+
+    chats.send(ChatOutgoing(id: id(301), conversation: talk, text: "Hi"))
+    try await Task.sleep(for: .milliseconds(800))
+    let left = view.contentSize.height + view.adjustedContentInset.bottom - view.bounds.maxY
+    #expect(left < 2, "\(left) points above the newest message")
   }
 
   @Test func tellsOfNewMessagesOnlyAsThePersonSetIt() {

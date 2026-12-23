@@ -162,6 +162,12 @@ export async function unpin(): Promise<void> {
   // Everyone hears what's left; the bar shows the next one.
   await tell({ kind: 'pins', conversation: GENERAL, pins: [pin(ASK, MIRA)] });
   assert(texts('.chat-pin').join() === 'PinnedAsk in Release 1.8 before you merge anything this week.', `One left: ${texts('.chat-pin').join()}`);
+  // Its message didn't change, so its row wasn't drawn again; its menu knows all the same.
+  element<HTMLButtonElement>('.slate-msg [aria-label="More"]').click();
+  await settle();
+  assert(items().some(each => each.textContent === 'Pin message'), `It can be pinned again: ${items().map(each => each.textContent).join()}`);
+  element<HTMLButtonElement>('.slate-msg [aria-label="More"]').click();
+  await settle();
   button('Close pinned messages').click();
   await settle();
 }
