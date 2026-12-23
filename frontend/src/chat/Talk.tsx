@@ -42,6 +42,8 @@ const drafts = keptMap('shifting.chat-drafts', 50, (value): value is string => t
 const NEAR = 80;
 /** What was approved or merged is kept up to date for this many of the pull requests last brought up; their cards on screen see to the others. */
 const FOLLOWED = 3;
+/** This many messages are drawn at first, and as many more each time: a busy chat holds thousands by the end of a day, and drawing all took a second. */
+const DRAWN = 100;
 const NO_MESSAGES: ChatMessage[] = [];
 
 export type Asked = { title: string; body: string; confirm: string; action: ChatAction };
@@ -124,7 +126,11 @@ export function Talk({ name, conversation, githubID, under, empty, instead, peop
     if (missingIn !== undefined && missingID !== undefined) void window.bridge.chat({ kind: 'older', conversation: missingIn, thread: missingID, before: NEWEST }).catch(() => undefined);
   }, [missingIn, missingID]);
 
-  // Older messages load as the start of what's held comes near, and the ones after a stretch further back as its end does.
+  // Of the newest messages held, only the last ones are drawn, and more each time their start comes near. Once all are, older ones load
+  // then, and the ones after a stretch further back as its end comes near.
+  const [drawn, setDrawn] = useState(DRAWN);
+  const all = held?.messages ?? NO_MESSAGES;
+  const undrawn = past === null ? Math.max(0, all.length - drawn) : 0;
   const start = useRef<HTMLDivElement>(null);
   const finish = useRef<HTMLDivElement>(null);
   const first = held?.messages[0]?.number;
@@ -134,7 +140,10 @@ export function Talk({ name, conversation, githubID, under, empty, instead, peop
   const load = useCallback((before: number) => {
     if (conversationID !== undefined) void window.bridge.chat({ kind: 'older', conversation: conversationID, thread: underID, before }).catch(() => undefined);
   }, [conversationID, underID]);
-  useNear(start, log, older === null ? null : `${conversationID} ${older}`, () => { if (older !== null) load(older); });
+  useNear(start, log, undrawn > 0 ? `${conversationID} drawn ${drawn}` : older === null ? null : `${conversationID} ${older}`, () => {
+    if (undrawn > 0) setDrawn(drawn + DRAWN);
+    else if (older !== null) load(older);
+  });
   useNear(finish, log, newer === null ? null : `${conversationID} ${newer}`, () => { if (newer !== null) load(newer); });
 
   // At the very end the browser stays there as newer ones come in under it, which would run through all of them: here the place stays.
@@ -158,9 +167,14 @@ export function Talk({ name, conversation, githubID, under, empty, instead, peop
   useEffect(() => { if (wanted !== null) load(wanted); }, [jump, wanted, load]);
   const opens = useRef(onThread);
   opens.current = onThread;
+  const newestHeld = useRef(NO_MESSAGES);
+  newestHeld.current = (under === undefined ? conversation : thread)?.messages ?? NO_MESSAGES;
   useLayoutEffect(() => {
     if (jump === null || targetID === undefined || place === null) return;
     const inThread = underID === undefined && jump.thread !== undefined;
+    // From a stretch further back on everything is drawn, so nothing goes from the screen as it meets the newest messages.
+    const at = newestHeld.current.findIndex(message => message.id === targetID);
+    setDrawn(now => place === 'back' ? Infinity : at < 0 ? now : Math.max(Number.isFinite(now) ? now : DRAWN, newestHeld.current.length - at + DRAWN / 2));
     setBack(place === 'back');
     setShown({ id: targetID, query: inThread ? undefined : jump.query });
     if (inThread) opens.current?.(targetID);
@@ -176,6 +190,7 @@ export function Talk({ name, conversation, githubID, under, empty, instead, peop
 
   const toLatest = () => {
     log.current?.scrollTo({ top: 0, behavior: past === null && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'instant' });
+    if (past !== null) setDrawn(DRAWN);
     setBack(false);
     setShown(null);
   };
@@ -195,13 +210,13 @@ export function Talk({ name, conversation, githubID, under, empty, instead, peop
   const named = useMemo(() => people === undefined ? null : { names: new Set(people.map(each => each.login.toLowerCase())), you: you.login.toLowerCase() }, [people, you.login]);
   const outbox = state.outbox.filter(waiting => (waiting.githubID !== undefined && waiting.githubID === githubID || waiting.conversation === conversation?.id && waiting.conversation !== undefined)
     && waiting.thread === under?.id);
-  const messages = held?.messages ?? NO_MESSAGES;
+  const messages = undrawn > 0 ? all.slice(undrawn) : all;
   const topic = conversation?.topic?.name;
-  const mentioned = useMemo(() => mentions(underID === undefined ? messages : NO_MESSAGES, topic), [messages, topic, underID]);
+  const mentioned = useMemo(() => mentions(underID === undefined ? all : NO_MESSAGES, topic), [all, topic, underID]);
   useReads([...mentioned.values()].slice(-FOLLOWED).map(each => each.reference), log);
-  const lines = reviewLines(mentioned, usePreviews(), past?.messages.at(-1)?.sentAt);
+  const lines = reviewLines(mentioned, usePreviews(), past?.messages.at(-1)?.sentAt).filter(line => undrawn === 0 || line.at >= messages[0].sentAt);
   const rows = logRows(under === undefined ? messages : [under, ...messages], past === null ? outbox : [], you, readTo, now, lines);
-  const byID = new Map<string, LogRow['message']>([...(conversation?.pins ?? []).map(pin => pin.message), ...rows.map(row => row.message)].map(message => [message.id, message]));
+  const byID = new Map<string, LogRow['message']>([...(conversation?.pins ?? []).map(pin => pin.message), ...all, ...rows.map(row => row.message)].map(message => [message.id, message]));
   const direct = conversation?.topic === undefined ? conversation : undefined;
   const theirRead = direct?.members[1]?.read ?? 0;
   const lastMine = direct?.messages.findLast(message => message.from.id === you.id && message.event === undefined);
