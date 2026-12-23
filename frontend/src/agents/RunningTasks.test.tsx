@@ -219,8 +219,10 @@ describe('Working sidebar', () => {
       values.set('shifting.sidebar-row-style', stored);
       const html = nav([onPull]);
       expect(html).toContain(`data-slot="work-nav" data-mode="sections" data-density="${density}"`);
-      // Compact folds the tasks into the pull request's own dot.
-      expect(ids(html)).toEqual(density === 'compact' ? ['working:pr:ws-1:owner/repo#7'] : ['working:pr:ws-1:owner/repo#7', 'task:one']);
+      expect(ids(html)).toEqual(['working:pr:ws-1:owner/repo#7', 'task:one']);
+      // Compact folds the tasks into one dot, which opens the task it is about; with nothing to say there is none.
+      expect(html.includes('slate-witem-dot')).toBe(density === 'compact');
+      expect(ids(nav([{ ...onPull, status: 'STOPPED' }]))).toEqual(density === 'compact' ? ['working:pr:ws-1:owner/repo#7'] : ['working:pr:ws-1:owner/repo#7', 'task:one']);
     }
     values.set('shifting.work-nav-mode', 'repo');
     expect(nav([onPull])).toContain('data-mode="repo"');

@@ -328,6 +328,22 @@ async function viewAndHandoff() {
       `An idle row's text stops 11px from the list's edge, its scrollbar's track included: ${spare('Handle expired sessions')} and ${edge}`);
     workRow('Handle expired sessions').focus();
     assert(spare('Handle expired sessions') === 34, `The text makes room for the … button: ${spare('Handle expired sessions')}`);
+    review.endedAt = new Date(now).toISOString();
+    refreshRunningTasks();
+    await until(() => links('Working') === review.title, 'A compact pull request shows a dot for the review that just finished');
+    const more = button('More actions for Filter reports by date');
+    const dot = workRow(review.title);
+    assert(more.getBoundingClientRect().right <= dot.getBoundingClientRect().left, 'The … button sits beside the dot, never over it');
+    assert(spare('Filter reports by date') === 34, `A row with a dot keeps room for it: ${spare('Filter reports by date')}`);
+    const reached: unknown[] = [];
+    const reach = (event: Event) => { reached.push((event as CustomEvent).detail); };
+    window.addEventListener(OPEN_AS_PAGE, reach);
+    workRow('Filter reports by date').click(); await settle();
+    assert(links('Working') === review.title, 'Opening the pull request leaves its review unread');
+    dot.click(); await settle();
+    window.removeEventListener(OPEN_AS_PAGE, reach);
+    assert(JSON.stringify(reached.map(each => (each as { kind: string }).kind)) === '["pull","review"]' && links('Working') === '',
+      `The row opens the pull request; its dot opens the review and clears: ${JSON.stringify(reached)}`);
     await chooseView('Repository');
     assert(element('nav.slate-wnav').dataset.mode === 'repo' && group('acme/lakehouse') !== null && group('Working') === null
       && window.localStorage.getItem('shifting.work-nav-mode') === 'repo', 'Repository groups the work by its repository instead');

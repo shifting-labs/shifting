@@ -1909,9 +1909,9 @@ someone else's pull request or what started your work: an issue, a Jira ticket
 or a Slack thread. A pull request's own tasks sit at the end of that line as
 small buttons, one for its development task and one for its review, each with
 its mark; hover one to see the task's name. **Compact** shows one line per row
-with its most urgent mark. Select the pull request title to open the pull
-request, or a task's button to open that task: its row is highlighted and its
-button turns green.
+with its most urgent mark; click the mark to open the task it is about. Select
+the pull request title to open the pull request, or a task's button to open that
+task: its row is highlighted and its button turns green.
 
 An amber dot marks a task waiting for you. A blue dot marks a task that
 finished since you last opened it, and a red dot one that failed; either clears

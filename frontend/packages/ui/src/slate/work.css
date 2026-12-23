@@ -84,14 +84,14 @@
 .slate-wstatus svg { width: 13px; height: 13px; color: var(--muted-foreground); }
 .slate-witem-more { position: absolute; top: 5px; right: var(--space-1); display: inline-flex; width: 24px; height: 22px; align-items: center; justify-content: center; padding: 0; border: 0;
   border-radius: var(--radius-sm); outline: none; background: none; color: var(--muted-foreground); cursor: pointer; opacity: 0; pointer-events: none; }
-.slate-witem-more:hover { background: color-mix(in oklch, var(--sidebar-foreground) 8%, transparent); color: var(--sidebar-foreground); }
+:is(.slate-witem-more, .slate-witem-dot):hover { background: color-mix(in oklch, var(--sidebar-foreground) 8%, transparent); color: var(--sidebar-foreground); }
 .slate-witem-more svg { width: 16px; height: 16px; }
 .slate-witem-row:is(:hover, :focus-within) > .slate-witem-more { opacity: 1; pointer-events: auto; }
 /* The … button takes the status dot's place; an item without one keeps its dot. */
 .slate-witem-row:has(> .slate-witem-more):is(:hover, :focus-within) > .slate-witem-main > .slate-wstatus { visibility: hidden; }
-/* With neither in it, the status column (16px and its gap) and half the row's padding go to the text. Chips are placed against that column, so their
-   rows keep it. */
-.slate-witem-row:not([data-chips], :hover, :focus-within) .slate-witem-body:has(+ .slate-wstatus:empty) { margin-right: calc(-16px - var(--space-2-5) - var(--space-1)); }
+/* With neither in it, the status column (16px and its gap) and half the row's padding go to the text. Chips and a task's dot are placed against that
+   column, so their rows keep it. */
+.slate-witem-row:not([data-chips], :hover, :focus-within, :has(> .slate-witem-dot)) .slate-witem-body:has(+ .slate-wstatus:empty) { margin-right: calc(-16px - var(--space-2-5) - var(--space-1)); }
 
 /* An item's own tasks are borderless chips at the end of its meta row, one fixed width each; hover fills them, and the open task's is green. Its meta text
    stops short of them: the text ends 34px from the row's right edge (padding, status column and gap) while the chips end 8px from it, so it gives
@@ -103,6 +103,10 @@
 .slate-wchip > svg { width: 16px; height: 16px; }
 .slate-wchip[aria-current] { background: var(--brand-subtle); color: var(--brand-text); }
 .slate-wchip:focus-visible { box-shadow: 0 0 0 2px var(--ring); }
+/* A compact row's dot for one of its tasks is a chip of the dot alone, over the status column; it stays on hover, with the … button beside it. */
+.slate-witem-dot { position: absolute; top: var(--space-1); right: var(--space-1); width: 24px; height: 22px; border-radius: var(--radius-sm); }
+.slate-witem-dot ~ .slate-witem-more { right: 28px; }
+.slate-witem-row:has(> .slate-witem-dot ~ .slate-witem-more):is(:hover, :focus-within) .slate-witem-title { padding-right: var(--space-5); }
 /* The work an item started sits under it at the same size, set in by the indent alone. */
 .slate-witem-kids { display: grid; gap: var(--space-0-5); margin: var(--space-0-5) 0 0; padding: 0 0 0 var(--space-6); list-style: none; }
 
