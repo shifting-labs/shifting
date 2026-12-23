@@ -11,8 +11,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import Foundation
 @testable import Shifting
+import SwiftUI
 import Testing
 
 @MainActor
@@ -178,6 +178,67 @@ struct MarkdownViewTests {
     #expect(String(blocks[0].text.characters) == "The backoff now uses the same cap:")
     #expect(try PermalinkSnippet.range(#require(URL(string: "https://github.com/a/b/blob/\(sha)/F.java#L141-L144"))) == 141 ... 144)
     #expect(PermalinkSnippet.cut((1 ... 200).map { "line \($0)" }.joined(separator: "\n"), range: 141 ... 150) == ["line 141", "line 142", "line 143", "line 144"])
+  }
+
+  /// A line no file has, and more lines than anyone counts, are only a link: `#L0` alone once closed the app.
+  @Test func aPermalinkToNoLineIsOnlyALink() throws {
+    let page = "https://github.com/example/project/blob/4f50ae66de7af866c8ad354499a2503c93027be5/README.md"
+    for lines in ["L0", "L0-L\(Int.max)", "L9-L3", "L\(Int.max)0"] {
+      #expect(try PermalinkSnippet.range(#require(URL(string: "\(page)#\(lines)"))) == nil, "\(lines)")
+    }
+    #expect(PermalinkSnippet.cut("one\ntwo", range: 1 ... Int.max) == ["one", "two"])
+  }
+
+  /// Whoever comments or writes to you chooses a link's words and where it goes. Words that are another site's address would mislead.
+  @Test func aLinksWordsNameNoOtherSite() throws {
+    let other = "https://evil.example/login"
+    for link in ["[https://github.com/owner/repo](\(other))", "[github.com/owner/repo](\(other))", "[**github.com**](\(other))", "[Read https://github.com/owner/repo first](\(other))",
+                 "[\u{200B}github.com](\(other))", "[\u{FF47}ithub.com](\(other))", "![github.com/owner/repo](\(other))", "<a href=\"\(other)\">https://<b>github.com</b>/owner/repo</a>"]
+    {
+      let line = MarkdownView.blocks("See \(link) today")[0].text
+      #expect(String(line.characters) == "See \(other) today", "\(link)")
+      #expect(try Set(line.runs.compactMap(\.link)) == [#require(URL(string: other))])
+    }
+    for (words, address) in [("https://example.com/a", "https://www.example.com/b"), ("the docs", other), ("README.md", other), ("Node.js", other), ("e.g. this", other)] {
+      #expect(String(MarkdownView.blocks("[\(words)](\(address))")[0].text.characters) == words)
+    }
+  }
+
+  /// A text made to hold the screen up is read at once, and nests no deeper than can be drawn.
+  @Test(arguments: ["<details ", "<details>", "<details open>\n", "<details>a</details>", "a\n", "\n", "- ", "> ", "`a ", "[a](b) ", "```\na "]) func aTextMadeToBeSlowIsReadAtOnce(piece: String) {
+    let text = String(repeating: piece, count: 8000 / piece.count)
+    var blocks: [MarkdownView.Block] = []
+    #expect(cpuTime { blocks = MarkdownView.blocks(text) } < .seconds(1))
+    var depth = 0
+    while let folded = blocks.first(where: { !$0.children.isEmpty })?.children {
+      depth += 1
+      blocks = folded
+    }
+    #expect(depth <= 10)
+  }
+
+  /// Laid out in one go, thousands of lines keep the app busy for minutes.
+  @Test func aLongTextIsSetInPieces() async {
+    let text = String(repeating: "a\n", count: 120)
+    let pieces = LongText<Text>.pieces(AttributedString(text)).map { String($0.characters) }
+    #expect(pieces.count == 3 && pieces.joined(separator: "\n") == text)
+    #expect(LongText<Text>.pieces("a\nb").count == 1)
+
+    await OnScreen.take()
+    defer { OnScreen.free() }
+    for text in [String(repeating: "a\n", count: 4000), String(repeating: "**a**\n", count: 1300), "```\n" + String(repeating: "1\n", count: 4000) + "```"] {
+      let host = UIHostingController(rootView: MarkdownView(text: text, size: 14, style: .conversation, tags: [:]))
+      #expect(cpuTime { _ = host.sizeThatFits(in: CGSize(width: 360, height: CGFloat.greatestFiniteMagnitude)) } < .seconds(5))
+    }
+  }
+
+  /// A long log's words are found one after another, and each character stays as it was.
+  @Test func aLongLogIsColoredAtOnce() {
+    let log = String(repeating: "at org.example.Main.run(Main.java:42) // 👩‍👩‍👧‍👦 e\u{301}\n", count: 1000)
+    var colored = AttributedString()
+    #expect(cpuTime { colored = MarkdownView.colored(log) } < .seconds(1))
+    #expect(String(colored.characters) == log)
+    #expect(colored.runs.contains { $0.swiftUI.foregroundColor == Slate.codeComment } && colored.runs.contains { $0.swiftUI.foregroundColor == Slate.codeFunction })
   }
 
   /// Columns that fit keep their width and the rest share what is left, so no cell is cut to one line and the table is as tall

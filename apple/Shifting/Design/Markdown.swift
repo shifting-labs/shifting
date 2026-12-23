@@ -167,10 +167,10 @@ struct MarkdownView: View {
     let content = Group {
       switch block.kind {
       case .paragraph:
-        TaggedText(text: styled(block.text), tags: tags).slateText(words)
+        LongText(text: styled(block.text)) { TaggedText(text: $0, tags: tags).slateText(words) }
       case let .heading(level):
         let ruled = level == 2 && style == .github
-        TaggedText(text: marked(Self.slate(block.text, heading(level))), tags: nil).slateText(heading(level))
+        LongText(text: marked(Self.slate(block.text, heading(level)))) { TaggedText(text: $0, tags: nil).slateText(heading(level)) }
           .frame(maxWidth: ruled ? .infinity : nil, alignment: .leading).padding(.bottom, ruled ? 8 : 0)
           .overlay(alignment: .bottom) {
             if ruled {
@@ -178,8 +178,10 @@ struct MarkdownView: View {
             }
           }
       case .code where tags != nil:
-        ScrollView(.horizontal, showsIndicators: false) { TaggedText(text: marked(block.text), tags: nil).slateText(.diff).fixedSize().padding(.horizontal, 12).padding(.vertical, 10) }
-          .background(codeFill, in: RoundedRectangle(cornerRadius: Slate.controlRadius))
+        ScrollView(.horizontal, showsIndicators: false) {
+          LongText(text: marked(block.text)) { TaggedText(text: $0, tags: nil).slateText(.diff).fixedSize() }.padding(.horizontal, 12).padding(.vertical, 10)
+        }
+        .background(codeFill, in: RoundedRectangle(cornerRadius: Slate.controlRadius))
       case .code where style == .conversation:
         CodeBlock(code: block.text, language: block.language)
       case .code where block.language?.lowercased() == "suggestion" && replaced != nil:
@@ -187,7 +189,7 @@ struct MarkdownView: View {
       case .code where block.language?.lowercased() == "diff":
         changes(Self.diffLines(String(block.text.characters)))
       case .code:
-        Text(block.text).slateText(SlateText(size: 14, line: 22, mono: true, relativeTo: .subheadline))
+        LongText(text: block.text) { Text($0).slateText(SlateText(size: 14, line: 22, mono: true, relativeTo: .subheadline)) }
           .padding(.horizontal, 12).padding(.vertical, 10).frame(maxWidth: .infinity, alignment: .leading)
           .background(Slate.muted, in: RoundedRectangle(cornerRadius: Slate.insetRadius))
       case .rule:
@@ -200,15 +202,15 @@ struct MarkdownView: View {
           } else {
             Text(marker).monospacedDigit().foregroundStyle(Slate.mutedForeground).frame(minWidth: style == .conversation && marker == "•" ? 0 : 14, alignment: .leading)
           }
-          TaggedText(text: styled(block.text), tags: tags)
+          LongText(text: styled(block.text), spacing: max(0, words.line - words.size * 1.3)) { TaggedText(text: $0, tags: tags) }
         }
-        .slateText(words).padding(.leading, CGFloat(depth) * 18)
+        .slateText(words).padding(.leading, CGFloat(min(depth, Self.deepest)) * 18)
       case let .table(columns):
         TableLayout(columns: columns) {
           ForEach(block.rows.indices, id: \.self) { row in
             ForEach(0 ..< columns, id: \.self) { column in
               let cell = column < block.rows[row].count ? block.rows[row][column] : ""
-              Text(Self.slate(cell, row == 0 ? .ui : .muted)).font(row == 0 ? SlateText.ui.font : SlateText.muted.font)
+              LongText(text: Self.slate(cell, row == 0 ? .ui : .muted)) { Text($0) }.font(row == 0 ? SlateText.ui.font : SlateText.muted.font)
                 .foregroundStyle(row == 0 ? Slate.mutedForeground : Slate.foreground)
             }
           }
@@ -533,12 +535,15 @@ struct MarkdownView: View {
   // ponytail: one word list for every language, so a word that is a keyword elsewhere colors as one; key the lists by the
   // fence's language if that misleads.
   static func colored(_ code: String) -> AttributedString {
-    var colored = AttributedString(code)
-    for match in token.matches(in: code, range: NSRange(code.startIndex..., in: code)) {
+    let text = code as NSString
+    var colored = AttributedString()
+    var end = 0
+    // Put together piece by piece: to find a word's place in the whole again for each one takes seconds in a long log.
+    for match in token.matches(in: code, range: NSRange(location: 0, length: text.length)) {
       let group = (1 ... 4).first { match.range(at: $0).location != NSNotFound } ?? 4
-      guard let range = Range(match.range(at: group), in: colored) else { continue }
-      let word = String(colored[range].characters)
-      colored[range].swiftUI.foregroundColor = switch group {
+      let range = match.range(at: group)
+      let word = text.substring(with: range)
+      let color: Color? = switch group {
       case 1: Slate.codeComment
       case 2: Slate.codeString
       case 3: Slate.codeConstant
@@ -551,8 +556,13 @@ struct MarkdownView: View {
           match.range(at: 5).location == NSNotFound ? nil : Slate.codeFunction
         }
       }
+      guard let color else { continue }
+      var piece = AttributedString(word)
+      piece.swiftUI.foregroundColor = color
+      colored += AttributedString(text.substring(with: NSRange(location: end, length: range.location - end))) + piece
+      end = NSMaxRange(range)
     }
-    return colored
+    return colored + AttributedString(text.substring(from: end))
   }
 
   private final class Parsed {
@@ -576,13 +586,21 @@ struct MarkdownView: View {
     return blocks
   }
 
-  private static func parse(_ text: String, repository: String?) -> [Block] {
+  /// A text can nest thousands of sections or lists, too deep to draw: past this many the rest is words.
+  private static let deepest = 10
+
+  private static func parse(_ text: String, repository: String?, depth: Int = 0) -> [Block] {
     let source = text.replacingOccurrences(of: #"<!--[\s\S]*?(-->|$)"#, with: "", options: .regularExpression)
-    return disclosures(source).flatMap { part -> [Block] in
+    return (depth < deepest ? disclosures(source) : [(source, nil, false)]).flatMap { part -> [Block] in
       guard let summary = part.summary else { return alerts(markdown(part.text, repository: repository).flatMap(embeds)) }
       let title = markdown(summary, repository: repository).first?.text ?? AttributedString(summary)
-      return [Block(kind: .details(open: part.open), text: title, children: parse(part.text, repository: repository))]
+      return [Block(kind: .details(open: part.open), text: title, children: parse(part.text, repository: repository, depth: depth + 1))]
     }
+  }
+
+  /// Where a text's last tag ends, so that the end of one that's never closed isn't looked for through all the rest, again for each.
+  private static func lastTag(_ text: some StringProtocol) -> String.Index {
+    text.lastIndex(of: ">").map(text.index(after:)) ?? text.startIndex
   }
 
   /// The text cut at each outer `<details>` outside a code block: the Markdown before it, then the section's summary and what
@@ -591,6 +609,10 @@ struct MarkdownView: View {
     var parts: [(text: String, summary: String?, open: Bool)] = []
     var plain = ""
     var fence: Substring?
+    let last = lastTag(source)
+    // Made once: for each line again, they'd cost more than all the rest.
+    let opening = /<details(\s[^>]*)?>/.ignoresCase()
+    let either = /<(\/?)details(?:\s[^>]*)?>/.ignoresCase()
     var rest = source[...]
     while !rest.isEmpty {
       let line = rest.prefix { $0 != "\n" }
@@ -601,17 +623,19 @@ struct MarkdownView: View {
         }
       } else if start.hasPrefix("```") || start.hasPrefix("~~~") {
         fence = start.prefix(3)
-      } else if let open = line.firstMatch(of: /<details(\s[^>]*)?>/.ignoresCase()) {
+      } else if let open = line[..<lastTag(line)].firstMatch(of: opening) {
         parts.append((plain + rest[..<open.range.lowerBound], nil, false))
         plain = ""
         var depth = 0
         var end = (inner: rest.endIndex, after: rest.endIndex)
-        for tag in rest[open.range.lowerBound...].matches(of: /<(\/?)details(?:\s[^>]*)?>/.ignoresCase()) {
+        var tags = rest[open.range.lowerBound ..< last]
+        while let tag = tags.firstMatch(of: either) {
           depth += tag.output.1.isEmpty ? 1 : -1
           if depth == 0 {
             end = (tag.range.lowerBound, tag.range.upperBound)
             break
           }
+          tags = tags[tag.range.upperBound...]
         }
         var inner = rest[open.range.upperBound ..< end.inner]
         var summary = String(localized: "Details")
@@ -671,12 +695,15 @@ struct MarkdownView: View {
   /// and is left out.
   private static func html(_ fragment: String, style: inout InlineStyle) -> AttributedString {
     var result = AttributedString()
+    let last = lastTag(fragment)
+    let tags = /<(\/?)([A-Za-z][A-Za-z0-9]*)([^>]*)>/
+    let named = /([\w-]{1,40})\s*=\s*["']([^"']*)["']/
     var rest = fragment[...]
     // ponytail: entities stay as typed; decode them if a host's HTML shows `&amp;` on screen.
-    while let tag = rest.firstMatch(of: /<(\/?)([A-Za-z][A-Za-z0-9]*)([^>]*)>/) {
+    while let tag = rest[..<last].firstMatch(of: tags) {
       result += style.applied(to: AttributedString(String(rest[..<tag.range.lowerBound])))
       let closing = !tag.output.1.isEmpty
-      let attributes = Dictionary(tag.output.3.matches(of: /([\w-]+)\s*=\s*["']([^"']*)["']/).map { ($0.output.1.lowercased(), String($0.output.2)) }) { first, _ in first }
+      let attributes = Dictionary(tag.output.3.matches(of: named).map { ($0.output.1.lowercased(), String($0.output.2)) }) { first, _ in first }
       switch tag.output.2.lowercased() {
       case "br": result += AttributedString("\n")
       case "img":
@@ -695,6 +722,35 @@ struct MarkdownView: View {
       rest = rest[tag.range.upperBound...]
     }
     return result + style.applied(to: AttributedString(String(rest)))
+  }
+
+  /// With neither https:// nor a path only these endings make an address, since `README.md` and `main.rs` name files.
+  private static let address = #/https?://\S*|^(?:[\p{L}\p{N}-]+\.)+(?:\p{L}{2,}/|(?:com|org|net|edu|gov|io|dev|app|ai|co|eu|uk|de|fr|nl|jp|cn)(?=[:?\#]|[^\p{L}\p{N}]*$))/#
+    .ignoresCase()
+
+  /// Each link whose words are the address of another site reads as where it goes: whoever wrote it chose both. The Mac's rule.
+  private static func honest(_ text: AttributedString) -> AttributedString {
+    guard text.runs.contains(where: { $0.link != nil }) else { return text }
+    let host = { (url: URL?) in url?.host()?.lowercased().replacing(/^www\./, with: "") }
+    var honest = AttributedString()
+    for (link, range) in text.runs[\.link] {
+      // Without what doesn't show, and letters of another shape as what they look like.
+      let words = String(text[range].characters).precomposedStringWithCompatibilityMapping
+        .replacingOccurrences(of: #"\p{Default_Ignorable_Code_Point}"#, with: "", options: .regularExpression).drop { !$0.isLetter && !$0.isNumber }
+      guard let link, let address = words.firstMatch(of: address)?.output else {
+        honest += text[range]
+        continue
+      }
+      let named = host(URL(string: address.lowercased().hasPrefix("http") ? String(address) : "https://\(address)"))
+      if named != nil, named == host(link) {
+        honest += text[range]
+      } else {
+        var place = short(link, repository: nil) ?? AttributedString(link.absoluteString)
+        place.link = link
+        honest += place
+      }
+    }
+    return honest
   }
 
   private static func markdown(_ source: String, repository: String?) -> [Block] {
@@ -742,6 +798,8 @@ struct MarkdownView: View {
         }
         piece = style.applied(to: piece)
       }
+      // Said by its block from here on. Left in, each line's break would look different from its words, which makes a long text slow to set.
+      piece.presentationIntent = nil
       let components = run.presentationIntent?.components ?? []
       if let table = components.first(where: {
         if case .table = $0.kind {
@@ -813,6 +871,8 @@ struct MarkdownView: View {
     }
     return blocks.compactMap { block in
       var block = block
+      block.text = honest(block.text)
+      block.rows = block.rows.map { $0.map(honest) }
       if case .code = block.kind {
         while block.text.characters.last == "\n" {
           block.text.characters.removeLast()
@@ -879,7 +939,7 @@ private struct CodeBlock: View {
       }
       .padding(.leading, 12).frame(minHeight: 36)
       ScrollView(.horizontal, showsIndicators: false) {
-        Text(code).slateText(.diff).fixedSize().padding(.horizontal, 12).padding(.bottom, 10)
+        LongText(text: code) { Text($0).slateText(.diff).fixedSize() }.padding(.horizontal, 12).padding(.bottom, 10)
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)

@@ -124,7 +124,7 @@ struct ChatLink: Equatable, Identifiable {
   private static let mention = pattern(#"(?<![\w/@.-])@[a-z0-9][a-z0-9-]{0,38}"#, .caseInsensitive)
   // ponytail: fenced and inline code only; a link in code indented by four spaces still counts as one.
   private static let code = pattern(
-    #"^ {0,3}(`{3,}|~{3,})[^\n]*(?:\n[\s\S]*?(?:^ {0,3}\1[`~]*[ \t]*$|\z)|$)|(`+)(?!`)[\s\S]*?(?<!`)\2(?!`)"#, .anchorsMatchLines
+    #"^ {0,3}(`{3,}|~{3,})[^\n]*(?:\n[\s\S]*?(?:^ {0,3}\1[`~]*[ \t]*$|\z)|$)|(?<!`)(`+)(?!`)[\s\S]*?(?<!`)\2(?!`)"#, .anchorsMatchLines
   )
 
   private static func pattern(_ pattern: String, _ options: NSRegularExpression.Options) -> NSRegularExpression {

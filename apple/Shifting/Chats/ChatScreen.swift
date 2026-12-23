@@ -183,7 +183,7 @@ struct ChatTalk<Header: View, Instead: View>: View {
   /// What deleting a message does to the others.
   let deleting: String
   /// The review comment on GitHub this thread is about, when a reply here can go there too.
-  var review: (item: ChatItem, reply: (String) async throws -> String)?
+  var review: (item: ChatItem, thread: String, reply: (String) async throws -> String)?
   @ViewBuilder var header: Header
   /// Stands in the box's place, saying why there's none.
   @ViewBuilder var instead: Instead
@@ -604,7 +604,7 @@ private struct ChatComposer: View {
   let under: ChatMessage?
   let people: [GitHubUser]
   let prompt: String
-  let review: (item: ChatItem, reply: (String) async throws -> String)?
+  let review: (item: ChatItem, thread: String, reply: (String) async throws -> String)?
   @Binding var answering: ChatAnswering?
   @State private var draft = ""
   /// Kept aside while a message is edited.
@@ -632,7 +632,7 @@ private struct ChatComposer: View {
       }
       suggestions
       if let review {
-        Toggle(isOn: $alsoOnGitHub) { Text("Also reply on GitHub, on #\(String(review.item.number))").slateText(.muted).foregroundStyle(Slate.foreground) }
+        Toggle(isOn: $alsoOnGitHub) { Text("Also reply on GitHub, on \(review.item.repository)#\(String(review.item.number))").slateText(.muted).foregroundStyle(Slate.foreground) }
           .toggleStyle(SlateToggleStyle()).padding(.horizontal, 24).padding(.top, 8)
           .accessibilityHint("Posts the same words to this review thread on GitHub, as you")
       }
@@ -641,6 +641,8 @@ private struct ChatComposer: View {
     .background(Slate.background)
     .overlay(alignment: .top) { SlateDivider() }
     .onAppear { draft = chats.drafts[key] ?? "" }
+    // Whoever wrote the message above can make it link another comment meanwhile.
+    .onChange(of: review?.thread) { alsoOnGitHub = false }
     .onChange(of: draft) { _, now in
       if answering?.edits != true {
         chats.drafts[key] = now.isEmpty ? nil : now

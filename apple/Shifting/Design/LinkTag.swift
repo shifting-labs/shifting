@@ -20,6 +20,39 @@ struct LinkTag: Equatable {
   let text: String
 }
 
+/// A text in pieces of 50 lines, one under another. In one go the system takes minutes for the thousands of lines that a pasted log, or
+/// someone who means to hold the app up, can have.
+struct LongText<Piece: View>: View {
+  let text: AttributedString
+  /// Between two of its lines.
+  var spacing: CGFloat = 0
+  @ViewBuilder let piece: (AttributedString) -> Piece
+
+  var body: some View {
+    let pieces = Self.pieces(text)
+    if pieces.count == 1 {
+      piece(text)
+    } else {
+      VStack(alignment: .leading, spacing: spacing) { ForEach(pieces.indices, id: \.self) { piece(pieces[$0]) } }
+    }
+  }
+
+  static func pieces(_ text: AttributedString, lines most: Int = 50) -> [AttributedString] {
+    guard String(text.characters).utf8.count(where: { $0 == UInt8(ascii: "\n") }) >= most else { return [text] }
+    var pieces: [AttributedString] = []
+    var start = text.startIndex
+    var lines = 0
+    for index in text.characters.indices where text.characters[index] == "\n" {
+      lines += 1
+      if lines.isMultiple(of: most) {
+        pieces.append(AttributedString(text[start ..< index]))
+        start = text.index(afterCharacter: index)
+      }
+    }
+    return pieces + [AttributedString(text[start...])]
+  }
+}
+
 /// Words whose links to a pull request or an issue show as tags, and what a search found as marked. A tag is part of the line, so it wraps
 /// with it and opens like any link.
 struct TaggedText: View {
@@ -30,11 +63,7 @@ struct TaggedText: View {
 
   var body: some View {
     if tags?.isEmpty == false || text.runs.contains(where: { $0.swiftUI.backgroundColor == Slate.mark }) {
-      let words = text.runs.reduce(Text(verbatim: "")) { words, run in
-        let piece = AttributedString(text[run.range])
-        let tag = run.link == nil ? nil : tags?[String(piece.characters).lowercased()]
-        return words + (tag.map { tagged($0, as: piece) } ?? marked(piece))
-      }
+      let words = joined
       if #available(iOS 18, *) {
         words.textRenderer(TagBoxes())
       } else {
@@ -45,13 +74,31 @@ struct TaggedText: View {
     }
   }
 
-  private func marked(_ piece: AttributedString) -> Text {
-    if #available(iOS 18, *), piece.swiftUI.backgroundColor == Slate.mark {
-      var words = piece
-      words.swiftUI.backgroundColor = nil
-      return Text(words).customAttribute(TagBox(color: Slate.mark, corner: 3))
+  /// The words with their tags and marks. What has neither stays in one piece, and past the first 100 the rest is plain: each one put
+  /// on goes a step deeper, and thousands would be more than the app can hold.
+  private var joined: Text {
+    var words = Text(verbatim: "")
+    var plain = AttributedString()
+    var left = 100
+    for run in text.runs {
+      let piece = AttributedString(text[run.range])
+      let tag = run.link == nil ? nil : tags?[String(piece.characters).lowercased()]
+      if left > 0, let special = tag.map({ tagged($0, as: piece) }) ?? marked(piece) {
+        words = words + Text(plain) + special
+        plain = AttributedString()
+        left -= 1
+      } else {
+        plain += piece
+      }
     }
-    return Text(piece)
+    return words + Text(plain)
+  }
+
+  private func marked(_ piece: AttributedString) -> Text? {
+    guard #available(iOS 18, *), piece.swiftUI.backgroundColor == Slate.mark else { return nil }
+    var words = piece
+    words.swiftUI.backgroundColor = nil
+    return Text(words).customAttribute(TagBox(color: Slate.mark, corner: 3))
   }
 
   private func tagged(_ tag: LinkTag, as link: AttributedString) -> Text {

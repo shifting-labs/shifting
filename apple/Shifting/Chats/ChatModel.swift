@@ -352,11 +352,13 @@ enum ChatTime {
 
 enum ChatText {
   private static let marks = [
-    (#"^ {0,3}(?:`{3,}|~{3,}).*$"#, " "), (#"!?\[([^\]\n]+)\]\([^()\s]*\)"#, "$1"), (#"^\s*(?:#{1,6}|>|[-*+])\s+"#, ""), (#"(\*\*|__|~~|`+)(?=\S)([\s\S]*?\S)\1"#, "$2"),
+    (#"^ {0,3}(?:`{3,}|~{3,}).*$"#, " "), (#"!?\[([^\[\]\n]+)\]\([^()\s]*\)"#, "$1"), (#"^[ \t]*(?:#{1,6}|>|[-*+])(?=\s)"#, ""),
+    (#"(\*\*|__|~~|(?<!`)`+(?!`))(?=\S)((?:(?!\1)[\s\S])*\S)\1"#, "$2"),
     (#"(?<![\p{L}\p{N}*_])([*_])(?=\S)([^*_\n]*\S)\1(?![\p{L}\p{N}*_])"#, "$2"),
   ].map { (try! NSRegularExpression(pattern: $0, options: .anchorsMatchLines), $1) }
 
-  /// A message on one line without Markdown's marks, in the same rules as the Mac's `wordsOf`.
+  /// A message on one line without Markdown's marks, in the same rules as the Mac's `wordsOf`. Whatever it holds is read in one pass,
+  /// since the screen waits for it.
   // ponytail: the common marks, found by pattern, since the message itself is drawn in full; a real parse once a line reads wrong.
   static func words(_ text: String) -> String {
     let plain = marks.reduce(text) { text, mark in mark.0.stringByReplacingMatches(in: text, range: NSRange(text.startIndex..., in: text), withTemplate: mark.1) }

@@ -393,6 +393,25 @@ struct ChatListTests {
     #expect(ChatRow.rows([message(9, from: jane, sentAt: noon)], outbox: [], me: jane, readTo: 3, now: noon).first?.isNew == false)
   }
 
+  /// The Mac's `model.test.ts` holds its own rules to the same examples.
+  @Test func saysAMessageInPlainWordsOnOneLine() {
+    for (text, words) in [
+      ("**One** thing on the `backoff`,\nsee [the *docs*](https://example.com/a_b)", "One thing on the backoff, see the docs"), ("> quoted\n\n- first\n- second", "quoted first second"),
+      ("Cap `max_wait_ms` in harbor/mirror#482, not https://github.com/harbor/mirror/pull/9", "Cap max_wait_ms in #482, not #9"),
+      ("```ts\nconst a = b * c * d;\n```", "const a = b * c * d;"), ("2 * 3 * 4 is __not__ a_b_c", "2 * 3 * 4 is not a_b_c"), ("# Plan\n1. ~~Wait~~ go", "Plan 1. Wait go"),
+    ] {
+      #expect(ChatText.words(text) == words)
+    }
+  }
+
+  /// Whoever writes to you can make a text to hold your screen up with.
+  @Test(arguments: ["\n", "[", "![", " \n", "`a ", "**a "]) func saysOneMadeToBeSlowAtOnce(piece: String) {
+    let text = "a" + String(repeating: piece, count: ChatLimits.text / piece.count) + "b"
+    var words = ""
+    #expect(cpuTime { words = ChatText.words(text) } < .milliseconds(100))
+    #expect(words.hasPrefix("a") && words.hasSuffix("b"))
+  }
+
   @Test func readsAUsernameHoweverItsPastedAndWordsWithoutWhatTheServerTurnsAway() {
     for typed in ["jane-example", " @jane-example ", "https://github.com/jane-example/", "github.com/jane-example"] {
       #expect(ChatText.login(typed) == "jane-example", "\(typed)")
@@ -438,6 +457,14 @@ struct ChatLinkTests {
     #expect(shown("```\n\(repository)/pull/3").isEmpty)
     #expect(shown("#12, a/b/c#1, owner/repo#0, owner/repo#12a, https://, https://%").isEmpty)
     #expect(shown("https://example.com/ https://www.example.com/a/retry?x=1") == ["example.com in example.com", "a/retry in example.com"])
+  }
+
+  @Test func readsATextMadeToBeSlowAtOnce() {
+    // Every row of ticks is longer than the last, so none has its end.
+    let ticks = (1 ... 125).map { String(repeating: "`", count: $0) }.joined(separator: "a")
+    var links = [""]
+    #expect(cpuTime { links = shown(ticks) } < .milliseconds(200))
+    #expect(links.isEmpty)
   }
 
   @Test func namesATopicByItsPullRequest() {

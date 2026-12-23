@@ -138,7 +138,7 @@ struct ThreadPage: View {
   }
 
   /// The one review comment the message links, when this iPhone can read it, since only then can it be answered.
-  private func review(_ under: ChatMessage) -> (item: ChatItem, reply: (String) async throws -> String)? {
+  private func review(_ under: ChatMessage) -> (item: ChatItem, thread: String, reply: (String) async throws -> String)? {
     let comments = (under.deleted ? [] : ChatLink.links(in: under.text)).compactMap { link -> (ChatItem, Int64)? in
       if case let .comment(item, id) = link.kind {
         return (item, id)
@@ -146,7 +146,7 @@ struct ThreadPage: View {
       return nil
     }
     guard comments.count == 1, let (item, id) = comments.first, let thread = chats.github.comment(item, id: id)?.thread.id else { return nil }
-    return (item, { [sync] text in
+    return (item, thread, { [sync] text in
       guard let client = ChatGitHub.client(sync) else { throw HostingWriteError.refused(String(localized: "Sign in to GitHub on this iPhone first.")) }
       guard let url = try await client.reply(thread: thread, body: text) else { throw HostingWriteError.unknown }
       return url

@@ -81,9 +81,9 @@ struct PermalinkSnippet: View {
     }
   }
 
-  /// The first and last line a permalink names, as `#L141-L144` or `#L141`.
+  /// The first and last line a permalink names, as `#L141-L144` or `#L141`; none for a line 0, which no file has.
   nonisolated static func range(_ url: URL) -> ClosedRange<Int>? {
-    guard let match = url.fragment?.wholeMatch(of: /L(\d+)(?:-L(\d+))?/), let first = Int(match.output.1) else { return nil }
+    guard let match = url.fragment?.wholeMatch(of: /L(\d+)(?:-L(\d+))?/), let first = Int(match.output.1), first > 0 else { return nil }
     let last = match.output.2.flatMap { Int($0) } ?? first
     return last >= first ? first ... last : nil
   }
