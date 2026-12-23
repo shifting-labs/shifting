@@ -35,6 +35,7 @@ it.each([
   ['scrolls expanded local Epic suggestions in the detail pane, modal and full screen', 'localEpicScrolling'],
   ['links local, GitHub and Jira context without changing ownership, Epic membership or blockers', 'contextLinks'],
   ['talks an issue through with the agent, and creates it only once the user confirms the draft', 'agentIssue'],
+  ['finds issues with work by label and author, keeps one row once pushed, and keeps the tab an issue opens in', 'trackedIssues'],
   ['pages every watched repository\'s open issues on Home and shows no Jira without an account', 'homeIssues'],
 ])('%s', async (_name, scenario) => {
   expect(await fixture.run<boolean>({

@@ -128,6 +128,7 @@ export default function WorkItemsPage({ workspace, jira, issueNumber = null, onS
     return () => observer.disconnect();
   }, []);
   const [pane, setPane] = useState<Pane>(null);
+  const openedIssue = useRef<number | null>(null);
   const [menu, setMenu] = useState(false);
   const newButton = useRef<HTMLButtonElement>(null);
   const newMenu = usePopoverDismiss(event => {
@@ -168,7 +169,8 @@ export default function WorkItemsPage({ workspace, jira, issueNumber = null, onS
     if (workspace === null) return;
     // The address names the tab, an item and a new issue, so links into a workspace's work items keep working.
     const read = () => {
-      setTabState(routeTab(workspace));
+      // An issue opened from this list keeps the tab it was opened in; a link to one opens its provider's.
+      if (!window.location.hash.endsWith(`/issues/${openedIssue.current}`)) setTabState(routeTab(workspace));
       const search = new URLSearchParams(window.location.hash.split('?')[1] ?? '');
       const work = search.get('work');
       const byHand = (destination: Destination) => setPane({ kind: 'new', id: openDraft({ scope: workspace.id, byHand: true, destination, owner: workspace.id }) });
@@ -245,18 +247,22 @@ export default function WorkItemsPage({ workspace, jira, issueNumber = null, onS
   const text = query.trim().toLowerCase();
   const filterCount = [label, assignee, epic, kind, repository].filter(Boolean).length;
   const filtering = text !== '' || filterCount > 0;
-  // Issues are open, carry no kind or Epic, and come filtered by the backend; work carries no label or assignee.
+  // Issues are open, carry no kind or Epic, and come filtered by the backend.
   const issuesShown = group === 'open' && kind === '' && epic === '';
-  const workShown = label === '' && assignee === '';
   const listedDrafts = drafts.filter(draft => !isBlank(draft));
   // A failed post leaves its local record, which shows as the draft it belongs to until that is created or dropped.
   const savedByDrafts = new Set(drafts.map(draft => draft.saved?.id));
   const tracked = new Set((rows ?? []).map(row => row.reference?.key.toLowerCase()));
-  const isTracked = (issue: IssueCard) => tracked.has(`${issue.repository}#${issue.number}`.toLowerCase());
+  const issueKey = (issue: IssueCard) => `${issue.repository}#${issue.number}`.toLowerCase();
+  const isTracked = (issue: IssueCard) => tracked.has(issueKey(issue));
+  // Work carries no label, assignee or author of its own; it matches when the issue it tracks does.
+  const found = new Set(loadedIssues.map(issueKey));
+  const matches = (row: UnifiedWorkItem) => found.has(row.reference?.key.toLowerCase() ?? '')
+    || label === '' && assignee === '' && `${row.title} ${keyOf(row)} ${(row.repositories ?? []).join(' ')}`.toLowerCase().includes(text);
   const issuesOf = (value: Tab): IssueCard[] => !issuesShown ? [] : Object.entries(pages)
     .filter(([provider]) => value === 'ALL' || value === provider)
     .flatMap(([, page]) => page?.issues ?? []).filter(issue => !isTracked(issue));
-  const workOf = (value: Tab) => !workShown ? [] : (rows ?? []).filter(row => `${row.title} ${keyOf(row)} ${(row.repositories ?? []).join(' ')}`.toLowerCase().includes(text)
+  const workOf = (value: Tab) => (rows ?? []).filter(row => matches(row)
     && (epic === '' || row.work?.epicId === epic) && (kind === '' || row.work?.kind === kind)
     && (repository === '' || (row.repositories ?? []).includes(repository))
     && groupOf(row) === group && (value === 'ALL' || tabOf(row) === value) && !savedByDrafts.has(row.id));
@@ -298,6 +304,7 @@ export default function WorkItemsPage({ workspace, jira, issueNumber = null, onS
   };
   const openIssue = (issue: Pick<IssueCard, 'workspaceId' | 'repository' | 'number'>) => {
     setPane({ kind: 'issue', workspaceId: issue.workspaceId, repository: issue.repository, number: issue.number });
+    openedIssue.current = issue.number;
     if (workspace !== null) onSelectIssue?.(issue.number, 'push');
   };
   const openRow = (row: UnifiedWorkItem) => {

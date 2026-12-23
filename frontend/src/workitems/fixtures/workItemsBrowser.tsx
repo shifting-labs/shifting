@@ -637,6 +637,71 @@ export async function localEpic() {
   return true;
 }
 
+/** Issues with work of their own: filters find them, a pushed item keeps one row, and opening an issue keeps the tab. */
+export async function trackedIssues() {
+  window.location.hash = '#/workspaces/workspace/issues';
+  const issue = (number: number, title: string, labels: string[]) => ({ id: number * 100, epicId: `ISSUE:github.com:${number * 100}`, number, title, body: '', author: 'alice',
+    authorAvatarUrl: '', htmlUrl: `https://github.com/example-org/example-repo/issues/${number}`, labels, assignees: [], commentCount: 0, createdAt: now, updatedAt: now });
+  const issues = [issue(44, 'Started bug', ['bug']), issue(45, 'Plain bug', ['bug']), issue(46, 'Started idea', [])];
+  const reference = (number: number, title: string) => ({ kind: 'ISSUE' as const, key: `example-org/example-repo#${number}`, label: `#${number}`, title, addedAt: now });
+  const row = (id: string, number: number, title: string, work = local(id, title, '')): UnifiedWorkItem => ({ ...projected(work), source: 'ISSUE', reference: reference(number, title),
+    workspaceId: workspace.id, repositories: ['example-org/example-repo'], provider: 'GITHUB' });
+  let items = [row('started-bug', 44, 'Started bug'), row('started-idea', 46, 'Started idea'),
+    { ...projected(local('mine', 'Local item', 'Body')), workspaceId: workspace.id, repositories: ['example-org/example-repo'] }];
+  Object.defineProperty(window, 'bridge', { configurable: true, value: {
+    ...startItemFixture(workspace.id), ...issueReads(() => issues, { owner: 'example-org', repo: 'example-repo' }),
+    listUnifiedWorkItems: async () => items, listWorkItems: async () => [], listJiraConnections: async () => [], listWorkspaces: async () => [workspace],
+    fetchWorkspaceIssues: async (_workspace, _page, _size, filter) => {
+      const found = issues.filter(each => (!filter?.label || each.labels.includes(filter.label)) && (!filter?.q || filter.q === `@${each.author}`));
+      return { repositoryId: 1, repository: { owner: 'example-org', repo: 'example-repo' }, issues: found, page: 0, pageSize: 50, totalIssues: found.length, hasMore: false, syncedAt: new Date().toISOString() };
+    },
+    getWorkspaceMetadata: async () => ({ ...await noIssues.getWorkspaceMetadata(), labels: [{ id: 1, name: 'bug', color: 'ff0000' }] }),
+    publishWorkItem: async () => {
+      issues.push(issue(50, 'Local item', []));
+      const work: WorkItemDto = { ...local('mine', 'Local item', 'Body'), links: [{ ...reference(50, 'Local item'), state: 'IDLE', status: 'Open', blocked: false, url: null, activity: null }] };
+      items = items.map(each => each.id === 'mine' ? row('mine', 50, 'Local item', work) : each);
+      return work;
+    },
+  } satisfies Partial<Bridge> });
+  const host = document.createElement('main'); host.style.cssText = 'height:100vh'; document.body.append(host);
+  const root = createRoot(host);
+  // As the app does, picking an issue puts it in the address.
+  root.render(<WorkItemsPage workspace={workspace} onSelectIssue={number => { window.location.hash = `#/workspaces/workspace/issues/${number}`; }} />);
+  const titles = () => rows().map(each => ['Started bug', 'Plain bug', 'Started idea', 'Local item'].find(title => each.textContent?.includes(title))).sort().join();
+  const pick = (title: string) => rows().find(each => each.textContent?.includes(title))?.click();
+  try {
+    await until(() => titles() === 'Local item,Plain bug,Started bug,Started idea', `All lists each once: ${titles()}`);
+    const label = element<HTMLSelectElement>('[aria-label="Label"]');
+    await until(() => [...label.options].some(option => option.value === 'bug'), 'The label can be picked');
+    const filter = (value: string) => { label.value = value; label.dispatchEvent(new Event('change', { bubbles: true })); };
+    filter('bug');
+    await until(() => titles() === 'Plain bug,Started bug', `A label finds the started issue as well: ${titles()}`);
+    assert(document.querySelector('[role="tab"][aria-selected="true"] .wi-count')?.textContent === '2', 'And counts it once');
+    filter('');
+    type('[aria-label="Search work items"]', '@alice');
+    await until(() => titles() === 'Plain bug,Started bug,Started idea', `So does its author: ${titles()}`);
+    type('[aria-label="Search work items"]', '');
+    await until(() => titles() === 'Local item,Plain bug,Started bug,Started idea', `Clearing brings all back: ${titles()}`);
+
+    pick('Plain bug');
+    await until(() => window.location.hash.endsWith('/issues/45'), 'The issue opens'); await settle(); await settle();
+    assert(selectedTab() === 'All' && titles().includes('Local item'), `Opening an issue from All stays in All: ${selectedTab()}`);
+    window.location.hash = '#/workspaces/workspace/issues/46';
+    await until(() => selectedTab() === 'GitHub', 'A link to another issue still opens its own tab');
+    tab('All'); await until(() => selectedTab() === 'All', 'Back to All');
+
+    pick('Local item');
+    await until(() => [...document.querySelectorAll('button')].some(each => each.textContent?.trim() === 'Push to remote…'), 'The local item opens');
+    button('Push to remote…').click(); await settle();
+    button('Create GitHub issue').click();
+    await until(() => rows().some(each => each.textContent?.includes('#50')), 'The pushed item shows its issue number');
+    document.dispatchEvent(new Event('visibilitychange')); await settle(); await settle();
+    assert(rows().filter(each => each.textContent?.includes('Local item')).length === 1, `A pushed item keeps one row: ${titles()}`);
+    return true;
+  }
+  finally { root.unmount(); host.remove(); }
+}
+
 /** Home without a Jira account: no Jira anywhere, and GitHub pages every watched repository's open issues, a tracked one listed as its work. */
 export async function homeIssues() {
   window.location.hash = '#/work-items';
