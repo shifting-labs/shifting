@@ -72,11 +72,11 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
   }) as typeof window.setTimeout;
   const stubs = {
     getWorkspaceHostingViewer: async () => (await window.bridge.getUserProfile?.().catch(() => null))?.login ?? null,
-    fetchWorkspaceHostingAttention: async () => ({ login: (await window.bridge.getUserProfile?.().catch(() => null))?.login ?? null, pullRequests: await window.bridge.fetchAttentionPrs?.().catch(() => []) ?? [] }),
+    fetchWorkspaceHostingAttention: async () => ({ login: (await window.bridge.getUserProfile?.().catch(() => null))?.login ?? null, pullRequests: (await window.bridge.fetchAttentionPrs?.().catch(() => null))?.prs ?? [] }),
     getUserProfile: async () => ({ login: 'bob', name: null, avatarUrl: '', htmlUrl: '', publicRepos: 0, followers: 0,
       following: 0, bio: null, location: null, company: null, email: null }),
     readAgentReviewHistory: async (_id, taskId, before, after) => agent.readAgentHistory(taskId, before, after),
-    fetchAttentionPrs: async () => [],
+    fetchAttentionPrs: async () => ({ etag: null, prs: [] }),
     fetchPullRequestDetailByRef: async () => detail,
     refreshPullRequestDetailByRef: async () => ({ full: true as const, detail, status: null }),
     refreshAllPullRequestDetailByRef: async () => detail,
@@ -347,7 +347,7 @@ export async function runDraftCommentEdit(): Promise<string> {
   let closed = false;
   const bridge = {
     getWorkspaceHostingViewer: async () => (await window.bridge.getUserProfile?.().catch(() => null))?.login ?? null,
-    fetchWorkspaceHostingAttention: async () => ({ login: (await window.bridge.getUserProfile?.().catch(() => null))?.login ?? null, pullRequests: await window.bridge.fetchAttentionPrs?.().catch(() => []) ?? [] }),
+    fetchWorkspaceHostingAttention: async () => ({ login: (await window.bridge.getUserProfile?.().catch(() => null))?.login ?? null, pullRequests: (await window.bridge.fetchAttentionPrs?.().catch(() => null))?.prs ?? [] }),
     getUserProfile: async () => { throw new Error('No viewer available'); },
     betterWords: async (text, repo, workspaceId) => {
       assert(text === 'Original finding' && repo === currentReview.repo && workspaceId === currentReview.workspaceId,
@@ -494,7 +494,7 @@ export async function runConfirmedPublication(): Promise<string> {
       };
       const bridge = {
         getWorkspaceHostingViewer: async () => (await window.bridge.getUserProfile?.().catch(() => null))?.login ?? null,
-    fetchWorkspaceHostingAttention: async () => ({ login: (await window.bridge.getUserProfile?.().catch(() => null))?.login ?? null, pullRequests: await window.bridge.fetchAttentionPrs?.().catch(() => []) ?? [] }),
+    fetchWorkspaceHostingAttention: async () => ({ login: (await window.bridge.getUserProfile?.().catch(() => null))?.login ?? null, pullRequests: (await window.bridge.fetchAttentionPrs?.().catch(() => null))?.prs ?? [] }),
     getUserProfile: async () => { throw new Error('No viewer available'); },
         fetchPrDiffFiles: async () => files,
         fetchPrDiffCommits: async () => commits,

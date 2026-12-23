@@ -142,10 +142,10 @@ async function navigationScenario() {
     stopFindInPage: async () => {},
     listJiraConnections: async () => [],
     listJiraAttention: async () => [],
-    fetchAttentionPrs: async () => [],
+    fetchAttentionPrs: async () => ({ etag: null, prs: [] }),
     onPullRequestsSynced: () => () => {},
     getWorkspaceHostingViewer: async () => (await window.bridge.getUserProfile?.().catch(() => null))?.login ?? null,
-    fetchWorkspaceHostingAttention: async () => ({ login: (await window.bridge.getUserProfile?.().catch(() => null))?.login ?? null, pullRequests: await window.bridge.fetchAttentionPrs?.().catch(() => []) ?? [] }),
+    fetchWorkspaceHostingAttention: async () => ({ login: (await window.bridge.getUserProfile?.().catch(() => null))?.login ?? null, pullRequests: (await window.bridge.fetchAttentionPrs?.().catch(() => null))?.prs ?? [] }),
     getUserProfile: async () => { throw new Error('No profile in this fixture'); },
     fetchPrs: async () => ({ pullRequests: [], page: 0, pageSize: 50, totalPullRequests: 0, openPullRequests: 0, hasMore: false }),
     fetchRecentChanges: async () => [],
@@ -155,6 +155,7 @@ async function navigationScenario() {
     listCherryPickExecutions: async () => [],
     getWorkspace: async (id: string) => { reads.push(`workspace:${id}`); return id === repository.id ? repository : iceberg; },
     getWorkspaceRelationships: async () => relationships(links),
+    getMemoryNeeds: async () => 0,
     getMemoryPage: async (id: string) => {
       reads.push(`memory:${id}`);
       return { memories: [], guidelines: [], head: id, switches: { reviews: true, development: true }, harvest: { cursor: null, last: null, learnedThrough: null, skipped: [] }, guides: { last: null, unread: [] }, folds: { last: null, entries: [] }, outcomes: { reviews: [], development: [], growing: [] } };

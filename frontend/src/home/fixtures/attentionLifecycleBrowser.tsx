@@ -343,7 +343,7 @@ async function canonicalSnapshot(): Promise<void> {
   window.bridge.fetchAttentionPrs = async () => {
     reads++;
     const row = refreshed ? updated.pr : original.pr;
-    return row === null ? [] : [row];
+    return { etag: null, prs: row === null ? [] : [row] };
   };
   try {
     await settle(); await f.open();
@@ -477,9 +477,9 @@ async function latestSummary(): Promise<void> {
   const pending: ((rows: PullRequestDto[]) => void)[] = [];
   const synced: (() => void)[] = [];
   window.bridge = {
-    fetchAttentionPrs: () => new Promise<PullRequestDto[]>(resolve => pending.push(resolve)),
+    fetchAttentionPrs: () => new Promise(resolve => pending.push(prs => resolve({ etag: null, prs }))),
     getWorkspaceHostingViewer: async () => (await window.bridge.getUserProfile?.().catch(() => null))?.login ?? null,
-    fetchWorkspaceHostingAttention: async () => ({ login: (await window.bridge.getUserProfile?.().catch(() => null))?.login ?? null, pullRequests: await window.bridge.fetchAttentionPrs?.().catch(() => []) ?? [] }),
+    fetchWorkspaceHostingAttention: async () => ({ login: (await window.bridge.getUserProfile?.().catch(() => null))?.login ?? null, pullRequests: (await window.bridge.fetchAttentionPrs?.().catch(() => null))?.prs ?? [] }),
     getUserProfile: async () => { throw new Error('Profile unavailable'); },
     listWorkspaces: async (): ReturnType<Bridge['listWorkspaces']> => [],
     listHostingAccounts: async (): ReturnType<Bridge['listHostingAccounts']> => [],

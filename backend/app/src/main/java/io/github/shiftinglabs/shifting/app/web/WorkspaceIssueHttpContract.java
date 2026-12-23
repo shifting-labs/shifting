@@ -47,17 +47,6 @@ final class WorkspaceIssueHttpContract
                 page.page(), page.pageSize(), page.totalIssues(), page.hasMore(), page.syncedAt());
     }
 
-    /** A page whose issues leave out their text, about 90% of the bytes; a reader fetches one issue for its text. */
-    static Page pageWithoutBodies(String workspaceId, RepositoryIssuePage page, IssueDevelopmentService development)
-    {
-        List<RepositoryIssue> issues = page.issues().stream()
-                .map(issue -> new RepositoryIssue(issue.id(), issue.number(), issue.title(), "", issue.author(), issue.authorAvatarUrl(), issue.htmlUrl(), issue.labels(),
-                        issue.assignees(), issue.commentCount(), issue.createdAt(), issue.updatedAt(), issue.status()))
-                .collect(toImmutableList());
-        return page(workspaceId, new RepositoryIssuePage(page.repositoryId(), page.repository(), issues, page.page(), page.pageSize(), page.totalIssues(), page.hasMore(),
-                page.syncedAt()), development);
-    }
-
     /** Every watched repository's page, each issue with the workspace and repository it belongs to. */
     static WatchedPage watched(WatchedIssuePage page, IssueDevelopmentService development)
     {

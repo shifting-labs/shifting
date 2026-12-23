@@ -72,7 +72,7 @@ export async function run(): Promise<{ name: string }[]> {
     getWorkspace: async () => workspace,
     fetchRecentChanges: async () => [],
     fetchRecent: async () => ({ day: null, rows: [], nextCursor: null, endOfWindow: true, activeDays: [], retentionDays: 14 }),
-    fetchAttentionPrs: async () => [],
+    fetchAttentionPrs: async () => ({ etag: null, prs: [] }),
     getUserProfile: async () => { throw new Error('No profile in this fixture'); },
     getWorkspaceHostingViewer: async () => null,
     fetchWorkspaceHostingAttention: async () => ({ login: null, pullRequests: [] }),

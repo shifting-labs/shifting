@@ -37,7 +37,7 @@ function mount(failReviewerCall = 0, holdWrites = false, stubs: Partial<Bridge> 
   const pending: ReturnType<typeof Promise.withResolvers<void>>[] = [];
   window.bridge = { ...previous,
     getWorkspaceHostingViewer: async () => (await window.bridge.getUserProfile?.().catch(() => null))?.login ?? null,
-    fetchWorkspaceHostingAttention: async () => ({ login: (await window.bridge.getUserProfile?.().catch(() => null))?.login ?? null, pullRequests: await window.bridge.fetchAttentionPrs?.().catch(() => []) ?? [] }),
+    fetchWorkspaceHostingAttention: async () => ({ login: (await window.bridge.getUserProfile?.().catch(() => null))?.login ?? null, pullRequests: (await window.bridge.fetchAttentionPrs?.().catch(() => null))?.prs ?? [] }),
     getUserProfile: async () => { throw new Error('No viewer in this fixture'); },
     fetchRepoUsers: async () => ['alice', 'bob', 'carol', 'approved'].map(login => ({ login, avatarUrl: null, bot: false })),
     fetchRepoTeams: async () => ['shifting/core'],

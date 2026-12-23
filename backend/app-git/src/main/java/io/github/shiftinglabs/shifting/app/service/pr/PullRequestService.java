@@ -130,8 +130,11 @@ public class PullRequestService
     // Every table the attention list reads, so agent and other unrelated writes leave its version alone. A new read needs its table here.
     private static final List<String> ATTENTION_TABLES =
             ImmutableList.of("pull_requests", "pr_view_state", "watched_repo_workspaces", "pr_detail", "pr_timeline", "pr_reviews", "pr_check_runs", "hosting_issue_rows");
+    // The tables the rows of that list come from.
+    private static final List<String> CANDIDATE_TABLES = ImmutableList.of("pull_requests", "pr_view_state", "watched_repo_workspaces");
     private final Map<DetailKey, DetailWork> detailRefreshes = new ConcurrentHashMap<>();
     private volatile TimelineActivities timelineActivities;
+    private volatile Candidates storedCandidates;
 
     private final GitHubPullRequestReadClient gitHub;
     private final PullRequestActions actions;
@@ -254,7 +257,7 @@ public class PullRequestService
 
     public List<PullRequest> listAttentionCandidates()
     {
-        List<PullRequest> candidates = store.findAttentionCandidates();
+        List<PullRequest> candidates = storedCandidates();
         Set<Long> cleared = candidates.stream()
                 .filter(row -> "open".equalsIgnoreCase(row.state()) && row.handledAction() == null && row.reviewedAt() != null)
                 .map(PullRequest::id).collect(toImmutableSet());
@@ -265,6 +268,20 @@ public class PullRequestService
         Optional<String> login = credentialService.cachedLogin();
         return candidates.stream().map(row -> cachedApproval(row, states.get(row.id()), login)).collect(toImmutableList());
     }
+
+    /** The stored rows, kept until one of their tables is written: the list, Today, the recap and Decide each read thousands of them as Home opens. */
+    private List<PullRequest> storedCandidates()
+    {
+        String version = writes.current(CANDIDATE_TABLES);
+        Candidates cached = storedCandidates;
+        if (cached == null || !cached.version().equals(version)) {
+            cached = new Candidates(version, store.findAttentionCandidates());
+            storedCandidates = cached;
+        }
+        return cached.rows();
+    }
+
+    private record Candidates(String version, List<PullRequest> rows) {}
 
     /** Use saved approval evidence while background sync has not reconciled the cleared action. */
     private PullRequest cachedApproval(PullRequest row, PrViewState state, Optional<String> login)

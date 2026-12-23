@@ -237,7 +237,7 @@ function mount(view: AssistantViewDto = VIEW, failSends = 0, notices = NOTICES, 
     // My work reads the viewer's work; this fixture has none.
     getUserProfile: async () => null,
     listWorkspaces: async () => [],
-    fetchAttentionPrs: async () => [],
+    fetchAttentionPrs: async () => ({ etag: null, prs: [] }),
     onPullRequestsSynced: () => () => {},
     listJiraAttention: async () => [],
     fetchAuthoredIssues: async () => [],

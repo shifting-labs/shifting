@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { useEffect, useState } from 'react';
-import { flagged, MEMORY_CHANGED } from './model';
+import { MEMORY_CHANGED } from './model';
 
 /** How many memories need the user, from a local read: re-read on a change, on window focus, or when `refresh` changes; null until it lands. */
 export function useMemoryNeeds(workspaceId: string | null, refresh: unknown): number | null {
@@ -21,8 +21,8 @@ export function useMemoryNeeds(workspaceId: string | null, refresh: unknown): nu
     if (workspaceId === null) return;
     let live = true;
     // A failed read, even a synchronous one, leaves the last count; the badge never breaks the sidebar.
-    const load = (): void => void Promise.resolve().then(() => window.bridge.getMemoryPage(workspaceId))
-      .then(page => { if (live) setRead({ workspaceId, count: page.memories.filter(flagged).length }); })
+    const load = (): void => void Promise.resolve().then(() => window.bridge.getMemoryNeeds(workspaceId))
+      .then(count => { if (live) setRead({ workspaceId, count }); })
       .catch(() => {});
     const onChange = (event: Event) => { if (!(event instanceof CustomEvent) || event.detail === workspaceId) load(); };
     load();

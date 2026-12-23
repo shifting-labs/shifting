@@ -374,6 +374,23 @@ class TestPullRequestService
     }
 
     @Test
+    void attentionRowsAreReadAgainOnlyAfterOneOfTheirTablesIsWritten()
+    {
+        PullRequest open = storedPullRequest(pullRequestNumber(91));
+        PullRequest merged = storedPullRequest("merged", REVIEWED_AT, REVIEWED_AT);
+        when(store.findAttentionCandidates()).thenReturn(ImmutableList.of(open)).thenReturn(ImmutableList.of(open, merged));
+
+        assertThat(service.listAttentionCandidates()).containsExactly(open);
+        writeVersion.written("pr_timeline");
+        writeVersion.written("agent_turn");
+        assertThat(service.listAttentionCandidates()).containsExactly(open);
+        verify(store, times(1)).findAttentionCandidates();
+
+        writeVersion.written("pull_requests");
+        assertThat(service.listAttentionCandidates()).containsExactly(open, merged);
+    }
+
+    @Test
     void attentionVersionMovesOnlyWithTheTablesAttentionReads()
     {
         String unchanged = service.attentionVersion();

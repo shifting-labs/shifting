@@ -103,6 +103,13 @@ class TestMemoryPageReader
                 new MemoryPageReader.GuidelineView("CONTRIBUTING.md", 20 * 1024, true, "https://github.com/owner/repository/blob/" + head + "/CONTRIBUTING.md"),
                 new MemoryPageReader.GuidelineView(".github/DEVELOPMENT.md", 25, false, "https://github.com/owner/repository/blob/" + head + "/.github/DEVELOPMENT.md"));
         assertThat(page.guides()).isEqualTo(new MemoryPageReader.GuidesView(Optional.empty(), ImmutableList.of(".github/DEVELOPMENT.md", "CONTRIBUTING.md")));
+
+        // The badge counts the memories this page flags: a scope that is gone, or a report.
+        assertThat(reader.needs("workspace")).isEqualTo(3);
+        memories.report("workspace", "m3", "It no longer holds", "The rule changed", "task");
+        assertThat(reader.needs("workspace")).isEqualTo(4);
+        when(workspaces.requireReadyRepository("workspace")).thenThrow(new IllegalStateException("The clone is gone"));
+        assertThat(reader.needs("workspace")).isEqualTo(1);
     }
 
     @Test

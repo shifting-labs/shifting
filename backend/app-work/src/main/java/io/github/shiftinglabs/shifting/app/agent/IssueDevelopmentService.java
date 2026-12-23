@@ -13,6 +13,7 @@
  */
 package io.github.shiftinglabs.shifting.app.agent;
 
+import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.util.concurrent.Striped;
 import io.github.shiftinglabs.shifting.agent.core.AgentConflictException;
@@ -23,6 +24,7 @@ import io.github.shiftinglabs.shifting.agent.core.TaskId;
 import io.github.shiftinglabs.shifting.agent.core.store.AgentTaskStore;
 import io.github.shiftinglabs.shifting.agent.core.store.AgentTurnStore;
 import io.github.shiftinglabs.shifting.agent.core.store.AgentUnitOfWork;
+import io.github.shiftinglabs.shifting.app.config.WriteVersion;
 import io.github.shiftinglabs.shifting.app.jira.JiraService;
 import io.github.shiftinglabs.shifting.app.workitem.GoalReferenceReader;
 import io.github.shiftinglabs.shifting.app.workitem.WorkItemService;
@@ -56,6 +58,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeoutException;
@@ -66,6 +69,7 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 
 import static com.google.common.base.Preconditions.checkArgument;
+import static com.google.common.collect.ImmutableList.toImmutableList;
 import static com.google.common.collect.ImmutableMap.toImmutableMap;
 import static io.github.shiftinglabs.shifting.app.utils.Locks.withLock;
 import static java.nio.charset.StandardCharsets.UTF_8;
@@ -79,6 +83,7 @@ public class IssueDevelopmentService
 {
     private static final Logger log = LoggerFactory.getLogger(IssueDevelopmentService.class);
     private static final Duration LINKED_READS = Duration.ofSeconds(5);
+    private static final List<String> ISSUE_TABLES = ImmutableList.of("hosting_issue_rows", "hosting_issue_sync", "watched_repo_workspaces");
 
     private final IssueDevelopmentStore sources;
     private final JiraIssueTaskStore jiraSources;
@@ -92,12 +97,15 @@ public class IssueDevelopmentService
     private final WorkspaceIssueService remote;
     private final Clock clock;
     private final WorkItemService workItems;
+    private final WriteVersion writes;
     private final Striped<Lock> sourceLocks = Striped.lock(64);
+    private final Map<String, OpenIssues> openIssues = new ConcurrentHashMap<>();
 
     public IssueDevelopmentService(IssueDevelopmentStore sources, RepositoryIssueStore issues, WorkspaceStore workspaces,
             AgentTaskService tasks, AgentTaskStore taskStore, AgentUnitOfWork unitOfWork, WorkspaceIssueService remote,
-            Clock clock, AgentTurnStore turns, WorkItemService workItems, JiraIssueTaskStore jiraSources, JiraService jira)
+            Clock clock, AgentTurnStore turns, WorkItemService workItems, JiraIssueTaskStore jiraSources, JiraService jira, WriteVersion writes)
     {
+        this.writes = requireNonNull(writes, "writes is null");
         this.sources = requireNonNull(sources, "sources is null");
         this.jiraSources = requireNonNull(jiraSources, "jiraSources is null");
         this.jira = requireNonNull(jira, "jira is null");
@@ -155,6 +163,29 @@ public class IssueDevelopmentService
         Workspace workspace = WorkspaceException.requireWorkspace(workspaces, workspaceId);
         return issues.findPage(workspaces, workspace, 0, Integer.MAX_VALUE);
     }
+
+    /**
+     * The same issues without their text, about 90% of their size, kept until one of their tables is written: Today, the recap and Decide
+     * each read every open issue as Home opens. {@link WorkspaceIssueService} reads one issue with its text.
+     */
+    public RepositoryIssuePage attentionWithoutBodies(String workspaceId)
+    {
+        String version = writes.current(ISSUE_TABLES);
+        OpenIssues cached = openIssues.get(workspaceId);
+        if (cached == null || !cached.version().equals(version)) {
+            RepositoryIssuePage page = attention(workspaceId);
+            List<RepositoryIssue> rows = page.issues().stream()
+                    .map(issue -> new RepositoryIssue(issue.id(), issue.number(), issue.title(), "", issue.author(), issue.authorAvatarUrl(), issue.htmlUrl(),
+                            issue.labels(), issue.assignees(), issue.commentCount(), issue.createdAt(), issue.updatedAt(), issue.status()))
+                    .collect(toImmutableList());
+            cached = new OpenIssues(version, new RepositoryIssuePage(page.repositoryId(), page.repository(), rows, page.page(), page.pageSize(), page.totalIssues(),
+                    page.hasMore(), page.syncedAt()));
+            openIssues.put(workspaceId, cached);
+        }
+        return cached.page();
+    }
+
+    private record OpenIssues(String version, RepositoryIssuePage page) {}
 
     public Optional<Source<HostedIssueSource>> source(String taskId)
     {

@@ -15,6 +15,7 @@ import { useCallback, useEffect, useSyncExternalStore } from 'react';
 import { handledEntry, issueAttentionItem, loadHandled, pullRequestItem, pullRoute, saveHandled, type AttentionItem } from './attention';
 import { notifyIssueDevelopmentChanged } from '../workspaces/issueDevelopment';
 import { createListeners } from '../listeners';
+import { readAttentionPrs } from './attentionPrs';
 
 export type AttentionAction = 'comment' | 'review' | 'prompt' | 'update';
 type Visit = { item: AttentionItem; readers: number; actions: Record<AttentionAction, number>; pending: Promise<void> | null };
@@ -28,7 +29,7 @@ function readStoredItem(visit: Visit, afterWrite = false): void {
     const item = visit.item;
     if (item.pr !== null && window.bridge.fetchAttentionPrs !== undefined) {
       if (afterWrite) await window.bridge.refreshPullRequestDetailByRef?.(item.repo, item.number, undefined, undefined, pullRoute(item)).catch(() => {});
-      const rows = item.workspaceId === null ? await window.bridge.fetchAttentionPrs()
+      const rows = item.workspaceId === null ? await readAttentionPrs()
         : (await window.bridge.fetchWorkspaceHostingAttention(item.workspaceId)).pullRequests;
       const row = rows.find(pr => pr.id === item.pr?.id);
       if (row !== undefined && Date.parse(row.updatedAt) >= Date.parse(visit.item.updatedAt)) {

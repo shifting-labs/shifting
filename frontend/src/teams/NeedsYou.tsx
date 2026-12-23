@@ -29,6 +29,7 @@ import type { PullRequestDto } from '../types';
 import { ISSUE_DEVELOPMENT_CHANGED } from '../workspaces/issueDevelopment';
 import type { CircleNeed } from './priority';
 import type { TeamCircle } from './types';
+import { readAttentionPrs } from '../home/attentionPrs';
 
 export type Notify = (text: string, undo?: () => void) => void;
 
@@ -48,7 +49,7 @@ export function useLiveAttention(accountLogin: string | undefined) {
     const reload = async (knownPrs?: PullRequestDto[]) => {
       const request = ++generation;
       try {
-        const [prs, workspaces] = await Promise.all([knownPrs ?? window.bridge.fetchAttentionPrs(), window.bridge.listWorkspaces()]);
+        const [prs, workspaces] = await Promise.all([knownPrs ?? readAttentionPrs(), window.bridge.listWorkspaces()]);
         const results = await Promise.allSettled(workspaces.map(async workspace => {
           const read = await window.bridge.fetchWorkspaceIssueAttention(workspace.id, reads.get(workspace.id)?.etag ?? null);
           if (read.snapshot !== null) reads.set(workspace.id, { etag: read.etag, items: issueAttentionItems(read.snapshot, workspace.id, accountLogin) });

@@ -30,6 +30,7 @@ const desktop = vi.hoisted(() => ({
   reportBackendFailure: vi.fn(),
   startNotices: vi.fn(),
   listeners: new Map<string, () => Promise<void>>(),
+  handlers: new Map<string, (event: unknown, ...args: unknown[]) => unknown>(),
   windows: [] as EventEmitter[],
   focusWindow: vi.fn(),
   notifications: [] as EventEmitter[],
@@ -74,7 +75,7 @@ vi.mock('electron', async () => {
     protocol: { registerSchemesAsPrivileged: vi.fn() },
     session: { defaultSession: { webRequest: { onHeadersReceived: vi.fn() } } },
     globalShortcut: { register: () => true },
-    ipcMain: { handle: vi.fn(), on: vi.fn() },
+    ipcMain: { handle: (channel: string, handler: (event: unknown, ...args: unknown[]) => unknown) => { desktop.handlers.set(channel, handler); }, on: vi.fn() },
     Menu: { setApplicationMenu: vi.fn(), buildFromTemplate: vi.fn() },
     screen: { getPrimaryDisplay: () => ({ workAreaSize: { width: 1600, height: 1000 } }) },
     powerMonitor: { on: vi.fn() },
@@ -319,4 +320,25 @@ it.each(['failed event', 'show throws', 'constructor throws'])('pauses native de
   expect(Object.keys(state.delivered)).toHaveLength(2);
   await vi.advanceTimersByTimeAsync(10_000);
   expect(desktop.constructNotification).toHaveBeenCalledTimes(2);
+});
+
+it('answers a page that already holds the polled list without its rows', async () => {
+  // The backend knows one version at a time, and says so to anyone who names it.
+  let version = 'v1';
+  vi.mocked(fetch).mockImplementation(async (url, init) => {
+    if (!String(url).endsWith('/prs/attention')) return new Response('{}');
+    return new Headers(init?.headers).get('If-None-Match') === version ? new Response(null, { status: 304 })
+      : new Response(JSON.stringify(prs), { headers: { ETag: version } });
+  });
+  await start();
+  const read = (etag: string | null) => desktop.handlers.get('prs:attention')?.({}, etag);
+  expect(desktop.send).toHaveBeenCalledWith('prs:attention-updated', expect.objectContaining({ ids: [1, 2], etag: 'v1' }));
+  await expect(read(null)).resolves.toEqual({ etag: 'v1', prs });
+  await expect(read('v0')).resolves.toEqual({ etag: 'v1', prs });
+  await expect(read('v1')).resolves.toEqual({ etag: 'v1', prs: null });
+
+  // A write that changed no row moves the version; the rows the page holds are still the current ones.
+  version = 'v2';
+  await vi.advanceTimersByTimeAsync(5_000);
+  await expect(read('v1')).resolves.toEqual({ etag: 'v1', prs: null });
 });

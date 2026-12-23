@@ -92,7 +92,7 @@ export async function run(): Promise<string[]> {
       assert(repository === review.repo && workspaceId === review.workspaceId, 'Viewer avatars must come from the selected repository');
       return [{ login: 'reader', avatarUrl: viewerAvatar, bot: false }];
     },
-    fetchWorkspaceHostingAttention: async () => ({ login: (await window.bridge.getUserProfile?.().catch(() => null))?.login ?? null, pullRequests: await window.bridge.fetchAttentionPrs?.().catch(() => []) ?? [] }),
+    fetchWorkspaceHostingAttention: async () => ({ login: (await window.bridge.getUserProfile?.().catch(() => null))?.login ?? null, pullRequests: (await window.bridge.fetchAttentionPrs?.().catch(() => null))?.prs ?? [] }),
     getUserProfile: async () => ({ login: 'reader', name: null, avatarUrl: '', htmlUrl: '', publicRepos: 0, followers: 0,
       following: 0, bio: null, location: null, company: null, email: null }),
     getModelSettings: agent.getModelSettings,
@@ -103,7 +103,7 @@ export async function run(): Promise<string[]> {
       assert(id === review.id && taskId === review.task.id, 'Replay must keep the review and task identity');
       return { events, firstSequence: events[0]?.sequence ?? null, lastSequence: events.at(-1)?.sequence ?? null, beforeCursor: null, afterCursor: null, latestSequence: events.length };
     },
-    fetchAttentionPrs: async () => [],
+    fetchAttentionPrs: async () => ({ etag: null, prs: [] }),
     fetchPullRequestDetailByRef: async () => detail,
     refreshPullRequestDetailByRef: async () => ({ full: true as const, detail, status: null }),
     listLocalReviewComments: async () => [local],

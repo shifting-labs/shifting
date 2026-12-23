@@ -231,7 +231,7 @@ public class WorkspaceController
         if (request.checkNotModified(writes.current(ISSUE_ATTENTION_TABLES))) {
             return null;
         }
-        return WorkspaceIssueHttpContract.pageWithoutBodies(workspaceId, issueDevelopment.attention(workspaceId), issueDevelopment);
+        return WorkspaceIssueHttpContract.page(workspaceId, issueDevelopment.attentionWithoutBodies(workspaceId), issueDevelopment);
     }
 
     @PatchMapping("/{workspaceId}/issues/{issueNumber}/epic")

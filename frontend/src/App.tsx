@@ -90,6 +90,7 @@ import type { AppNotice, NoticeSnapshot } from './notices/contracts';
 import type { About } from './ContextChip';
 import WorkItemsPage from './workitems/WorkItemsPage';
 import { prepareAgentInput, prepareNewTaskInput } from './agents/preparedInput';
+import { holdAttentionPrs, readAttentionPrs } from './home/attentionPrs';
 import {
   workspaceIssueRoute,
   workspaceAgentTaskRoute,
@@ -412,11 +413,12 @@ function AppContent() {
       const read = ++reading;
       const prs = applyAttentionUpdate(shown, update);
       if (prs !== null) {
+        holdAttentionPrs(prs, update.etag);
         publish(prs);
         return;
       }
       // An update sent before this page listened, such as before a reload, is missing here: read the whole list once.
-      void window.bridge.fetchAttentionPrs().then(rows => { if (read === reading) publish(rows); }).catch(() => {});
+      void readAttentionPrs().then(rows => { if (read === reading) publish(rows); }).catch(() => {});
     });
     const stopNotification = window.bridge.onPrNotificationOpen(reference => {
       if (reference.repo.indexOf('/') < 1) return;

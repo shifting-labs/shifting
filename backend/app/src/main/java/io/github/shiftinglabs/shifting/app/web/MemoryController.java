@@ -69,6 +69,13 @@ public class MemoryController
         return pages.page(workspaceId);
     }
 
+    /** For the workspace's badge, which reads it on every tab and focus. */
+    @GetMapping("/needs")
+    public long needs(@PathVariable String workspaceId)
+    {
+        return pages.needs(workspaceId);
+    }
+
     @PatchMapping("/{memoryId}")
     public MemoryPage edit(@PathVariable String workspaceId, @PathVariable String memoryId, @RequestBody EditRequest request)
     {
