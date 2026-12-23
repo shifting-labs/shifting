@@ -474,7 +474,8 @@ export async function run() {
       await until(() => calls.includes(`approve ${TRAVEL}`) && !text().includes('Waiting for you') && text().includes('Travel Mac Approved by Studio Mac'),
         'Approving lets it in');
       button('Remove', row('Jane’s iPhone')).click(); await settle();
-      assert(text().includes('Remove Jane’s iPhone?') && text().includes('It’s cut off at once.') && !calls.includes(`remove ${PHONE}`), 'Removing a device asks first');
+      assert(text().includes('Remove Jane’s iPhone?') && text().includes('It’s cut off at once, and can’t use your Macs any more. If it’s lost, end its sign-ins')
+        && !calls.includes(`remove ${PHONE}`), 'Removing a device asks first');
       button('Remove device').click();
       await until(() => calls.includes(`remove ${PHONE}`) && dialog() === null && !text().includes('Jane’s iPhone'), 'Confirming removes it');
       button('Remove', row('Connected as jane@example.com')).click(); await settle();

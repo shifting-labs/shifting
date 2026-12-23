@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { LostPhone } from '@shifting/remote/renderer';
 import { Button } from '@shifting/ui/slate';
 import { Cloud, LoaderCircle, Server, Smartphone, TriangleAlert, Wifi } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -146,7 +147,8 @@ export function RemoteAccessContents({ value, busy, name, setName, copied, now, 
         act('revoke', removing.grantID);
         setRemoving(null);
       }}>
-      <p>It stops seeing and answering this Mac’s work at once. To use it again, pair it with a new code.</p>
+      <p className="remote-text">It stops seeing and answering this Mac’s work at once. To use it again, pair it with a new code.</p>
+      <LostPhone />
     </Dialog>}
   </div>;
 }

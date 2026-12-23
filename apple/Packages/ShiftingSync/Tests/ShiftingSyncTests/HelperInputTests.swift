@@ -113,6 +113,7 @@ private actor Answers {
     case .serverCompare(device) = try operation("serverCompare", #"{"deviceID":"\#(device)"}"#),
     case .serverConfirm("482913") = try operation("serverConfirm", #"{"digits":"482913"}"#),
     case .serverDecide(device, "remove") = try operation("serverDecide", #"{"deviceID":"\#(device)","choice":"remove"}"#),
+    case .serverDecide(device, "readmit") = try operation("serverDecide", #"{"deviceID":"\#(device)","choice":"readmit"}"#),
     case .serverChat(true) = try operation("serverChat", #"{"on":true}"#), case .chatInbox = try operation("chatInbox"),
     case .chatSend("{}") = try operation("chatSend", #"{"frame":"{}"}"#),
     case .serverManage("admin", "jane@example.com", nil) = try operation("serverManage", #"{"action":"admin","email":"jane@example.com"}"#),

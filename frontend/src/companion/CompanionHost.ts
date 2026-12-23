@@ -228,6 +228,7 @@ export class CompanionHost {
   private activities = new Map<string, { sent: ActivityState | null; at: number }>();
   private activityTimer?: ReturnType<typeof setTimeout>;
   private serverPhones = new Set<string>();
+  private endingRemoved = false;
   private phones = new Map<string, { name: string | null; pairedAt: number | null; reachedAt: number | null }>();
   private localNetworkDenied = false;
   /** The status iCloud and the link last got, as JSON, and when iCloud last got one. */
@@ -686,8 +687,33 @@ export class CompanionHost {
     if (sessions > 0) this.phoneSeen();
   }
 
-  private presence(reply: { linkedPhones?: unknown; reachedPhones?: unknown; serverPhones?: unknown; watchedReads?: unknown; activityFollows?: unknown;
-    localNetworkDenied?: unknown }): void {
+  /**
+   * Phones someone took off this Mac's server account from another device, as one does with a lost phone: each loses this Mac too, on
+   * every path, but for one that was paired again since, which the server then lets back in.
+   */
+  private async endRemoved(removed: { phoneID: string; removedAt: number }[]): Promise<void> {
+    if (this.endingRemoved) return;
+    this.endingRemoved = true;
+    try {
+      // Read anew, so a pairing this window hasn't seen yet doesn't count as an old one.
+      const phones = await this.host.backend('/phones');
+      const pairedAt = new Map((Array.isArray(phones) ? phones : []).map(phone => [companionID(object(phone).grantID), Number(object(phone).pairedAt)]));
+      for (const { phoneID, removedAt } of removed) {
+        const grants = (this.state?.grants ?? []).filter(grant => grant.status === 'active' && grant.phoneID.toLowerCase() === phoneID);
+        const newer = grants.filter(grant => (pairedAt.get(grant.grantID.toLowerCase()) ?? 0) > removedAt);
+        for (const grant of grants) if (!newer.includes(grant)) await this.revoke(grant.grantID);
+        if (newer.length > 0) await this.host.helper.request('serverDecide', { deviceID: phoneID, choice: 'readmit' });
+      }
+    }
+    catch { /* the helper says it again with its next answer */ }
+    finally { this.endingRemoved = false; }
+  }
+
+  private presence(reply: { linkedPhones?: unknown; reachedPhones?: unknown; serverPhones?: unknown; removedPhones?: unknown; watchedReads?: unknown;
+    activityFollows?: unknown; localNetworkDenied?: unknown }): void {
+    if (Array.isArray(reply.removedPhones) && reply.removedPhones.length > 0) {
+      void this.endRemoved(reply.removedPhones.slice(0, 64).map(object).map(phone => ({ phoneID: companionID(phone.phoneID), removedAt: Number(phone.removedAt) })));
+    }
     if (reply.watchedReads !== undefined) {
       try { this.watching(watchedReads(reply.watchedReads)); }
       catch { /* the watches stand until a reply that reads */ }

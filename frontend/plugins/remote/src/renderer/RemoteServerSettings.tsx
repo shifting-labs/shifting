@@ -56,8 +56,13 @@ export type RemoteReview = RemoteServerCode & { invitation: RemoteInvitation };
 
 /** An invite asked for, and the invite this Mac had before, so a link shows only once it's the new one. */
 type Asked = { email: string; before?: string };
-type Asking = { kind: 'server' } | { kind: 'account' | 'startOver'; devices: string[] } | { kind: 'device'; deviceID: string; name: string } | { kind: 'admin'; email: string }
+type Asking = { kind: 'server' } | { kind: 'account' | 'startOver'; devices: string[] } | { kind: 'device'; deviceID: string; name: string; phone?: boolean } | { kind: 'admin'; email: string }
   | { kind: 'person'; email: string; devices: number } | { kind: 'invite'; email: string; login: string; asked: Asked | null } | { kind: 'github'; email: string; you: boolean };
+
+/** What removing an iPhone can't do for its owner, said wherever one is removed. */
+export function LostPhone() {
+  return <p className="remote-text remote-quiet">If it’s lost, end its sign-ins on GitHub, GitLab and Jira too: it deletes them only once it’s online.</p>;
+}
 
 /** What approving a client lets it do, said once wherever one asks. */
 export const CLIENT_REACH = 'A client: it can do everything on your Cloud host that your Macs can.';
@@ -537,7 +542,7 @@ export function RemoteServerContents({ status, now, macName, busy, retrying, act
                 : `${device.approvedBy === undefined ? 'First device' : `Approved by ${device.approvedBy}`} · joined ${day(device.joinedAt)}`}>
               {/* A client opens onto its Cloud host by itself. */}
               {device.kind === 'host' && !client && <Outline disabled={busy || !device.online} onClick={() => void act.openHost(device.deviceID)}>Open window</Outline>}
-              {device.thisDevice ? undefined : <Outline disabled={busy} onClick={() => setAsking({ kind: 'device', deviceID: device.deviceID, name: device.name })}>Remove</Outline>}
+              {device.thisDevice ? undefined : <Outline disabled={busy} onClick={() => setAsking({ kind: 'device', deviceID: device.deviceID, name: device.name, phone: device.kind === 'phone' })}>Remove</Outline>}
             </TileRow>)}
         </SettingsCard>
       </>}
@@ -567,7 +572,8 @@ export function RemoteServerContents({ status, now, macName, busy, retrying, act
     </Dialog>}
     {asking?.kind === 'device' && <Dialog title={`Remove ${asking.name}?`} confirmLabel="Remove device" danger confirmDisabled={busy} onCancel={close}
       onConfirm={() => void act.decide(asking.deviceID, 'remove').then(close)}>
-      <p className="remote-text">It’s cut off at once.</p>
+      <p className="remote-text">It’s cut off at once{asking.phone === true ? ', and can’t use your Macs any more' : ''}.</p>
+      {asking.phone === true && <LostPhone />}
     </Dialog>}
     {asking?.kind === 'admin' && <Dialog title={`Make ${asking.email} an admin?`} confirmLabel="Make admin" confirmDisabled={busy} onCancel={close}
       onConfirm={() => void act.manage('admin', asking.email).then(close)}>

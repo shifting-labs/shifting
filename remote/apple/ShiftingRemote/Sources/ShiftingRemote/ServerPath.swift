@@ -37,7 +37,8 @@ public final class ServerPath {
 
   /// The connection while one runs.
   public private(set) var link: ServerLink?
-  private var peers: [ServerLink.Peer] = []
+  /// The phones the active grants name; nobody knows them yet when a helper just started.
+  private var peers: [ServerLink.Peer]?
   private var sealingCreatedAt: Date?
   /// Where the connection goes, when not at the server's own address.
   public let endpoint: URL?
@@ -106,7 +107,7 @@ public final class ServerPath {
         link.update(sealing: keys)
       }
       sealingCreatedAt = keys.first?.createdAt
-      link.trust(peers)
+      peers.map(link.trust)
     } else {
       start(settings, identity: identity, keys: keys)
     }
@@ -131,13 +132,14 @@ public final class ServerPath {
     try await ServerLink.check(code: code, host: host, endpoint: endpoint, pin: fingerprint?.replacingOccurrences(of: "-", with: ""))
   }
 
-  /// Starts comparing digits with a device asking to join this computer's account, approves it once they matched, turns it down, or
-  /// removes a device; false when that can't be done now.
+  /// Starts comparing digits with a device asking to join this computer's account, approves it once they matched, turns it down,
+  /// removes a device, or lets a phone back in that was paired again since; false when that can't be done now.
   public func decide(_ deviceID: UUID, _ choice: String) -> Bool {
     guard let link else { return false }
     return switch choice {
     case "compare": link.compare(deviceID)
     case "approve": link.approve(deviceID)
+    case "readmit": link.readmit(deviceID)
     default: ServerFrame.Choice(rawValue: choice).map { link.decide(deviceID, $0) } ?? false
     }
   }
@@ -177,7 +179,7 @@ public final class ServerPath {
                                onInput()
                              },
                              onCalls: onCalls, onChat: onChat)
-    started.trust(peers)
+    peers.map(started.trust)
     started.restore(alertKinds: signed.load(SignedFiles.alertKinds))
     started.restore(follows: signed.load(SignedFiles.follows))
     started.start()

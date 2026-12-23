@@ -222,10 +222,12 @@ actor HostTransport {
     handOut(grants, identity: identity)
   }
 
-  /// The phones of this host's account, as its list says once checked back to the account's first device.
+  /// The phones of this host's account, as its list says once checked back to the account's first device. The host's own notes don't
+  /// count: they follow from this, so a phone its Macs took back leaves the host too.
   private func accountPhones() -> [HelperAccountPhone]? {
     guard let link = server.link, let root = link.currentRoot, let account = link.currentAccount else { return nil }
-    return AccountList.verify(rootID: root.id, rootKey: root.publicKey, entries: account.entries, now: milliseconds()).values
+    let others = account.entries.filter { (try? PairingCodec.decode(ServerMember.self, from: $0.payload))?.macID != link.deviceID }
+    return AccountList.verify(rootID: root.id, rootKey: root.publicKey, entries: others, now: milliseconds()).values
       .filter { $0.kind == .phone }.sorted { $0.id.uuidString < $1.id.uuidString }
       .map { HelperAccountPhone(phoneID: $0.id, phoneName: $0.name, phonePublicKey: $0.publicKey) }
   }

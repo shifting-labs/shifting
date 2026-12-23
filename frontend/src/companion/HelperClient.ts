@@ -30,6 +30,8 @@ export type HelperReply = { id: string; status: 'ok' | 'error' | 'unavailable' |
   linkedPhones?: unknown; reachedPhones?: unknown; localNetworkDenied?: boolean; changed?: boolean;
   /** Phones connected to this Mac's Remote server now. */
   serverPhones?: unknown;
+  /** Paired phones someone took off this Mac's server account, and when. */
+  removedPhones?: unknown;
   /** Reads phones watch now, each answered again when it changes. */
   watchedReads?: unknown;
   /** Live Activities phones follow this Mac's tasks with now, through its Remote server. */

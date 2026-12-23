@@ -392,6 +392,8 @@ actor CompanionTransport {
   {
     let now = milliseconds()
     var maintenanceMessage: String?
+    // First, as iCloud may be slow or refuse: the server cuts off a phone that was just removed.
+    await serveServer(state.enabled ? state.grants : [], identity: identity)
     if state.enabled {
       do { try await CloudBudget.$priority.withValue(.background) { try await cloud.ensureChangeSubscription(accountScope: scope, client: .inbox(identity.id)) } }
       catch let error as CloudKitConnectionError where error == .accountChanged { throw error }
@@ -426,7 +428,6 @@ actor CompanionTransport {
       // Off means off: nothing listens or advertises, and turning access off also drops the link's key.
       link.stop(removeIdentity: !state.enabled)
     }
-    await serveServer(state.enabled ? state.grants : [], identity: identity)
     if authorized {
       if let snapshot, let source {
         guard source == publishedSource, let name = state.macName else { throw HelperError.invalidRequest }
@@ -527,6 +528,7 @@ actor CompanionTransport {
   private func presence(_ response: inout HelperResponse, authorized: Bool) {
     response.linkedPhones = authorized ? link.linkedPhones : []
     response.serverPhones = authorized ? Array(server.link?.currentReach ?? []) : []
+    response.removedPhones = authorized ? server.link?.removedPhones ?? [] : []
     response.watchedReads = authorized ? core.watches() : []
     response.activityFollows = authorized ? server.link?.currentFollows ?? [] : []
     let heard = core.takeReached()

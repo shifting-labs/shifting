@@ -153,9 +153,14 @@ public final class ServerLink: @unchecked Sendable {
   /// Nothing came from the server since the last ping.
   private var silent = false
   private var peers: [UUID: Peer] = [:]
+  /// Whom to trust was said; until then a computer takes nobody's note back.
+  private var knowsPeers = false
   private var notes: [UUID: SignedPayload] = [:]
   private var peerKeys: [UUID: P256.KeyAgreement.PublicKey] = [:]
   private var membersSentAt: [UUID: Date] = [:]
+  /// Phones this connection revoked, and phones it let back in after the removal at that time, so each is said once.
+  private var revoked: Set<UUID> = []
+  private var readmitted: [UUID: Int64] = [:]
   private var inbox = LinkInbox()
   /// Envelopes sent and not yet delivered, oldest first. They outlast a connection, so after a new run, whose server lost what
   /// waited, they go again.
@@ -608,14 +613,32 @@ public final class ServerLink: @unchecked Sendable {
   public func trust(_ current: [Peer]) {
     queue.async { [self] in
       peers = Dictionary(current.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
+      knowsPeers = true
       peerKeys = peerKeys.filter { peers[$0.key] != nil || computers[$0.key] != nil }
       for id in notes.keys {
         verifyNote(of: id)
       }
-      if isConnected {
-        sendMembers()
-      }
+      sendMembers()
       updateReach()
+    }
+  }
+
+  /// On a computer: the trusted phones someone took off the account, and when. The app ends its pairing with each, unless it paired
+  /// that phone again since.
+  public var removedPhones: [HelperRemovedPhone] {
+    queue.sync { removedPeers() }
+  }
+
+  /// Lets a phone back in that was paired again after it was taken off the account: the server takes a new note for one only from a
+  /// computer that revoked it first.
+  public func readmit(_ phone: UUID) -> Bool {
+    queue.sync {
+      guard isConnected, let removal = removedPeers().first(where: { $0.phoneID == phone }) else { return false }
+      readmitted[phone] = removal.removedAt
+      write(.revoke(phoneID: phone))
+      membersSentAt[phone] = nil
+      sendMembers()
+      return true
     }
   }
 
@@ -1016,6 +1039,14 @@ public final class ServerLink: @unchecked Sendable {
         onGrant(from, handed.grant)
       }
     case let .account(current):
+      // Whoever knows a phone could write a note for it, and so take it into an account of theirs: only one by a computer it trusts
+      // counts. The server has the right one once that computer connects, so the phone tries again, as seldom as it ever does.
+      guard isMac || current.entries.contains(where: letsIn) else {
+        drop()
+        attempts = 6
+        retry()
+        return
+      }
       account = current
       // The account's first device, as it joined with a code or started the account over, trusts itself.
       if current.rootID == identity.id, root?.id != identity.id, let publicKey = try? identity.publicIdentity.publicKey {
@@ -1024,6 +1055,10 @@ public final class ServerLink: @unchecked Sendable {
       // A comparison with a device no longer waiting ends.
       comparing = comparing.filter { pair in current.waiting.contains { $0.deviceID == pair.key } }
       countComputers()
+      sendMembers()
+      if !removedPeers().isEmpty {
+        onInput()
+      }
       onState(state)
     case let .people(current):
       people = current
@@ -1045,6 +1080,8 @@ public final class ServerLink: @unchecked Sendable {
       changing.flatMap { outcomes.removeValue(forKey: $0) }?(true)
       keys.forEach(take(note:))
       membersSentAt.removeAll()
+      revoked.removeAll()
+      readmitted.removeAll()
       sendKey()
       sendMembers()
       pushToken.map { write(.pushToken($0)) }
@@ -1297,9 +1334,10 @@ public final class ServerLink: @unchecked Sendable {
     write(.key(note))
   }
 
-  /// A note for each phone, renewed daily, and a revoke for each phone that left.
+  /// A note for each phone, renewed daily, and a revoke for each phone that left: one this connection noted, or one the account still
+  /// lists by a note this computer wrote before the phone left.
   private func sendMembers() {
-    guard isMac else { return }
+    guard isMac, isConnected, knowsPeers else { return }
     let now = Date.now
     for (id, peer) in peers where membersSentAt[id].map({ now.timeIntervalSince($0) >= 86400 }) ?? true {
       let issuedAt = Self.milliseconds()
@@ -1307,11 +1345,25 @@ public final class ServerLink: @unchecked Sendable {
                                          expiresAt: min(peer.expiresAt, issuedAt + ServerMember.maximumLifetime)).signed(by: identity) else { continue }
       write(.member(note))
       membersSentAt[id] = now
+      revoked.remove(id)
     }
-    for id in membersSentAt.keys where peers[id] == nil {
+    let written = (account?.entries ?? []).compactMap { try? PairingCodec.decode(ServerMember.self, from: $0.payload) }.filter { $0.macID == identity.id }
+    for id in Set(membersSentAt.keys).union(written.map(\.phoneID)) where peers[id] == nil && !revoked.contains(id) {
       write(.revoke(phoneID: id))
+      revoked.insert(id)
       membersSentAt[id] = nil
     }
+  }
+
+  /// Whether an entry of an account's list is the note by which a computer this phone trusts lets it in.
+  private func letsIn(_ entry: SignedPayload) -> Bool {
+    guard let note = try? PairingCodec.decode(ServerMember.self, from: entry.payload), note.phoneID == identity.id, let mac = peers[note.macID] else { return false }
+    return (try? ServerMember.open(entry, macPublicKey: mac.publicKey)) != nil
+  }
+
+  private func removedPeers() -> [HelperRemovedPhone] {
+    guard isMac, let account, let times = account.removedAt else { return [] }
+    return zip(account.removed, times).filter { peers[$0.0] != nil && readmitted[$0.0] != $0.1 }.map { HelperRemovedPhone(phoneID: $0.0, removedAt: $0.1) }
   }
 
   private func write(_ frame: ServerFrame) {

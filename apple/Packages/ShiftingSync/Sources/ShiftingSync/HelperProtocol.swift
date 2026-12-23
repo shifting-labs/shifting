@@ -239,7 +239,7 @@ public struct HelperRequest: Decodable, Sendable {
     case "serverDecide":
       guard keys == ["deviceID", "choice"] else { throw HelperError.invalidRequest }
       let choice = try payload.decode(String.self, forKey: Field("choice"))
-      guard ["approve", "decline", "remove"].contains(choice) else { throw HelperError.invalidRequest }
+      guard ["approve", "decline", "remove", "readmit"].contains(choice) else { throw HelperError.invalidRequest }
       operation = try .serverDecide(deviceID: payload.decode(UUID.self, forKey: Field("deviceID")), choice: choice)
     case "serverManage":
       guard keys == ["action", "email"] || keys == ["action", "email", "github"] else { throw HelperError.invalidRequest }
@@ -454,6 +454,8 @@ public struct HelperResponse: Encodable, Sendable {
   public var reachedPhones: [UUID]?
   /// Phones connected to this Mac's Remote server now, with their sealing keys known.
   public var serverPhones: [UUID]?
+  /// Paired phones someone took off this Mac's server account: Electron ends each pairing, unless it is newer than that.
+  public var removedPhones: [HelperRemovedPhone]?
   /// The reads phones watch now, on the link or the server.
   public var watchedReads: [HelperWatch]?
   /// The Live Activities phones follow this Mac's tasks with now, through its Remote server.
@@ -727,7 +729,7 @@ public struct ServerInvitation: Codable, Equatable, Sendable {
 
 /// What the server tells each device of an account: its email, who an admin said it is on GitHub, and whether it's an admin's, its
 /// first device, the devices asking to join it, its devices, the signed entries that let them in (approvals and the notes that let
-/// phones in), and the devices removed from it this past week.
+/// phones in), and the devices removed from it: the others this past week, phones until they're paired again.
 public struct ServerAccount: Codable, Equatable, Sendable {
   public struct Waiting: Codable, Equatable, Sendable {
     public let deviceID: UUID
@@ -776,11 +778,13 @@ public struct ServerAccount: Codable, Equatable, Sendable {
   public let devices: [Device]
   public let entries: [SignedPayload]
   public let removed: [UUID]
+  /// When each of those was removed, in the same order; none from a server that doesn't say.
+  public let removedAt: [Int64]?
   /// How many devices it can have at most, where anyone may sign up.
   public let mostDevices: Int?
 
   public init(email: String, github: GitHubUser? = nil, admin: Bool, rootID: UUID, waiting: [Waiting], devices: [Device], entries: [SignedPayload],
-              removed: [UUID], mostDevices: Int? = nil)
+              removed: [UUID], removedAt: [Int64]? = nil, mostDevices: Int? = nil)
   {
     self.email = email
     self.github = github
@@ -790,6 +794,7 @@ public struct ServerAccount: Codable, Equatable, Sendable {
     self.devices = devices
     self.entries = entries
     self.removed = removed
+    self.removedAt = removedAt
     self.mostDevices = mostDevices
   }
 }
@@ -832,6 +837,17 @@ public struct ServerPeople: Codable, Equatable, Sendable {
   public let invites: [Invite]
   public let total: Int?
   public let codes: Codes?
+}
+
+/// A paired phone that someone took off the account on the server, and when.
+public struct HelperRemovedPhone: Encodable, Equatable, Sendable {
+  public let phoneID: UUID
+  public let removedAt: Int64
+
+  public init(phoneID: UUID, removedAt: Int64) {
+    self.phoneID = phoneID
+    self.removedAt = removedAt
+  }
 }
 
 /// A phone of a task host's account, which the host's backend gives a grant as a Mac gives one to a phone it paired.

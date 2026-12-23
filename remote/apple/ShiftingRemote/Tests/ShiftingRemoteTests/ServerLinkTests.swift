@@ -353,6 +353,88 @@ private struct Connected {
   #expect(!link.send(receipt, to: connected.phone.id))
 }
 
+/// What the server heard of a phone, in order: that this Mac vouches for it, or no longer.
+private func said(of phone: UUID, on socket: FakeSocket, by mac: DeviceIdentity) throws -> [String] {
+  let key = try mac.publicIdentity.publicKey
+  return socket.sent.compactMap {
+    switch $0 {
+    case .revoke(phone): "revoke"
+    case let .member(note) where (try? ServerMember.open(note, macPublicKey: key))?.phoneID == phone: "member"
+    default: nil
+    }
+  }
+}
+
+/// Removing a phone starts the helper again, which remembers no notes: the account's list tells it which of its own still stand.
+@Test func aPhoneRemovedBeforeTheHelperStartedLosesItsNote() async throws {
+  let mac = DeviceIdentity(), other = DeviceIdentity(), phone = DeviceIdentity()
+  let sockets = Sockets()
+  let link = ServerLink(host: host, identity: mac, isMac: true, sealing: [SealingKeyPair(key: .init(), createdAt: .now)], socket: { sockets.make($0, $1) })
+  link.start()
+  try await eventually { sockets.all.count == 1 }
+  let socket = sockets.all[0]
+  try socket.deliver(.challenge(nonce: nonce))
+  try socket.deliver(.welcome(protocolVersion: 1, features: [], run: UUID(), keys: [], peers: [], admin: false))
+  let now = Int64(Date.now.timeIntervalSince1970 * 1000)
+  let others = DeviceIdentity()
+  func note(by mac: DeviceIdentity, of phone: DeviceIdentity) throws -> SignedPayload {
+    try ServerMember(macID: mac.id, phoneID: phone.id, phoneName: "iPhone", phonePublicKey: phone.publicIdentity.publicKey, issuedAt: now,
+                     expiresAt: now + 86_400_000).signed(by: mac)
+  }
+  func account(_ email: String) throws -> ServerFrame {
+    try .account(ServerAccount(email: email, admin: false, rootID: mac.id, waiting: [], devices: [],
+                               entries: [note(by: mac, of: phone), note(by: other, of: phone), note(by: other, of: others)], removed: []))
+  }
+  try socket.deliver(account("jane@example.com"))
+  try await eventually { link.currentAccount != nil }
+  // Which phones are paired isn't known yet, so none is taken back.
+  #expect(try said(of: phone.id, on: socket, by: mac) == [])
+
+  link.trust([])
+  try await eventually { (try? said(of: phone.id, on: socket, by: mac)) == ["revoke"] }
+  // Said once, however often the list comes; and what another Mac wrote is that Mac's.
+  try socket.deliver(account("jane@example.org"))
+  try await eventually { link.currentAccount?.email == "jane@example.org" }
+  #expect(try said(of: phone.id, on: socket, by: mac) == ["revoke"])
+  #expect(try said(of: others.id, on: socket, by: mac) == [])
+}
+
+/// Someone took a paired phone off the account, such as from another Mac: the app hears it, to end its pairing. Paired again, it
+/// comes back, which takes a revoke before the note.
+@Test func aPhoneTakenOffTheAccountIsSaidUntilItsPairedAgain() async throws {
+  let mac = DeviceIdentity(), phone = DeviceIdentity(), stranger = UUID()
+  let sockets = Sockets()
+  let turns = Hints()
+  let link = ServerLink(host: host, identity: mac, isMac: true, sealing: [SealingKeyPair(key: .init(), createdAt: .now)], socket: { sockets.make($0, $1) },
+                        onInput: { turns.add() })
+  try link.trust([.init(id: phone.id, name: "iPhone", publicKey: phone.publicIdentity.publicKey, grants: [UUID()], expiresAt: Int64.max)])
+  link.start()
+  try await eventually { sockets.all.count == 1 }
+  let socket = sockets.all[0]
+  try socket.deliver(.challenge(nonce: nonce))
+  try socket.deliver(.welcome(protocolVersion: 1, features: [], run: UUID(), keys: [], peers: [], admin: false))
+  func account(removedAt: [Int64]?) -> ServerFrame {
+    .account(ServerAccount(email: "jane@example.com", admin: false, rootID: mac.id, waiting: [], devices: [], entries: [], removed: [stranger, phone.id],
+                           removedAt: removedAt))
+  }
+  // A server that doesn't say when can't tell an old removal from one before this pairing.
+  try socket.deliver(account(removedAt: nil))
+  try await eventually { link.currentAccount != nil }
+  #expect(link.removedPhones == [] && !link.readmit(phone.id))
+  let before = turns.count
+
+  try socket.deliver(account(removedAt: [5, 1000]))
+  try await eventually { link.removedPhones == [HelperRemovedPhone(phoneID: phone.id, removedAt: 1000)] }
+  #expect(turns.count > before)
+  #expect(!link.readmit(stranger))
+  #expect(link.readmit(phone.id))
+  try await eventually { (try? said(of: phone.id, on: socket, by: mac)) == ["member", "revoke", "member"] }
+  #expect(link.removedPhones == [])
+  // Taken off once more, it's said once more.
+  try socket.deliver(account(removedAt: [5, 2000]))
+  try await eventually { link.removedPhones == [HelperRemovedPhone(phoneID: phone.id, removedAt: 2000)] }
+}
+
 @Test func aKeyNoteSignedByAnotherDeviceIsIgnoredAndARefusalIsFinal() async throws {
   let connected = try await Connected()
   let stranger = DeviceIdentity()
@@ -675,6 +757,8 @@ private final class Household {
   private(set) var travel: Member
   private let travelIdentity: DeviceIdentity
   private let travelKey: Data
+  /// By which Studio Mac lets the phone in.
+  private let phoneNote: SignedPayload
   private var passed: [ObjectIdentifier: Int] = [:]
   private var here: [UUID: FakeSocket] = [:]
 
@@ -694,6 +778,8 @@ private final class Household {
     self.travel = member("Travel Mac", travel, asks: true)
     travelIdentity = travel
     travelKey = try travel.publicIdentity.publicKey
+    phoneNote = try ServerMember(macID: studio.id, phoneID: phone.id, phoneName: "Jane’s iPhone", phonePublicKey: phone.publicIdentity.publicKey, issuedAt: 0,
+                                 expiresAt: ServerMember.maximumLifetime).signed(by: studio)
     // A phone connects while it has a computer to reach.
     self.phone.link.trust([ServerLink.Peer(id: studio.id, name: "Studio Mac", publicKey: root.publicKey, grants: [UUID()], expiresAt: Int64.max)])
   }
@@ -722,7 +808,8 @@ private final class Household {
 
   func tell(_ member: Member, asking: Bool) throws {
     try here[member.id]?.deliver(.account(ServerAccount(email: "jane@example.com", admin: false, rootID: studio.id, waiting: asking
-        ? [.init(deviceID: travel.id, name: "Travel Mac", kind: .mac, publicKey: travelKey, askedAt: 1, expiresAt: 2)] : [], devices: [], entries: [], removed: [])))
+        ? [.init(deviceID: travel.id, name: "Travel Mac", kind: .mac, publicKey: travelKey, askedAt: 1, expiresAt: 2)] : [], devices: [], entries: [phoneNote],
+      removed: [])))
   }
 
   /// The server lost it, which it hasn't noticed yet.
@@ -1046,6 +1133,42 @@ private final class Heard: @unchecked Sendable {
 
   func saw(_ presence: [UUID: ServerFrame.Presence]) {
     lock.withLock { seen = presence }
+  }
+}
+
+@Test func aPhoneStaysOnlyInAnAccountOneOfItsMacsLetItInto() async throws {
+  let phone = DeviceIdentity(), mac = DeviceIdentity(), stranger = DeviceIdentity()
+  let sockets = Sockets()
+  let link = ServerLink(host: host, identity: phone, isMac: false, sealing: [SealingKeyPair(key: .init(), createdAt: .now)], socket: { sockets.make($0, $1) })
+  try link.trust([ServerLink.Peer(id: mac.id, name: "Studio Mac", publicKey: mac.publicIdentity.publicKey, grants: [UUID()], expiresAt: Int64.max)])
+  link.start()
+  try await eventually { sockets.all.count == 1 }
+  let now = Int64(Date.now.timeIntervalSince1970 * 1000)
+  // Whoever signed it, and whichever computer it says wrote it.
+  func account(noteOf writer: UUID, signedBy signer: DeviceIdentity) throws -> ServerFrame {
+    let note = try ServerMember(macID: writer, phoneID: phone.id, phoneName: "iPhone", phonePublicKey: phone.publicIdentity.publicKey, issuedAt: now,
+                                expiresAt: now + 86_400_000).signed(by: signer)
+    return .account(ServerAccount(email: "jane@example.com", admin: false, rootID: writer, waiting: [], devices: [], entries: [note], removed: []))
+  }
+  let welcome = ServerFrame.welcome(protocolVersion: 1, features: [], run: UUID(), keys: [], peers: [], admin: false)
+  try sockets.all[0].deliver(.challenge(nonce: nonce))
+  try sockets.all[0].deliver(welcome)
+  try sockets.all[0].deliver(account(noteOf: mac.id, signedBy: mac))
+  try await eventually { link.currentAccount != nil }
+
+  for forged in try [account(noteOf: stranger.id, signedBy: stranger), account(noteOf: mac.id, signedBy: stranger)] {
+    let socket = try #require(sockets.all.last)
+    try socket.deliver(forged)
+    try await eventually { link.currentAccount == nil }
+    guard case let .connecting(nextTry?) = link.currentState else { throw PairingError.invalidData }
+    #expect(nextTry.timeIntervalSinceNow > 20)
+    let before = sockets.all.count
+    link.retryNow()
+    try await eventually { sockets.all.count == before + 1 }
+    try sockets.all[before].deliver(.challenge(nonce: nonce))
+    try sockets.all[before].deliver(welcome)
+    try sockets.all[before].deliver(account(noteOf: mac.id, signedBy: mac))
+    try await eventually { link.currentAccount != nil }
   }
 }
 
