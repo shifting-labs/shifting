@@ -14,8 +14,11 @@
 /* The work list fills the sidebar below the workspace switcher; its body scrolls inside the nav. */
 .work-list { display: flex; min-height: 0; flex: 1; flex-direction: column; }
 .work-list > .slate-wnav { min-height: 0; flex: 1; }
-/* Count the 9px scrollbar track as part of the right inset, even when the list is short, so rows never shift when it appears. */
+/* Count the scrollbar track as part of the right inset, even when the list is short, so rows never shift when it appears. The track is 2px narrower
+   than the app's, with the same thumb, to leave the titles more room. */
 .work-list .slate-wnav-body { padding-right: 0; scrollbar-gutter: stable; }
+.work-list .slate-wnav-body::-webkit-scrollbar { width: 7px; }
+.work-list .slate-wnav-body::-webkit-scrollbar-thumb { border-width: 1px; }
 /* The nav draws its own focus ring, so the app's outline would double it. */
 .work-list :focus-visible { outline: none; }
 .work-list__error { margin: 0; padding: var(--space-1) var(--space-3-5) var(--space-2); color: var(--destructive); font-size: var(--font-size-sm); overflow-wrap: anywhere; }

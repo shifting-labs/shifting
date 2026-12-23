@@ -318,6 +318,16 @@ async function viewAndHandoff() {
     await chooseView('Compact');
     assert(names.every(name => !group(name)?.querySelector('.slate-wchip, .slate-witem-meta'))
       && window.localStorage.getItem('shifting.sidebar-row-style') === 'compact', 'Compact, from the View menu, applies to every section and is kept');
+    // How far a row's text stops from the row's right edge.
+    const spare = (name: string) => {
+      const main = workRow(name);
+      return main.getBoundingClientRect().right - element('.slate-witem-body', main).getBoundingClientRect().right;
+    };
+    const edge = body.getBoundingClientRect().right - element('.slate-witem-body', workRow('Handle expired sessions')).getBoundingClientRect().right;
+    assert(spare('Handle expired sessions') === 4 && edge === 11,
+      `An idle row's text stops 11px from the list's edge, its scrollbar's track included: ${spare('Handle expired sessions')} and ${edge}`);
+    workRow('Handle expired sessions').focus();
+    assert(spare('Handle expired sessions') === 34, `The text makes room for the … button: ${spare('Handle expired sessions')}`);
     await chooseView('Repository');
     assert(element('nav.slate-wnav').dataset.mode === 'repo' && group('acme/lakehouse') !== null && group('Working') === null
       && window.localStorage.getItem('shifting.work-nav-mode') === 'repo', 'Repository groups the work by its repository instead');

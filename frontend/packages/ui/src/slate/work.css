@@ -89,6 +89,9 @@
 .slate-witem-row:is(:hover, :focus-within) > .slate-witem-more { opacity: 1; pointer-events: auto; }
 /* The … button takes the status dot's place; an item without one keeps its dot. */
 .slate-witem-row:has(> .slate-witem-more):is(:hover, :focus-within) > .slate-witem-main > .slate-wstatus { visibility: hidden; }
+/* With neither in it, the status column (16px and its gap) and half the row's padding go to the text. Chips are placed against that column, so their
+   rows keep it. */
+.slate-witem-row:not([data-chips], :hover, :focus-within) .slate-witem-body:has(+ .slate-wstatus:empty) { margin-right: calc(-16px - var(--space-2-5) - var(--space-1)); }
 
 /* An item's own tasks are borderless chips at the end of its meta row, one fixed width each; hover fills them, and the open task's is green. Its meta text
    stops short of them: the text ends 34px from the row's right edge (padding, status column and gap) while the chips end 8px from it, so it gives
