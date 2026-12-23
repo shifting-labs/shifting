@@ -20,6 +20,7 @@ import SwiftUI
 /// `suggestion` as removed lines in red and added ones in green, and a pasted GitHub link to a commit, pull request or issue
 /// reads as GitHub shows it, such as `f91e967` or `#12`.
 struct MarkdownView: View {
+  @Environment(\.inBubble) private var inBubble
   let text: String
   var size: CGFloat = 17
   /// The repository the text belongs to, so its own links drop the repository name.
@@ -56,8 +57,12 @@ struct MarkdownView: View {
         .padding(.top, index == 0 ? 0 : blocks[index].slateGap(after: blocks[index - 1], style: style))
       }
     }
-    .frame(maxWidth: .infinity, alignment: .leading)
+    .frame(maxWidth: inBubble ? nil : .infinity, alignment: .leading)
     .tint(tags == nil ? Slate.brandText : Slate.chatAccent)
+  }
+
+  private var codeFill: Color {
+    inBubble ? Slate.bubbleFill : Slate.muted
   }
 
   /// Each block alone, or on a Slate page an alert with the quote under it, which share one box.
@@ -174,7 +179,7 @@ struct MarkdownView: View {
           }
       case .code where tags != nil:
         ScrollView(.horizontal, showsIndicators: false) { TaggedText(text: marked(block.text), tags: nil).slateText(.diff).fixedSize().padding(.horizontal, 12).padding(.vertical, 10) }
-          .background(Slate.muted, in: RoundedRectangle(cornerRadius: Slate.controlRadius))
+          .background(codeFill, in: RoundedRectangle(cornerRadius: Slate.controlRadius))
       case .code where style == .conversation:
         CodeBlock(code: block.text, language: block.language)
       case .code where block.language?.lowercased() == "suggestion" && replaced != nil:
@@ -220,7 +225,8 @@ struct MarkdownView: View {
       }
     }
     if block.quoted {
-      content.foregroundStyle(Slate.mutedForeground).padding(.leading, 16)
+      // Muted words on a bubble would be 4.4:1 in light.
+      content.foregroundStyle(inBubble ? Slate.foreground.opacity(0.75) : Slate.mutedForeground).padding(.leading, 16)
         .overlay(alignment: .leading) { Rectangle().fill(Slate.border).frame(width: 2) }
     } else {
       content
@@ -290,7 +296,7 @@ struct MarkdownView: View {
 
   /// A conversation's inline code is set a step smaller than the words around it.
   private func styled(_ text: AttributedString) -> AttributedString {
-    marked(Self.slate(text, words))
+    marked(Self.slate(text, words, code: codeFill))
   }
 
   private func marked(_ text: AttributedString) -> AttributedString {
@@ -299,7 +305,7 @@ struct MarkdownView: View {
 
   /// Text with Slate's faces where they differ from the words around them: code, bold, italic, links and small print. Each run
   /// names its face, since a bundled font has no bold or italic for iOS to switch to by itself.
-  static func slate(_ text: AttributedString, _ words: SlateText) -> AttributedString {
+  static func slate(_ text: AttributedString, _ words: SlateText, code: Color = Slate.muted) -> AttributedString {
     var styled = text
     for run in text.runs {
       var intent = run.inlinePresentationIntent ?? []
@@ -311,7 +317,7 @@ struct MarkdownView: View {
       }
       if intent.contains(.code) {
         styled[run.range].swiftUI.font = SlateText(size: words.size * 0.875, line: words.line, mono: true, relativeTo: words.relativeTo).font
-        styled[run.range].swiftUI.backgroundColor = Slate.muted
+        styled[run.range].swiftUI.backgroundColor = code
         // Muted words on this fill would be 4.4:1 in light.
         if run.link == nil {
           styled[run.range].swiftUI.foregroundColor = Slate.foreground

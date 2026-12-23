@@ -460,6 +460,29 @@ struct ChatsTests {
     return (chats, companion, servers)
   }
 
+  /// Yours end at the right edge without a face, the others' start at the left with theirs, each as wide as its words and never the whole way.
+  @Test func yoursStandAtTheRightAndTheOthersAtTheLeft() async throws {
+    let (chats, _, _) = try await connect()
+    let store = try AppStore(defaults: #require(UserDefaults(suiteName: "chats-\(UUID())")), recentFile: nil)
+    func drawn(_ from: GitHubUser, _ text: String) throws -> ClosedRange<Int> {
+      let row = ChatMessageRow(row: .row(message(1, from: from, text: text)), you: jane) {}
+      let image = try #require(ImageRenderer(content: row.environment(chats).environment(store).environment(Shell()).frame(width: 358)).cgImage)
+      var pixels = [UInt8](repeating: 0, count: image.width * image.height * 4)
+      let context = CGContext(data: &pixels, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width * 4, space: CGColorSpaceCreateDeviceRGB(),
+                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+      context?.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+      let columns = (0 ..< image.width).filter { x in (0 ..< image.height).contains { pixels[($0 * image.width + x) * 4 + 3] > 0 } }
+      return try #require(columns.first) ... #require(columns.last)
+    }
+    let long = String(repeating: "The mirror list loads twice on start. ", count: 6)
+    let (mine, theirs) = try (drawn(jane, "Hi"), drawn(sam, "Hi"))
+    #expect(mine.upperBound == 357 && mine.lowerBound > 280, "Yours: \(mine)")
+    #expect(theirs.lowerBound == 0 && theirs.upperBound < 240, "Theirs: \(theirs)")
+    let (myLong, theirLong) = try (drawn(jane, long), drawn(sam, long))
+    #expect((78 ... 100).contains(myLong.lowerBound), "At most 78% of the width: \(myLong)")
+    #expect((260 ... 289).contains(theirLong.upperBound), "At most 78% of what's beside the face: \(theirLong)")
+  }
+
   @Test func anAppWithoutChatsNeverTurnsItOn() throws {
     #expect(Chats.isInThisBuild, "A development build has Chats")
     let defaults = try #require(UserDefaults(suiteName: "chats-\(UUID())"))

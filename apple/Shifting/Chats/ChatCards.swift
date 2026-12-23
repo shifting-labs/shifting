@@ -141,8 +141,9 @@ private struct ChatEmbed<Words: View>: View {
 
 private extension View {
   func chatEmbed() -> some View {
-    padding(.horizontal, 14).padding(.vertical, 12).frame(maxWidth: .infinity, alignment: .leading)
-      .background(Slate.fill, in: RoundedRectangle(cornerRadius: Slate.insetRadius)).contentShape(Rectangle())
+    let shape = RoundedRectangle(cornerRadius: Slate.insetRadius)
+    return padding(.horizontal, 14).padding(.vertical, 12).frame(maxWidth: .infinity, alignment: .leading)
+      .background(Slate.card, in: shape).overlay { shape.strokeBorder(Slate.border, lineWidth: 1) }.contentShape(Rectangle())
   }
 }
 

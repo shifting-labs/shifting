@@ -20,6 +20,8 @@ enum Tone {
 extension EnvironmentValues {
   /// A page's groups of rows are quiet boxes without an edge, as Chats has them, instead of cards.
   @Entry var quietSections = false
+  /// Words in a chat's bubble: as wide as they are, and what has a fill of its own stays apart from the bubble's.
+  @Entry var inBubble = false
 }
 
 /// Settings' group of rows: a card with a header above it, large on Settings itself and small on a page it opens, and a note
@@ -163,10 +165,10 @@ struct NoticeRow: View {
   }
 }
 
-/// Gives its one child at most `fraction` of the offered width, aligned to the trailing edge, like a chat bubble.
-struct TrailingFraction: Layout {
-  /// The design's 84% bubble measures 88% of the feed's width once its padding is counted.
-  var fraction: CGFloat = 0.88
+/// Gives its one child at most `fraction` of the offered width, at one edge of it, like a chat bubble.
+struct WidthFraction: Layout {
+  let fraction: CGFloat
+  var edge = HorizontalEdge.trailing
 
   func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache _: inout ()) -> CGSize {
     let width = proposal.width ?? 400
@@ -177,7 +179,7 @@ struct TrailingFraction: Layout {
   func placeSubviews(in bounds: CGRect, proposal _: ProposedViewSize, subviews: Subviews, cache _: inout ()) {
     guard let view = subviews.first else { return }
     let size = view.sizeThatFits(ProposedViewSize(width: bounds.width * fraction, height: nil))
-    view.place(at: CGPoint(x: bounds.maxX - size.width, y: bounds.minY), proposal: ProposedViewSize(size))
+    view.place(at: CGPoint(x: edge == .leading ? bounds.minX : bounds.maxX - size.width, y: bounds.minY), proposal: ProposedViewSize(size))
   }
 }
 

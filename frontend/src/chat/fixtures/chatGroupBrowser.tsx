@@ -115,6 +115,18 @@ export async function run(): Promise<{ passed: true }> {
   return { passed: true };
 }
 
+/** Yours end where the box under them does, the others' start under their names, and what can be done with one stands beside its bubble. */
+export async function sides(): Promise<void> {
+  const place = (selector: string) => element(`.chat-pane ${selector}`).getBoundingClientRect();
+  const box = place('.agt-compose');
+  const [theirs, theirName, theirActs] = [place('.slate-msg:not(.is-mine) .chat-bubble'), place('.slate-msg:not(.is-mine) .slate-msg-author'), place('.slate-msg:not(.is-mine) .slate-msg-actions')];
+  const [mine, myActs] = [place('.is-mine .chat-bubble'), place('.is-mine .slate-msg-actions')];
+  assert(Math.abs(mine.right - box.right) < 1 && mine.left > theirs.left + 100, `Yours at the right: ${mine.left} to ${mine.right}, over a box to ${box.right}`);
+  assert(Math.abs(theirs.left - theirName.left) < 1 && theirs.right < box.right - 100, `Theirs at the left: ${theirs.left} to ${theirs.right}, under a name at ${theirName.left}`);
+  assert(theirActs.left - theirs.right === 4 && mine.left - myActs.right === 4, `Beside each: ${theirActs.left - theirs.right} and ${mine.left - myActs.right}`);
+  assert(text('.chat-pane .is-mine .slate-msg-author') === 'You' && element('.chat-pane .is-mine .slate-msg-gutter').childElementCount === 0, 'Yours need no name or face');
+}
+
 /** After `@`, the people in the group but you. */
 export async function mention(): Promise<void> {
   changeInput(box('.chat-pane'), 'Thanks @');

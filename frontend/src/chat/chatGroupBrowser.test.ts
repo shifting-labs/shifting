@@ -21,6 +21,7 @@ it('draws a group’s topics and threads, answers a review comment on GitHub onl
       const capture = async name => { if (process.env.SHIFTING_CHAT_CAPTURE) require('fs').writeFileSync(process.env.SHIFTING_CHAT_CAPTURE + name + '.png', (await window.webContents.capturePage()).toPNG()); };
       const results = await step('run');
       await capture('group');
+      await step('sides');
       await step('mention');
       await capture('mention');
       await step('thread');

@@ -125,7 +125,7 @@ export async function run(): Promise<{ passed: true }> {
   // What happened on GitHub stands between the messages, in time.
   await until(() => host.querySelectorAll('.chat-did').length === 3, 'Three lines from GitHub');
   const lines = texts('.slate-msg-author, .slate-sysmsg-text').map(line => line.replace('Merged pull request', ''));
-  assert(JSON.stringify(lines) === JSON.stringify(['sam-reyes', 'sam-reyes pinned a message', 'mira-okafor', 'kenji-mori asked for changes on #482', 'dana-lee', 'kenji-mori approved #482', 'mira-okafor merged #482', 'ana-silva']), `In order: ${JSON.stringify(lines)}`);
+  assert(JSON.stringify(lines) === JSON.stringify(['sam-reyes', 'sam-reyes pinned a message', 'mira-okafor', 'kenji-mori asked for changes on #482', 'You', 'kenji-mori approved #482', 'mira-okafor merged #482', 'ana-silva']), `In order: ${JSON.stringify(lines)}`);
   return { passed: true };
 }
 

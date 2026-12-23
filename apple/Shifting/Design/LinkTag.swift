@@ -23,6 +23,7 @@ struct LinkTag: Equatable {
 /// Words whose links to a pull request or an issue show as tags, and what a search found as marked. A tag is part of the line, so it wraps
 /// with it and opens like any link.
 struct TaggedText: View {
+  @Environment(\.inBubble) private var inBubble
   let text: AttributedString
   let tags: [String: LinkTag]?
   @ScaledMetric(relativeTo: .subheadline) private var icon: CGFloat = 14
@@ -65,7 +66,7 @@ struct TaggedText: View {
     let space = Text(verbatim: "\u{00A0}")
     let whole = space + Text(Image(uiImage: mark).renderingMode(.template)).foregroundStyle(tag.color).baselineOffset(-2) + space + Text(name) + space
     if #available(iOS 18, *) {
-      return whole.customAttribute(TagBox())
+      return whole.customAttribute(TagBox(color: inBubble ? Slate.bubbleFill : Slate.muted))
     }
     return whole
   }
@@ -73,7 +74,7 @@ struct TaggedText: View {
 
 @available(iOS 18, *)
 private struct TagBox: TextAttribute, Equatable {
-  var color = Slate.muted
+  let color: Color
   var corner: CGFloat = 6
 }
 

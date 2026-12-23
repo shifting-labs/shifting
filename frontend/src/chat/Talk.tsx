@@ -184,7 +184,7 @@ export function Talk({ name, conversation, githubID, under, empty, instead, peop
     const row = shown === null ? null : log.current?.querySelector(`[id="${shown.id}"]`);
     if (row == null) return;
     row.scrollIntoView({ block: 'center' });
-    row.animate([{ backgroundColor: 'var(--muted)' }, { backgroundColor: 'var(--muted)', offset: 0.8 }, {}], 4000);
+    row.animate([{ backgroundColor: 'var(--chat-lit)' }, { backgroundColor: 'var(--chat-lit)', offset: 0.8 }, {}], 4000);
     return shown?.query === undefined ? undefined : markIn(row, shown.query);
   }, [shown]);
 
@@ -278,7 +278,7 @@ export function Talk({ name, conversation, githubID, under, empty, instead, peop
         {past !== null && <div ref={finish} />}
       </MessageList>
     </div>
-    {under === undefined && (past !== null || away) && <div className="chat-latest"><Button type="button" variant="outline" size="sm" onClick={toLatest}>
+    {under === undefined && (past !== null || away) && <div className="chat-latest"><Button type="button" variant="outline" size="sm" className="dark:bg-popover dark:hover:bg-accent" onClick={toLatest}>
       <ArrowDown size={16} aria-hidden="true" />Latest messages{unread > 0 && <span className="slate-convo-unread" aria-label={`${unread} unread`}>{badgeCount(unread)}</span>}</Button></div>}
     <div className="chat-foot">
       {error !== null && <p className="chat-error" role="alert">{error}</p>}
@@ -376,6 +376,7 @@ const Dividers = ({ row }: { row: LogRow }) => <>
 function MessageRowView({ row, you, now, quoted, read, open, picked, newReply, canAct, acts }: RowProps) {
   const { message, outgoing } = row;
   const sent = outgoing === undefined ? message as ChatMessage : null;
+  const mine = message.from.id === you.id;
   const names = (people: RemoteGitHubUser[]) => people.map(each => each.id === you.id ? 'you' : each.login).join(', ');
   // One on its way has no number to go to yet.
   const goTo = quoted?.number === undefined ? undefined : () => acts.current.jump(quoted.id, quoted.number ?? 0);
@@ -383,7 +384,7 @@ function MessageRowView({ row, you, now, quoted, read, open, picked, newReply, c
     {goTo === undefined ? eventText(sent, you) : <button type="button" className="chat-event" title="Go to this message" onClick={goTo}>{eventText(sent, you)}</button>}</SystemMessage></>;
   return <>
     <Dividers row={row} />
-    <Message id={message.id} avatar={message.from.id === 0 ? undefined : <UserAvatar login={message.from.login} size={32} />} author={message.from.login} time={row.continued ? clock(message.sentAt).replace(/ [AP]M$/, '') : clock(message.sentAt)} dateTime={new Date(message.sentAt).toISOString()}
+    <Message id={message.id} className={mine ? 'is-mine' : undefined} avatar={mine ? undefined : <UserAvatar login={message.from.login} size={32} />} author={mine ? <span className="sr-only">You</span> : message.from.login} time={row.continued ? clock(message.sentAt).replace(/ [AP]M$/, '') : clock(message.sentAt)} dateTime={new Date(message.sentAt).toISOString()}
       continued={row.continued} highlighted={picked} edited={message.editedAt !== undefined && message.deleted !== true} status={outgoing === undefined ? undefined : outgoing.unsent ? 'failed' : 'sending'}
       failure={outgoing !== undefined && <>
         <button type="button" className="slate-msg-link" onClick={() => {
@@ -405,9 +406,10 @@ function MessageRowView({ row, you, now, quoted, read, open, picked, newReply, c
       })}</Reactions>}
       thread={sent?.replies === undefined || acts.current.open === undefined ? undefined : <ThreadSummary count={sent.replies.count} lastReply={listTime(sent.replies.lastAt, now)} isNew={newReply}
         avatars={sent.replies.people.map(each => <Avatar key={each.id} login={each.login} size={20} />)} onClick={() => acts.current.open?.(message.id)} />}>
-      {quoted !== undefined && <button type="button" className="chat-quote" disabled={goTo === undefined} title={goTo && 'Go to this message'} onClick={goTo}><span>{quoted === null ? 'An earlier message' : quoted.from.login}</span>
-        {quoted !== null && <span className="chat-cut">{wordsOf(quoted)}</span>}</button>}
-      {message.deleted === true ? <p className="chat-muted">Message deleted</p> : <><MarkdownBody typed body={message.text} /><LinkCards text={message.text} /></>}
+      {message.deleted === true ? <div className="chat-bubble is-gone">Message deleted</div> : <><div className="chat-bubble">
+        {quoted !== undefined && <button type="button" className="chat-quote" disabled={goTo === undefined} title={goTo && 'Go to this message'} onClick={goTo}><span>{quoted === null ? 'An earlier message' : quoted.from.login}</span>
+          {quoted !== null && <span className="chat-cut">{wordsOf(quoted)}</span>}</button>}
+        <MarkdownBody typed body={message.text} /></div><LinkCards text={message.text} /></>}
       {read && <span className="chat-read"><Check size={12} aria-hidden="true" />Read</span>}
     </Message>
     {sent !== null && <GitHubReplyLine message={sent} you={you.id} />}
