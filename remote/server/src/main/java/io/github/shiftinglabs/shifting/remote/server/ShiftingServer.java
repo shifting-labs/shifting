@@ -45,8 +45,8 @@ public class ShiftingServer
             throws IOException
     {
         Files.createDirectories(Path.of(System.getenv().getOrDefault("SHIFTING_SERVER_DATA", "./data")));
-        // Anything but an option is meant as a command: a mistyped one hears which there are, instead of starting a second server.
-        if (args.length > 0 && !args[0].startsWith("--")) {
+        // Anything but an option is meant as a command: a mistyped one, or --help, hears which there are, instead of starting a second server.
+        if (args.length > 0 && (!args[0].startsWith("--") || args[0].equals("--help"))) {
             int status;
             try (ConfigurableApplicationContext context = new SpringApplicationBuilder(ShiftingServer.class)
                     .web(WebApplicationType.NONE)
