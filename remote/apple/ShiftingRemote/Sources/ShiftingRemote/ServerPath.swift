@@ -19,7 +19,7 @@ import ShiftingSync
 /// actor, calls it from its own isolation only.
 public final class ServerPath {
   /// The server a computer uses, kept so a restart goes on: its address and the key it pins, who asks, and the join still under
-  /// way.
+  /// way, with the digits it shows.
   public struct Settings: Codable, Equatable, Sendable {
     public var host: String
     /// The server's key hash in hex: the address's fingerprint at first, the whole hash once the server answered on it.
@@ -29,6 +29,7 @@ public final class ServerPath {
     public var name: String
     /// The code or the ask, until the server welcomes this computer.
     public var join: ServerLink.Join?
+    public var asked: [ServerLink.Comparing]?
     public var root: ServerLink.Root?
     /// Chat is on with this server.
     public var chat: Bool?
@@ -165,7 +166,7 @@ public final class ServerPath {
 
   public func start(_ settings: Settings, identity: DeviceIdentity, keys: [SealingKeyPair]) {
     let started = ServerLink(host: settings.host, name: settings.name, kind: kind, endpoint: endpoint, identity: identity, isMac: true, sealing: keys, join: settings.join,
-                             pin: settings.pin, root: settings.root, chat: settings.chat == true,
+                             asked: settings.asked ?? [], pin: settings.pin, root: settings.root, chat: settings.chat == true,
                              onInput: onInput, onState: { [onChange] _ in onChange() },
                              // The owner learns a phone is on the server, and sends it each change while it is.
                              onReach: { [onInput] _ in onInput() },
@@ -194,6 +195,7 @@ public final class ServerPath {
     guard let link, var settings, settings.host == link.host else { return }
     let before = settings
     settings.join = link.currentJoin
+    settings.asked = link.currentAsked
     settings.pin = link.currentPin
     settings.root = link.currentRoot
     if let email = link.currentAccount?.email {
@@ -241,10 +243,7 @@ public final class ServerPath {
       status.state = "waiting"
       status.expiresAt = expiresAt
       status.devices = link?.currentRequest?.devices
-      let compared = link?.currentDigits
-      status.digits = compared?.digits
-      status.approver = compared?.approver
-      status.confirmed = compared?.confirmed
+      status.comparisons = link?.comparisons
     case let .connected(admin):
       status.state = "connected"
       status.admin = admin
@@ -258,7 +257,7 @@ public final class ServerPath {
       }
     case let .answered(answer):
       status.state = answer.rawValue
-      status.approver = link?.currentRequest?.declinedBy
+      status.declinedBy = link?.currentRequest?.declinedBy
     case .wrongKey: status.state = "wrongKey"
     case let .refused(code):
       status.state = "refused"

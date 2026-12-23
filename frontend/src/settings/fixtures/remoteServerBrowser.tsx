@@ -78,7 +78,7 @@ async function mount(initial: RemoteServerStatus | null, helper: Partial<Helper>
     compareRemoteDevice: async deviceID => { calls.push(`compare ${deviceID}`); return answer(); },
     confirmRemoteDigits: async digits => {
       calls.push(`confirm ${digits}`);
-      if (status?.digits === digits) status = { ...status, confirmed: true };
+      status?.comparisons?.filter(one => one.digits === digits).forEach(one => { one.confirmed = true; });
       return answer();
     },
     decideRemoteDevice: async (deviceID, choice) => { calls.push(`${choice} ${deviceID}`); helper.decide?.(deviceID, choice); return answer(); },
@@ -210,11 +210,20 @@ export async function run() {
       assert(calls.length === asked && invites.length === 0 && document.querySelector('.setw-error') === null, 'The same link again does nothing');
 
       // The digits, and whose they are.
-      status = { ...server, name: 'Travel Mac', joining: 'ask', state: 'waiting', devices: ['Studio Mac', 'Jane’s iPhone'], digits: '482913', approver: 'Studio Mac' };
+      const studio = { name: 'Studio Mac', digits: '482913', confirmed: false };
+      const asking: RemoteServerStatus = { ...server, name: 'Travel Mac', joining: 'ask', state: 'waiting', devices: ['Studio Mac', 'Jane’s iPhone'], comparisons: [studio] };
+      status = structuredClone(asking);
       await until(() => text().includes('Does Studio Mac show the same digits?') && text().includes('482 913'), 'The digits show once Studio Mac compares');
       button('They match').click();
       await until(() => text().includes('Now choose Approve on Studio Mac') && !has('They match') && calls.includes('confirm 482913'), 'Saying they match leaves only the approval');
-      status = { ...server, name: 'Travel Mac', state: 'declined', approver: 'Studio Mac' };
+      // With the iPhone open too, each has its own digits, and either lets it in.
+      status = { ...asking, comparisons: [studio, { name: 'Jane’s iPhone', digits: '560926', confirmed: false }] };
+      await until(() => text().includes('Which of these shows the same digits?') && text().includes('Studio Mac 482 913') && text().includes('Jane’s iPhone 560 926'),
+        'Each open device shows beside its digits');
+      button('They match', row('Jane’s iPhone')).click();
+      await until(() => text().includes('Now choose Approve on Jane’s iPhone') && calls.includes('confirm 560926'), 'The one that matches is where to approve');
+      assert(document.querySelectorAll('.remote-code').length === 2 && button('They match', row('Studio Mac')).disabled === false, 'The other can still be chosen');
+      status = { ...server, name: 'Travel Mac', state: 'declined', declinedBy: 'Studio Mac' };
       await until(() => text().includes('Studio Mac declined this Mac.') && has('Sign in again'), 'A declined Mac can sign in again');
       button('Sign in again').click();
       await until(() => calls.slice(-2).join() === 'leave,sign in' && has('Open it again'), 'Signing in again forgets the last try and opens the browser');
@@ -348,7 +357,7 @@ export async function run() {
       await until(() => text().includes('Waiting for you to approve it on one of your devices'), 'It asks, then waits for one of your devices');
       assert(text().includes('Open Settings → Remote server on one of your devices.') && document.querySelector('output') === null, 'No digits show until a device compares');
       assert(calls.join() === `join ${JSON.stringify({ host: 'shifting.example.com', email: 'jane@example.com', name: 'Travel Mac' })}`, 'It asks once, by email, as this Mac');
-      status = { ...server, name: 'Travel Mac', joining: 'ask', state: 'waiting', digits: '482913', approver: 'Studio Mac', confirmed: false };
+      status = { ...server, name: 'Travel Mac', joining: 'ask', state: 'waiting', comparisons: [{ name: 'Studio Mac', digits: '482913', confirmed: false }] };
       await until(() => text().includes('482 913') && text().includes('Waiting for you to approve it on Studio Mac'), 'The digits show once Studio Mac compares');
       assert(text().includes('Does Studio Mac show the same digits? Tap They match, then approve it there.'), 'It asks whether the digits match');
       button('They match').click();
@@ -375,16 +384,18 @@ export async function run() {
           if (choice === 'remove') mine.devices = mine.devices.filter(device => device.deviceID !== deviceID);
         },
       });
-      await until(() => calls.includes(`compare ${TRAVEL}`), 'A device asking to join starts comparing at once');
+      const compares = () => calls.filter(call => call === `compare ${TRAVEL}`).length;
+      await until(() => compares() > 1, 'A device asking to join is compared with, again at each read until the digits are in');
       assert(text().includes('Travel Mac wants to join your account') && button('Approve').disabled, 'Approve waits for the digits');
       const waiting = status?.account?.waiting[0];
       assert(waiting !== undefined, 'Travel Mac is waiting');
       waiting.digits = '731204';
       await until(() => text().includes('731 204') && text().includes('Approve once Travel Mac says these digits match'), 'The digits show once compared');
       assert(button('Approve').disabled, 'Approve waits until Travel Mac says the digits match');
+      const compared = compares();
       waiting.confirmed = true;
       await until(() => text().includes('Travel Mac says these digits match') && !button('Approve').disabled, 'Approve opens once Travel Mac says they match');
-      assert(calls.filter(call => call === `compare ${TRAVEL}`).length === 1, 'It compares once, not at every read');
+      assert(compares() === compared, 'With the digits in, it asks no more');
       button('Approve').click();
       await until(() => calls.includes(`approve ${TRAVEL}`) && !text().includes('Waiting for you') && text().includes('Travel Mac Approved by Studio Mac'),
         'Approving lets it in');
@@ -534,7 +545,8 @@ export async function run() {
       assert(fits(), 'Nothing is wider than the page at the narrowest window');
       const service = 'shifting.engineering-infrastructure.example-company.com';
       const asking: RemoteServerStatus = { ...server, host: service, email: long, name, state: 'waiting', devices: [name, `Sam’s ${name}`] };
-      for (const hosted of [null, asking, { ...asking, digits: '482913', approver: name }, { ...asking, state: 'declined', approver: name } as const]) {
+      const comparisons = [name, `Sam’s ${name}`].map((device, index) => ({ name: device, digits: `48291${index}`, confirmed: index === 1 }));
+      for (const hosted of [null, asking, { ...asking, comparisons: comparisons.slice(0, 1) }, { ...asking, comparisons }, { ...asking, state: 'declined', declinedBy: name } as const]) {
         await mount(hosted, {}, name, service);
         assert(fits(), `Nothing is wider than the page on the server to sign in to: ${text()}`);
       }

@@ -108,8 +108,8 @@ final class CompanionServer {
 
   /// The devices asking to join this phone's account now.
   private(set) var asking: [Asking] = []
-  /// The devices this phone started comparing digits with, by server, once each.
-  @ObservationIgnored private var compared: [String: Set<UUID>] = [:]
+  /// While one of them has no digits yet, looks again.
+  @ObservationIgnored private var lookingAgain: Task<Void, Never>?
   /// Each server's address as the paired Macs name it, for a host found there.
   @ObservationIgnored private var addresses: [String: ServerAddress] = [:]
   @ObservationIgnored private var presence: [String: [UUID: ServerFrame.Presence]] = [:]
@@ -285,7 +285,7 @@ final class CompanionServer {
     reach = [:]
     connected = [:]
     asking = []
-    compared = [:]
+    lookingAgain?.cancel()
     reachable([])
     if !presence.isEmpty {
       presence = [:]
@@ -364,16 +364,16 @@ final class CompanionServer {
     lookForAsking()
   }
 
-  /// The devices asking to join, from each server's word on the account, with the digits this phone compared; it starts comparing
-  /// with each once, as the account's Macs do when their settings show it, unless the account has all the devices it can.
+  /// The devices asking to join, from each server's word on the account, with the digits this phone compared; it compares with
+  /// each, as the account's Macs do while their settings show it, unless the account has all the devices it can.
   private func lookForAsking() {
     var now: [Asking] = []
     for (key, link) in links {
       guard let account = link.currentAccount else { continue }
       let full = account.mostDevices.flatMap { account.devices.count < $0 ? nil : $0 }
       for waiting in account.waiting {
-        if full == nil, !(compared[key]?.contains(waiting.deviceID) ?? false), link.compare(waiting.deviceID) {
-          compared[key, default: []].insert(waiting.deviceID)
+        if full == nil {
+          _ = link.compare(waiting.deviceID)
         }
         let digits = link.compared(waiting.deviceID)
         now.append(Asking(id: waiting.deviceID, server: key, name: waiting.name, kind: waiting.kind, address: waiting.address,
@@ -383,6 +383,13 @@ final class CompanionServer {
     now.sort { $0.askedAt < $1.askedAt }
     if asking != now {
       asking = now
+    }
+    lookingAgain?.cancel()
+    guard now.contains(where: { $0.digits == nil && $0.full == nil }) else { return }
+    lookingAgain = Task { [weak self] in
+      try? await Task.sleep(for: .seconds(1))
+      guard !Task.isCancelled else { return }
+      self?.lookForAsking()
     }
   }
 

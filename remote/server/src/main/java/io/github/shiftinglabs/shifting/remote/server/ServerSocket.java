@@ -128,10 +128,10 @@ public class ServerSocket
     /** Where the handshake leaves the address a connection comes from, when the server sits behind its proxy. */
     static final String ADDRESS = "shifting.address";
     private static final int MAX_HELLO_BYTES = 16 * 1024;
-    /** An exchange's text: its document, base64, and the rest. */
-    private static final int MAX_EXCHANGE_TEXT = 32 * 1024;
-    /** Documents a waiting device may pass on in all: an approval takes four. */
-    private static final int MAX_WAITING_EXCHANGES = 16;
+    /** A waiting device's text: it passes on only short steps of comparing digits. */
+    static final int MAX_WAITING_TEXT = 4 * 1024;
+    /** Documents a waiting device may pass on in all: three for each comparison with a device of the account, and it takes part in 30. */
+    static final int MAX_WAITING_EXCHANGES = 100;
     private static final int DELIVERIES = 10_000;
     /** Characters that may wait to go out to one device, besides its envelopes, which wait in its mailbox; past them it isn't reading. */
     private static final int MOST_UNSENT = 8 * 1024 * 1024;
@@ -307,7 +307,7 @@ public class ServerSocket
         if (connection.closing) {
             return;
         }
-        if (connection.gathered.length() + piece.length() > (connection.device == null ? MAX_EXCHANGE_TEXT : MAX_FRAME_BYTES)) {
+        if (connection.gathered.length() + piece.length() > (connection.device == null ? MAX_HELLO_BYTES : MAX_FRAME_BYTES)) {
             close(connection, CloseReason.CloseCodes.TOO_BIG);
             return;
         }
@@ -395,9 +395,6 @@ public class ServerSocket
 
     private void hello(Connection connection, String text)
     {
-        if (text.length() > MAX_HELLO_BYTES) {
-            throw new Refused(CloseCode.BAD_HELLO);
-        }
         switch (read(text, CloseCode.BAD_HELLO)) {
             case Hello hello -> admit(connection, greet(connection, hello.signed()));
             case Check check -> checkCode(connection, check);
@@ -528,7 +525,7 @@ public class ServerSocket
     /** A waiting device may only stop asking, start the account over, or pass a few documents to devices of the account it asks to join. */
     private void waiting(Connection connection, String text)
     {
-        if (text.length() > MAX_EXCHANGE_TEXT) {
+        if (text.length() > MAX_WAITING_TEXT) {
             throw new Refused(CloseCode.BAD_FRAME);
         }
         switch (read(text, CloseCode.BAD_FRAME)) {

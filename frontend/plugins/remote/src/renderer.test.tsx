@@ -15,7 +15,7 @@
 import type { ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it, vi } from 'vitest';
-import type { RemoteAccount, RemoteServerStatus } from './contracts';
+import type { RemoteAccount, RemoteComparison, RemoteServerStatus } from './contracts';
 import { createRemoteBridge } from './preload';
 import { RemoteServerContents, RemoteServerSettings, type RemoteActions, type RemoteHost } from './renderer';
 import { DeleteAccountDialog, SignInReview, SignOutDialog, StartOverDialog } from './renderer/Hosted';
@@ -115,9 +115,17 @@ it('waits for a device of the account, or offers to start over without them', ()
   const over = 'Lost all your devices? Start over with only this Mac. Start over';
   expect(words(signUp(waiting))).toContain('shifting.example.com Signed in as jane@example.com Cancel Approve this Mac on Studio Mac or Jane’s iPhone '
     + `On a Mac, open Settings → Remote server. On an iPhone, open Shifting. This page moves on by itself. ${over}`);
-  const compared = { ...waiting, digits: '482913', approver: 'Studio Mac' };
-  expect(words(signUp(compared))).toContain(`Does Studio Mac show the same digits? If it does, choose They match here, then Approve there. 482 913 They match ${over}`);
-  expect(words(signUp({ ...compared, confirmed: true }))).toContain(`Now choose Approve on Studio Mac This page moves on by itself. 482 913 ${over}`);
+  const studio = { name: 'Studio Mac', digits: '482913', confirmed: false };
+  const phone = { name: 'Jane’s iPhone', digits: '560926', confirmed: false };
+  const compared = (...comparisons: RemoteComparison[]) => words(signUp({ ...waiting, comparisons }));
+  expect(compared()).toContain('Approve this Mac on Studio Mac or Jane’s iPhone');
+  expect(compared(studio)).toContain(`Does Studio Mac show the same digits? If it does, choose They match here, then Approve there. 482 913 They match ${over}`);
+  expect(compared({ ...studio, confirmed: true })).toContain(`Now choose Approve on Studio Mac This page moves on by itself. 482 913 ${over}`);
+  // With several open, each shows its own digits, and any one of them can let it in.
+  expect(compared(studio, phone)).toContain('Which of these shows the same digits? Any one is enough. Choose They match beside it, then Approve there. '
+    + `Studio Mac 482 913 They match Jane’s iPhone 560 926 They match ${over}`);
+  expect(compared(studio, { ...phone, confirmed: true })).toContain('Now choose Approve on Jane’s iPhone This page moves on by itself. '
+    + `Studio Mac 482 913 They match Jane’s iPhone 560 926 ${over}`);
   // A server that names no devices doesn't let this Mac start over.
   const unnamed = words(signUp({ ...waiting, devices: undefined }));
   expect(unnamed).toContain('Approve this Mac on one of your devices');
@@ -127,7 +135,7 @@ it('waits for a device of the account, or offers to start over without them', ()
 it('says what happened to a Mac that’s out of its account, with Sign in again', () => {
   const ended = (more: Partial<RemoteServerStatus>, text: string) =>
     expect(words(signUp({ ...base, ...more }))).toContain(`shifting.example.com ${text} Sign in again ${OWN_SERVER}`);
-  ended({ state: 'declined', approver: 'Travel Mac' }, 'Travel Mac declined this Mac.');
+  ended({ state: 'declined', declinedBy: 'Travel Mac' }, 'Travel Mac declined this Mac.');
   ended({ state: 'expired' }, 'No device approved this Mac within 24 hours.');
   ended({ state: 'removed' }, 'This Mac isn’t in your account any more.');
   ended({ state: 'refused', closeCode: 4403 }, 'This Mac isn’t in your account any more.');
@@ -202,19 +210,24 @@ it('waits for one of your devices, showing the digits once it compares, until yo
   expect(before).toContain('shifting.example.com Waiting for you to approve it on one of your devices Cancel request '
     + 'Your code Open Settings → Remote server on one of your devices. Requests last 24 hours. This page moves on by itself once you approve.');
   expect(before).not.toMatch(/\d{3} \d{3}/);
-  const compared: RemoteServerStatus = { ...waiting, digits: '482913', approver: 'Studio Mac', confirmed: false };
+  const studio = { name: 'Studio Mac', digits: '482913', confirmed: false };
+  const compared: RemoteServerStatus = { ...waiting, comparisons: [studio] };
   expect(page(compared)).toContain('Waiting for you to approve it on Studio Mac Cancel request '
     + 'Your code Does Studio Mac show the same digits? Tap They match, then approve it there. 482 913 They match');
   expect(buttons(compared)).toEqual(['Cancel request', 'They match']);
-  expect(page({ ...compared, confirmed: true })).toContain('Your code Now approve it on Studio Mac. 482 913');
-  expect(buttons({ ...compared, confirmed: true })).toEqual(['Cancel request']);
+  const matching: RemoteServerStatus = { ...waiting, comparisons: [{ ...studio, confirmed: true }] };
+  expect(page(matching)).toContain('Your code Now approve it on Studio Mac. 482 913');
+  expect(buttons(matching)).toEqual(['Cancel request']);
+  expect(page({ ...waiting, comparisons: [studio, { name: 'Jane’s iPhone', digits: '560926', confirmed: false }] })).toContain(
+    'Waiting for you to approve it on Studio Mac or Jane’s iPhone Cancel request Which of these shows the same digits? '
+    + 'Any one is enough. Choose They match beside it, then Approve there. Studio Mac 482 913 They match Jane’s iPhone 560 926 They match');
 });
 
 it('draws the states that stay as they were', () => {
   expect(page({ ...base, state: 'connecting' })).toContain('shifting.example.com Connecting… Remove');
   expect(page({ ...base, state: 'connecting', nextTryAt: now + 7_400 })).toContain('Can’t reach it · trying again in 8 s Try now Remove');
   expect(page({ ...base, state: 'connecting' }, true)).toContain('Can’t reach it · trying now');
-  expect(page({ ...base, state: 'declined', approver: 'Studio Mac' })).toContain('Studio Mac declined this request. Ask again Remove');
+  expect(page({ ...base, state: 'declined', declinedBy: 'Studio Mac' })).toContain('Studio Mac declined this request. Ask again Remove');
   expect(page({ ...base, state: 'expired' })).toContain('No answer within 24 hours. Ask again Remove');
   expect(page({ ...base, state: 'removed' })).toContain('This Mac was removed from your account. Ask again Remove Your iPhones still reach this Mac through iCloud.');
   expect(page({ ...base, email: '', state: 'removed' })).not.toContain('Ask again');

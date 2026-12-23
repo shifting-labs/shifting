@@ -30,15 +30,20 @@ function setting(name: string): string {
   return value;
 }
 
-type JoinStatus = { state?: string; digits?: string; approver?: string; confirmed?: boolean };
+type JoinStatus = { state?: string; comparisons?: { name: string; digits: string; confirmed: boolean }[] };
+
+/** The devices, any one of which can let this host in. */
+const anyOf = (devices: { name: string }[]): string => devices.map(device => device.name).join(' or ');
 
 /** What joining the server needs next, said once each time it changes. The digits are never printed: the owner types the ones their device shows. */
 function joinLine(status: JoinStatus | undefined, server: { host: string; email: string }): string {
   if (status?.state === 'connected') return `Connected to ${server.host}.`;
   if (status?.state !== 'waiting') return `Joining ${server.host}: ${status?.state ?? 'not set'}.`;
-  if (status.digits === undefined) return `Asked to join ${server.host} as ${server.email}. Open Settings → Remote server on one of your devices.`;
-  if (status.confirmed !== true) return `${status.approver ?? 'Your device'} shows six digits. Type them here: docker compose exec host shifting-host confirm <digits>`;
-  return `Now approve it on ${status.approver ?? 'your device'}.`;
+  const { comparisons = [] } = status;
+  if (comparisons.length === 0) return `Asked to join ${server.host} as ${server.email}. Open Settings → Remote server on one of your devices.`;
+  const matching = comparisons.filter(one => one.confirmed);
+  if (matching.length === 0) return `${anyOf(comparisons)} shows six digits. Type them here: docker compose exec host shifting-host confirm <digits>`;
+  return `Now approve it on ${anyOf(matching)}.`;
 }
 
 /** The answer `shifting-host confirm` prints for the digits its owner typed. */
@@ -47,15 +52,15 @@ async function confirmDigits(helper: HelperClient, typed: unknown): Promise<{ li
   if (!/^[0-9]{6}$/.test(digits)) return { line: 'Type the six digits your device shows, like: shifting-host confirm 482913', ok: false };
   const status = (await helper.request('serverStatus')).server as JoinStatus | undefined;
   if (status?.state !== 'waiting') return { line: 'This host isn’t asking to join now.', ok: false };
-  if (status.digits === undefined) return { line: 'No device is comparing digits with this host yet. Open Settings → Remote server on one of your devices.', ok: false };
-  const approver = status.approver ?? 'your device';
+  const { comparisons = [] } = status;
+  if (comparisons.length === 0) return { line: 'No device is comparing digits with this host yet. Open Settings → Remote server on one of your devices.', ok: false };
   try {
     await helper.request('serverConfirm', { digits });
   }
   catch {
-    return { line: `Those aren’t this host’s digits. Check them on ${approver} and try again.`, ok: false };
+    return { line: `Those aren’t this host’s digits. Check them on ${anyOf(comparisons)} and try again.`, ok: false };
   }
-  return { line: `The digits match. Now approve it on ${approver}.`, ok: true };
+  return { line: `The digits match. Now approve it on ${anyOf(comparisons.filter(one => one.digits === digits))}.`, ok: true };
 }
 
 async function serve(): Promise<void> {

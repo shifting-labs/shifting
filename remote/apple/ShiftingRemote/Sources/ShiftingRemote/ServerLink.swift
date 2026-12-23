@@ -84,11 +84,12 @@ public final class ServerLink: @unchecked Sendable {
 
   /// Comparing six digits with one other device: its key, this device's nonce, the asker's commitment, the digits once both
   /// nonces are in, and whether the asker's person said they match.
-  private struct Comparing {
+  public struct Comparing: Codable, Equatable, Sendable {
     let other: UUID
     let otherKey: Data
     let otherName: String
     let nonce: Data
+    var startedAt = Date.now
     var commitment: Data?
     var digits: String?
     var confirmed = false
@@ -96,6 +97,9 @@ public final class ServerLink: @unchecked Sendable {
 
   /// Bad hello, not let in, connected elsewhere, suspended, update needed, asked too often.
   public static let finalCodes: Set<Int> = [4401, 4403, 4409, 4423, 4426, 4429]
+  /// How many comparisons this device takes part in within a day, asking to join or in: each is one more guess for a server in the
+  /// middle, which can break one off once it knows the digits.
+  private static let mostComparisons = 30
 
   public let host: String
   /// This device's name, as a device asking to join hears it when this one starts comparing digits.
@@ -134,10 +138,11 @@ public final class ServerLink: @unchecked Sendable {
   private var request: ServerFrame.Request?
   /// The invite this device made last, whose code only this answer held.
   private var invited: (email: String, code: String, expiresAt: Int64)?
-  /// While asking to join: the comparison a device of the account started. While in: the comparisons this device started, by the
-  /// device asking.
-  private var asked: Comparing?
+  /// While asking to join: the comparisons the account's devices started, one with each, kept when the connection breaks and over
+  /// a restart. While in: the comparisons this device started, by the device asking.
+  private var asked: [Comparing] = []
   private var comparing: [UUID: Comparing] = [:]
+  private var comparedAt: [Date] = []
   private var sealing: [SealingKeyPair]
   private var socket: (any ServerSocket)?
   /// Callbacks from a socket that was replaced are ignored.
@@ -222,7 +227,7 @@ public final class ServerLink: @unchecked Sendable {
   static let roomWait: TimeInterval = 20
 
   public init(host: String, name: String = "", kind: ServerAccount.Device.Kind = .mac, endpoint: URL? = nil, identity: DeviceIdentity, isMac: Bool, sealing: [SealingKeyPair], join: Join? = nil,
-              pin: String? = nil, root: Root? = nil, chat: Bool = false, pingInterval: TimeInterval = 25,
+              asked: [Comparing] = [], pin: String? = nil, root: Root? = nil, chat: Bool = false, pingInterval: TimeInterval = 25,
               socket: @escaping @Sendable (URL, String?) -> any ServerSocket = { WebSocketTaskSocket(url: $0, pin: $1) },
               onInput: @escaping @Sendable () -> Void = {}, onState: @escaping @Sendable (State) -> Void = { _ in },
               onMessage: @escaping @Sendable (UUID, LinkMessage) -> Void = { _, _ in }, onReach: @escaping @Sendable (Set<UUID>) -> Void = { _ in },
@@ -241,6 +246,7 @@ public final class ServerLink: @unchecked Sendable {
     self.isMac = isMac
     self.sealing = sealing
     self.join = join
+    self.asked = asked
     self.pin = pin
     self.root = root
     self.chat = chat
@@ -280,6 +286,11 @@ public final class ServerLink: @unchecked Sendable {
   /// The join still under way, so a restart goes on with it: nil once welcomed.
   public var currentJoin: Join? {
     queue.sync { join }
+  }
+
+  /// While asking to join: the comparisons as they stand, so a restart shows the digits the account's devices still show.
+  public var currentAsked: [Comparing] {
+    queue.sync { asked }
   }
 
   public var currentPin: String? {
@@ -367,10 +378,10 @@ public final class ServerLink: @unchecked Sendable {
     }
   }
 
-  /// While asking to join: the six digits once a device of the account compared, that device's name, and whether this device's
-  /// person said they match.
-  public var currentDigits: (digits: String, approver: String, confirmed: Bool)? {
-    queue.sync { asked.flatMap { compared in compared.digits.map { ($0, compared.otherName, compared.confirmed) } } }
+  /// While asking to join: the account's devices comparing with this one, each with the six digits both show, and whether this
+  /// device's person said they match.
+  public var comparisons: [HelperServerStatus.Comparison] {
+    queue.sync { asked.compactMap { one in one.digits.map { .init(name: one.otherName, digits: $0, confirmed: one.confirmed) } } }
   }
 
   /// This device's ID on the server.
@@ -384,18 +395,18 @@ public final class ServerLink: @unchecked Sendable {
     queue.sync { comparing[asking].flatMap { compared in compared.digits.map { ($0, compared.confirmed) } } }
   }
 
-  /// While asking to join: this device's person says the digits it shows match the other device's, which only then trusts what
-  /// that device tells it, and lets that device approve it. False unless these are the digits it shows.
+  /// While asking to join: this device's person says the digits it shows match another device's. Only then does it trust what that
+  /// device tells it, and may that device approve it. False unless it shows these digits for one device.
   public func confirm(digits: String) -> Bool {
     queue.sync {
-      guard case .waiting = state, var started = asked, started.digits == digits else { return false }
-      if !started.confirmed, let document = try? ApprovalStep.confirmed.document() {
-        started.confirmed = true
-        asked = started
-        write(.exchange(deviceID: started.other, document: document))
+      let same = asked.indices.filter { asked[$0].digits == digits }
+      guard case .waiting = state, same.count == 1, let index = same.first else { return false }
+      if !asked[index].confirmed {
+        asked[index].confirmed = true
+        write(.confirmed, to: asked[index].other)
         onState(state)
       }
-      return started.confirmed
+      return true
     }
   }
 
@@ -518,15 +529,18 @@ public final class ServerLink: @unchecked Sendable {
     }
   }
 
-  /// Starts comparing six digits with a device asking to join this device's account; false unless it's connected and the device
-  /// is waiting. Starting again begins a new comparison.
-  public func compare(_ asking: UUID) -> Bool {
+  /// Compares six digits with a device asking to join this device's account; false unless it's connected and the device is waiting.
+  /// The server keeps nothing for a device that's away, so asked again without digits after `answerWithin`, it starts over.
+  public func compare(_ asking: UUID, answerWithin: TimeInterval = 5) -> Bool {
     queue.sync {
       guard isConnected, let waiting = account?.waiting.first(where: { $0.deviceID == asking }),
-            let publicKey = try? identity.publicIdentity.publicKey,
-            let document = try? ApprovalStep.start(publicKey: publicKey, name: name).document() else { return false }
+            let publicKey = try? identity.publicIdentity.publicKey else { return false }
+      if let started = comparing[asking], started.digits != nil || started.startedAt.timeIntervalSinceNow > -answerWithin {
+        return true
+      }
+      guard mayCompare else { return false }
       comparing[asking] = Comparing(other: asking, otherKey: waiting.publicKey, otherName: waiting.name, nonce: ApprovalStep.nonce())
-      write(.exchange(deviceID: asking, document: document))
+      write(.start(publicKey: publicKey, name: name), to: asking)
       return true
     }
   }
@@ -977,6 +991,8 @@ public final class ServerLink: @unchecked Sendable {
         set(.answered(request.state))
       } else if let expiresAt = request.expiresAt {
         set(.waiting(expiresAt: expiresAt))
+        // Said as the connection broke, it may not have come through.
+        asked.filter(\.confirmed).forEach { write(.confirmed, to: $0.other) }
       }
     case let .exchange(from, document):
       if let step = ApprovalStep.read(document) {
@@ -1004,7 +1020,7 @@ public final class ServerLink: @unchecked Sendable {
       lostRun = self.run.map { $0 != run } ?? false
       self.run = run
       join = nil
-      asked = nil
+      asked = []
       attempts = 0
       presence = Dictionary(peers.map { ($0.deviceID, $0) }, uniquingKeysWith: { $1 })
       chatSpoken = features.contains("chat")
@@ -1062,24 +1078,28 @@ public final class ServerLink: @unchecked Sendable {
     guard let publicKey = try? identity.publicIdentity.publicKey else { return }
     switch step {
     case let .start(otherKey, otherName):
-      // Each of the account's devices may start at once. Once digits show, only the device they're with may start over, so the
-      // digits this device's person reads or confirmed stay the ones whose approval it takes.
-      guard case .waiting = state, asked?.digits == nil || asked?.other == other else { return }
+      // Each of the account's devices has its own, and may start it over; the new digits then have to be said to match again.
+      guard case .waiting = state, mayCompare else { return }
+      comparedAt.append(.now)
       let started = Comparing(other: other, otherKey: otherKey, otherName: otherName, nonce: ApprovalStep.nonce())
-      asked = started
-      let commitment = ApprovalStep.commitment(askerNonce: started.nonce, askerKey: publicKey, approverKey: otherKey)
-      (try? ApprovalStep.commit(commitment).document()).map { write(.exchange(deviceID: other, document: $0)) }
+      if let index = asked.firstIndex(where: { $0.other == other }) {
+        asked[index] = started
+      } else {
+        asked.append(started)
+      }
+      write(.commit(ApprovalStep.commitment(askerNonce: started.nonce, askerKey: publicKey, approverKey: otherKey)), to: other)
       onState(state)
     case let .commit(commitment):
-      guard var started = comparing[other], started.commitment == nil, isConnected else { return }
+      guard var started = comparing[other], started.commitment == nil, isConnected, mayCompare else { return }
+      comparedAt.append(.now)
       started.commitment = commitment
       comparing[other] = started
-      (try? ApprovalStep.nonce(started.nonce).document()).map { write(.exchange(deviceID: other, document: $0)) }
+      write(.nonce(started.nonce), to: other)
     case let .nonce(approverNonce):
-      guard case .waiting = state, var started = asked, started.other == other, started.digits == nil else { return }
-      started.digits = ApprovalStep.digits(approverNonce: approverNonce, askerNonce: started.nonce, approverKey: started.otherKey, askerKey: publicKey)
-      asked = started
-      (try? ApprovalStep.reveal(started.nonce).document()).map { write(.exchange(deviceID: other, document: $0)) }
+      guard case .waiting = state, let index = asked.firstIndex(where: { $0.other == other }), asked[index].digits == nil else { return }
+      let started = asked[index]
+      asked[index].digits = ApprovalStep.digits(approverNonce: approverNonce, askerNonce: started.nonce, approverKey: started.otherKey, askerKey: publicKey)
+      write(.reveal(started.nonce), to: other)
       onState(state)
     case let .reveal(askerNonce):
       // The asker's nonce must be the one it committed to before it heard this device's.
@@ -1095,10 +1115,18 @@ public final class ServerLink: @unchecked Sendable {
       onState(state)
     // Only after this device's person said the digits match: a server in the middle can't put it into an account of its making.
     case let .approved(word):
-      guard let started = asked, started.other == other, started.confirmed,
+      guard let started = asked.first(where: { $0.other == other }), started.confirmed,
             let told = try? AccountRoot.open(word, approverKey: started.otherKey), told.deviceID == identity.id else { return }
       learn(Root(id: told.rootID, publicKey: told.publicKey))
     }
+  }
+
+  private var mayCompare: Bool {
+    comparedAt.count { $0.timeIntervalSinceNow > -86400 } < Self.mostComparisons
+  }
+
+  private func write(_ step: ApprovalStep, to other: UUID) {
+    (try? step.document()).map { write(.exchange(deviceID: other, document: $0)) }
   }
 
   /// The owner keeps it, with the join, once it hears the state changed.
@@ -1335,7 +1363,6 @@ public final class ServerLink: @unchecked Sendable {
     socket = nil
     account = nil
     people = nil
-    asked = nil
     comparing = [:]
     presence = [:]
     let waiting = outcomes.values
