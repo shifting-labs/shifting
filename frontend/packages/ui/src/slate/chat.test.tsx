@@ -51,6 +51,7 @@ it('draws a conversation in a list, and a message of the reader’s that didn’
   expect(item).toContain('aria-label="2 unread"');
   expect(item).toContain('aria-label="Muted"');
   expect(renderToStaticMarkup(<ConversationItem avatar={<i />} name="sam-example" />)).not.toMatch(/data-unread|aria-current/);
+  expect(renderToStaticMarkup(<ConversationItem avatar={<i />} name="sam-example" unread={2002} />)).toContain('aria-label="2002 unread">99+<');
   const log = renderToStaticMarkup(<MessageList>
     <MessageDivider tone="new">New</MessageDivider>
     <Message author="casey" time="18:20" edited status="failed" failure={<button type="button">Try again</button>}

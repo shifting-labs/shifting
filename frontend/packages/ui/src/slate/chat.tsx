@@ -17,6 +17,7 @@
 import type { ComponentProps, ReactNode } from 'react';
 import { cn } from 'cn';
 import { BellOff, ChevronRight, CircleAlert, Clock, MessagesSquare, Radar, RefreshCw } from 'lucide-react';
+import { badgeCount } from '../displayText';
 import '../composer.css';
 import './chat.css';
 
@@ -33,7 +34,7 @@ export function ConversationItem({ avatar, name, preview, time, unread = 0, acti
       </span>
       <span className="slate-convo-bottom">
         <span className="slate-convo-preview">{preview}</span>
-        {unread > 0 && <span className="slate-convo-unread" aria-label={`${unread} unread`}>{unread}</span>}
+        {unread > 0 && <span className="slate-convo-unread" aria-label={`${unread} unread`}>{badgeCount(unread)}</span>}
       </span>
     </span>
   </a>;
