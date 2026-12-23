@@ -14,12 +14,16 @@
 import { Fragment, type ReactNode } from 'react';
 import { shownPicks } from './composerPicks';
 
-/** A sent message as its composer showed it: each pick's label in blue; `plain` draws the words between them. */
+/** The task command a message can open with. */
+const COMMAND = /^\s*\/contribute(?=\s|$)/i;
+
+/** A sent message as its composer showed it: each pick's label in blue; `plain` draws the words between them. A command it opens with is colored too. */
 export default function PickedText({ text, plain = value => value }: { text: string; plain?: (text: string) => ReactNode }) {
   const { text: shown, picks } = shownPicks(text);
-  if (picks.length === 0) return <>{plain(text)}</>;
-  const parts: ReactNode[] = [];
-  let at = 0;
+  const command = COMMAND.exec(shown)?.[0] ?? '';
+  if (picks.length === 0 && command === '') return <>{plain(text)}</>;
+  const parts: ReactNode[] = command === '' ? [] : [<span key="command" className="agt-compose__keyword">{command}</span>];
+  let at = command.length;
   for (const pick of picks) {
     parts.push(<Fragment key={`text-${at}`}>{plain(shown.slice(at, pick.start))}</Fragment>);
     parts.push(<span key={pick.start} className="agt-compose__reference">{shown.slice(pick.start, pick.end)}</span>);

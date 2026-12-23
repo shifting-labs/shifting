@@ -18,7 +18,8 @@ import { AgentHomeView } from './AgentHome';
 import { AgentTaskList, artifactsQuestion } from './AgentTasksView';
 import { NO_AGENT_CAPABILITIES } from './capabilities';
 import { previewTask } from './fixtures/previewBridge';
-import type { AgentTaskStartupPhase, ModelOptionDto, ModelProviderDto } from '../types';
+import { NO_EARLY_INPUT, type TaskStart } from './StartingAgentTask';
+import type { ModelOptionDto, ModelProviderDto } from '../types';
 
 const MODELS: ModelOptionDto[] = [
   { id: 'gpt-5.6-sol', name: '5.6 Sol', description: '', efforts: ['medium'], defaultEffort: 'medium', inputModalities: ['text', 'image'] },
@@ -39,7 +40,7 @@ const props = {
   images: [{ id: 'draft-1', name: 'failure.png', url: 'blob:preview' }],
   blocker: null as string | null,
   busy: false,
-  startup: null as AgentTaskStartupPhase | null,
+  start: null as TaskStart | null,
   attaching: false,
   onDraftChange: () => {},
   onSelectProvider: () => {},
@@ -49,6 +50,10 @@ const props = {
   onAttach: () => {},
   onRemoveImage: () => {},
 };
+
+const starting = (overrides: Partial<TaskStart> = {}): Partial<typeof props> => ({
+  busy: true, start: { phase: null, trouble: null, early: NO_EARLY_INPUT, onEarlyChange: () => {}, onRetry: () => {}, onEdit: () => {}, ...overrides },
+});
 
 describe('asking Artifacts from Home', () => {
   const render = (draft: string, onAskArtifacts?: (question: string) => Promise<unknown>) => renderToStaticMarkup(
@@ -85,44 +90,65 @@ describe.each(['Home', 'Tasks'])('first-message feedback on %s', (surface) => {
     expect(render({ draft: 'Explain the @backport feature' })).not.toContain('class="agt-backport-hint"');
   });
 
-  it('shows the submitted message and images while creation is pending, without mutable creation controls', () => {
-    const markup = render({ busy: true });
+  it('shows the submitted message as the running task will, without the controls that create one', () => {
+    const markup = render(starting());
 
     expect(markup).toContain('class="agt-user__bubble"');
     expect(markup).toContain('<div>Review this screenshot</div>');
     expect(markup).toContain('src="blob:preview" alt="failure.png"');
-    expect(markup).toContain('role="status"');
-    expect(markup).toContain('Starting task…');
+    expect(markup).toMatch(/class="task-bar__spin" role="img" aria-label="Working"/);
+    expect(markup).toMatch(/<h1 class="task-bar__title is-provisional"[^>]*>Review this screenshot</);
+    expect(markup).toMatch(/role="status"[^>]*>Starting</);
     expect(markup).toContain('5.6 Sol');
     expect(markup).not.toContain('Existing task');
     expect(markup).not.toContain('aria-label="Describe a task"');
-    expect(markup).not.toContain('aria-label="Provider:');
-    expect(markup).not.toContain('aria-label="Model and effort for the new task"');
     expect(markup).not.toContain('aria-label="Send — creates the task"');
     expect(markup).not.toContain('aria-label="Remove image failure.png"');
   });
 
-  it('folds initialization by default and keeps the current step in the summary', () => {
-    const markup = render({ busy: true, startup: 'WORKTREE' });
+  it('names the current step on one line and folds the steps under it', () => {
+    const markup = render(starting({ phase: 'WORKTREE' }));
 
-    expect(markup).toContain('<details class="agt-act agt-starting"><summary class="agt-act__fold">');
-    expect(markup).toContain('Starting task… Creating the task branch and worktree</span></summary>');
+    expect(markup).toMatch(/role="status"[^>]*>Creating a branch and worktree</);
+    expect(markup).toContain('aria-label="2 of 5 steps done"');
     expect(markup).not.toMatch(/<details[^>]*open/);
-    expect([...markup.matchAll(/agt-starting-step is-(\w+)/g)].map((match) => match[1]))
-      .toEqual(['done', 'done', 'done', 'current', 'pending', 'pending']);
-    expect(markup).toContain('Checking that Codex is installed and signed in');
-    expect(markup).toContain('Naming task and branch');
-    expect(markup).toContain('Creating the task branch and worktree');
-    expect(markup).toContain('Storing the attached images');
-    expect(markup).toContain('Starting Codex and sending your message');
+    expect([...markup.matchAll(/agt-plan__step is-([\w-]+)/g)].map(match => match[1]))
+      .toEqual(['completed', 'completed', 'in-progress', 'pending', 'pending']);
+    expect(render({ ...starting(), images: [] })).not.toContain('Saving');
   });
 
-  it('lists every step as pending until the backend reports one', () => {
-    const markup = render({ busy: true, images: [] });
+  it('asks for the repository’s sign-in as a task that needs the user', () => {
+    const markup = render(starting({ phase: 'SIGN_IN' }));
 
-    expect([...markup.matchAll(/agt-starting-step is-(\w+)/g)].map((match) => match[1]))
-      .toEqual(['pending', 'pending', 'pending', 'pending', 'pending']);
-    expect(markup).not.toContain('Storing the attached images');
+    expect(markup).toMatch(/class="[^"]*task-bar__asks"[^>]*aria-label="Needs you"|aria-label="Needs you"[^>]*class="[^"]*task-bar__asks"/);
+    expect(markup).toMatch(/role="status"[^>]*>Waiting for you to sign in</);
+    expect(markup).toContain('open in your browser');
+  });
+
+  it('takes the next message while the task starts and keeps it in a row over the composer', () => {
+    const field = /<textarea[^>]*aria-label="Message the agent"[^>]*>/;
+    expect(render(starting()).match(field)?.[0]).not.toContain('disabled');
+    expect(render(starting())).toMatch(/aria-label="Run next"[^>]*disabled/);
+    const markup = render(starting({ early: { messages: ['Then run the tests'], draft: 'And open a PR' } }));
+    expect(markup).toContain('title="Then run the tests"');
+    expect(markup).toContain('aria-label="Remove from queue"');
+    expect(markup).toContain('>And open a PR</textarea>');
+    expect(markup).not.toMatch(/aria-label="Run next"[^>]*disabled/);
+  });
+
+  it('keeps a start that failed on its page with the reason and what to do', () => {
+    const over = { label: 'The task did not start', note: 'Git could not reach the remote', over: true };
+    const markup = render({ ...starting({ trouble: over }), busy: false });
+
+    expect(markup).toContain('The task did not start');
+    expect(markup).toMatch(/role="alert">Git could not reach the remote</);
+    expect(markup).toContain('>Try again</button>');
+    expect(markup).toContain('>Edit message</button>');
+    expect(markup).not.toContain('task-bar__spin');
+    expect(markup).not.toContain('<details');
+    const agent = render({ ...starting({ trouble: { ...over, agent: true }, onRetry: undefined }), busy: false });
+    expect(agent).toContain('>Pick another agent</button>');
+    expect(agent).not.toContain('>Try again</button>');
   });
 
   it('keeps the draft editable while an attachment loads, without showing task startup', () => {
@@ -132,7 +158,7 @@ describe.each(['Home', 'Tasks'])('first-message feedback on %s', (surface) => {
     expect(markup).toContain('>  Review this screenshot  </textarea>');
     expect(markup).not.toMatch(/<textarea[^>]*disabled/);
     expect(markup).toMatch(/aria-label="Send — creates the task"[^>]*disabled/);
-    expect(markup).not.toContain('Starting task…');
+    expect(markup).not.toContain('agt-starting');
     expect(markup).toMatch(/aria-label="Add files or work"[^>]*disabled/);
   });
 
@@ -147,6 +173,6 @@ describe.each(['Home', 'Tasks'])('first-message feedback on %s', (surface) => {
     expect(markup).not.toMatch(/aria-label="Send — creates the task"[^>]*disabled/);
     expect(markup).toContain('aria-label="Remove image failure.png"');
     expect(markup).not.toMatch(/aria-label="Remove image failure.png"[^>]*disabled/);
-    expect(markup).not.toContain('Starting task…');
+    expect(markup).not.toContain('agt-starting');
   });
 });

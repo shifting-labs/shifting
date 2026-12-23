@@ -32,8 +32,9 @@ import { openArtifact } from '../artifacts/ArtifactsPage';
 import { displayModelName, laneLabel } from '../settings/model';
 import type { AgentReviewDto } from '../pulls/agent-review/contracts';
 import {
-  ComposerDock, StartingAgentTask, TaskComposer, useAgentTaskCreation, useTaskChanges, useWorkspaceWork, type TaskComposerProps,
+  ComposerDock, TaskComposer, useAgentTaskCreation, useTaskChanges, useWorkspaceWork, type TaskComposerProps,
 } from './AgentTasksView';
+import { StartingAgentTask, type TaskStart } from './StartingAgentTask';
 import type { TaskAttention } from './attention';
 import { ProviderIcon } from './ProviderIcon';
 import { taskArchived } from './taskStatus';
@@ -41,7 +42,7 @@ import { TaskSourceLink } from './TaskListCards';
 import { developmentItem, reviewItem, type TaskListItem, type WorkByTask } from './taskList';
 import type { AgentBridgePort } from './model';
 import type {
-  AgentTaskActivityDto, AgentTaskChangesDto, AgentTaskDto, AgentTaskStartupPhase, ModelProviderDto,
+  AgentTaskActivityDto, AgentTaskChangesDto, AgentTaskDto, ModelProviderDto,
 } from '../types';
 
 /**
@@ -199,7 +200,7 @@ export default function AgentHome({
       } : undefined}
       attentionError={attention.error}
       error={askError ?? creation.error ?? (work.failed.includes('reviews') ? 'Could not read reviews; trying again.' : null)}
-      startup={creation.startup}
+      start={creation.start}
       onOpenTask={onOpenTask}
       onOpenReview={onOpenReview}
       onOpenSettings={onOpenSettings}
@@ -213,7 +214,7 @@ export function AgentHomeView({
   repository, workspaceId = '', tasks, workByTask, reviews = [], onOpenTask, onOpenReview, onShowAll,
   activity = {}, changes = {}, hiddenTasks, onHideTask, onRenameTask, now = Date.now(),
   attention = [], handled = {}, viewerLogin = null, onHandledChange = () => {}, onOpenAttention = () => {},
-  onStartIssue, attentionError, jiraConnected = false, startup = null, error = null, today, backports = true, ...composer
+  onStartIssue, attentionError, jiraConnected = false, start = null, error = null, today, backports = true, ...composer
 }: TaskComposerProps & {
   repository: string;
   backports?: boolean;
@@ -245,17 +246,17 @@ export function AgentHomeView({
   onOpenReview: (review: AgentReviewDto) => void;
   onShowAll: () => void;
   error?: string | null;
-  /** Which creation step the in-flight create request is in, for the starting screen. */
-  startup?: AgentTaskStartupPhase | null;
+  /** The task being started, which takes the page until it opens. */
+  start?: TaskStart | null;
   /** Today's agenda for this workspace; without it the page draws no Today section or chips. */
   today?: TodayAgenda;
 }): React.JSX.Element {
-  const { draft, images = [], laneId, providers, models, selection, busy = false, attaching = false } = composer;
+  const { providers } = composer;
   const availability = useAgentAvailability(workspaceId);
   const wide = useWideWindow();
   const [todayFolded, foldToday] = useTodayFolded();
   const attentionScope = useMemo(() => ({ workspaceId, repository }), [workspaceId, repository]);
-  if (busy && !attaching) return <StartingAgentTask {...{ draft, images, laneId, providers, models, selection, startup, error }} />;
+  if (start !== null) return <StartingAgentTask {...composer} start={start} />;
   const onToday = todayKeys(today?.agenda ?? null);
   // Open items only: a chip opens the work, and a done or set-aside one has nothing left to start.
   const startHere = today?.agenda?.items.filter(item => item.status === 'open') ?? [];

@@ -16,7 +16,6 @@ import { moveTab } from '../tabNavigation';
 import { Button } from '@shifting/ui/slate';
 import { AgentSetupNotice, useAgentAvailability } from './availability';
 import { TaskShortcuts } from './TaskShortcuts';
-import PickedText from './PickedText';
 import { usePickedDraft } from './usePickedDraft';
 import { prepareNewTaskInput, usePreparedNewTaskInput, type NewTaskInput } from './preparedInput';
 import PageChips from './PageChips';
@@ -25,10 +24,9 @@ import { useTaskSuggestions } from './useTaskSuggestions';
 import { editReferenceDraft, referenceDraft, removeReferenceDraft, type ComposerReference } from './composerReference';
 import { notifyJiraChanged, type JiraIssue } from '../jira/contracts';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Archive, ArchiveRestore, Check, Circle, Link2, LoaderCircle, Plus, Trash2 } from 'lucide-react';
+import { Archive, ArchiveRestore, Link2, Plus, Trash2 } from 'lucide-react';
 import { DeleteTasksDialog } from './DeleteTasksDialog';
-import { Chevron } from '../Chevron';
-import { INTERACTIVE_LANE_ID, displayModelName, isDeepSeekKeyLane, laneDefaults, laneLabel, providerAvailable } from '../settings/model';
+import { INTERACTIVE_LANE_ID, isDeepSeekKeyLane, laneDefaults, laneLabel, providerAvailable } from '../settings/model';
 import { settingsRoute } from '../settings/routes';
 import { getCached, setCached } from '../dataCache';
 import { pollVisible } from '../ide/pollVisible';
@@ -39,9 +37,8 @@ import { notifyIssueDevelopmentChanged, type DevelopmentIssue } from '../workspa
 import { workspaceAgentTaskRoute, workspaceRoute } from '../workspaces/model';
 import { LinkedWorkList, useLinkedWorkspaceWork } from './LinkedWorkspaceWork';
 import { TaskSourceAttachment } from './TaskSourceAttachment';
-import { useTaskWorkItem, WorkItemPrompt, type TaskWorkItem } from './WorkItemPrompt';
-import { ProviderIcon } from './ProviderIcon';
-import TaskHeader from './TaskHeader';
+import { useTaskWorkItem, type TaskWorkItem } from './WorkItemPrompt';
+import { deliverEarlyInput, NO_EARLY_INPUT, StartingAgentTask, type EarlyInput, type StartTrouble, type TaskStart } from './StartingAgentTask';
 import { launchDefaults } from './StartDevelopmentDialog';
 import { lastTaskStart, rememberTaskStart } from './taskStartPreferences';
 import { AutomationControl } from './AutomationControl';
@@ -56,7 +53,7 @@ import type {
   ItemStartChoice, ModelOptionDto, ModelProviderDto, ModelSettingsDto, UserProfileDto,
 } from '../types';
 import { acceptsImages, createTaskCreationTracker, type AgentBridgePort, type TaskCreationTracker } from './model';
-import { agentProviderUnavailableFrom, CHECKING_ACCEPTANCE, unconfirmedRequest } from './contracts';
+import { agentProviderUnavailableFrom, unconfirmedRequest } from './contracts';
 import { pasteImage } from './clipboard';
 import { cacheJiraLinks } from '../githubReference';
 import { ImageAttachment } from './ImageAttachment';
@@ -240,6 +237,22 @@ export function useAgentTaskCreation({ workspaceId, repository, initialLaunch, b
   const [images, setImages] = useState<DraftImage[]>([]);
   const [operation, setOperation] = useState<'attachment' | 'sending' | null>(null);
   const [startup, setStartup] = useState<AgentTaskStartupPhase | null>(null);
+  const [trouble, setTrouble] = useState<StartTrouble | null>(null);
+  const [early, setEarly] = useState(NO_EARLY_INPUT);
+  // A request in flight keeps the box it was sent with, so it delivers what was typed for it after this composer moved on.
+  const typed = useRef({ input: NO_EARLY_INPUT });
+  const changeEarly = useCallback((input: EarlyInput) => { typed.current.input = input; setEarly(input); }, []);
+  /** Back in the composer, what was lined up joins the draft: left waiting out of sight, it would go with the next task. */
+  const returnEarly = useCallback(() => {
+    const { messages, draft: typing } = typed.current.input;
+    const lines = [...messages, typing.trim()].filter(Boolean);
+    if (lines.length === 0) return;
+    setDraft(current => {
+      const { words, pages } = splitPages(current);
+      return joinPages([words, ...lines].join('\n\n'), pages);
+    });
+    changeEarly(NO_EARLY_INPUT);
+  }, [changeEarly]);
   const [autoStarting, setAutoStarting] = useState(autoStart);
   const busy = operation !== null;
   const busyRef = useRef(false);
@@ -260,6 +273,9 @@ export function useAgentTaskCreation({ workspaceId, repository, initialLaunch, b
     busyRef.current = false;
     setOperation(null);
     setStartup(null);
+    setTrouble(null);
+    typed.current = { input: NO_EARLY_INPUT };
+    setEarly(NO_EARLY_INPUT);
     setMcpServerIds([]);
     return () => { mountedRef.current = false; creationScope.current += 1; clearImages(); };
   }, [clearImages, workspaceId]);
@@ -328,9 +344,9 @@ export function useAgentTaskCreation({ workspaceId, repository, initialLaunch, b
         applyCatalog(settings);
       })
       // The blocker below reports an unusable catalog on its own; a decided start has nothing to send with.
-      .catch(() => { if (active) setAutoStarting(false); });
+      .catch(() => { if (active) { setAutoStarting(false); returnEarly(); } });
     return () => { active = false; };
-  }, [applyCatalog, bridge, workspaceId]);
+  }, [applyCatalog, bridge, returnEarly, workspaceId]);
 
   useEffect(() => {
     let active = true;
@@ -462,9 +478,12 @@ export function useAgentTaskCreation({ workspaceId, repository, initialLaunch, b
     const message = withAbout(about, draft.trim());
     const scope = creationScope.current;
     const isCurrent = () => mountedRef.current && creationScope.current === scope;
+    const typedMeanwhile = typed.current;
     busyRef.current = true;
     setOperation('sending');
     setError(null);
+    setStartup(null);
+    setTrouble(null);
     const request = submissions.requestFor(workspaceId, message, laneId, {
       ...(mcpServerIds.length ? { mcpServerIds } : {}),
       model: selection.model,
@@ -484,10 +503,11 @@ export function useAgentTaskCreation({ workspaceId, repository, initialLaunch, b
     let watching = true;
     const watch = setInterval(() => {
       bridge().getAgentTaskStartup(request.taskId)
-        .then((progress) => { if (watching && isCurrent()) setStartup(progress.phase); })
+        // The backend forgets the phase just before it answers; the page keeps the last one until then.
+        .then(({ phase }) => { if (watching && isCurrent() && phase !== null) setStartup(phase); })
         .catch(() => {});
     }, STARTUP_POLL_MS);
-    const acceptCreatedTask = (task: AgentTaskDto) => {
+    const acceptCreatedTask = async (task: AgentTaskDto) => {
       submissions.settled(request.taskId);
       if ((direct || itemLaunch) && task.id === request.taskId && task.workspaceId === workspaceId) {
         rememberTaskStart({ ...itemLaunch, workspaceId, laneId, ...selection, automation });
@@ -500,6 +520,7 @@ export function useAgentTaskCreation({ workspaceId, repository, initialLaunch, b
       // The work's new attempt shows wherever its work is read.
       if (workItemId !== undefined) window.dispatchEvent(new CustomEvent(GOALS_CHANGED, { detail: workspaceId }));
       // The backend finishes its accepted request even after the user leaves its composer.
+      await deliverEarlyInput(bridge(), task, typedMeanwhile);
       if (!isCurrent()) return;
       if (task.workspaceId === workspaceId) setTasks((current) => [task, ...current.filter((existing) => existing.id !== task.id)]);
       setDraft('');
@@ -512,48 +533,53 @@ export function useAgentTaskCreation({ workspaceId, repository, initialLaunch, b
       clearPageDrafts();
       setImages([]);
       setError(null);
+      setTrouble(null);
+      changeEarly(NO_EARLY_INPUT);
       if (!activeRef.current) return;
       if (onOpenCreatedTask !== undefined) onOpenCreatedTask(task);
       else onOpenTask(task.id);
     };
     try {
       // Creation and its first turn are one replay-safe backend operation.
-      acceptCreatedTask(await bridge().createAgentTask(sent));
+      await acceptCreatedTask(await bridge().createAgentTask(sent));
     }
     catch (failure) {
       const unavailable = agentProviderUnavailableFrom(failure);
       if (unavailable !== null) {
         if (!isCurrent()) return;
-        setError(`${laneLabel(unavailable.laneId)} could not start. Choose another provider or check its settings.`);
+        setTrouble({ label: `${laneLabel(unavailable.laneId)} could not start`, note: 'Pick another agent, or check this one in settings.', over: true, agent: true });
         // Refresh readiness without replacing a provider the user selects while the read is pending.
         void bridge().getModelSettings(workspaceId)
           .then(settings => { if (isCurrent()) setCatalog(settings); })
           .catch(() => {});
         return;
       }
-      if (isCurrent()) setError(unconfirmedRequest(failure) ? CHECKING_ACCEPTANCE : failure instanceof Error ? failure.message : 'Unable to create the agent task');
+      const reason = failure instanceof Error ? failure.message : 'Unable to create the agent task';
+      if (isCurrent()) {
+        setTrouble(unconfirmedRequest(failure) ? { label: 'Checking whether the task started', note: 'Your message will not be sent twice.', over: false }
+          : { label: 'Trying again', note: reason, over: false });
+      }
       // The retained request makes the same click safe when the backend answer was lost.
       try {
         // A failed IPC answer is ambiguous. Replaying the whole composite request is what finishes
         // a task that persisted just before a crash; task existence alone does not prove its first
         // turn was accepted.
-        acceptCreatedTask(await bridge().createAgentTask(sent));
+        await acceptCreatedTask(await bridge().createAgentTask(sent));
       }
       catch {
         // Still unresolved: keep the exact request for a safe retry.
-        if (isCurrent()) setError(failure instanceof Error ? failure.message : 'Unable to create the agent task');
+        if (isCurrent()) setTrouble({ label: 'The task did not start', note: reason, over: true });
       }
     }
     finally {
       watching = false;
       clearInterval(watch);
       if (isCurrent()) {
-        setStartup(null);
         busyRef.current = false;
         setOperation(null);
       }
     }
-  }, [about, blocker, bridge, clearImages, clearPageDrafts, draft, images, issue, sourceJira, laneId, onOpenCreatedTask, onOpenTask, replaces, savedAutomation, selection, submissions,
+  }, [about, blocker, bridge, changeEarly, clearImages, clearPageDrafts, draft, images, issue, sourceJira, laneId, onOpenCreatedTask, onOpenTask, replaces, savedAutomation, selection, submissions,
     automation, setTasks, workItemId, workspaceId, mcpServerIds, itemLaunch, direct]);
 
   // A decided start reaches the composer that opens for it, or one already open on the same work; saying it was taken keeps a composer
@@ -570,9 +596,15 @@ export function useAgentTaskCreation({ workspaceId, repository, initialLaunch, b
     setAutoStarting(false);
     // An issue that already has a task opens that task instead, and leaves this composer without its source.
     if (blocker === null && (sourceIssueNumber === null || issue !== null)) void create();
-  }, [autoStarting, automationError, blocker, catalog, create, issue, sourceIssueNumber, sourceLoading, automation]);
+    else returnEarly();
+  }, [autoStarting, automationError, blocker, catalog, create, issue, returnEarly, sourceIssueNumber, sourceLoading, automation]);
 
   const workItem = useTaskWorkItem(workspaceId, { itemId: workItemId });
+  const start: TaskStart | null = operation !== 'sending' && !autoStarting && trouble === null ? null : {
+    phase: startup, trouble, early, onEarlyChange: changeEarly,
+    onRetry: blocker === null ? () => { void create(); } : undefined,
+    onEdit: () => { setTrouble(null); returnEarly(); },
+  };
   return {
     /** Everything TaskComposer needs, so a screen spreads it instead of re-listing eighteen props. */
     composer: {
@@ -612,107 +644,9 @@ export function useAgentTaskCreation({ workspaceId, repository, initialLaunch, b
     setTasks,
     loading,
     error,
-    /** A decided start is waiting for the composer to load; its page can show the task starting already. */
-    autoStarting,
-    startup,
+    /** The start to show in the composer's place, also while a decided one waits for the composer to load. */
+    start,
   };
-}
-
-/** The creation steps in backend order; the image step exists only when images were attached, and the sign-in only while it waits. */
-const STARTUP_STEPS: { phase: AgentTaskStartupPhase; withImages?: true; whileCurrent?: true; label: (provider: string) => string }[] = [
-  { phase: 'PROVIDER', label: (provider) => `Checking that ${provider} is installed and signed in` },
-  { phase: 'REPOSITORY', label: () => 'Fetching the latest commits' },
-  { phase: 'NAMING', label: () => 'Naming task and branch' },
-  { phase: 'WORKTREE', label: () => 'Creating the task branch and worktree' },
-  { phase: 'ATTACHMENTS', withImages: true, label: () => 'Storing the attached images' },
-  { phase: 'SIGN_IN', whileCurrent: true, label: () => 'Waiting for your sign-in in the browser' },
-  { phase: 'SESSION', label: (provider) => `Starting ${provider} and sending your message` },
-];
-
-/** One reported phase places every step: earlier ones are done, later ones pending, none current before the first report. */
-export function startupSteps(
-  phase: AgentTaskStartupPhase | null,
-  provider: string,
-  withImages: boolean,
-): { label: string; state: 'done' | 'current' | 'pending' }[] {
-  const steps = STARTUP_STEPS.filter((step) => (withImages || step.withImages === undefined) && (step.whileCurrent === undefined || step.phase === phase));
-  const at = steps.findIndex((step) => step.phase === phase);
-  return steps.map((step, index) => ({
-    label: step.label(provider),
-    state: at !== -1 && index < at ? 'done' : index === at ? 'current' : 'pending',
-  }));
-}
-
-/** The first message is visible while the existing create-and-start request is in flight. */
-export function StartingAgentTask({ draft, images, laneId, providers, models, selection, startup = null, error = null, workItem, sourceAttachment }: {
-  draft: string;
-  images: DraftImage[];
-  laneId: string;
-  providers: ModelProviderDto[];
-  models: ModelOptionDto[];
-  selection: TaskModelSelection | null;
-  startup?: AgentTaskStartupPhase | null;
-  error?: string | null;
-  workItem?: TaskWorkItem | null;
-  sourceAttachment?: React.ReactNode;
-}): React.JSX.Element {
-  const provider = providers.find((candidate) => candidate.id === laneId)?.label ?? laneLabel(laneId);
-  const model = models.find((candidate) => candidate.id === selection?.model);
-  const steps = startupSteps(startup, provider, images.length > 0);
-  const current = steps.find(step => step.state === 'current');
-  const { words, pages } = splitPages(draft.trim());
-  const pictureNames = new Set(pages.flatMap(page => page.kind === 'picture' ? [page.name] : []));
-  const shownImages = images.filter(image => !pictureNames.has(image.name));
-  const attachments = shownImages.length > 0 && <div className="agt-user__files">
-    {shownImages.map(image => <ImageAttachment key={image.id} url={image.url} name={image.name} />)}
-  </div>;
-  return (
-    <div className="agt-screen">
-      <TaskHeader title="New task" status={<>
-        <span className="agt-state is-running">Starting</span>
-        <span className="agt-mono agt-meta">
-          <ProviderIcon id={laneId} size={12} /> {provider} · {displayModelName(model?.name ?? selection?.model ?? '')}{selection?.effort ? ` · ${selection.effort}` : ''}
-        </span>
-      </>} />
-      {error !== null && <div className="agt-notice" role="alert">{error}</div>}
-      <div className="agt-transcript" aria-label="Starting task conversation">
-        <div>
-          <div className="agt-user">
-            <WorkItemPrompt source={workItem} attachments={attachments}>
-              <div className="agt-user__bubble">
-                <PageChips pages={pages} thumbnail={name => images.find(image => image.name === name)?.url} />
-                {attachments}
-                {words !== '' && <div><PickedText text={words} /></div>}
-              </div>
-            </WorkItemPrompt>
-          </div>
-          <details className="agt-act agt-starting">
-            <summary className="agt-act__fold">
-              <Chevron />
-              <span role="status">{error === CHECKING_ACCEPTANCE ? 'Checking acceptance…' : <>Starting task…{current && ` ${current.label}`}</>}</span>
-            </summary>
-            <ol className="agt-act__body agt-starting-steps" aria-label="Task startup steps">
-              {steps.map((step) => (
-                <li key={step.label} className={`agt-starting-step is-${step.state}`}>
-                  <span className={`agt-icon${step.state === 'current' ? ' is-running' : step.state === 'done' ? ' is-ok' : ''}`} aria-hidden="true">
-                    {step.state === 'current' ? <span className="sh-spinner is-spinning"><LoaderCircle className="agt-spin" /></span> : step.state === 'done' ? <Check /> : <Circle />}
-                  </span>
-                  <span>{step.label}</span>
-                </li>
-              ))}
-            </ol>
-          </details>
-        </div>
-      </div>
-      <div className="agt-bottom">
-        {sourceAttachment}
-        <div className="agt-compose-dock is-task">
-          <Composer variant="thin" aria-label="Message agent" placeholder="Waiting for task to start…" disabled busy
-            onSubmit={() => {}} submitEnabled={false} />
-        </div>
-      </div>
-    </div>
-  );
 }
 
 const NO_TASK_ATTENTION: TaskAttention = { items: [], tasks: [], readStartedAt: {}, activity: {}, refresh: () => {} };
@@ -856,14 +790,13 @@ export default function AgentTasksView({
       repository={repository}
       backports={backports}
       {...creation.composer}
-      busy={creation.composer.busy || creation.autoStarting}
       tasks={tasks}
       items={items}
       activity={taskAttention.activity}
       changes={changes}
       loading={creation.loading}
       error={error}
-      startup={creation.startup}
+      start={creation.start}
       onOpenTask={onOpenTask}
       onOpenItem={openItem}
       onOpenReviewWorkspace={onOpenReviewWorkspace}
@@ -1109,7 +1042,7 @@ function inType(item: TaskListItem, type: TypeTab): boolean {
 export function AgentTaskList({
   workItem, workByTask, tasks, items = [], activity = {}, loading, error, repository,
   onOpenTask, onOpenItem, onOpenReviewWorkspace, onNewItem, onArchive, onDelete,
-  startup = null, now = Date.now(), initialTab = 'active', initialType = 'all', changes = {}, backports = true, ...composer
+  start = null, now = Date.now(), initialTab = 'active', initialType = 'all', changes = {}, backports = true, ...composer
 }: TaskComposerProps & {
   workItem?: TaskWorkItem | null;
   workByTask?: WorkByTask;
@@ -1135,8 +1068,8 @@ export function AgentTaskList({
   onArchive?: (ids: string[], archived: boolean) => Promise<void>;
   /** Removes the tasks for good; the caller drops each from its list as it goes. */
   onDelete?: (ids: string[]) => Promise<void>;
-  /** Which creation step the in-flight create request is in, for the starting screen. */
-  startup?: AgentTaskStartupPhase | null;
+  /** The task being started, which takes the page until it opens. */
+  start?: TaskStart | null;
   /** The clock the day groups are drawn against. */
   now?: number;
   initialTab?: TaskTab;
@@ -1144,7 +1077,7 @@ export function AgentTaskList({
   /** What each task's checkout holds, by task id, for tasks without a pull request to name. */
   changes?: Record<string, AgentTaskChangesDto>;
 }): React.JSX.Element {
-  const { workspaceId, draft, images = [], laneId, providers, models, selection, busy = false, attaching = false } = composer;
+  const { workspaceId, providers } = composer;
   const availability = useAgentAvailability(workspaceId);
   const linked = useLinkedWorkspaceWork(workspaceId);
   const [tab, setTab] = useState<TaskTab>(initialTab);
@@ -1163,7 +1096,7 @@ export function AgentTaskList({
     return () => window.removeEventListener('keydown', onKey);
   }, [selecting]);
 
-  if (busy && !attaching) return <StartingAgentTask {...{ draft, images, laneId, providers, models, selection, startup, error, workItem }} sourceAttachment={composer.sourceAttachment} />;
+  if (start !== null) return <StartingAgentTask {...composer} start={start} workItem={workItem} />;
 
   const active = tab === 'active';
   const linkedShelf = linked.links.filter(work => work.archived === !active);

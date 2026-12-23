@@ -21,7 +21,6 @@ import { installDesktopFixture } from '../../ide/fixtures/desktop';
 import AgentTaskScreen from '../AgentTaskScreen';
 import { AgentTaskBody } from '../AgentTaskBody';
 import { NO_PULL_REQUEST_DETAIL } from '../TaskPullRequestPanel';
-import { StartingAgentTask } from '../AgentTasksView';
 import ReviewTaskScreen from '../ReviewTaskScreen';
 import { TaskCard } from '../TaskCard';
 import CherryPickTaskScreen from '../../commits/CherryPickTaskScreen';
@@ -623,7 +622,6 @@ export async function taskHeaderLayout(): Promise<string> {
   };
   try {
     const previews = [
-      ['Starting', <StartingAgentTask draft="Fix the header" images={[]} laneId="codex" providers={[]} models={[]} selection={null} />],
       ['Review loading', <ReviewTaskScreen workspaceId="workspace-1" reviewId="review-1" browserOpen={false} onBack={() => {}} />],
       ['Cherry-pick loading', <CherryPickTaskScreen executionId="execution-1" onBack={() => {}} />],
       ['Thumbnail', <TaskCard task={task} events={[]} providers={[]} width={294} now={0} onOpen={() => {}} />],

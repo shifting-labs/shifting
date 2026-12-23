@@ -1816,6 +1816,12 @@ automation setting decides how far it goes. Leave **Auto-merge** off for these
 tasks: review and confirm the change yourself before it merges, so the
 contribution is your work, not only the agent's.
 
+While a task starts, one line under your message names the step it is on and how
+long it has taken. Click the line to see every step. You can already type:
+**Run next** lines up a message for after the first turn, and words you have not
+sent move to the task when it opens. If the start fails, the page says why;
+**Try again** sends the same message, and **Edit message** takes you back to it.
+
 While a task works, **Steer** adds guidance to the turn, **Run next** lines up
 your words for the one after, and **Stop** interrupts. Check **Changes** and the
 tests before **Mark complete** in the task's **…** menu.

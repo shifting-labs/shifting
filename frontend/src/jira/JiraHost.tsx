@@ -19,7 +19,8 @@ import { IconButton } from '@shifting/ui/cards';
 import { relativeTime } from '@shifting/ui/relativeTime';
 import { JiraHostProvider, JiraWorkspaceBadge, useJiraDialog, type JiraHost } from '@shifting/jira/renderer';
 import { useAgentAvailability } from '../agents/availability';
-import { TaskComposer, StartingAgentTask, useAgentTaskCreation } from '../agents/AgentTasksView';
+import { TaskComposer, useAgentTaskCreation } from '../agents/AgentTasksView';
+import { StartingAgentTask } from '../agents/StartingAgentTask';
 import { taskCardState, taskLinks } from '../agents/attention';
 import { StartItemDialog } from '../agents/StartItemDialog';
 import type { AgentTaskDto, BrowserNotes, ItemStartChoice, WorkspaceDto } from '../types';
@@ -200,13 +201,13 @@ function JiraLaunchComposer({ issue, workspaceId, launch, draft, replaces, send,
     recordAttentionAction(`jira:${issue.cloudId}:${issue.id}`, 'prompt');
     window.location.hash = workspaceAgentTaskRoute(task.workspaceId, task.id);
   } });
-  const { composer } = creation;
-  const busy = composer.busy || creation.autoStarting;
+  const { composer, start } = creation;
+  const openSettings = () => { window.location.hash = settingsRoute('ws-agents', workspaceId); };
+  const busy = composer.busy || start !== null && start.trouble?.over !== true;
   useEffect(() => { onBusy(busy); }, [busy, onBusy]);
-  if (send && busy && creation.startup === null) return <p role="status">Starting task…</p>;
-  return <>{creation.error && <div className="ws-error" role="alert">{creation.error}</div>}{composer.busy && creation.startup !== null
-    ? <StartingAgentTask {...composer} startup={creation.startup} />
-    : <TaskComposer {...composer} blocker={refreshing ? 'Refreshing ticket context…' : composer.blocker} onOpenSettings={() => { window.location.hash = settingsRoute('ws-agents', workspaceId); }} />}</>;
+  if (start !== null) return <StartingAgentTask {...composer} start={start} onOpenSettings={openSettings} />;
+  return <>{creation.error && <div className="ws-error" role="alert">{creation.error}</div>}
+    <TaskComposer {...composer} blocker={refreshing ? 'Refreshing ticket context…' : composer.blocker} onOpenSettings={openSettings} /></>;
 }
 
 function useTicketActivity(issue: JiraIssue | null, location: JiraLocation, covered: boolean) {

@@ -510,7 +510,7 @@ async function decidedStart(): Promise<void> {
     flushSync(() => root.render(<AgentTasksView key="work" workspaceId={f.workspaceId} bridge={f.bridge} workItemId="work-1" initialDraft="Profile the reader" autoStart
       onAutoStart={() => { taken += 1; }} onOpenTask={() => {}} onOpenReview={() => {}}
       onOpenCreatedTask={task => { window.location.hash = workspaceAgentTaskRoute(task.workspaceId, task.id); }} />));
-    assert(host.textContent?.includes('Starting task…') === true && host.textContent.includes('Profile the reader') && composer() === null,
+    assert(host.querySelector('.agt-starting [role="status"]')?.textContent === 'Starting' && host.textContent?.includes('Profile the reader') && composer() === null,
       'A decided start shows its message and the task starting from the first frame, with no composer to send from');
     await settle(); await settle();
     assert(taken === 1 && f.created.length === 1 && f.created[0].workItemId === 'work-1' && f.created[0].message === 'Profile the reader',
@@ -597,7 +597,7 @@ async function localDevelopmentThroughWorkspace(): Promise<void> {
     button(host, 'Start task').click();
     assert(window.location.hash === workspaceRoute(f.workspaceId, 'tasks'), `Local development opens its workspace's tasks: ${window.location.hash}`);
     show('tasks');
-    assert(host.textContent?.includes('Starting task…') === true && composer() === null, `The tasks page opens on the task starting: ${failures.join(' | ')}`);
+    assert(host.querySelector('.agt-starting [role="status"]')?.textContent === 'Starting' && composer() === null, `The tasks page opens on the task starting: ${failures.join(' | ')}`);
     await settle(); await settle();
     assert(f.created.length === 1 && f.created[0].itemSettings?.completionRule === 'ACCEPTED_RESULT' && f.created[0].itemSettings.updates === null
       && f.created[0].workItemId === item.id && f.created[0].message.includes(item.title)
@@ -609,9 +609,9 @@ async function localDevelopmentThroughWorkspace(): Promise<void> {
     assert(host.querySelector('.agt-bottom .agt-issue-attachment')?.textContent?.includes(item.title),
       'The waiting composer identifies the work item that started the task');
     const startup = host.querySelector<HTMLDetailsElement>('.agt-starting');
-    assert(startup !== null && !startup.open && startup.querySelectorAll('.agt-starting-step').length === 5, 'Initialization starts folded with all steps retained');
+    assert(startup !== null && !startup.open && startup.querySelectorAll('.agt-plan__step').length === 4, 'Initialization starts folded with all steps retained');
     startup.querySelector('summary')?.click(); await settle();
-    assert(startup.open && startup.querySelector<HTMLElement>('.agt-starting-step')?.checkVisibility(), 'Expanding initialization reveals its steps');
+    assert(startup.open && startup.querySelector<HTMLElement>('.agt-plan__step')?.checkVisibility(), 'Expanding initialization reveals its steps');
     startup.querySelector('summary')?.click();
     card.querySelector<HTMLAnchorElement>('.agt-work-request__epic a')?.click();
     const openedEpic = opened.at(-1);

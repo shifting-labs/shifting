@@ -26,6 +26,7 @@ import { AgentTaskBody } from '../AgentTaskBody';
 import { AgentTaskList, useAgentTaskCreation } from '../AgentTasksView';
 import { NO_AGENT_CAPABILITIES } from '../capabilities';
 import { CHECKING_ACCEPTANCE, UNCONFIRMED_REQUEST } from '../contracts';
+import { usePreparedAgentInput } from '../preparedInput';
 import type { AgentEventEnvelope } from '../events';
 import { agentTaskReducer, createTaskDraft, initialAgentTaskState, type AgentTaskState } from '../model';
 import { agentTurn, createPreviewBridge, previewTask, PREVIEW_CATALOG, TASK_BODY_NOOPS } from './previewBridge';
@@ -410,7 +411,15 @@ export async function firstMessageProgress(): Promise<string> {
     let opened: string | null = null;
     let release = (): void => { throw new Error('No pending creation'); };
     bridge.listAgentTasks = async () => [];
-    bridge.getAgentTaskStartup = async () => ({ phase: 'WORKTREE' });
+    let reads = 0;
+    bridge.getAgentTaskStartup = async () => ({ phase: reads++ === 0 ? 'WORKTREE' : null });
+    const lined: string[] = [];
+    bridge.getAgentTask = async taskId => ({ ...previewTask('workspace-1', taskId), mutationClaim: { kind: 'TURN' } } as AgentTaskDto);
+    bridge.queueAgentInput = async input => {
+      assert(opened === null, `${surface}: early messages must be lined up before the task opens`);
+      lined.push(input.message);
+      return {} as Awaited<ReturnType<Bridge['queueAgentInput']>>;
+    };
     bridge.createAgentTask = async input => {
       assert(input.message === 'Start the first task', `${surface}: creation must submit the draft`);
       creates++;
@@ -423,7 +432,7 @@ export async function firstMessageProgress(): Promise<string> {
     const Creation = () => {
       const creation = useAgentTaskCreation({ workspaceId: 'workspace-1', bridge: live, onOpenTask: open });
       const props = { ...creation.composer, tasks: creation.tasks, error: creation.error,
-        startup: creation.startup, repository: 'shifting/shifting', onOpenTask: open };
+        start: creation.start, repository: 'shifting/shifting', onOpenTask: open };
       return surface === 'home' ? <AgentHomeView {...props} onOpenReview={() => {}} onShowAll={() => {}} />
         : <AgentTaskList {...props} loading={creation.loading} />;
     };
@@ -437,15 +446,33 @@ export async function firstMessageProgress(): Promise<string> {
       host.querySelector<HTMLButtonElement>('[aria-label="Send — creates the task"]')?.click();
       await settle();
       assert(creates === 1 && opened === null, `${surface}: exactly one creation must wait for acceptance before navigation`);
-      assert(host.querySelector('.agt-user__bubble')?.textContent === 'Start the first task' && host.textContent?.includes('Starting task…') === true,
+      assert(host.querySelector('.agt-user__bubble')?.textContent === 'Start the first task' && host.querySelector('.agt-starting [role="status"]')?.textContent === 'Starting',
         `${surface}: the first message and starting state must appear before creation responds`);
       assert(host.querySelector('[aria-label="Send — creates the task"]') === null, `${surface}: starting must prevent duplicate creation`);
-      await until(() => host.querySelector('[role="status"]')?.textContent?.includes('Creating the task branch and worktree') === true,
+      const next = element<HTMLTextAreaElement>('textarea[aria-label="Message the agent"]', host, `${surface}: the starting task must take the next message`);
+      assert(document.activeElement === next, `${surface}: the next message must be typed without a click`);
+      changeInput(next, 'Then run the tests');
+      await settle();
+      host.querySelector<HTMLButtonElement>('[aria-label="Run next"]')?.click();
+      await settle();
+      assert(host.querySelector('.agt-queue__text')?.textContent === 'Then run the tests' && next.value === '', `${surface}: an early message must wait over the composer`);
+      changeInput(next, 'Half a thou');
+      await until(() => host.querySelector('.agt-starting [role="status"]')?.textContent === 'Creating a branch and worktree',
         `${surface}: startup progress must update before creation responds`);
+      await until(() => reads > 1, `${surface}: progress must be read again`);
+      await settle();
+      assert(host.querySelector('.agt-starting [role="status"]')?.textContent === 'Creating a branch and worktree',
+        `${surface}: a read between two steps must not take the start back`);
+      assert(String(next.value) === 'Half a thou' && lined.length === 0, `${surface}: progress must not disturb what is being typed`);
       assert(opened === null, `${surface}: startup progress must not bypass first-turn acceptance`);
       release();
       await until(() => opened !== null, `${surface}: accepted creation must open its task`);
       assert(creates === 1, `${surface}: opening the task must not send again`);
+      assert(lined.join() === 'Then run the tests', `${surface}: the early message must be lined up once: ${lined.join()}`);
+      const handed: string[] = [];
+      const Opened = () => { usePreparedAgentInput(opened, text => { handed.push(text); }); return null; };
+      flushSync(() => root.render(<Opened />));
+      await until(() => handed.join() === 'Half a thou', `${surface}: words still in the field must move to the opened task`);
     }
     finally { dispose(); }
   }
@@ -475,7 +502,7 @@ export async function firstMessageFailures(): Promise<{ name: string; error?: st
     const Creation = () => {
       const creation = useAgentTaskCreation({ workspaceId: 'workspace-1', bridge: live, onOpenTask: open });
       const props = { ...creation.composer, tasks: creation.tasks, error: creation.error,
-        startup: creation.startup, repository: 'shifting/shifting', onOpenTask: open };
+        start: creation.start, repository: 'shifting/shifting', onOpenTask: open };
       return surface === 'home' ? <AgentHomeView {...props} onOpenReview={() => {}} onShowAll={() => {}} />
         : <AgentTaskList {...props} loading={creation.loading} />;
     };
@@ -487,18 +514,31 @@ export async function firstMessageFailures(): Promise<{ name: string; error?: st
       changeInput(input, 'Check first-message recovery');
       await until(() => host.querySelector<HTMLButtonElement>('[aria-label="Send — creates the task"]')?.disabled === false, 'Enable the first send');
       host.querySelector<HTMLButtonElement>('[aria-label="Send — creates the task"]')?.click();
-      const notice = ambiguous ? CHECKING_ACCEPTANCE : 'Creation rejected before acceptance';
+      const notice = ambiguous ? 'Your message will not be sent twice.' : 'Creation rejected before acceptance';
       await until(() => host.querySelector('[role="alert"]')?.textContent === notice, 'Show the first error while replay is held');
       assert(requests.length === 2 && opened === null, 'Reconciliation must remain pending');
       assert(JSON.stringify(requests[0]) === JSON.stringify(requests[1]), 'Reconciliation must replay the exact composite creation request');
       assert(host.querySelector('[aria-label="Send — creates the task"]') === null, 'Reconciliation must prevent another submission');
-      if (ambiguous) assert(host.querySelector('[role="status"]')?.textContent === 'Checking acceptance…', 'An uncertain first send must not claim it failed');
+      assert(host.querySelector('.agt-starting [role="status"]')?.textContent === (ambiguous ? 'Checking whether the task started' : 'Trying again'),
+        'A request still being settled must not claim it failed');
+      changeInput(element<HTMLTextAreaElement>('textarea[aria-label="Message the agent"]', host, 'The starting composer must exist'), 'Then run the tests');
       release();
       if (ambiguous) await until(() => opened === requests[0].taskId, 'A replay must open the already accepted task once');
       else {
+        const press = (label: string) => [...host.querySelectorAll('button')].find(button => button.textContent === label)?.click();
+        await until(() => host.textContent?.includes('The task did not start') === true, 'A start that failed must say so on its own page');
+        press('Try again');
+        await until(() => Number(requests.length) === 3, 'Try again must send');
+        assert(JSON.stringify(requests[2]) === JSON.stringify(requests[0]) && host.textContent?.includes('The task did not start') === false,
+          'Trying again must send the same request and show it starting');
+        release();
+        await until(() => Number(requests.length) === 4, 'The second try must be settled as the first was');
+        release();
+        await until(() => host.textContent?.includes('The task did not start') === true, 'The second failure must show');
+        press('Edit message');
         await until(() => host.querySelector('textarea[aria-label="Describe a task"]') !== null, 'Restore the rejected creation draft');
-        assert(host.querySelector<HTMLTextAreaElement>('textarea[aria-label="Describe a task"]')?.value === 'Check first-message recovery'
-          && opened === null, 'Keep the rejected message editable without opening a task');
+        assert(host.querySelector<HTMLTextAreaElement>('textarea[aria-label="Describe a task"]')?.value === 'Check first-message recovery\n\nThen run the tests'
+          && opened === null, 'Keep everything typed editable without opening a task');
       }
       results.push({ name });
     }

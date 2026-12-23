@@ -244,29 +244,29 @@
   margin-right: auto;
 }
 
-.agt-starting > summary { list-style: none; }
-.agt-starting > summary::-webkit-details-marker { display: none; }
-.agt-starting[open] > summary .chev { transform: rotate(90deg); }
-.agt-starting > summary:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; border-radius: var(--radius-sm); }
-
-.agt-starting-steps {
-  list-style: none;
-  margin: var(--space-2-5) 0 0;
-  padding: 0 0 0 var(--space-5);
-}
-
-.agt-starting-step {
+/* A task starting: one line where its first turn's head will be, over the steps it opens. */
+.agt-starting { margin-top: var(--space-3); }
+.agt-starting__line {
   display: flex;
+  box-sizing: border-box;
+  height: 40px;
   align-items: center;
   gap: var(--space-2);
-  padding: var(--space-1) 0;
-  font-size: var(--font-size-sm);
-  color: var(--muted-foreground);
+  border-bottom: 1px solid var(--border);
+  font-size: var(--ui-font-size);
+  list-style: none;
 }
-
-.agt-starting-step.is-pending {
-  color: var(--muted-foreground);
-}
+summary.agt-starting__line { cursor: pointer; }
+.agt-starting__line::-webkit-details-marker { display: none; }
+.agt-starting__line:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; border-radius: var(--radius-sm); }
+.agt-starting[open] > .agt-starting__line .chev { transform: rotate(90deg); }
+.agt-starting__label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agt-starting__time { flex: none; color: var(--muted-foreground); font-size: var(--font-size-sm); font-variant-numeric: tabular-nums; }
+.agt-starting__line > .agt-plan-line,
+.agt-plan__step > .agt-starting__time { margin-left: auto; }
+.agt-starting__steps { margin: var(--space-2-5) 0 0; padding: 0; list-style: none; }
+.agt-starting__note { margin: var(--space-2) 0 0; color: var(--muted-foreground); font-size: var(--ui-font-size); line-height: 20px; overflow-wrap: anywhere; }
+.agt-starting__actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-3); }
 
 .agt-pre {
   margin: 0;
