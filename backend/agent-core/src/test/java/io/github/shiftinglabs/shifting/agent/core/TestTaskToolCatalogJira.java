@@ -54,13 +54,15 @@ class TestTaskToolCatalogJira
     private final List<ProviderApprovalRequest> cards = new ArrayList<>();
     private final List<String> writes = new ArrayList<>();
     private final List<TaskJiraBridge.Transition> requests = new ArrayList<>();
-    private final TaskJiraBridge.Linked bridge = new TaskJiraBridge.Linked(ImmutableList.of(TICKET), () -> "In progress", (request, words) -> {
+    private final TaskJiraBridge.Linked bridge = new TaskJiraBridge.Linked(ImmutableList.of(TICKET), new TaskJiraBridge.Operations(() -> "In progress", (request, words) -> {
         requests.add(request);
         return prepared("Move " + request.transitionId(), words.filter("mark Jira done"::equals));
-    }, body -> prepared(body, Optional.empty()));
+    }, body -> prepared(body, Optional.empty())));
     private final TaskToolCatalog catalog = AgentTaskFixtures.toolCatalog().taskJira(id -> switch (id) {
         case "linked" -> Optional.of(bridge);
-        case "ordinary" -> Optional.of(new TaskJiraBridge.Named((ticket, body) -> prepared(ticket + "\n" + body, Optional.empty())));
+        case "ordinary" -> Optional.of(new TaskJiraBridge.Named(ticket -> new TaskJiraBridge.Operations(() -> ticket + " is in progress",
+                (request, words) -> prepared("Move " + ticket + " " + request.transitionId(), words.filter("move DEMO-7 to Done"::equals)),
+                body -> prepared(ticket + "\n" + body, Optional.empty()))));
         default -> Optional.empty();
     }).build();
 
@@ -89,21 +91,22 @@ class TestTaskToolCatalogJira
     @Test
     void rejectsLiveReadersExposedToSubagents()
     {
-        assertThatThrownBy(() -> new TaskJiraBridge.Linked(ImmutableList.of(TICKET.forSubagents()), bridge.workflow(), bridge.transition(), bridge.comment()))
+        assertThatThrownBy(() -> new TaskJiraBridge.Linked(ImmutableList.of(TICKET.forSubagents()), bridge.ticket()))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("root agent");
     }
 
     @Test
-    void anOrdinaryTaskCanOnlyProposeACommentWithAnExplicitTicket()
+    void anOrdinaryTaskCommentsOnAnExplicitTicket()
             throws Exception
     {
         var session = catalog.forSession("ordinary", ATTENDED, (card, _) -> {
             cards.add(card);
             return CompletableFuture.completedFuture(ProviderApprovalDecision.allow());
         });
-        assertThat(session.tools()).extracting(Tool::name).containsExactly(COMMENT);
-        assertThat(session.instructions()).contains(COMMENT, "previous turn").doesNotContain(READ, TRANSITION);
-        Tool tool = session.tools().getFirst();
+        assertThat(session.tools()).extracting(Tool::name).containsExactly(READ, TRANSITION, COMMENT);
+        assertThat(session.tools()).noneMatch(Tool::subagents);
+        assertThat(session.instructions()).contains(READ, TRANSITION, COMMENT, "previous turn").doesNotContain(TICKET.name());
+        Tool tool = session.tools().getLast();
         assertThat(tool.subagents()).isFalse();
         assertThat(new ObjectMapper().readTree(tool.inputSchema()).path("required").toString()).isEqualTo("[\"ticket\",\"body\"]");
         for (String invalid : ImmutableList.of("{\"body\":\"hello\"}", "{\"ticket\":\" \",\"body\":\"hello\"}", "{\"ticket\":\"DEMO-7\",\"body\":\" \"}",
@@ -114,7 +117,7 @@ class TestTaskToolCatalogJira
         assertThatThrownBy(() -> tools(ProviderApprovalDecision.allow()).get(COMMENT).call(input)).isInstanceOf(IllegalArgumentException.class);
         assertThat(cards).isEmpty();
         for (ProviderApprovalDecision decision : ImmutableList.of(ProviderApprovalDecision.deny(), ProviderApprovalDecision.expired())) {
-            Tool refused = catalog.forSession("ordinary", ATTENDED, (_, _) -> CompletableFuture.completedFuture(decision)).tools().getFirst();
+            Tool refused = catalog.forSession("ordinary", ATTENDED, (_, _) -> CompletableFuture.completedFuture(decision)).tools().getLast();
             assertThat(refused.call(input)).contains("Nothing was posted");
         }
         assertThat(writes).isEmpty();
@@ -125,6 +128,30 @@ class TestTaskToolCatalogJira
             assertThat(card.detail()).isEqualTo("DEMO-7\nShort update.");
         });
         assertThat(writes).containsExactly("DEMO-7\nShort update.");
+    }
+
+    @Test
+    void anOrdinaryTaskMovesOnlyAnExplicitTicket()
+            throws Exception
+    {
+        Map<String, Tool> tools = tools("ordinary", ProviderApprovalDecision.allow());
+        ObjectMapper mapper = new ObjectMapper();
+        assertThat(mapper.readTree(tools.get(READ).inputSchema()).path("required").toString()).isEqualTo("[\"ticket\"]");
+        assertThat(mapper.readTree(tools.get(TRANSITION).inputSchema()).path("required").toString()).isEqualTo("[\"ticket\",\"transitionId\",\"updatedAt\"]");
+        assertThat(tools.get(READ).call("{\"ticket\":\"DEMO-7\"}")).isEqualTo("DEMO-7 is in progress");
+        assertThatThrownBy(() -> tools.get(READ).call("{}")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> tools.get(TRANSITION).call(MOVE)).isInstanceOf(IllegalArgumentException.class);
+        assertThat(cards).isEmpty();
+        String move = "{\"ticket\":\"DEMO-7\",\"transitionId\":\"31\",\"updatedAt\":\"1970-01-01T00:00:00Z\"%s}";
+        assertThat(tools("ordinary", ProviderApprovalDecision.deny()).get(TRANSITION).call(move.formatted(""))).startsWith("Not approved");
+        assertThat(writes).isEmpty();
+        assertThat(cards).singleElement().satisfies(card -> {
+            assertThat(card.availableDecisions()).containsExactly(ALLOW_ONCE, DENY);
+            assertThat(card.detail()).isEqualTo("Move DEMO-7 31");
+        });
+        assertThat(tools.get(TRANSITION).call(move.formatted(",\"words\":\"move DEMO-7 to Done\""))).isEqualTo("Move DEMO-7 31");
+        assertThat(cards).hasSize(1);
+        assertThat(writes).containsExactly("Move DEMO-7 31");
     }
 
     @Test
@@ -185,7 +212,12 @@ class TestTaskToolCatalogJira
 
     private Map<String, Tool> tools(ProviderApprovalDecision decision)
     {
-        return catalog.forSession("linked", ATTENDED, (card, _) -> {
+        return tools("linked", decision);
+    }
+
+    private Map<String, Tool> tools(String task, ProviderApprovalDecision decision)
+    {
+        return catalog.forSession(task, ATTENDED, (card, _) -> {
             cards.add(card);
             return CompletableFuture.completedFuture(decision);
         }).tools().stream().collect(toImmutableMap(Tool::name, tool -> tool));

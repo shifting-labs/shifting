@@ -47,6 +47,12 @@ public record JiraTicketReference(String connectionId, String cloudId, String ke
         return !sites(connections).isEmpty();
     }
 
+    /** With one connected account and site, a key alone names one ticket. */
+    public static boolean keyIsEnough(JiraConnections connections)
+    {
+        return sites(connections).size() == 1;
+    }
+
     public static JiraTicketReference resolve(JiraConnections connections, String ticket)
     {
         String reference = ticket.strip();
@@ -56,7 +62,7 @@ public record JiraTicketReference(String connectionId, String cloudId, String ke
         List<SiteAccount> matches = sites(connections).stream().filter(account -> origin.map(account.site().url()::equalsIgnoreCase).orElse(true)).collect(toImmutableList());
         checkState(!matches.isEmpty(), "No connected Jira site matches that ticket");
         checkState(matches.stream().map(account -> account.site().id()).distinct().count() == 1, "Several Jira sites are connected. Give the ticket's full /browse/ link.");
-        checkState(matches.size() == 1, "Several accounts are connected to this Jira site. Comment from the ticket's linked task or in Jira.");
+        checkState(matches.size() == 1, "Several accounts are connected to this Jira site. Use the ticket's linked task or Jira.");
         SiteAccount account = matches.getFirst();
         return new JiraTicketReference(account.connectionId(), account.site().id(), match.group(2).toUpperCase(Locale.ROOT));
     }
