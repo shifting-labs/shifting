@@ -554,7 +554,8 @@ export function RemoteServerContents({ status, now, macName, busy, retrying, act
       {admin && status.people !== undefined
         && <People people={status.people} you={you} now={now} busy={busy} act={act} ask={setAsking} newLink={newLink} />}
       {admin && status.people?.codes !== undefined
-        && <InviteCodes host={status.host} codes={status.people.codes} now={now} busy={busy} change={act.inviteCodes} />}
+        && <InviteCodes host={status.host} codes={status.people.codes} chatsAs={status.chat === true && status.account?.github !== undefined ? you : undefined}
+          now={now} busy={busy} change={act.inviteCodes} />}
     </>;
   }
 
@@ -611,7 +612,7 @@ function failureText(failure: unknown): string {
 
 /** The page's state: the helper's status, read every second while it shows so it moves on by itself as the server answers, and what it does. */
 export function useRemoteServer() {
-  const { bridge, macName, client = false } = useRemoteHost();
+  const { bridge, macName, openChats, client = false } = useRemoteHost();
   const [status, setStatus] = useState<RemoteServerStatus | null | undefined>(undefined);
   const [retrying, setRetrying] = useState(false);
   const [name, setName] = useState(client ? 'My computer' : 'My Mac');
@@ -655,8 +656,16 @@ export function useRemoteServer() {
     try { window.localStorage.setItem(SIGN_IN_KEY, host); }
     catch { /* Until the app starts again, then. */ }
   };
+  // Whoever just came in goes on to where chat with the person who invited them turns on.
+  const [joining, setJoining] = useState(false);
+  const joined = joining && status?.state === 'connected' ? status.account : undefined;
+  useEffect(() => {
+    if (joined === undefined) return;
+    setJoining(false);
+    if (joined.invitedBy !== undefined && status?.chat !== true) openChats();
+  }, [joined === undefined]); // eslint-disable-line react-hooks/exhaustive-deps -- once for each join, not at each reading of the status
   const act: RemoteActions = {
-    join: join => run(() => bridge.setRemoteServer(join)),
+    join: join => { setJoining(true); return run(() => bridge.setRemoteServer(join)); },
     leave: () => run(() => bridge.setRemoteServer(null)),
     retry: () => run(() => bridge.retryRemoteServer()),
     check: code => {

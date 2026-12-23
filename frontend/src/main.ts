@@ -47,7 +47,7 @@ import { AGY_INSTALL_COMMAND } from './settings/model';
 import { isAssistantShortcut, isNextTaskShortcut, isStarredShortcut } from './assistantShortcut';
 import { APP_NAVIGATION_SHORTCUTS, type AppNavigationTarget } from './appNavigation';
 import { registerGoogleIpc } from '@shifting/google/main';
-import { RemoteInvites, registerRemoteIpc, type RemoteOperation } from '@shifting/remote/main';
+import { GitHubLink, RemoteInvites, registerRemoteIpc, type RemoteOperation } from '@shifting/remote/main';
 import type { RemoteServerStatus } from '@shifting/remote/contracts';
 import { CloudHostWindows } from './cloudHostWindow';
 import { HostStatus } from './hostStatus';
@@ -498,11 +498,17 @@ else {
 // Links clicked in other apps, once Shifting is the default browser. One that launches Shifting waits for its window.
 const pendingLinks: string[] = [];
 const remoteInvites = new RemoteInvites();
+const gitHubLink = new GitHubLink();
 app.on('open-url', (event, url) => {
   event.preventDefault();
   // An invite to a Remote server, or where to sign in to one, opens its settings page, which takes the link.
   if (remoteInvites.open(url)) {
     void showRemoteInvite();
+    return;
+  }
+  // GitHub said who this person is, in the browser the chat page opened for that; the page goes on by itself.
+  if (gitHubLink.open(url)) {
+    void revealWindow();
     return;
   }
   const code = /^shifting:/i.test(url) ? joinCode(url) : null;
@@ -2733,7 +2739,7 @@ function registerIpc(): void {
     if (part === 'editor' && ideViews.processIds().length > 0) throw new Error('Close the editor first: it runs from this part.');
     return removePart(part);
   });
-  registerRemoteIpc({ ipc: ipcMain, invites: remoteInvites, helper: remoteHelper, chat: chatFeed,
+  registerRemoteIpc({ ipc: ipcMain, invites: remoteInvites, gitHub: gitHubLink, helper: remoteHelper, chat: chatFeed,
     openHost: host => cloudHostWindows.show(host),
     // ponytail: a link names the server to sign in to; the hosted one becomes the default here once it has its address.
     signInServer: process.env.SHIFTING_REMOTE_SIGN_IN?.trim().toLowerCase(),

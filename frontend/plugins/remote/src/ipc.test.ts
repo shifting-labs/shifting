@@ -13,8 +13,9 @@
  */
 
 import type { IpcMainInvokeEvent } from 'electron';
+import { createHash } from 'node:crypto';
 import { expect, it, vi } from 'vitest';
-import { RemoteInvites, registerRemoteIpc, type RemoteMainHost } from './main';
+import { GitHubLink, RemoteInvites, registerRemoteIpc, type RemoteMainHost } from './main';
 import { NO_CHAT } from './chat';
 import { createRemoteBridge } from './preload';
 
@@ -27,17 +28,18 @@ function connect(signInServer?: string, signInKey: unknown = KEY) {
   const helper = vi.fn<Parameters<RemoteMainHost['helper']>, ReturnType<RemoteMainHost['helper']>>(
     async operation => operation === 'serverSignIn' ? { signInKey } : { server: { host: 'shifting.example.com', state: 'connecting' } });
   const invites = new RemoteInvites();
+  const gitHub = new GitHubLink();
   const openHost = vi.fn<Parameters<RemoteMainHost['openHost']>, ReturnType<RemoteMainHost['openHost']>>(async () => undefined);
   const openBrowser = vi.fn<Parameters<RemoteMainHost['openBrowser']>, ReturnType<RemoteMainHost['openBrowser']>>(async () => undefined);
   const chat = { snapshot: vi.fn(() => ({ number: 0, state: NO_CHAT })), act: vi.fn(async () => undefined), discard: vi.fn(), hint: vi.fn(async () => undefined) };
-  registerRemoteIpc({ ipc: { handle: (channel, handler) => { handlers.set(channel, handler); } }, invites, helper, openHost, signInServer, openBrowser, chat });
+  registerRemoteIpc({ ipc: { handle: (channel, handler) => { handlers.set(channel, handler); } }, invites, gitHub, helper, openHost, signInServer, openBrowser, chat });
   const heard = new Map<string, unknown>();
   const bridge = createRemoteBridge({ invoke: async (channel, ...args: unknown[]) => {
     const handler = handlers.get(channel);
     if (!handler) throw new Error(`Unregistered Remote channel: ${channel}`);
     return handler({} as IpcMainInvokeEvent, ...args);
   }, subscribe: (channel, callback) => { heard.set(channel, callback); return () => heard.delete(channel); } });
-  return { bridge, helper, invites, heard, openHost, openBrowser, chat };
+  return { bridge, helper, invites, gitHub, heard, openHost, openBrowser, chat };
 }
 
 it('opens a server’s sign-in page for this Mac’s key, with the invite code a link brought', async () => {
@@ -58,6 +60,47 @@ it('opens a server’s sign-in page for this Mac’s key, with the invite code a
     await expect(none.bridge.signInToRemote(...wrong as [string]), String(wrong)).rejects.toThrow('Invalid Remote server request.');
   }
   expect(none.helper).not.toHaveBeenCalled();
+});
+
+it('has GitHub say who this person is, in the browser, for this Mac alone', async () => {
+  const { bridge, helper, gitHub, openBrowser } = connect();
+  const [code, link] = ['K7QF-2M9D-XW4H-PT6R', 'shifting://github?server=shifting.example.com&code=K7QF-2M9D-XW4H-PT6R'];
+  // Not before the server is connected, and nothing opens then.
+  await expect(bridge.connectGitHub()).rejects.toThrow('Your server isn’t connected. Try again once it is.');
+  expect(openBrowser).not.toHaveBeenCalled();
+  helper.mockImplementation(async operation => operation === 'serverConnectGitHub' ? { gitHub: { github: { id: 1003, login: 'sam-example' }, taken: false } }
+    : { server: { host: 'shifting.example.com', state: 'connected' } });
+  // A link nobody waits for does nothing.
+  expect(gitHub.open(link)).toBe(false);
+  const first = bridge.connectGitHub();
+  await vi.waitFor(() => expect(openBrowser).toHaveBeenCalledTimes(1));
+  // Opened again, the first call ends, and whichever page its person finishes in counts.
+  const again = bridge.connectGitHub();
+  expect(await first).toBeNull();
+  await vi.waitFor(() => expect(openBrowser).toHaveBeenCalledTimes(2));
+  // Only the server that was asked answers, with a whole code.
+  for (const other of [link.replace('shifting.example.com', 'other.example.com'), link.replace('github', 'sign-in'), link.replace('K7QF', 'K7Q'), `${link}&x=${'a'.repeat(2048)}`, link.replace('shifting:', 'https:')]) {
+    expect(gitHub.open(other), other).toBe(false);
+  }
+  expect(helper).not.toHaveBeenCalledWith('serverConnectGitHub', expect.anything());
+  expect(gitHub.open(link)).toBe(true);
+  expect(await again).toEqual({ github: { id: 1003, login: 'sam-example' }, taken: false });
+  // It counts once.
+  expect(gitHub.open(link)).toBe(false);
+  // Only the helper hears the secret; the browser gets its hash.
+  const [, given] = helper.mock.calls.at(-1) as [string, { code: string; secret: string }];
+  expect(given.code).toBe(code);
+  const pages = openBrowser.mock.calls.map(([page]) => page);
+  expect(pages[1]).toBe(`https://shifting.example.com/sign-in/name?for=${createHash('sha256').update(given.secret).digest('base64url')}`);
+  expect(pages[0]).toBe(pages[1]);
+  expect(pages.join()).not.toContain(given.secret);
+  // A new try has a secret of its own. Cancelled, a link that comes later is nobody's.
+  const last = bridge.connectGitHub();
+  await vi.waitFor(() => expect(openBrowser).toHaveBeenCalledTimes(3));
+  expect(openBrowser.mock.calls[2]?.[0]).not.toBe(pages[0]);
+  await bridge.cancelGitHub();
+  expect(await last).toBeNull();
+  expect(gitHub.open(link)).toBe(false);
 });
 
 it('keeps the newest link clicked in another app until the page takes it', async () => {

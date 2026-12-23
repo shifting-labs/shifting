@@ -14,6 +14,7 @@
 import { Notification, type BrowserWindow } from 'electron';
 import { ChatFeed, type ChatFeedHost } from '@shifting/remote/main';
 import type { RepositorySearchResultDto, WorkspaceDto } from '../types';
+import { CAME } from './model';
 
 const HOUR_MS = 3_600_000;
 
@@ -83,7 +84,7 @@ export function startChat({ helper, workspaces, find, window, reveal }: {
       if (failed || window()?.isFocused() === true || !Notification.isSupported()) return;
       shown.get(conversation.id)?.close();
       const group = conversation.topic && feed.snapshot().state.groups[conversation.topic.group];
-      const notification = new Notification({ title: group ? `${message.from.login} in ${group.name}` : message.from.login, body: showText ? message.text.slice(0, 300) : 'New message' });
+      const notification = new Notification({ title: group ? `${message.from.login} in ${group.name}` : message.from.login, body: message.event === 'joined' ? CAME : showText ? message.text.slice(0, 300) : 'New message' });
       shown.set(conversation.id, notification);
       notification.on('click', () => open(conversation.id));
       notification.on('failed', (_event, error) => {

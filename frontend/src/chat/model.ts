@@ -141,12 +141,16 @@ export function keptWords(people: ChatPeople | null, conversation: Pick<ChatConv
 export const canReport = (people: ChatPeople | null, { id }: RemoteGitHubUser, message?: string): boolean =>
   people?.admins?.some(admin => admin !== id) === true && !people.reported?.some(each => each.message === message);
 
+/** That someone came to the server with your invite, where their name stands beside it. */
+export const CAME = 'Joined with your invite';
+
 /** A chat's last words on one line, in a group with who said them. */
 export function preview(people: ChatPeople | null, conversation: ChatConversation): string {
   const last = conversation.messages.at(-1);
   if (last === undefined) return conversation.topic === undefined ? '' : 'No messages yet';
   const you = conversation.members[0]?.github;
-  if (last.event !== undefined) return eventText(last, you);
+  if (last.event === 'joined' && conversation.topic === undefined && last.from.id !== you?.id) return CAME;
+  if (last.event !== undefined) return eventText(last, you, conversation.topic === undefined);
   const words = keptWords(people, conversation, last) ?? wordsOf(last);
   return last.from.id === you?.id ? `You: ${words}` : conversation.topic === undefined ? words : `${last.from.login}: ${words}`;
 }
@@ -163,11 +167,12 @@ export const wordsOf = ({ text, deleted }: Pick<ChatMessage, 'text'> & Partial<C
   .replace(/(?<![\p{L}\p{N}*_])([*_])(?=\S)([^*_\n]*\S)\1(?![\p{L}\p{N}*_])/gu, '$2'))
   .replace(/\s+/g, ' ').trim();
 
-/** What someone did in a chat instead of saying something, as a line in it. */
-export function eventText({ event, from, text }: Pick<ChatMessage, 'event' | 'from' | 'text'>, you: RemoteGitHubUser | undefined): string {
+/** What someone did in a chat instead of saying something, as a line in it. Between two people, whoever joined came to the server with the other's invite. */
+export function eventText({ event, from, text }: Pick<ChatMessage, 'event' | 'from' | 'text'>, you: RemoteGitHubUser | undefined, between: boolean): string {
   const who = from.id === you?.id ? 'You' : from.login;
   switch (event) {
-    case 'joined': return text === '' ? `${who} joined with a link` : `${who} joined with a link from ${text}`;
+    case 'joined': if (between) return who === 'You' ? `You joined with ${text}’s invite` : `${who} joined with your invite`;
+      return text === '' ? `${who} joined with a link` : `${who} joined with a link from ${text}`;
     case 'added': return `${who} added ${text.split(', ').map(login => login === you?.login ? 'you' : login).join(', ')}`;
     case 'removed': return `${who} removed ${text}`;
     case 'renamed': return `${who} changed the name to ${text}`;

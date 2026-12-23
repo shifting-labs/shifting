@@ -23,8 +23,12 @@ export type RemoteDeviceKind = 'mac' | 'host' | 'client' | 'phone';
  */
 export type RemoteAccount = {
   email: string;
-  /** Who this person is on GitHub, which chat needs; left out until an admin says it. */
+  /** Who this person is on GitHub, which chat needs; left out until an admin or GitHub says it. */
   github?: RemoteGitHubUser;
+  /** Whose invite code made the account, until the two meet in chat; left out for someone who has no chat. */
+  invitedBy?: RemoteGitHubUser;
+  /** This person came with Google, and nobody has said who they are on GitHub: `connectGitHub` has GitHub say it. */
+  connectsGitHub?: boolean;
   admin: boolean;
   /** How many devices it can have at most, where people sign in. */
   mostDevices?: number;
@@ -33,8 +37,11 @@ export type RemoteAccount = {
   devices: { deviceID: string; name: string; kind: RemoteDeviceKind; joinedAt: number; approvedBy?: string; thisDevice: boolean; online: boolean }[];
 };
 
-/** Who a person is on GitHub, as an admin named them: the ID GitHub gave their account, which a rename keeps, and their username. */
+/** Who a person is on GitHub, as an admin or GitHub named them: the ID GitHub gave their account, which a rename keeps, and their username. */
 export type RemoteGitHubUser = { id: number; login: string };
+
+/** Who the server took this Mac's person to be on GitHub; `taken` when someone here has that account, and nobody when it took too long. */
+export type RemoteGitHubAnswer = { github?: RemoteGitHubUser; taken: boolean };
 
 /** What an admin's Mac sees: people with an account and their devices, and the invites, each with who they are on GitHub. */
 export type RemotePeople = {
@@ -47,8 +54,11 @@ export type RemotePeople = {
   codes?: { left: number; used: number; newest: RemoteInviteCode[] };
 };
 
-/** A code that makes one account: when an admin last copied it to give it to someone, and, once used, whose account it made and when. */
-export type RemoteInviteCode = { code: string; copiedAt?: number; usedBy?: string; usedAt?: number };
+/**
+ * A code that makes one account: the admin who made it, when one last copied it to give it to someone, and, once used, whose account it
+ * made and when. `friend` is that person, once they and whoever made it have met in chat.
+ */
+export type RemoteInviteCode = { code: string; madeBy?: string; copiedAt?: number; usedBy?: string; usedAt?: number; friend?: RemoteGitHubUser };
 
 /** What an admin does with invite codes: makes some, says they copied one, or deletes one nobody has used. */
 export type RemoteInviteCodes = { action: 'make'; count: number } | { action: 'copied' | 'delete'; code: string };
@@ -137,6 +147,12 @@ export type RemoteBridge = {
   remoteSignInServer: () => Promise<string | null>;
   /** Opens a server's sign-in page in the browser, with the invite code of a link pasted here; the link it hands back comes in as an invite. */
   signInToRemote: (host: string, inviteCode?: string) => Promise<void>;
+  /**
+   * Opens GitHub in the browser, which says who this Mac's person is there, and gives the server its word. Null once it's cancelled or
+   * asked anew.
+   */
+  connectGitHub: () => Promise<RemoteGitHubAnswer | null>;
+  cancelGitHub: () => Promise<void>;
   /**
    * While this Mac waits: every other device leaves the account, which goes on with this Mac alone; fails, changing nothing, unless
    * the server lets it in.

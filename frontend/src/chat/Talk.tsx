@@ -263,7 +263,7 @@ export function Talk({ name, conversation, githubID, under, empty, instead, peop
   const acts = useRef(actions);
   acts.current = actions;
   const whyKept = (message: LogRow['message'] | undefined) => conversation === undefined || message === undefined ? null : keptWords(state.people, conversation, message);
-  const row = (each: LogRow) => each.line !== undefined ? <Fragment key={each.message.id}><Dividers row={each} /><ReviewRow line={each.line} you={you.login} /></Fragment> : <MessageRow key={each.message.id} row={each} you={you} now={now}
+  const row = (each: LogRow) => each.line !== undefined ? <Fragment key={each.message.id}><Dividers row={each} /><ReviewRow line={each.line} you={you.login} /></Fragment> : <MessageRow key={each.message.id} row={each} you={you} between={conversation?.topic === undefined} now={now}
     quoted={each.message.replyTo === undefined ? undefined : byID.get(each.message.replyTo) ?? null}
     kept={whyKept(each.message)} quotedKept={whyKept(byID.get(each.message.replyTo ?? ''))}
     read={each.message.id === lastMine?.id && theirRead >= lastMine.number}
@@ -350,6 +350,8 @@ const EVENT_ICONS = { joined: <UserPlus />, added: <UserPlus />, left: <UserMinu
 type RowProps = {
   row: LogRow;
   you: RemoteGitHubUser;
+  /** In a chat of two, not a group's. */
+  between: boolean;
   now: number;
   /** What it answers; null when that isn't held here. */
   quoted: LogRow['message'] | null | undefined;
@@ -383,7 +385,7 @@ const Dividers = ({ row }: { row: LogRow }) => <>
   {row.isNew && <MessageDivider tone="new">New</MessageDivider>}
 </>;
 
-function MessageRowView({ row, you, now, quoted, kept, quotedKept, read, open, picked, newReply, canAct, acts }: RowProps) {
+function MessageRowView({ row, you, between, now, quoted, kept, quotedKept, read, open, picked, newReply, canAct, acts }: RowProps) {
   // What it was shown in spite of: once it's kept for another reason, such as a report, it's hidden again.
   const [shown, setShown] = useState<string | null>(null);
   const why = kept === shown ? null : kept;
@@ -394,7 +396,7 @@ function MessageRowView({ row, you, now, quoted, kept, quotedKept, read, open, p
   // One on its way has no number to go to yet.
   const goTo = quoted?.number === undefined ? undefined : () => acts.current.jump(quoted.id, quoted.number ?? 0);
   if (sent?.event !== undefined) return <><Dividers row={row} /><SystemMessage icon={EVENT_ICONS[sent.event]} time={clock(sent.sentAt)} dateTime={new Date(sent.sentAt).toISOString()}>
-    {goTo === undefined ? eventText(sent, you) : <button type="button" className="chat-event" title="Go to this message" onClick={goTo}>{eventText(sent, you)}</button>}</SystemMessage></>;
+    {goTo === undefined ? eventText(sent, you, between) : <button type="button" className="chat-event" title="Go to this message" onClick={goTo}>{eventText(sent, you, between)}</button>}</SystemMessage></>;
   return <>
     <Dividers row={row} />
     <Message id={message.id} className={mine ? 'is-mine' : undefined} avatar={mine ? undefined : <UserAvatar login={message.from.login} size={32} />} author={mine ? <span className="sr-only">You</span> : message.from.login} time={row.continued ? clock(message.sentAt).replace(/ [AP]M$/, '') : clock(message.sentAt)} dateTime={new Date(message.sentAt).toISOString()}

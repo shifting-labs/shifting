@@ -262,7 +262,11 @@ a.chat-note:hover { background: var(--accent); }
 /* Turn on chat, and Settings → Chat */
 .chat-on { display: flex; height: 100%; box-sizing: border-box; flex-wrap: wrap; align-content: flex-start; gap: var(--space-6) var(--space-16); overflow: auto; padding: var(--space-12) var(--space-16); }
 .chat-on__steps { display: flex; flex: 1 1 400px; max-width: 560px; flex-direction: column; gap: var(--space-4); min-width: 0; }
-.chat-on__steps > div:first-child { display: flex; flex-direction: column; gap: var(--space-2); }
+.chat-on__title { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+.chat-on__from { display: flex; align-items: center; gap: var(--space-3-5); }
+.chat-on__from > .chat-on__title { gap: var(--space-1); }
+.chat-on__mark { display: inline-flex; }
+.chat-on__mark > .host-mark { color: inherit; }
 .chat-on__steps > .chat-group { padding-top: var(--space-4); border-top: 1px solid var(--border); }
 .chat-on__card { display: flex; flex: 1 1 280px; max-width: 380px; flex-direction: column; gap: var(--space-3); min-width: 0; }
 .chat-on__card > h2 { font-size: var(--ui-font-size); font-weight: var(--font-weight-medium); }

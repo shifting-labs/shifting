@@ -24,7 +24,7 @@ import { JoinReview, lookUpGitHubUser } from './renderer/RemoteServerSettings';
 
 const invoke = vi.fn();
 const host: RemoteHost = {
-  bridge: createRemoteBridge({ invoke, subscribe: () => () => undefined }), macName: vi.fn(), openExternal: vi.fn(),
+  bridge: createRemoteBridge({ invoke, subscribe: () => () => undefined }), macName: vi.fn(), openExternal: vi.fn(), openChats: vi.fn(),
   findGitHubUser: vi.fn(), RowMenu: () => null, Dialog: ({ title, children, confirmLabel }) => <>{title}{children}<button>{confirmLabel}</button></>,
 };
 const act: RemoteActions = { join: vi.fn(), leave: vi.fn(), retry: vi.fn(), check: vi.fn(), compare: vi.fn(), confirm: vi.fn(), decide: vi.fn(), manage: vi.fn(),
@@ -284,6 +284,13 @@ it('shows an admin the invite codes where a new account takes one', () => {
   const used = { code: three, copiedAt: at(5), usedBy: 'sam@example.com', usedAt: at(8) };
   expect(shown(2, 1, { code: one }, { code: two, copiedAt: at(9) }, used)).toContain(`Invite codes ${one} Nobody has it yet Copy link ${two} Copied Dec 9 · not used yet Copy link `
     + `${three} Used by sam@example.com · Dec 8 Each code makes one account, once. 2 left, 1 used. Hide used Make codes`);
+  // An admin who chats reads who came with a code of theirs: a friend in chat, once that person's chat is on.
+  const [mine, theirs] = [{ ...used, madeBy: 'admin@example.com' }, { ...used, madeBy: 'other@example.com' }];
+  const chats = (chat: boolean, ...newest: RemoteInviteCode[]) => page({ ...base, email: 'admin@example.com', state: 'connected', admin: true, account: { ...account, github: me.github }, chat,
+    people: { people: [me], invites: [], total: 1, codes: { left: 2, used: 1, newest } } });
+  expect(chats(true, { ...mine, friend: { id: 1003, login: 'sam-example' } })).toContain(`${three} Used by sam@example.com · Dec 8 Open chat Each code makes one account, once. Whoever uses it is your friend in Chat. 2 left, 1 used.`);
+  expect(chats(true, mine)).toContain(`${three} Used by sam@example.com · Dec 8 · chat isn’t on yet Each code makes one account, once. Whoever uses it is your friend in Chat.`);
+  for (const other of [chats(true, theirs), chats(false, mine)]) expect(other).toContain(`${three} Used by sam@example.com · Dec 8 Each code makes one account, once. 2 left, 1 used.`);
   // Very many used ones start folded away.
   expect(shown(0, 311, used)).toContain('Invite codes No codes left Make some and give them to friends whenever you like. Each code makes one account, once. None left, 311 used. Show used Make codes');
 });

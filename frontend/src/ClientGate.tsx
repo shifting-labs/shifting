@@ -18,6 +18,7 @@ import type { RemoteServerStatus } from '@shifting/remote/contracts';
 import { WindowControls } from './AppSidebar';
 import { ClientHostContext } from './clientWindow';
 import { Dialog } from './settings/primitives';
+import { openChats } from './settings/RemoteServerPage';
 import { RowMenu } from './WorkRowMenu';
 import './css/settings-window.css';
 import './onboarding/setup.css';
@@ -85,6 +86,7 @@ export default function ClientGate({ children }: { children: ReactNode }) {
     macName: () => window.bridge.computerName(),
     openExternal: url => window.bridge.openExternal(url),
     findGitHubUser: login => window.bridge.findGitHubUser(login),
+    openChats,
     Dialog,
     RowMenu,
     client: true,

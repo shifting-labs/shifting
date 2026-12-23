@@ -15,7 +15,7 @@ import { expect, it } from 'vitest';
 import { NO_CHAT, type ChatConversation, type ChatMessage, type ChatPeople, type ChatState } from '@shifting/remote/contracts';
 import { cpuTime } from '../fixtures/cpuTime';
 import { topicAbout } from './links';
-import { canReport, CHAT_ROUTE, chatList, cleaned, conversationWith, dayLabel, friendsWithout, groupLink, joinCode, keptWords, listTime, logRows, peopleHere, person, placeOf, preview, topicsOf, typedLogin, waitingCount, wordsOf, type ListFilter } from './model';
+import { canReport, CHAT_ROUTE, chatList, cleaned, conversationWith, dayLabel, eventText, friendsWithout, groupLink, joinCode, keptWords, listTime, logRows, peopleHere, person, placeOf, preview, topicsOf, typedLogin, waitingCount, wordsOf, type ListFilter } from './model';
 import type { ReviewLine } from './reviewLines';
 
 const JANE = { id: 1002, login: 'jane-example' };
@@ -42,6 +42,10 @@ it('lists chats newest first, apart from requests, and friends you have none wit
   expect(preview(null, talk(SAM, [message(1, NOON, JANE, { text: 'Thanks,\nmerged' })]))).toBe('You: Thanks, merged');
   expect(preview(null, talk(SAM, [message(1, NOON, SAM, { text: '', deleted: true })]))).toBe('Message deleted');
   expect(preview(null, talk(SAM, [message(1, NOON, SAM, { event: 'added', text: 'lee-example, jane-example' })]))).toBe('sam-example added lee-example, you');
+  // Between two, whoever joined came to the server with the other's invite. The list has their name right above.
+  const [theirs, mine] = [message(1, NOON, SAM, { event: 'joined', text: 'jane-example' }), message(1, NOON, JANE, { event: 'joined', text: 'sam-example' })];
+  expect([theirs, mine].map(each => preview(null, talk(SAM, [each])))).toEqual(['Joined with your invite', 'You joined with sam-example’s invite']);
+  expect([theirs, mine].map(each => eventText(each, JANE, true))).toEqual(['sam-example joined with your invite', 'You joined with sam-example’s invite']);
 });
 
 it('lists a group once, for all its topics, and what calls for you in it', () => {

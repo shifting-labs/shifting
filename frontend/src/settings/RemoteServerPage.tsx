@@ -17,12 +17,15 @@ import { isClientWindow } from '../clientWindow';
 import { RowMenu } from '../WorkRowMenu';
 import { Dialog } from './primitives';
 
+export const openChats = (githubID?: number): void => { window.location.hash = githubID === undefined ? '#/chats' : `#/chats/${githubID}`; };
+
 // A Mac joins by the name it has for iPhone access. One without it, or working on its Cloud host as a client, goes by this computer's own.
 export const remoteHost = (): RemoteHost => ({
   bridge: window.bridge,
   macName: async () => (isClientWindow() ? null : (await window.bridge.readCompanion()).macName) ?? window.bridge.computerName(),
   openExternal: url => window.bridge.openInAppBrowser(url),
   findGitHubUser: login => window.bridge.findGitHubUser(login),
+  openChats,
   Dialog,
   RowMenu,
   client: isClientWindow(),

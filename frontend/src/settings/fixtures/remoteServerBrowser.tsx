@@ -643,6 +643,36 @@ export async function run() {
       await mount(connected(account, { people: { people: [me], invites: [], total: 312, codes: { left: 0, used: 311, newest: [{ code: CODES[0], usedBy: 'sam@example.com', usedAt: Date.now() }] } } }));
       assert(text().includes('No codes left') && text().includes('None left, 311 used.') && !text().includes('sam@example.com') && has('Show used'), 'Very many used ones start hidden');
       assert(text().includes('The newest 1 of 312 people. On the server, shifting-server people lists everyone.'), 'Very many people say where the rest are');
+      // Whoever came with a code of yours is a friend in chat, once their chat is on too.
+      const mine = { code: CODES[0], madeBy: me.email, usedBy: 'sam@example.com', usedAt: Date.now() };
+      await mount(connected({ ...account, github: GITHUB[0] }, { chat: true, people: { people: [me], invites: [], total: 3, codes: { left: 0, used: 2, newest: [{ ...mine, friend: GITHUB[2] }, { ...mine, code: CODES[1], usedBy: 'lee@example.com' }] } } }));
+      assert(text().includes('Each code makes one account, once. Whoever uses it is your friend in Chat.') && row('lee@example.com').textContent?.endsWith(' · chat isn’t on yet') === true, 'It says who still has to turn chat on');
+      button('Open chat with sam-example', row('sam@example.com')).click();
+      assert(window.location.hash === '#/chats/1003', 'The other opens in chat');
+    },
+    async 'goes on to chat with whoever invited this person, once they joined'() {
+      const account: RemoteAccount = { email: 'sam@example.com', admin: false, mostDevices: 10, github: GITHUB[2], waiting: [], devices: [] };
+      const check = () => ({ email: account.email, admin: false, expiresAt: Date.now() + 300_000 });
+      const connect = async (account: RemoteAccount, more: Partial<RemoteServerStatus> = {}) => {
+        window.location.hash = '#/settings/app/remote';
+        await mount(null, { check, join: join => ({ ...server, ...join, email: '', joining: 'code', state: 'connecting' }) }, 'Studio Mac', server.host);
+        clicked(`shifting://join?server=${server.host}&invite=${SIGNED_IN}`);
+        await until(() => has('Connect'), 'What signing in means shows first');
+        button('Connect').click();
+        await until(() => text().includes('Connecting…'), 'It connects');
+        assert(window.location.hash === '#/settings/app/remote', 'Not before the server lets this Mac in');
+        status = connected(account, { hasChat: true, ...more });
+        await until(() => !text().includes('Connecting…'), 'Connected');
+        await settle(); await settle();
+        return window.location.hash;
+      };
+      assert(await connect({ ...account, invitedBy: GITHUB[1] }) === '#/chats', 'Chat turns on there, with the person’s name on top');
+      assert(await connect(account) === '#/settings/app/remote', 'Nobody invited them: they stay');
+      assert(await connect({ ...account, invitedBy: GITHUB[1] }, { chat: true }) === '#/settings/app/remote', 'Chat is on already: they stay');
+      // A Mac that was in before stays where its person is, each time the page opens.
+      await mount(connected({ ...account, invitedBy: GITHUB[1] }, { hasChat: true }));
+      await settle(); await settle();
+      assert(window.location.hash === '#/settings/app/remote', 'It only follows a join');
     },
     async 'offers chat where the server has it'() {
       const account: RemoteAccount = { email: 'jane@example.com', admin: false, waiting: [], devices: [] };

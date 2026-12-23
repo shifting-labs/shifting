@@ -124,6 +124,16 @@ it('notifies of new messages only, and as the person set it', async () => {
   feed.close();
 });
 
+it('tells the person that someone came with their invite, once, and not of their own coming', async () => {
+  const { feed, notify, says, connected } = connect();
+  await connected('one');
+  await says({ ...people, notifications: { ...people.notifications, showText: false } }, { kind: 'caughtUp' }, talk(), messages(1, SAM, { event: 'joined', text: 'jane-example' }));
+  expect(notify.mock.calls).toEqual([[expect.objectContaining({ event: 'joined', from: SAM }), expect.objectContaining({ id: TALK }), false]]);
+  await says(messages(1, SAM, { event: 'joined', text: 'jane-example', change: 2 }), messages(2, JANE, { event: 'joined', text: 'sam-example' }));
+  expect(notify).toHaveBeenCalledTimes(1);
+  feed.close();
+});
+
 it('notifies of what reaches the person in a group, muted or not, and of the rest only when asked', async () => {
   const { feed, notify, says, connected } = connect();
   const GROUP = '3f2504e0-4f89-41d3-9a0c-0305e82c3320';

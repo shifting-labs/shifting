@@ -12,8 +12,9 @@
  * limitations under the License.
  */
 
+import { createHash, randomBytes } from 'node:crypto';
 import type { IpcMain } from 'electron';
-import { CODE, EMAIL, FINGERPRINT, GITHUB_LOGIN, HOST, MAC_NAME, MOST_CODES, parseAddress, parseSignIn, webAddress, type RemoteGitHubUser, type RemoteInvitation,
+import { CODE, EMAIL, FINGERPRINT, GITHUB_LOGIN, HOST, MAC_NAME, MOST_CODES, parseAddress, parseSignIn, webAddress, type RemoteGitHubAnswer, type RemoteGitHubUser, type RemoteInvitation,
   type RemoteServerCode, type RemoteServerJoin, type RemoteServerStatus } from './contracts';
 import type { ChatFeed } from './chatFeed';
 
@@ -21,7 +22,7 @@ export { ChatFeed, type ChatFeedHost } from './chatFeed';
 export { Forwarder, type ForwarderHelper } from './forwarder';
 
 export type RemoteOperation = 'configureServer' | 'checkServerCode' | 'serverStatus' | 'serverRetry' | 'serverCompare' | 'serverConfirm' | 'serverDecide'
-  | 'serverManage' | 'serverInviteCodes' | 'serverSignIn' | 'serverStartOver' | 'serverDeleteAccount' | 'serverChat' | 'chatInbox' | 'chatSend';
+  | 'serverManage' | 'serverInviteCodes' | 'serverConnectGitHub' | 'serverSignIn' | 'serverStartOver' | 'serverDeleteAccount' | 'serverChat' | 'chatInbox' | 'chatSend';
 
 /** A link clicked in another app that says which server to join or sign in to, kept until the Remote server page takes it: the newest one. */
 export class RemoteInvites {
@@ -45,16 +46,49 @@ export class RemoteInvites {
   }
 }
 
+/** The link a server's page hands Shifting once GitHub said who its person is. It counts only while this Mac waits for it, from the server it asked. */
+export class GitHubLink {
+  private waiting: { server: string; secret: string; answer: (code: string | null) => void } | null = null;
+
+  /**
+   * The secret to ask this server with, and the code in its next such link: null once it's cancelled or asked again. Asked again while
+   * it waits, the secret stays, so whichever page its person finishes in counts.
+   */
+  next(server: string): { secret: string; code: Promise<string | null> } {
+    const secret = this.waiting?.server === server ? this.waiting.secret : randomBytes(32).toString('base64url');
+    this.cancel();
+    return { secret, code: new Promise(answer => { this.waiting = { server, secret, answer }; }) };
+  }
+
+  /** Takes a `shifting://github?server=…&code=…` link; false for one nobody waits for, and for anything else. */
+  open(url: string): boolean {
+    const query = url.length > 2048 ? null : /^shifting:\/\/github\?(.+)$/i.exec(url)?.[1];
+    if (query == null || this.waiting === null) return false;
+    const link = new URLSearchParams(query);
+    const code = link.get('code') ?? '';
+    if (link.get('server') !== this.waiting.server || !CODE.test(code)) return false;
+    this.waiting.answer(code);
+    this.waiting = null;
+    return true;
+  }
+
+  cancel(): void {
+    this.waiting?.answer(null);
+    this.waiting = null;
+  }
+}
+
 export type RemoteMainHost = {
   ipc: Pick<IpcMain, 'handle'>;
   invites: RemoteInvites;
+  gitHub: GitHubLink;
   /** One operation on this Mac's iPhone connection helper, which keeps the server connection. */
-  helper: (operation: RemoteOperation, payload?: object) => Promise<{ server?: unknown; serverInvitation?: unknown; signInKey?: unknown }>;
+  helper: (operation: RemoteOperation, payload?: object) => Promise<{ server?: unknown; serverInvitation?: unknown; signInKey?: unknown; gitHub?: unknown }>;
   /** Opens the window onto a task host of this Mac's account, or brings it forward. */
   openHost: (host: RemoteHostWindow) => Promise<void>;
   /** The server Sign in uses, as `shifting.example.com`; without one, the one a link named or this Mac signed in to last. */
   signInServer?: string;
-  /** Opens a web page in the person's own browser, where Google lets them sign in. */
+  /** Opens a web page in the person's own browser, where Google and GitHub know them. */
   openBrowser: (url: string) => Promise<void>;
   chat: Pick<ChatFeed, 'snapshot' | 'act' | 'discard' | 'hint'>;
 };
@@ -96,7 +130,7 @@ function checkedDevice(deviceID: unknown): string {
   return deviceID as string;
 }
 
-export function registerRemoteIpc({ ipc, invites, helper, openHost, signInServer, openBrowser, chat }: RemoteMainHost): void {
+export function registerRemoteIpc({ ipc, invites, gitHub, helper, openHost, signInServer, openBrowser, chat }: RemoteMainHost): void {
   const status = async (operation: RemoteOperation, payload?: object) => ((await helper(operation, payload)).server ?? null) as RemoteServerStatus | null;
   const service = signInServer !== undefined && text(signInServer, HOST, 253) ? signInServer : null;
   ipc.handle('remote:sign-in-server', () => service);
@@ -107,6 +141,16 @@ export function registerRemoteIpc({ ipc, invites, helper, openHost, signInServer
     if (!text(key, /^[A-Za-z0-9_-]{43}$/, 43)) throw new Error('This Mac’s key couldn’t be read. Try again.');
     await openBrowser(`${webAddress(host as string)}/sign-in?key=${key as string}${inviteCode === undefined ? '' : `&invite=${inviteCode as string}`}`);
   });
+  // The page's address has only this secret's hash, so what GitHub says there counts for nobody but whom this Mac asked for.
+  ipc.handle('remote:connect-github', async () => {
+    const server = await status('serverStatus');
+    if (server?.state !== 'connected') throw new Error('Your server isn’t connected. Try again once it is.');
+    const { secret, code: next } = gitHub.next(server.host);
+    await openBrowser(`${webAddress(server.host)}/sign-in/name?for=${createHash('sha256').update(secret).digest('base64url')}`);
+    const code = await next;
+    return code === null ? null : ((await helper('serverConnectGitHub', { code, secret })).gitHub ?? null) as RemoteGitHubAnswer | null;
+  });
+  ipc.handle('remote:cancel-github', () => gitHub.cancel());
   ipc.handle('remote:status', () => status('serverStatus'));
   // Another server starts without chat, which the window hears of at once.
   const then = async (next: Promise<RemoteServerStatus | null>) => {

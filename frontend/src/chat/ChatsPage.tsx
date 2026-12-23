@@ -69,6 +69,7 @@ function Unnamed() {
   const [status, setStatus] = useState<RemoteServerStatus | null>(null);
   usePoll(() => window.bridge.getRemoteServer(), 5_000, setStatus);
   if (status?.account === undefined || status.account.github !== undefined) return null;
+  if (status.account.connectsGitHub === true) return <TurnOnChat />;
   return <div className="chat-none">
     <p>Chat needs your GitHub username. {status.account.admin ? 'Add it beside your email in Settings → Remote server.' : `Ask an admin of ${status.host} to add it.`}</p>
     {status.account.admin && <Button type="button" onClick={() => { window.location.hash = settingsRoute('remote-server'); }}>Open Remote server</Button>}

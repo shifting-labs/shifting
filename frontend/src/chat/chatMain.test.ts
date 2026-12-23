@@ -16,7 +16,14 @@ import type { BrowserWindow } from 'electron';
 import type { RepositorySearchResultDto, WorkspaceDto } from '../types';
 import { publicRepositories, startChat } from './chatMain';
 
-vi.mock('electron', () => ({ Notification: { isSupported: () => false } }));
+const { shown } = vi.hoisted(() => ({ shown: [] as { title: string; body: string }[] }));
+vi.mock('electron', () => ({ Notification: class {
+  static isSupported = () => true;
+  constructor(private readonly options: { title: string; body: string }) {}
+  on = () => undefined;
+  close = () => undefined;
+  show() { shown.push(this.options); }
+} }));
 afterEach(() => { vi.useRealTimers(); });
 
 it('names only repositories anyone on GitHub can see, asking about each once an hour', async () => {
@@ -60,6 +67,29 @@ it('opens what a link or notification names now, or once a page still loading li
     page.isLoading.mockReturnValue(false);
     open('general');
     await vi.waitFor(() => expect(page.send).toHaveBeenLastCalledWith('chat:open', 'general'));
+  }
+  finally { feed.close(); }
+});
+
+it('says who came with your invite even where notifications hide what messages say', async () => {
+  const [jane, sam] = [{ id: 1002, login: 'jane-example' }, { id: 1003, login: 'sam-example' }];
+  const TALK = '3f2504e0-4f89-41d3-9a0c-0305e82c3310';
+  const message = (number: number, more: object) => ({ kind: 'messages', conversation: TALK, gap: false,
+    messages: [{ id: `3f2504e0-4f89-41d3-9a0c-${String(number).padStart(12, '0')}`, number, change: number, from: sam, text: 'jane-example', reaches: [], sentAt: 1, deleted: false, reactions: [], ...more }] });
+  const frames = [{ kind: 'state', privacy: { messages: 'shared', requests: 'anyone', findable: true, receipts: true }, notifications: { direct: true, mentions: true, groups: false, showText: false },
+    friends: [], incoming: [], outgoing: [], blocked: [] }, { kind: 'caughtUp' },
+  { kind: 'conversation', id: TALK, status: 'open', members: [{ github: jane, read: 0 }, { github: sam, read: 0 }], unread: 1, mentions: 0, muted: false, pinned: false }];
+  let waiting: object[] = [];
+  const helper = async (operation: string) => operation !== 'chatInbox' ? {}
+    : { chat: { state: 'connected', run: 'one', frames: Buffer.from(waiting.splice(0).map(frame => `${JSON.stringify({ type: 'chat', frame })}\n`).join('')).toString('base64') } };
+  const { feed } = startChat({ helper, workspaces: async () => [], find: async () => [], window: () => null, reveal: async () => undefined });
+  try {
+    await feed.hint();
+    waiting = [...frames, message(1, { event: 'joined' })];
+    await feed.hint();
+    waiting = [message(2, { text: 'Hi' })];
+    await feed.hint();
+    expect(shown).toEqual([{ title: 'sam-example', body: 'Joined with your invite' }, { title: 'sam-example', body: 'New message' }]);
   }
   finally { feed.close(); }
 });

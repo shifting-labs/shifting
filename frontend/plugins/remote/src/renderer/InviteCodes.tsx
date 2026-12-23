@@ -14,9 +14,9 @@
 
 import { SettingsCard } from '@shifting/ui/settings';
 import { Button } from '@shifting/ui/slate';
-import { Check, Copy, Ellipsis, Link, Ticket, Trash2, UserCheck } from 'lucide-react';
+import { Check, Copy, Ellipsis, Link, MessageSquare, Ticket, Trash2, UserCheck } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { MOST_CODES, webAddress, type RemoteInviteCode, type RemoteInviteCodes, type RemotePeople } from '../contracts';
+import { MOST_CODES, webAddress, type RemoteGitHubUser, type RemoteInviteCode, type RemoteInviteCodes, type RemotePeople } from '../contracts';
 import { useRemoteHost, type RemoteRowMenu } from './host';
 import { Foot, Outline, Primary, Section, Tile, TileRow, ago, day, icon } from './parts';
 
@@ -26,11 +26,14 @@ const FEW = 10;
 
 type Change = (change: RemoteInviteCodes) => Promise<boolean>;
 
-/** Where a new account takes an invite code: an admin makes some, gives each out as a link, and sees whose account it made. */
-export function InviteCodes({ host, codes, now, busy, change }: {
-  host: string; codes: NonNullable<RemotePeople['codes']>; now: number; busy: boolean; change: Change;
+/**
+ * Where a new account takes an invite code: an admin makes some, gives each out as a link, and sees whose account it made. `chatsAs` is
+ * the admin's own email once they chat here: whoever comes with a code of theirs is their friend in chat.
+ */
+export function InviteCodes({ host, codes, chatsAs, now, busy, change }: {
+  host: string; codes: NonNullable<RemotePeople['codes']>; chatsAs?: string; now: number; busy: boolean; change: Change;
 }) {
-  const { Dialog, RowMenu } = useRemoteHost();
+  const { Dialog, RowMenu, openChats } = useRemoteHost();
   const [making, setMaking] = useState(false);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [menu, setMenu] = useState<RemoteRowMenu | null>(null);
@@ -54,11 +57,12 @@ export function InviteCodes({ host, codes, now, busy, change }: {
       run: () => { if (code.copiedAt === undefined) void change({ action: 'delete', code: code.code }); else setDeleting(code.code); } },
   ] } : null);
   const none = left + used === 0;
+  const mine = ({ madeBy }: RemoteInviteCode) => chatsAs !== undefined && madeBy === chatsAs;
   const Make = none ? Primary : Outline;
   return <>
     <Section>Invite codes</Section>
     <SettingsCard footer={<Foot>
-      <span>{ONCE}{none ? '' : ` ${left === 0 ? 'None' : left} left${used === 0 ? '' : `, ${used} used`}.`}</span>
+      <span>{ONCE}{newest.some(mine) ? ' Whoever uses it is your friend in Chat.' : ''}{none ? '' : ` ${left === 0 ? 'None' : left} left${used === 0 ? '' : `, ${used} used`}.`}</span>
       {used > 0 && <Outline onClick={() => setUsedShown(!usedShown)}>{usedShown ? 'Hide used' : 'Show used'}</Outline>}
       <Make disabled={busy} onClick={() => setMaking(true)}>Make codes</Make>
     </Foot>}>
@@ -74,7 +78,9 @@ export function InviteCodes({ host, codes, now, busy, change }: {
             onClick={event => more(code, event.currentTarget)}><Ellipsis /></Button>
         </TileRow>
         : <TileRow key={code.code} tile={<Tile tone="good"><UserCheck {...icon} /></Tile>} title={<span className="remote-invite-code">{code.code}</span>}
-          sub={`Used by ${code.usedBy}${code.usedAt === undefined ? '' : ` · ${day(code.usedAt)}`}`} />)}
+          sub={`Used by ${code.usedBy}${code.usedAt === undefined ? '' : ` · ${day(code.usedAt)}`}${mine(code) && code.friend === undefined ? ' · chat isn’t on yet' : ''}`}>
+          {mine(code) && code.friend !== undefined ? <OpenChat friend={code.friend} open={openChats} /> : undefined}
+        </TileRow>)}
     </SettingsCard>
     <RowMenu menu={menu} onClose={() => setMenu(null)} />
     {making && <MakeCodes busy={busy} onClose={() => setMaking(false)} onMake={count => void change({ action: 'make', count }).then(() => setMaking(false))} />}
@@ -83,6 +89,10 @@ export function InviteCodes({ host, codes, now, busy, change }: {
       <p className="remote-text">Whoever you gave <span className="remote-invite-code">{deleting}</span> can’t make an account with it any more.</p>
     </Dialog>}
   </>;
+}
+
+function OpenChat({ friend, open }: { friend: RemoteGitHubUser; open: (githubID: number) => void }) {
+  return <Outline label={`Open chat with ${friend.login}`} onClick={() => open(friend.id)}><MessageSquare size={14} aria-hidden="true" />Open chat</Outline>;
 }
 
 function MakeCodes({ busy, onMake, onClose }: { busy: boolean; onMake: (count: number) => void; onClose: () => void }) {

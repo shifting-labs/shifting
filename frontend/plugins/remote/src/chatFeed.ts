@@ -132,9 +132,9 @@ export class ChatFeed {
   }
 
   /**
-   * The newest message to tell of: from the other in a direct conversation that isn't muted; in a group, one that reaches this person,
-   * muted or not, or any other outside its threads when they asked for every message, but none of someone they blocked. What waited before
-   * this Mac first caught up only counts as unread.
+   * The newest message to tell of: from the other in a direct conversation that isn't muted, or that they came with this person's invite;
+   * in a group, one that reaches this person, muted or not, or any other outside its threads when they asked for every message, but none of
+   * someone they blocked. What waited before this Mac first caught up only counts as unread.
    */
   private announce(before: ChatState, id: string, messages: ChatMessage[]): void {
     const { people, conversations } = this.state;
@@ -142,7 +142,7 @@ export class ChatFeed {
     if (!this.caughtUp || conversation === undefined || people === null || conversation.status !== 'open') return;
     const [me] = conversation.members;
     const { direct, mentions, groups } = people.notifications;
-    const wanted = (each: ChatMessage) => each.event === undefined && hiddenBy(people, conversation, each) !== 'blocked' && (conversation.topic === undefined ? direct && !conversation.muted
+    const wanted = (each: ChatMessage) => (each.event === undefined || each.event === 'joined' && conversation.topic === undefined) && hiddenBy(people, conversation, each) !== 'blocked' && (conversation.topic === undefined ? direct && !conversation.muted
       : me !== undefined && each.reaches.includes(me.github.id) ? mentions : groups && !conversation.muted && each.thread === undefined);
     const seen = Math.max(before.conversations[id]?.latest ?? 0, me?.read ?? 0);
     const message = messages.findLast(each => each.number > seen && !each.deleted && each.from.id !== me?.github.id && wanted(each));

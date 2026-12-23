@@ -33,6 +33,8 @@ export function createRemoteBridge(ipcRenderer: Pick<IpcRenderer, 'invoke'> & { 
     openRemoteHost: deviceID => ipcRenderer.invoke('remote:open-host', deviceID),
     remoteSignInServer: () => ipcRenderer.invoke('remote:sign-in-server'),
     signInToRemote: (host, inviteCode) => ipcRenderer.invoke('remote:sign-in', host, inviteCode),
+    connectGitHub: () => ipcRenderer.invoke('remote:connect-github'),
+    cancelGitHub: () => ipcRenderer.invoke('remote:cancel-github'),
     startRemoteAccountOver: () => ipcRenderer.invoke('remote:start-over'),
     deleteRemoteAccount: () => ipcRenderer.invoke('remote:delete-account'),
     getChat: () => ipcRenderer.invoke('chat:get'),

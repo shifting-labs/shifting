@@ -19,11 +19,11 @@ export const FRAME_BYTES = 512 * 1024;
 export type HelperOperation = 'checkConnection' | 'identity' | 'createInvitation' | 'synchronize' | 'publishStatus' | 'publishReceipts' | 'publishReadResult'
   | 'publishSources' | 'cloudCheck' | 'linkInbox' | 'linkReceipts' | 'linkReadResult' | 'linkStatus' | 'activityUpdates'
   | 'configureServer' | 'checkServerCode' | 'serverStatus' | 'serverRetry' | 'serverCompare' | 'serverConfirm' | 'serverDecide' | 'serverManage' | 'serverInviteCodes'
-  | 'serverSignIn' | 'serverStartOver' | 'serverDeleteAccount' | 'accountPhones' | 'linkCalls' | 'linkAnswer' | 'callBackend' | 'backendAnswers' | 'serverChat' | 'chatInbox' | 'chatSend';
+  | 'serverConnectGitHub' | 'serverSignIn' | 'serverStartOver' | 'serverDeleteAccount' | 'accountPhones' | 'linkCalls' | 'linkAnswer' | 'callBackend' | 'backendAnswers' | 'serverChat' | 'chatInbox' | 'chatSend';
 // The same-Wi-Fi link and the Remote server never call iCloud, so an iCloud cooldown doesn't hold them.
 const LINK_OPERATIONS: readonly HelperOperation[] = ['linkInbox', 'linkReceipts', 'linkReadResult', 'linkStatus', 'activityUpdates', 'configureServer', 'checkServerCode',
-  'serverStatus', 'serverRetry', 'serverCompare', 'serverConfirm', 'serverDecide', 'serverManage', 'serverInviteCodes', 'serverSignIn', 'serverStartOver', 'serverDeleteAccount', 'accountPhones',
-  'linkCalls', 'linkAnswer', 'callBackend', 'backendAnswers', 'serverChat', 'chatInbox', 'chatSend'];
+  'serverStatus', 'serverRetry', 'serverCompare', 'serverConfirm', 'serverDecide', 'serverManage', 'serverInviteCodes', 'serverConnectGitHub', 'serverSignIn', 'serverStartOver', 'serverDeleteAccount',
+  'accountPhones', 'linkCalls', 'linkAnswer', 'callBackend', 'backendAnswers', 'serverChat', 'chatInbox', 'chatSend'];
 export type HelperReply = { id: string; status: 'ok' | 'error' | 'unavailable' | 'invalidRequest' | 'requestTooLarge';
   message?: string; code?: string; identity?: unknown; invitation?: unknown; check?: unknown; claim?: unknown; contentBytes?: number;
   requests?: unknown; publishedReceipts?: unknown; publishedSources?: unknown; readRequests?: unknown; retryAfterSeconds?: number; moreChanges?: boolean;
@@ -44,6 +44,8 @@ export type HelperReply = { id: string; status: 'ok' | 'error' | 'unavailable' |
   serverInvitation?: unknown;
   /** The hash of this Mac's key, for a Remote server's sign-in page. */
   signInKey?: unknown;
+  /** Who a Remote server took this Mac's person to be on GitHub. */
+  gitHub?: unknown;
   /** A task host's phones, once its account's list is checked. */
   accountPhones?: unknown;
   /** Pieces of backend calls from a task host's fellow computers, checked. */
