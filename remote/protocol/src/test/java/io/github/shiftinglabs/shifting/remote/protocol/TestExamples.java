@@ -15,6 +15,7 @@ package io.github.shiftinglabs.shifting.remote.protocol;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.google.common.collect.ImmutableList;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Account;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Ask;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Challenge;
@@ -61,7 +62,7 @@ class TestExamples
         try (Stream<Path> listed = Files.list(EXAMPLES)) {
             files = listed.filter(Files::isRegularFile).filter(path -> !path.getFileName().toString().equals("devices.json")).collect(toImmutableList());
         }
-        assertThat(files).hasSize(35);
+        assertThat(files).hasSize(36);
         for (Path file : files) {
             ServerFrame frame = frame(file);
             JsonNode written = MAPPER.readTree(MAPPER.writerFor(ServerFrame.class).writeValueAsBytes(frame));
@@ -232,6 +233,12 @@ class TestExamples
         assertThatThrownBy(() -> MAPPER.readValue(manage.replace("\"invite\"", "\"admin\""), ServerFrame.class)).isInstanceOf(IOException.class);
         assertThatThrownBy(() -> MAPPER.readValue(manage.replace("sam-example", "-sam"), ServerFrame.class)).isInstanceOf(IOException.class);
         assertThat(MAPPER.readValue(manage.replace("\"invite\"", "\"github\""), ServerFrame.class)).isInstanceOf(Manage.class);
+        // Codes are made by the number, 50 at once, and copied and deleted by the code.
+        String codes = Files.readString(EXAMPLES.resolve("inviteCodes.json"));
+        for (String wrong : ImmutableList.of(codes.replace("\"make\"", "\"delete\""), codes.replace(": 3", ": 0"), codes.replace(": 3", ": 51"),
+                codes.replace("\"count\" : 3", "\"code\" : \"K7PM-4XQ2-VRTN-9HBE\""))) {
+            assertThatThrownBy(() -> MAPPER.readValue(wrong, ServerFrame.class)).isInstanceOf(IOException.class);
+        }
         // An approval carries the entry that lets the device in, and nothing else does.
         String decide = Files.readString(EXAMPLES.resolve("decide.json"));
         assertThatThrownBy(() -> MAPPER.readValue(decide.replace("\"approve\"", "\"decline\""), ServerFrame.class)).isInstanceOf(IOException.class);

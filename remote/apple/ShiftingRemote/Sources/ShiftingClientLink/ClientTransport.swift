@@ -85,6 +85,9 @@ actor ClientTransport {
       case let .serverManage(action, email, github):
         guard server.manage(action, email: email, github: github) else { throw HelperError.invalidRequest }
         response.server = server.status()
+      case let .serverInviteCodes(action, count, code):
+        guard server.inviteCodes(action, count: count, code: code) else { throw HelperError.invalidRequest }
+        response.server = server.status()
       case let .callBackend(call):
         let link = server.link
         let piece = try call.call(from: link?.deviceID ?? UUID())

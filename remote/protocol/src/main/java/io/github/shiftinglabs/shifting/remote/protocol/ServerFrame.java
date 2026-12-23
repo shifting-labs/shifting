@@ -56,6 +56,7 @@ import static java.util.Objects.requireNonNull;
         @JsonSubTypes.Type(value = ServerFrame.People.class, name = "people"),
         @JsonSubTypes.Type(value = ServerFrame.Manage.class, name = "manage"),
         @JsonSubTypes.Type(value = ServerFrame.Invited.class, name = "invited"),
+        @JsonSubTypes.Type(value = ServerFrame.InviteCodes.class, name = "inviteCodes"),
         @JsonSubTypes.Type(value = ServerFrame.Welcome.class, name = "welcome"),
         @JsonSubTypes.Type(value = ServerFrame.Member.class, name = "member"),
         @JsonSubTypes.Type(value = ServerFrame.Revoke.class, name = "revoke"),
@@ -122,8 +123,8 @@ public sealed interface ServerFrame
 
     /**
      * Server to a checking device, before it closes: whose account the code makes, whether that's an admin's, who invited them,
-     * when an invite or a sign-in's code ends, and who the invite says they are on GitHub; a setup line has no inviter and doesn't
-     * end. {@code nextDevice} when a sign-in's email has an account with devices already: the device asks one of them to let it in
+     * when an invite or a sign-in's code ends, and who the invite or the sign-in says they are on GitHub; a setup line has no inviter
+     * and doesn't end. {@code nextDevice} when a sign-in's email has an account with devices already: the device asks one of them to let it in
      * instead of joining with the code.
      */
     @JsonInclude(JsonInclude.Include.NON_ABSENT)
@@ -352,8 +353,12 @@ public sealed interface ServerFrame
         }
     }
 
-    /** Server to an admin's devices, on connecting and whenever it changes: those with an account here, and the invites, of each the newest {@link #MOST}. */
-    record People(List<Person> people, List<Invite> invites)
+    /**
+     * Server to an admin's devices, on connecting and whenever it changes: those with an account here, and the invites, of each the
+     * newest {@link #MOST}; how many people have an account in all; and the invite codes, where a new account takes one.
+     */
+    @JsonInclude(JsonInclude.Include.NON_ABSENT)
+    record People(List<Person> people, List<Invite> invites, int total, Optional<Codes> codes)
             implements ServerFrame
     {
         public static final int MOST = 256;
@@ -363,6 +368,8 @@ public sealed interface ServerFrame
             people = ImmutableList.copyOf(people);
             invites = ImmutableList.copyOf(invites);
             checkArgument(people.size() <= MOST && invites.size() <= MOST, "Too many people");
+            checkArgument(total >= people.size(), "Fewer people in all than there are");
+            requireNonNull(codes, "codes is null");
         }
 
         @JsonInclude(JsonInclude.Include.NON_ABSENT)
@@ -383,6 +390,30 @@ public sealed interface ServerFrame
             {
                 checkEmail(email);
                 requireNonNull(github, "github is null");
+                requireNonNull(usedAt, "usedAt is null");
+            }
+        }
+
+        /** How many invite codes nobody has used and how many made an account, and of each the newest {@link #MOST}, the unused first. */
+        public record Codes(int left, int used, List<Code> newest)
+        {
+            public Codes
+            {
+                newest = ImmutableList.copyOf(newest);
+                checkArgument(newest.size() <= 2 * MOST && newest.size() <= left + used, "Too many codes");
+            }
+        }
+
+        /** An invite code, when an admin last copied it to give it to someone, and, once used, whose account it made and when. */
+        @JsonInclude(JsonInclude.Include.NON_ABSENT)
+        public record Code(String code, OptionalLong copiedAt, Optional<String> usedBy, OptionalLong usedAt)
+        {
+            public Code
+            {
+                checkCode(code);
+                requireNonNull(copiedAt, "copiedAt is null");
+                requireNonNull(usedBy, "usedBy is null");
+                usedBy.ifPresent(ServerFrame::checkEmail);
                 requireNonNull(usedAt, "usedAt is null");
             }
         }
@@ -428,6 +459,36 @@ public sealed interface ServerFrame
         {
             checkEmail(email);
             checkCode(code);
+        }
+    }
+
+    /** An admin's device to server, where a new account takes an invite code: make some, say it copied one, or delete one nobody has used. */
+    @JsonInclude(JsonInclude.Include.NON_ABSENT)
+    record InviteCodes(Action action, OptionalInt count, Optional<String> code)
+            implements ServerFrame
+    {
+        /** Made at once. */
+        public static final int MOST = 50;
+
+        public InviteCodes
+        {
+            requireNonNull(action, "action is null");
+            checkArgument(count.isPresent() == (action == Action.MAKE) && code.isPresent() == (action != Action.MAKE),
+                    "Only making codes says how many, and anything else names one");
+            count.ifPresent(InviteCodes::checkCount);
+            code.ifPresent(ServerFrame::checkCode);
+        }
+
+        public static void checkCount(int count)
+        {
+            checkArgument(count > 0 && count <= MOST, "Between 1 and %s codes are made at once", MOST);
+        }
+
+        public enum Action
+        {
+            @JsonProperty("make") MAKE,
+            @JsonProperty("copied") COPIED,
+            @JsonProperty("delete") DELETE
         }
     }
 

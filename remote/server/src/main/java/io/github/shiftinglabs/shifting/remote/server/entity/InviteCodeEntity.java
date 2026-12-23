@@ -41,6 +41,11 @@ public class InviteCodeEntity
     @Column(name = "made_at", nullable = false)
     private long madeAt;
 
+    /** When an admin last copied it, to give it to someone. */
+    @Getter(AccessLevel.NONE)
+    @Column(name = "copied_at")
+    private Long copiedAt;
+
     /** The email of the account it made. */
     @Getter(AccessLevel.NONE)
     @Column(name = "used_by")
@@ -58,6 +63,11 @@ public class InviteCodeEntity
         this.madeAt = madeAt;
     }
 
+    public OptionalLong getCopiedAt()
+    {
+        return copiedAt == null ? OptionalLong.empty() : OptionalLong.of(copiedAt);
+    }
+
     public Optional<String> getUsedBy()
     {
         return Optional.ofNullable(usedBy);
@@ -66,6 +76,11 @@ public class InviteCodeEntity
     public OptionalLong getUsedAt()
     {
         return usedAt == null ? OptionalLong.empty() : OptionalLong.of(usedAt);
+    }
+
+    public void copied(long now)
+    {
+        copiedAt = now;
     }
 
     public void use(String email, long now)

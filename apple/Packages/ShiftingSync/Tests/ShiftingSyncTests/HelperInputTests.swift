@@ -117,7 +117,9 @@ private actor Answers {
     case .chatSend("{}") = try operation("chatSend", #"{"frame":"{}"}"#),
     case .serverManage("admin", "jane@example.com", nil) = try operation("serverManage", #"{"action":"admin","email":"jane@example.com"}"#),
     case .serverManage("invite", "jane@example.com", GitHubUser(id: 1002, login: "jane-example")) =
-    try operation("serverManage", #"{"action":"invite","email":"jane@example.com","github":{"id":1002,"login":"jane-example"}}"#)
+    try operation("serverManage", #"{"action":"invite","email":"jane@example.com","github":{"id":1002,"login":"jane-example"}}"#),
+    case .serverInviteCodes("make", 50, nil) = try operation("serverInviteCodes", #"{"action":"make","count":50}"#),
+    case .serverInviteCodes("copied", nil, "K7PM-4XQ2-VRTN-9HBE") = try operation("serverInviteCodes", #"{"action":"copied","code":"K7PM-4XQ2-VRTN-9HBE"}"#)
   else { throw HelperError.invalidRequest }
   #expect(try operation("serverRetry").isLink && operation("serverSignIn").isLink && operation("serverStartOver").isLink && operation("serverDeleteAccount").isLink && operation("serverDecide", #"{"deviceID":"\#(device)","choice":"approve"}"#).isLink)
   for payload in [#"{"host":"Shifting.Example.com","email":"a@b","name":"Mac"}"#, #"{"email":"a@b"}"#, #"{"host":"a.example","name":"Mac"}"#,
@@ -139,6 +141,9 @@ private actor Answers {
                           ("serverManage", #"{"action":"admin","email":"jane@example.com","github":{"id":1002,"login":"jane-example"}}"#),
                           ("serverManage", #"{"action":"github","email":"jane@example.com","github":{"id":1002,"login":"-jane"}}"#),
                           ("serverManage", #"{"action":"github","email":"jane@example.com","github":{"id":0,"login":"jane-example"}}"#),
+                          ("serverInviteCodes", #"{"action":"make","count":0}"#), ("serverInviteCodes", #"{"action":"make","count":51}"#),
+                          ("serverInviteCodes", #"{"action":"make","code":"K7PM-4XQ2-VRTN-9HBE"}"#), ("serverInviteCodes", #"{"action":"delete","code":"K7PM"}"#),
+                          ("serverInviteCodes", #"{"action":"use","code":"K7PM-4XQ2-VRTN-9HBE"}"#),
                           ("checkServerCode", #"{"host":"shifting.example.com","code":"abcd-efgh-jklm-npqr"}"#),
                           ("checkServerCode", #"{"code":"WXYZ-2345-6789-ABCD"}"#)]
   {

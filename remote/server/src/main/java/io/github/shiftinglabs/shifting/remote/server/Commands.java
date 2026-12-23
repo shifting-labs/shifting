@@ -15,6 +15,7 @@ package io.github.shiftinglabs.shifting.remote.server;
 
 import com.google.common.primitives.Ints;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.InviteCodes;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Invited;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.People;
 import io.github.shiftinglabs.shifting.remote.server.entity.InviteCodeEntity;
@@ -102,9 +103,9 @@ public class Commands
                     }
                     return 0;
                 }
-                Optional<Integer> count = Optional.ofNullable(Ints.tryParse(arguments[1])).filter(asked -> asked > 0 && asked <= Devices.MOST_CODES);
+                Optional<Integer> count = Optional.ofNullable(Ints.tryParse(arguments[1])).filter(asked -> asked > 0 && asked <= InviteCodes.MOST);
                 if (arguments.length != 2 || count.isEmpty()) {
-                    out.println("Usage: shifting-server codes [how many new ones, " + Devices.MOST_CODES + " at most]");
+                    out.println("Usage: shifting-server codes [how many new ones, " + InviteCodes.MOST + " at most]");
                     return 2;
                 }
                 devices.makeInviteCodes(count.get()).forEach(code -> out.println(setupLine.inviteCode(code)));

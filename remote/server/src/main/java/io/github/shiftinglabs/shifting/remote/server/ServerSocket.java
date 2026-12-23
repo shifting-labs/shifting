@@ -43,6 +43,7 @@ import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Envelope;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Exchange;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Full;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Hello;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.InviteCodes;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Join;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Key;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Leave;
@@ -618,6 +619,7 @@ public class ServerSocket
             case Revoke revoke when sender.role() == Role.MAC -> revoke(sender, revoke);
             case Decide decide -> decide(sender, decide);
             case Manage manage when sender.admin() -> manage(connection, sender, manage);
+            case InviteCodes codes when sender.admin() -> inviteCodes(sender, codes);
             case Chat chat when connection.chat && !(chat.frame() instanceof ChatFrame.FromServer) -> chat(connection, sender, chat.frame());
             case Exchange exchange -> exchange(sender, exchange);
             case Leave ignored when sender.role() == Role.MAC -> leave(connection, sender);
@@ -692,6 +694,17 @@ public class ServerSocket
             case REMOVE -> removePerson(manage.email());
         }
         passedAt = 0;
+    }
+
+    /** An admin makes invite codes, says they copied one, or deletes one; every admin's device then hears how the codes stand. */
+    private void inviteCodes(Admitted admin, InviteCodes codes)
+    {
+        switch (codes.action()) {
+            case MAKE -> devices.makeInviteCodes(codes.count().orElseThrow());
+            case COPIED -> devices.inviteCodeCopied(codes.code().orElseThrow());
+            case DELETE -> devices.deleteInviteCode(codes.code().orElseThrow());
+        }
+        changed.add(admin.accountId());
     }
 
     /**

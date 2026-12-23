@@ -24,6 +24,7 @@ import io.github.shiftinglabs.shifting.remote.server.Devices.Code;
 import io.github.shiftinglabs.shifting.remote.server.Devices.NoCode;
 import io.github.shiftinglabs.shifting.remote.server.RemoteServerProperties.Signup;
 import io.github.shiftinglabs.shifting.remote.server.SignInProvider.SignedIn;
+import io.github.shiftinglabs.shifting.remote.server.entity.InviteCodeEntity;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
@@ -35,6 +36,9 @@ import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RequestParam;
 
 import java.security.MessageDigest;
@@ -44,6 +48,7 @@ import java.time.Duration;
 import java.util.Base64;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
@@ -56,13 +61,14 @@ import static java.util.Objects.requireNonNull;
  * key's hash; the person picks Google or GitHub, and their account there; the answer comes back to {@code /sign-in/google} or
  * {@code /sign-in/github}, and the page hands Shifting a code for that key in a {@code shifting://join} link, as an invite's. With it,
  * Shifting makes the person's account, or asks to join it. An invite code's link, {@code /invite/<code>}, leaves the code in the
- * browser for when that happens.
+ * browser for when that happens; someone new who comes without one types it at {@code /sign-in/code}.
  */
 @Controller
 public class SignInController
 {
     private static final Pattern KEY_HASH = Pattern.compile("[A-Za-z0-9_-]{43}");
-    private static final Pattern INVITE_CODE = Pattern.compile("[A-Z2-9]{4}(-[A-Z2-9]{4}){3}");
+    /** An invite code as people type it: in either case, with or without its hyphens. */
+    private static final Pattern INVITE_CODE = Pattern.compile("([A-Z2-9]{4})[\\s-]*([A-Z2-9]{4})[\\s-]*([A-Z2-9]{4})[\\s-]*([A-Z2-9]{4})");
     /** Holds an invite code from its link until its person signs in, in the same browser. */
     private static final String INVITE_COOKIE = "invite";
     private static final ImmutableSet<String> LOOPBACK = ImmutableSet.of("localhost", "127.0.0.1", "::1");
@@ -76,6 +82,8 @@ public class SignInController
     private final SecureRandom random = new SecureRandom();
     /** Sign-ins while the person picks their account, by their state: each comes back once, within 10 minutes. */
     private final Cache<String, Started> started = CacheBuilder.newBuilder().expireAfterWrite(Duration.ofMinutes(10)).maximumSize(10_000).build();
+    /** People who signed in and still need an invite code, by the state their page sends with it, for as long. */
+    private final Cache<String, Newcomer> newcomers = CacheBuilder.newBuilder().expireAfterWrite(Duration.ofMinutes(10)).maximumSize(10_000).build();
 
     public SignInController(RemoteServerProperties properties, Devices devices, GoogleSignIn google, GitHubSignIn github, Limits limits)
     {
@@ -89,26 +97,38 @@ public class SignInController
     /** A sign-in under way: whom it's with, the hash of the key it's for, and its PKCE verifier. */
     private record Started(String with, String keyHash, String verifier) {}
 
+    /** Someone without an account here who signed in, for the key with this hash. */
+    private record Newcomer(SignedIn person, String keyHash) {}
+
     /**
-     * Where an invite code's link leads. Whether the code still works shows when its person signs in, so the link gives nothing away.
-     * ponytail: a line of text until this page is designed.
+     * Where an invite code's link leads, which leaves the code in the browser while it makes an account.
+     * ponytail: an iPad says it's a Mac, so it gets a Mac's page.
      */
     @GetMapping("/invite/{code}")
-    public ResponseEntity<String> invited(@PathVariable("code") String code)
+    public ResponseEntity<String> invited(@PathVariable("code") String typed, @RequestHeader(name = HttpHeaders.USER_AGENT, defaultValue = "") String browser)
     {
-        if (properties.signup() != Signup.CODE || !INVITE_CODE.matcher(code).matches()) {
+        if (!takesCodes()) {
             return ResponseEntity.notFound().build();
         }
-        ResponseCookie kept = ResponseCookie.from(INVITE_COOKIE, code).path("/sign-in").maxAge(Duration.ofDays(30)).httpOnly(true).secure(!isLoopback()).sameSite("Lax").build();
-        return ResponseEntity.ok().contentType(MediaType.TEXT_PLAIN).cacheControl(CacheControl.noStore()).header("Referrer-Policy", "no-referrer")
-                .header(HttpHeaders.SET_COOKIE, kept.toString())
-                .body("Your invite to " + properties.host() + " is saved in this browser. Now sign in to " + properties.host() + " in Shifting.\n");
+        Optional<InviteCodeEntity> invite = inviteCode(typed).flatMap(devices::inviteCode);
+        if (invite.isEmpty()) {
+            return page(HttpStatus.NOT_FOUND, SignInPage.inviteUnknown());
+        }
+        if (invite.get().getUsedAt().isPresent()) {
+            return page(HttpStatus.OK, SignInPage.inviteUsed(properties.host()));
+        }
+        String code = invite.get().getCode();
+        return keeping(code, browser.contains("Macintosh") ? SignInPage.invited(properties.host(), code, properties.download())
+                : SignInPage.invitedElsewhere(properties.host(), code));
     }
 
-    /** Where a person picks whom to sign in with, and, once they have, the way there. */
+    /**
+     * Where a person picks whom to sign in with, and, once they have, the way there. Shifting names the invite code of a link someone
+     * pasted into it; otherwise it's the one their browser kept.
+     */
     @GetMapping("/sign-in")
     public ResponseEntity<String> start(@RequestParam(name = "key", defaultValue = "") String keyHash, @RequestParam(name = "with", defaultValue = "") String with,
-            HttpServletRequest request)
+            @RequestParam(name = "invite", defaultValue = "") String pasted, @CookieValue(INVITE_COOKIE) Optional<String> kept, HttpServletRequest request)
     {
         if (!properties.peopleSignIn()) {
             return ResponseEntity.notFound().build();
@@ -118,7 +138,10 @@ public class SignInController
         }
         Optional<SignInProvider> provider = Optional.ofNullable(providers.get(with));
         if (provider.isEmpty()) {
-            return page(HttpStatus.OK, SignInPage.choose(properties.host(), keyHash, providers));
+            Optional<String> ready = inviteCode(pasted).or(() -> kept).filter(code -> takesCodes()).flatMap(devices::inviteCode)
+                    .filter(code -> code.getUsedAt().isEmpty()).map(InviteCodeEntity::getCode);
+            SignInPage choose = SignInPage.choose(properties.host(), keyHash, providers, takesCodes(), ready);
+            return ready.map(code -> keeping(code, choose)).orElseGet(() -> page(HttpStatus.OK, choose));
         }
         if (!limits.maySignIn(address(request))) {
             return page(HttpStatus.TOO_MANY_REQUESTS, SignInPage.tooMany());
@@ -153,13 +176,52 @@ public class SignInController
         if (person.isEmpty()) {
             return page(HttpStatus.BAD_GATEWAY, SignInPage.unconfirmed(provider.get(), again));
         }
-        String email = person.get().email();
-        return switch (devices.signIn(person.get(), signIn.get().keyHash(), inviteCode)) {
+        return signedIn(new Newcomer(person.get(), signIn.get().keyHash()), inviteCode, randomText(), Optional.empty());
+    }
+
+    /** Someone new who came without an invite code that works types one. Opened by its address alone, the page says to sign in again. */
+    @RequestMapping(path = "/sign-in/code", method = {RequestMethod.GET, RequestMethod.POST})
+    public ResponseEntity<String> code(@RequestParam(name = "state", defaultValue = "") String state, @RequestParam(name = "code", defaultValue = "") String typed,
+            HttpServletRequest request)
+    {
+        if (!takesCodes()) {
+            return ResponseEntity.notFound().build();
+        }
+        Optional<Newcomer> newcomer = Optional.ofNullable(newcomers.getIfPresent(state));
+        if (newcomer.isEmpty()) {
+            return page(HttpStatus.BAD_REQUEST, SignInPage.ended());
+        }
+        if (!limits.maySignIn(address(request))) {
+            return page(HttpStatus.TOO_MANY_REQUESTS, SignInPage.tooMany());
+        }
+        return signedIn(newcomer.get(), inviteCode(typed), state, Optional.of(typed));
+    }
+
+    /** What someone who signed in sees: that they did, with the link that tells Shifting, or why not. {@code typed} is the invite code they typed, if they did. */
+    private ResponseEntity<String> signedIn(Newcomer newcomer, Optional<String> inviteCode, String state, Optional<String> typed)
+    {
+        String email = newcomer.person().email();
+        newcomers.invalidate(state);
+        return switch (devices.signIn(newcomer.person(), newcomer.keyHash(), inviteCode)) {
             case Code(String made) -> page(HttpStatus.OK, SignInPage.signedIn(email, "shifting://join?server=" + properties.host() + "&invite=" + made));
-            // ponytail: one page for both until the one that asks for the code is designed.
-            case NoCode.SIGN_UP_FULL, NoCode.NO_INVITE_CODE -> page(HttpStatus.OK, SignInPage.full());
+            case NoCode.NO_INVITE_CODE -> {
+                newcomers.put(state, newcomer);
+                yield page(HttpStatus.OK, SignInPage.askCode(email, state, typed));
+            }
+            case NoCode.SIGN_UP_FULL -> page(HttpStatus.OK, SignInPage.full());
             case NoCode.SUSPENDED -> page(HttpStatus.OK, SignInPage.blocked(email));
         };
+    }
+
+    /** The invite code in what a link or a person says, as it's kept. */
+    private static Optional<String> inviteCode(String typed)
+    {
+        return Optional.of(INVITE_CODE.matcher(typed.strip().toUpperCase(Locale.ROOT))).filter(Matcher::matches).map(code -> code.replaceAll("$1-$2-$3-$4"));
+    }
+
+    private boolean takesCodes()
+    {
+        return properties.signup() == Signup.CODE;
     }
 
     /** Where the request comes from; behind the proxy, the address it forwards. */
@@ -182,11 +244,23 @@ public class SignInController
         return LOOPBACK.contains(HostAndPort.fromString(properties.host()).getHost());
     }
 
-    /** Passed on as it is: a proxy such as Cloudflare's would otherwise hide the email in it, and add a script of its own. */
+    /** A page that leaves this invite code in the browser, for when the person comes back from signing in. */
+    private ResponseEntity<String> keeping(String inviteCode, SignInPage page)
+    {
+        ResponseCookie kept = ResponseCookie.from(INVITE_COOKIE, inviteCode).path("/sign-in").maxAge(Duration.ofDays(30)).httpOnly(true).secure(!isLoopback())
+                .sameSite("Lax").build();
+        return answer(HttpStatus.OK).header(HttpHeaders.SET_COOKIE, kept.toString()).body(page.html());
+    }
+
     private static ResponseEntity<String> page(HttpStatus status, SignInPage page)
     {
-        return ResponseEntity.status(status).contentType(HTML).cacheControl(CacheControl.noStore().noTransform())
-                .header("Referrer-Policy", "no-referrer").body(page.html());
+        return answer(status).body(page.html());
+    }
+
+    /** Passed on as it is: a proxy such as Cloudflare's would otherwise hide the email in it, and add a script of its own. */
+    private static ResponseEntity.BodyBuilder answer(HttpStatus status)
+    {
+        return ResponseEntity.status(status).contentType(HTML).cacheControl(CacheControl.noStore().noTransform()).header("Referrer-Policy", "no-referrer");
     }
 
     /** 32 random bytes in base64url: a state, or a PKCE verifier. */

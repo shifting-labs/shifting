@@ -194,8 +194,8 @@ actor CompanionTransport {
           presence(&response, authorized: true)
         }
       case .linkInbox, .linkReceipts, .linkReadResult, .linkStatus, .activityUpdates, .configureServer, .checkServerCode, .serverStatus, .serverRetry,
-           .serverCompare, .serverConfirm, .serverDecide, .serverManage, .serverSignIn, .serverStartOver, .serverDeleteAccount, .accountPhones, .linkCalls,
-           .linkAnswer, .callBackend, .backendAnswers, .serverChat, .chatInbox, .chatSend:
+           .serverCompare, .serverConfirm, .serverDecide, .serverManage, .serverInviteCodes, .serverSignIn, .serverStartOver, .serverDeleteAccount,
+           .accountPhones, .linkCalls, .linkAnswer, .callBackend, .backendAnswers, .serverChat, .chatInbox, .chatSend:
         throw HelperError.invalidRequest
       }
     } catch let error as CloudKitConnectionError {
@@ -288,6 +288,9 @@ actor CompanionTransport {
         response.server = server.status()
       case let .serverManage(action, email, github):
         guard server.manage(action, email: email, github: github) else { throw HelperError.invalidRequest }
+        response.server = server.status()
+      case let .serverInviteCodes(action, count, code):
+        guard server.inviteCodes(action, count: count, code: code) else { throw HelperError.invalidRequest }
         response.server = server.status()
       case .serverSignIn:
         response.signInKey = try await ServerLink.signInKey(of: identities.loadOrCreate().publicIdentity.publicKey)

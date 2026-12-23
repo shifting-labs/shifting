@@ -153,6 +153,12 @@ public final class ServerPath {
     return link?.manage(action, email: email, github: github) ?? false
   }
 
+  /// An admin's change to the server's invite codes.
+  public func inviteCodes(_ action: String, count: Int?, code: String?) -> Bool {
+    guard let action = ServerFrame.InviteCodes.Action(rawValue: action) else { return false }
+    return link?.change(.init(action: action, count: count, code: code)) ?? false
+  }
+
   public func start(_ settings: Settings, identity: DeviceIdentity, keys: [SealingKeyPair]) {
     let started = ServerLink(host: settings.host, name: settings.name, kind: kind, endpoint: endpoint, identity: identity, isMac: true, sealing: keys, join: settings.join,
                              asked: settings.asked ?? [], pin: settings.pin, root: settings.root, chat: settings.chat == true,

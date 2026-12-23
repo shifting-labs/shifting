@@ -27,7 +27,8 @@ import static java.util.Objects.requireNonNull;
  * How the server runs: the name devices sign into their hellos, the admin's email, whether it sits behind its proxy, how long
  * a new connection has to say hello, how often it pings, how long a silent connection lasts, Apple's push key, if this server
  * holds it, and who may make an account: the people admins invite, whoever signs in with Google or GitHub and has an invite code, or
- * anyone who signs in, up to a number of accounts, whose devices may each send so many messages and megabytes a minute.
+ * anyone who signs in, up to a number of accounts, whose devices may each send so many messages and megabytes a minute. An invite
+ * code's page has Shifting for Mac at the download address.
  */
 @ConfigurationProperties("shifting.server")
 public record RemoteServerProperties(
@@ -41,6 +42,7 @@ public record RemoteServerProperties(
         @DefaultValue("") String apnsKeyId,
         @DefaultValue("") String apnsTeamId,
         @DefaultValue("invite") Signup signup,
+        String download,
         @DefaultValue("500") int maxAccounts,
         @DefaultValue("3000") int messagesPerMinute,
         @DefaultValue("120") int megabytesPerMinute,
@@ -70,6 +72,7 @@ public record RemoteServerProperties(
         checkArgument(none || !apnsKeyFile.isEmpty() && APPLE_ID.matcher(apnsKeyId).matches() && APPLE_ID.matcher(apnsTeamId).matches(),
                 "Set all of SHIFTING_APNS_KEY_FILE, SHIFTING_APNS_KEY_ID and SHIFTING_APNS_TEAM_ID, or none");
         requireNonNull(signup, "signup is null");
+        checkArgument(requireNonNull(download, "download is null").startsWith("https://"), "SHIFTING_SERVER_DOWNLOAD must be an https address");
         checkArgument(maxAccounts > 0, "SHIFTING_SERVER_MAX_ACCOUNTS must be positive");
         checkArgument(messagesPerMinute > 0, "SHIFTING_SERVER_MESSAGES_PER_MINUTE must be positive");
         checkArgument(megabytesPerMinute > 0, "SHIFTING_SERVER_MEGABYTES_PER_MINUTE must be positive");

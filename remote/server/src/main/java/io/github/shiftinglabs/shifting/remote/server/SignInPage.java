@@ -24,13 +24,15 @@ import static java.util.stream.Collectors.joining;
 import static org.springframework.web.util.HtmlUtils.htmlEscape;
 
 /**
- * What the browser shows while someone signs in: Shifting's mark over one card, where they pick whom to sign in with, or that says
- * what happened, with a button when there's something to do. It's drawn as the app draws its own, in the light or dark the browser
- * asks for, and loads nothing from elsewhere.
+ * What the browser shows someone with an invite, and while they sign in: Shifting's mark over one card, where they pick whom to sign in
+ * with, or that says what happened, with a button when there's something to do. It's drawn as the app draws its own, in the light or dark
+ * the browser asks for, and loads nothing from elsewhere.
  */
 record SignInPage(Optional<Look> look, String title, String text, String action)
 {
     private static final String CONTACT = "https://github.com/shifting-labs/shifting/issues";
+    private static final String TICKET =
+            "<path d=\"M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2ZM13 5v2M13 17v2M13 11v2\"/>";
     private static final String MARK = """
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" aria-hidden="true">\
             <defs><linearGradient id="tile" x1=".158" y1="-.092" x2=".842" y2="1.092"><stop stop-color="#7C3AED"/><stop offset=".52" stop-color="#9A2EBE"/>\
@@ -53,6 +55,9 @@ record SignInPage(Optional<Look> look, String title, String text, String action)
             .3"/></svg>""";
     /** Each provider's own mark, by its name in addresses: Google's in its colors, GitHub's in the text's. */
     private static final ImmutableMap<String, String> MARKS = ImmutableMap.of("google", GOOGLE, "github", GITHUB);
+    private static final String CHECK = line("<path d=\"M20 6 9 17l-5-5\"/>");
+    private static final String DOWNLOAD = line("<path d=\"M12 15V3M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5\"/>");
+    private static final String SHARE = line("<path d=\"M12 2v13M16 6l-4-4-4 4M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8\"/>");
     private static final String STYLE = """
             :root { color-scheme: light dark; --page: #fff; --card: #fff; --text: #09090b; --quiet: #696973; --line: #e4e4e7; --fill: #18181b; --on-fill: #fafafa;
               --outline: #e4e4e7; --raised: #fff; --tile: #f4f4f5;
@@ -68,7 +73,8 @@ record SignInPage(Optional<Look> look, String title, String text, String action)
             .card { display: grid; gap: 8px; padding: 20px; border: 1px solid var(--line); border-radius: 14px; background: var(--card);
               box-shadow: 0 1px 3px rgb(0 0 0 / .1), 0 1px 2px -1px rgb(0 0 0 / .1) }
             .tile { display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; margin-bottom: 4px; border-radius: 6px }
-            .tile svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round }
+            .tile svg { width: 16px; height: 16px }
+            .line { flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round }
             .plain { border: 1px solid var(--line); background: var(--tile) }
             .good { background: var(--good-tile); color: var(--good) }
             .warn { background: var(--warn-tile); color: var(--warn) }
@@ -76,14 +82,42 @@ record SignInPage(Optional<Look> look, String title, String text, String action)
             h1, p { margin: 0; overflow-wrap: anywhere }
             h1 { font-size: 18px; font-weight: 600; line-height: 24px }
             p { color: var(--quiet); text-wrap: pretty }
-            .button { display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 8px; padding: 6px 12px; border-radius: 6px; background: var(--fill);
-              color: var(--on-fill); font-weight: 500; text-decoration: none }
-            .button + .button { margin-top: 0 }
+            .button { display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 8px; padding: 6px 12px; border: 0; border-radius: 6px;
+              background: var(--fill); color: var(--on-fill); font: inherit; font-weight: 500; text-decoration: none; cursor: pointer }
+            .button + .button, .kept + .button, .field + .button, .copyable + .button, .said + .button { margin-top: 0 }
             .button svg { width: 16px; height: 16px }
             .outline { padding: 5px 12px; border: 1px solid var(--outline); background: var(--raised); box-shadow: 0 1px 2px rgb(0 0 0 / .05); color: inherit }
             .outline:hover { background: var(--tile) }
-            .button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px }
-            small { margin-top: 4px; color: var(--quiet); font-size: 12px; line-height: 18px }
+            :is(.button, input, summary):focus-visible { outline: 2px solid var(--text); outline-offset: 2px }
+            small, .kept, details, .wrong { color: var(--quiet); font-size: 12px; line-height: 18px }
+            small { margin-top: 4px }
+            .code { font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 500; white-space: nowrap }
+            .kept { display: flex; gap: 8px; margin-top: 8px }
+            .kept svg { width: 14px; height: 14px; margin-top: 2px; color: var(--good) }
+            .kept .code { color: var(--text) }
+            .steps { display: grid; gap: 12px; margin: 8px 0 0; padding: 0; list-style: none }
+            .steps li { display: flex; align-items: center; gap: 12px }
+            .steps b { display: flex; flex: none; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 12px; background: var(--tile);
+              font-size: 12px; font-weight: 600 }
+            .steps div { flex: 1; min-width: 0 }
+            .steps small { display: block; margin: 0 }
+            .steps .button, .copyable .button { flex: none; margin: 0 }
+            details { margin-top: 8px; padding-top: 12px; border-top: 1px solid var(--line) }
+            summary { list-style: none }
+            .copyable { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; padding: 4px 4px 4px 12px; border: 1px solid var(--line);
+              border-radius: 8px; background: var(--tile); color: var(--text); font-size: 14px; line-height: 20px }
+            .field { display: grid; gap: 6px; margin-top: 8px }
+            .field label { font-weight: 500; line-height: 14px }
+            .field input { width: 100%; padding: 7px 12px; border: 1px solid var(--outline); border-radius: 8px;
+              background: transparent; color: inherit; font-size: 14px; line-height: 20px }
+            .field input::placeholder { color: var(--quiet); opacity: 1 }
+            .field input[aria-invalid] { border-color: var(--bad) }
+            .wrong { color: var(--bad) }
+            form { display: contents }
+            .said { color: inherit }
+            .said:not(.said + .said) { margin-top: 8px }
+            [hidden] { display: none !important }
+            @media (max-width: 480px) { body { padding-top: 32px } .card > .button { min-height: 44px } }
             """;
 
     /** The tile a page that says what happened leads with: an icon of Lucide's, and whether it's good news. */
@@ -94,7 +128,9 @@ record SignInPage(Optional<Look> look, String title, String text, String action)
         UNCONFIRMED("warn", "<circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"M12 8v4M12 16h.01\"/>"),
         LATER("warn", "<circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"M12 6v6l4 2\"/>"),
         FULL("warn", "<path d=\"M18 21a8 8 0 0 0-16 0\"/><circle cx=\"10\" cy=\"8\" r=\"5\"/><path d=\"M22 20c0-3.37-2-6.5-4-8a5 5 0 0 0-.45-8.3\"/>"),
-        BLOCKED("bad", "<circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"M4.929 4.929 19.07 19.071\"/>");
+        BLOCKED("bad", "<circle cx=\"12\" cy=\"12\" r=\"10\"/><path d=\"M4.929 4.929 19.07 19.071\"/>"),
+        INVITED("plain", TICKET),
+        INVITE_OVER("warn", TICKET);
 
         private final String tone;
         private final String shape;
@@ -107,19 +143,92 @@ record SignInPage(Optional<Look> look, String title, String text, String action)
 
         String tile()
         {
-            return "<span class=\"tile %s\"><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\">%s</svg></span>\n".formatted(tone, shape);
+            return "<span class=\"tile %s\">%s</span>\n".formatted(tone, line(shape));
         }
     }
 
-    /** New here or not, a person picks whom to sign in with, for the device whose key has this hash. */
-    static SignInPage choose(String server, String keyHash, Map<String, SignInProvider> providers)
+    /** Someone with an invite, on a Mac: how to get Shifting, and to sign in with it. Their browser keeps the code for that. */
+    static SignInPage invited(String server, String code, String download)
     {
+        return new SignInPage(Optional.of(Look.INVITED), "You’re invited to " + server,
+                "Your iPhone and your Macs reach each other in under a second, and you can chat with friends.", """
+                <ol class="steps">
+                <li><b>1</b><div>Get Shifting for Mac<small>Version 0.7 or later. It needs Apple silicon and macOS 14.</small></div><a class="button" href="%s">%sDownload</a></li>
+                <li><b>2</b><div>Sign in from the app<small>In Settings → Remote server</small></div>%s</li>
+                </ol>
+                <div class="kept">%s<span>This browser keeps your code, so there’s nothing to type.</span></div>
+                <details open><summary>Signing in on another computer?</summary>
+                %s</details>
+                """.formatted(escaped(download), DOWNLOAD, openShifting(server), CHECK, copyable(code)));
+    }
+
+    /** The same on anything but a Mac, such as their iPhone: how to get the invite to one. */
+    static SignInPage invitedElsewhere(String server, String code)
+    {
+        return new SignInPage(Optional.of(Look.INVITED), "You’re invited to " + server,
+                "Shifting runs on a Mac, so open this link there. Or sign in on your Mac and type this code.", """
+                %s<button type="button" class="button" id="send" hidden>%sSend the link to your Mac</button>
+                <small>Shifting for iPhone joins through your Mac, with nothing to type.</small>
+                <script>
+                const send = document.getElementById('send');
+                send.hidden = !navigator.share;
+                send.onclick = () => navigator.share({ url: location.href }).catch(() => {});
+                </script>
+                """.formatted(copyable(code), SHARE));
+    }
+
+    static SignInPage inviteUsed(String server)
+    {
+        return new SignInPage(Optional.of(Look.INVITE_OVER), "This invite was used already", "Each invite makes one account.", """
+                <p class="said">Was that you? Then open Shifting and sign in; you need no code any more.</p>
+                <p class="said">If not, ask for a new invite.</p>
+                %s
+                """.formatted(openShifting(server)));
+    }
+
+    /** One deleted since, or a link that isn't whole. */
+    static SignInPage inviteUnknown()
+    {
+        return new SignInPage(Optional.of(Look.INVITE_OVER), "This invite doesn’t work", "Check the link for typos, or ask for a new one: each invite makes one account.", "");
+    }
+
+    /** Someone who signed in, is new here and brought no code that works types one; {@code typed} is what they typed last. */
+    static SignInPage askCode(String email, String state, Optional<String> typed)
+    {
+        String wrong = "<span class=\"wrong\" id=\"wrong\">This code doesn’t work. Check it for typos, or ask for a new one: each code makes one account.</span>\n";
+        return new SignInPage(Optional.of(Look.INVITED), "Enter your invite code", email + " is new here. For now, a new account needs an invite code.", """
+                <form method="post" action="/sign-in/code">
+                <input type="hidden" name="state" value="%s">
+                <div class="field">
+                <label for="code">Invite code</label>
+                <input id="code" class="code" name="code" value="%s" placeholder="K7PM-4XQ2-VRTN-9HBE" autocapitalize="characters" autocomplete="off" spellcheck="false"
+                required autofocus%s>
+                %s</div>
+                <button class="button">Continue</button>
+                </form>
+                <small>No code? Ask whoever told you about Shifting. The app works without an account too.</small>
+                """.formatted(state, escaped(typed.orElse("")), typed.isPresent() ? " aria-invalid=\"true\" aria-describedby=\"wrong\"" : "", typed.isPresent() ? wrong : ""));
+    }
+
+    /**
+     * New here or not, a person picks whom to sign in with, for the device whose key has this hash. {@code inviteCode} is the one their
+     * browser kept, while it makes an account; {@code takesCodes} where a new account needs one.
+     */
+    static SignInPage choose(String server, String keyHash, Map<String, SignInProvider> providers, boolean takesCodes, Optional<String> inviteCode)
+    {
+        String ready = inviteCode
+                .map(code -> "<div class=\"kept\">%s<span>Your invite code is ready: <span class=\"code\">%s</span></span></div>\n".formatted(CHECK, escaped(code)))
+                .orElse("");
         String buttons = providers.entrySet().stream()
                 .map(provider -> "<a class=\"button outline\" href=\"/sign-in?key=%s&amp;with=%s\">%sContinue with %s</a>\n"
                         .formatted(keyHash, provider.getKey(), MARKS.get(provider.getKey()), provider.getValue().name()))
                 .collect(joining());
-        return new SignInPage(Optional.empty(), "Sign in to " + server, "New here? " + (providers.size() > 1 ? "Either one" : "Signing in") + " makes your account.",
-                buttons + "<small>Shifting never sees your password.</small>\n");
+        String makes = (providers.size() > 1 ? "Either one" : "Signing in") + " makes your account";
+        // People chat where they need a code to come in, by the username GitHub gives them.
+        String chat = takesCodes && providers.containsKey("github") ? "With GitHub, friends can find you by your GitHub username in Chat. " : "";
+        return new SignInPage(Optional.empty(), "Sign in to " + server,
+                inviteCode.isPresent() ? makes + "." : "New here? " + makes + (takesCodes ? ", with an invite code." : "."),
+                ready + buttons + "<small>" + chat + "Shifting never sees your password.</small>\n");
     }
 
     /** Hands Shifting this link by itself; the button does so again. */
@@ -163,6 +272,28 @@ record SignInPage(Optional<Look> look, String title, String text, String action)
     {
         return new SignInPage(Optional.of(Look.BLOCKED), "This account is blocked", email + " can’t be used here. If that’s a mistake, contact us.",
                 "<a class=\"button outline\" href=\"" + CONTACT + "\">Contact us</a>\n");
+    }
+
+    private static String openShifting(String server)
+    {
+        return "<a class=\"button outline\" href=\"shifting://sign-in?server=" + escaped(server) + "\">Open Shifting</a>";
+    }
+
+    private static String copyable(String code)
+    {
+        return """
+                <div class="copyable"><span class="code">%s</span><button type="button" class="button outline" id="copy">Copy</button>
+                <script>
+                const copy = document.getElementById('copy');
+                copy.onclick = () => navigator.clipboard.writeText(copy.previousElementSibling.textContent).then(() => { copy.textContent = 'Copied'; });
+                </script></div>
+                """.formatted(escaped(code));
+    }
+
+    /** An icon drawn in lines, by its shape. */
+    private static String line(String shape)
+    {
+        return "<svg class=\"line\" viewBox=\"0 0 24 24\" aria-hidden=\"true\">" + shape + "</svg>";
     }
 
     private static String tryAgain(String address)

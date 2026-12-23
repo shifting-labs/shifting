@@ -1,4 +1,23 @@
 {
+  "codes" : {
+    "left" : 2,
+    "newest" : [
+      {
+        "code" : "Q3WD-8JYK-FH6C-ZN5T"
+      },
+      {
+        "code" : "BX9R-T2VG-5MEA-7KUP",
+        "copiedAt" : 2000000150000
+      },
+      {
+        "code" : "K7PM-4XQ2-VRTN-9HBE",
+        "copiedAt" : 2000000050000,
+        "usedAt" : 2000000100000,
+        "usedBy" : "jane@example.com"
+      }
+    ],
+    "used" : 1
+  },
   "invites" : [
     {
       "email" : "sam@example.com",
@@ -52,5 +71,6 @@
       "joinedAt" : 2000000100000
     }
   ],
+  "total" : 2,
   "type" : "people"
 }

@@ -33,7 +33,7 @@ private struct Devices: Decodable {
 
 @Test func everyExampleReadsAndWritesBack() throws {
   let names = try FileManager.default.contentsOfDirectory(atPath: examples.path).filter { $0.hasSuffix(".json") && $0 != "devices.json" }
-  #expect(names.count == 35)
+  #expect(names.count == 36)
   for name in names {
     let value = try frame(String(name.dropLast(5)))
     if case .unknown = value {
@@ -55,6 +55,9 @@ private struct Devices: Decodable {
   else { throw PairingError.invalidData }
   // An admin names who someone is on GitHub; the server says so to that person's devices and to the admins.
   #expect(invitee == "sam@example.com" && github == GitHubUser(id: 1003, login: "sam-example") && github.valid && invitation.github == github)
+  #expect(try frame("inviteCodes") == .inviteCodes(.init(action: .make, count: 3)))
+  #expect(people.total == 2 && people.codes?.left == 2 && people.codes?.used == 1 && people.codes?.newest.map(\.usedBy) == [nil, nil, "jane@example.com"]
+    && people.codes?.newest[1].copiedAt == 2_000_000_150_000)
   #expect(account.github?.login == "admin-example" && people.people.map(\.github?.login) == ["admin-example", "jane-example"] && people.invites.first?.github == github)
   let hello = try ServerHello.open(signed, publicKey: devices.phone.publicKey)
   #expect(hello.deviceID == devices.phone.id && hello.nonce == nonce && hello.server == "shifting.example.com")

@@ -53,13 +53,17 @@ public enum ServerFrame: Equatable, Sendable {
   /// Device to server: approve a device asking to join its account, with the `AccountEntry` that lets it in, or decline it; or
   /// remove one of its account's devices. An admin may remove anyone's.
   case decide(deviceID: UUID, choice: Choice, entry: SignedPayload?)
-  /// Server to an admin's devices, on connecting and whenever it changes: everyone with an account here, and the invites.
+  /// Server to an admin's devices, on connecting and whenever it changes: everyone with an account here, the invites and the invite
+  /// codes.
   case people(ServerPeople)
   /// An admin's device to server: invite someone, naming who they are on GitHub, or cancel their invite; say who someone with an
   /// account is on GitHub; make them an admin or a member; or remove them.
   case manage(action: Action, email: String, github: GitHubUser?)
   /// Server to the admin's device that invited someone, once: the invite's code; the server keeps only its hash.
   case invited(email: String, code: String, expiresAt: Int64)
+  /// An admin's device to server, where a new account takes an invite code: make some, say it copied one, or delete one nobody has
+  /// used.
+  case inviteCodes(InviteCodes)
   /// Server to device once its hello checks out: the server's run, the sealing-key notes of its own devices, where each of those
   /// devices is now, and whether its account is an admin's.
   case welcome(protocolVersion: Int, features: [String], run: UUID, keys: [SignedPayload], peers: [Presence], admin: Bool)
@@ -173,6 +177,23 @@ public enum ServerFrame: Equatable, Sendable {
     case invite, uninvite, github, admin, member, remove
   }
 
+  /// `count` for making codes, and `code` for anything else.
+  public struct InviteCodes: Codable, Equatable, Sendable {
+    public enum Action: String, Codable, Sendable {
+      case make, copied, delete
+    }
+
+    public let action: Action
+    public let count: Int?
+    public let code: String?
+
+    public init(action: Action, count: Int? = nil, code: String? = nil) {
+      self.action = action
+      self.count = count
+      self.code = code
+    }
+  }
+
   /// How Apple reaches a phone's app; the server keeps it a week, and again each time the phone sends it.
   public struct PushToken: Codable, Equatable, Sendable {
     /// A development build reaches Apple's development push service; an App Store build, the production one.
@@ -261,6 +282,7 @@ extension ServerFrame: Codable {
     case "invited":
       self = try .invited(email: values.decode(String.self, forKey: .email), code: values.decode(String.self, forKey: .code),
                           expiresAt: values.decode(Int64.self, forKey: .expiresAt))
+    case "inviteCodes": self = try .inviteCodes(InviteCodes(from: decoder))
     case "welcome":
       self = try .welcome(protocolVersion: values.decode(Int.self, forKey: .protocolVersion), features: values.decode([String].self, forKey: .features),
                           run: values.decode(UUID.self, forKey: .run), keys: values.decode([SignedPayload].self, forKey: .keys),
@@ -350,6 +372,9 @@ extension ServerFrame: Codable {
       try values.encode(email, forKey: .email)
       try values.encode(code, forKey: .code)
       try values.encode(expiresAt, forKey: .expiresAt)
+    case let .inviteCodes(codes):
+      try values.encode("inviteCodes", forKey: .type)
+      try codes.encode(to: encoder)
     case let .welcome(protocolVersion, features, run, keys, peers, admin):
       try values.encode("welcome", forKey: .type)
       try values.encode(protocolVersion, forKey: .protocolVersion)

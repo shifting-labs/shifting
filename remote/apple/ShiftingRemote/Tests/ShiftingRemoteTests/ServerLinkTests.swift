@@ -656,6 +656,9 @@ private func exchanges(_ socket: FakeSocket) -> [Data] {
   #expect(approver.manage(.invite, email: "sam@example.com", github: sam))
   try await eventually { studioSocket.sent.last == .manage(action: .invite, email: "sam@example.com", github: sam) }
   #expect(try await !Connected().link.manage(.invite, email: "sam@example.com"))
+  #expect(approver.change(.init(action: .make, count: 3)))
+  try await eventually { studioSocket.sent.last == .inviteCodes(.init(action: .make, count: 3)) }
+  #expect(try await !Connected().link.change(.init(action: .make, count: 3)))
 }
 
 /// One person's devices, and a server that passes what they send each other but keeps nothing for one that's away.

@@ -594,6 +594,15 @@ public final class ServerLink: @unchecked Sendable {
     }
   }
 
+  /// An admin makes invite codes, says they copied one, or deletes one. False unless this is an admin's device and it's connected.
+  public func change(_ codes: ServerFrame.InviteCodes) -> Bool {
+    queue.sync {
+      guard state == .connected(admin: true) else { return false }
+      write(.inviteCodes(codes))
+      return true
+    }
+  }
+
   /// The devices this one may exchange envelopes with now. A Mac's member notes follow: new phones get one, and phones that left
   /// are revoked.
   public func trust(_ current: [Peer]) {

@@ -63,6 +63,8 @@ public struct HelperRequest: Decodable, Sendable {
     /// An admin invites someone, naming who they are on GitHub, or cancels their invite; says who someone with an account is on
     /// GitHub; makes them an admin or a member; or removes them.
     case serverManage(action: String, email: String, github: GitHubUser?)
+    /// An admin makes invite codes, says they copied one to give it to someone, or deletes one nobody has used.
+    case serverInviteCodes(action: String, count: Int?, code: String?)
     /// The hash of this Mac's key, which a server with open sign-up gets on its sign-in page: the code the page hands back works only
     /// with that key.
     case serverSignIn
@@ -99,8 +101,8 @@ public struct HelperRequest: Decodable, Sendable {
     public var isLink: Bool {
       switch self {
       case .linkInbox, .linkReceipts, .linkReadResult, .linkStatus, .activityUpdates, .configureServer, .checkServerCode, .serverStatus, .serverRetry,
-           .serverCompare, .serverConfirm, .serverDecide, .serverManage, .serverSignIn, .serverStartOver, .serverDeleteAccount, .accountPhones, .linkCalls,
-           .linkAnswer, .callBackend, .backendAnswers, .serverChat, .chatInbox, .chatSend: true
+           .serverCompare, .serverConfirm, .serverDecide, .serverManage, .serverInviteCodes, .serverSignIn, .serverStartOver, .serverDeleteAccount,
+           .accountPhones, .linkCalls, .linkAnswer, .callBackend, .backendAnswers, .serverChat, .chatInbox, .chatSend: true
       default: false
       }
     }
@@ -248,6 +250,14 @@ public struct HelperRequest: Decodable, Sendable {
             action == "github" ? github != nil : github == nil || action == "invite"
       else { throw HelperError.invalidRequest }
       operation = .serverManage(action: action, email: email, github: github)
+    case "serverInviteCodes":
+      let action = try payload.decode(String.self, forKey: Field("action"))
+      let count = try payload.decodeIfPresent(Int.self, forKey: Field("count"))
+      let code = try payload.decodeIfPresent(String.self, forKey: Field("code"))
+      guard action == "make" ? keys == ["action", "count"] && (1 ... 50).contains(count ?? 0)
+        : ["copied", "delete"].contains(action) && keys == ["action", "code"] && Self.isCode(code ?? "")
+      else { throw HelperError.invalidRequest }
+      operation = .serverInviteCodes(action: action, count: count, code: code)
     case "linkAnswer":
       guard keys.isSubset(of: ["callID", "to", "part", "response", "body", "end", "failed"]) else { throw HelperError.invalidRequest }
       let answer = try root.decode(HelperAnswer.self, forKey: Field("payload"))
@@ -783,7 +793,8 @@ public struct ServerAccount: Codable, Equatable, Sendable {
   }
 }
 
-/// What an admin's devices hear: everyone with an account on the server and their devices, and the invites.
+/// What an admin's devices hear: everyone with an account on the server and their devices, and the invites, of each the newest; how
+/// many people there are in all; and the invite codes, where a new account takes one. Servers before invite codes leave out the last two.
 public struct ServerPeople: Codable, Equatable, Sendable {
   public struct Person: Codable, Equatable, Sendable {
     public let email: String
@@ -801,8 +812,25 @@ public struct ServerPeople: Codable, Equatable, Sendable {
     public let usedAt: Int64?
   }
 
+  /// How many codes nobody has used and how many made an account, and the newest of each, the unused first.
+  public struct Codes: Codable, Equatable, Sendable {
+    public let left: Int
+    public let used: Int
+    public let newest: [Code]
+  }
+
+  /// An invite code, when an admin last copied it, and, once used, whose account it made and when.
+  public struct Code: Codable, Equatable, Sendable {
+    public let code: String
+    public let copiedAt: Int64?
+    public let usedBy: String?
+    public let usedAt: Int64?
+  }
+
   public let people: [Person]
   public let invites: [Invite]
+  public let total: Int?
+  public let codes: Codes?
 }
 
 /// A phone of a task host's account, which the host's backend gives a grant as a Mac gives one to a phone it paired.

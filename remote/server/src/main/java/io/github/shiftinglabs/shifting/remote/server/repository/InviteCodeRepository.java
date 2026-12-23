@@ -14,6 +14,7 @@
 package io.github.shiftinglabs.shifting.remote.server.repository;
 
 import io.github.shiftinglabs.shifting.remote.server.entity.InviteCodeEntity;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.List;
@@ -22,6 +23,14 @@ public interface InviteCodeRepository
         extends JpaRepository<InviteCodeEntity, String>
 {
     List<InviteCodeEntity> findAllByOrderByMadeAt();
+
+    List<InviteCodeEntity> findByUsedAtIsNullOrderByMadeAtDescCodeAsc(Limit most);
+
+    List<InviteCodeEntity> findByUsedAtIsNotNullOrderByUsedAtDesc(Limit most);
+
+    int countByUsedAtIsNull();
+
+    int countByUsedAtIsNotNull();
 
     void deleteByUsedBy(String email);
 }

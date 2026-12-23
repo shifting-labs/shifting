@@ -1173,7 +1173,11 @@ class TestServerSocket
 
         TestDevice back = admin.twin().connect(port);
         back.greet(HOST);
-        assertThat(back.people(heard -> true).people()).hasSize(People.MOST)
+        People heard = back.people(any -> true);
+        assertThat(heard.total()).isEqualTo(People.MOST + 11);
+        // Where admins invite the people, nobody needs a code.
+        assertThat(heard.codes()).isEmpty();
+        assertThat(heard.people()).hasSize(People.MOST)
                 .satisfies(newest -> assertThat(newest.getFirst().email()).isEqualTo("person10@example.com"))
                 .satisfies(newest -> assertThat(newest.getLast().email()).isEqualTo("person" + (People.MOST + 9) + "@example.com"));
         assertThat(run("people")).contains(ADMIN).contains("person0@example.com").contains("person" + (People.MOST + 9) + "@example.com");

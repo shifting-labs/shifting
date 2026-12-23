@@ -23,6 +23,7 @@ import io.github.shiftinglabs.shifting.remote.protocol.SealingKey;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Account;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.ActivityToken;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Invitation;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.InviteCodes;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Invited;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.People;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.PushToken;
@@ -83,12 +84,12 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
 
-import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static com.google.common.collect.ImmutableMap.toImmutableMap;
 import static com.google.common.collect.ImmutableSet.toImmutableSet;
 import static io.github.shiftinglabs.shifting.remote.server.entity.AccountEntity.normalized;
 import static io.github.shiftinglabs.shifting.support.DeviceSignatures.pairingKey;
+import static java.lang.Math.toIntExact;
 import static java.util.Objects.requireNonNull;
 
 /**
@@ -119,8 +120,6 @@ public class Devices
     static final long SIGN_IN_LIFETIME = 5 * 60_000L;
     /** Devices one account may have where people sign in; Settings says so on a Mac whose account has them all. */
     static final int MOST_DEVICES = 10;
-    /** Invite codes made at once. */
-    static final int MOST_CODES = 50;
     private static final String ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
     /** Sign-ins whose code is still unused, by the code's hash. ponytail: in memory, so a restart means signing in again. */
@@ -304,11 +303,31 @@ public class Devices
     @Transactional
     public List<String> makeInviteCodes(int count)
     {
-        checkArgument(count > 0 && count <= MOST_CODES, "Between 1 and %s codes are made at once", MOST_CODES);
+        InviteCodes.checkCount(count);
         List<String> made = Stream.generate(this::code).limit(count).collect(toImmutableList());
         long now = clock.millis();
         inviteCodes.saveAll(made.stream().map(code -> new InviteCodeEntity(code, now)).collect(toImmutableList()));
         return made;
+    }
+
+    /** An admin copied this code to give it to someone. One that's used or gone stays as it is. */
+    @Transactional
+    public void inviteCodeCopied(String code)
+    {
+        unused(code).ifPresent(found -> found.copied(clock.millis()));
+    }
+
+    /** Deletes a code nobody has used, so it lets nobody in any more. */
+    @Transactional
+    public void deleteInviteCode(String code)
+    {
+        unused(code).ifPresent(inviteCodes::delete);
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<InviteCodeEntity> inviteCode(String code)
+    {
+        return inviteCodes.findById(code);
     }
 
     /** The invite codes there are, oldest first, with who used them. */
@@ -330,8 +349,10 @@ public class Devices
         long now = clock.millis();
         Optional<SignIn> signIn = signIn(hash, now);
         if (signIn.isPresent()) {
-            boolean nextDevice = accounts.findByEmail(signIn.get().email()).filter(account -> !macs.findByAccountIdOrderByJoinedAt(account.getId()).isEmpty()).isPresent();
-            return Optional.of(new Invitation(signIn.get().email(), false, Optional.empty(), OptionalLong.of(signIn.get().expiresAt()), Optional.empty(), nextDevice));
+            String email = signIn.get().email();
+            boolean nextDevice = accounts.findByEmail(email).filter(account -> !macs.findByAccountIdOrderByJoinedAt(account.getId()).isEmpty()).isPresent();
+            return Optional.of(new Invitation(email, false, Optional.empty(), OptionalLong.of(signIn.get().expiresAt()),
+                    signIn.get().person().github().filter(user -> !taken(user, email)), nextDevice));
         }
         return invites.findById(hash)
                 .filter(invite -> invite.open(now))
@@ -608,7 +629,10 @@ public class Devices
                 properties.peopleSignIn() ? OptionalInt.of(MOST_DEVICES) : OptionalInt.empty()));
     }
 
-    /** Those with an account here and their devices, and the invites, for the admins: of each the newest {@link People#MOST}, oldest first. */
+    /**
+     * Those with an account here and their devices, and the invites, for the admins: of each the newest {@link People#MOST}, oldest first.
+     * With them, how many people there are in all, and the invite codes where a new account takes one.
+     */
     @Transactional(readOnly = true)
     public People people()
     {
@@ -620,6 +644,17 @@ public class Devices
                         .collect(toImmutableList()),
                 invites.findAllByOrderByMadeAtDesc(Limit.of(People.MOST)).reversed().stream()
                         .map(invite -> new People.Invite(invite.getEmail(), invite.getGitHub(), invite.getMadeAt(), invite.getExpiresAt(), invite.getUsedAt()))
+                        .collect(toImmutableList()),
+                toIntExact(accounts.count()),
+                properties.signup() == Signup.CODE ? Optional.of(codes()) : Optional.empty());
+    }
+
+    private People.Codes codes()
+    {
+        Limit most = Limit.of(People.MOST);
+        return new People.Codes(inviteCodes.countByUsedAtIsNull(), inviteCodes.countByUsedAtIsNotNull(),
+                Stream.concat(inviteCodes.findByUsedAtIsNullOrderByMadeAtDescCodeAsc(most).stream(), inviteCodes.findByUsedAtIsNotNullOrderByUsedAtDesc(most).stream())
+                        .map(code -> new People.Code(code.getCode(), code.getCopiedAt(), code.getUsedBy(), code.getUsedAt()))
                         .collect(toImmutableList()));
     }
 
