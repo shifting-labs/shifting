@@ -1492,14 +1492,15 @@
   border: 0;
   background: none;
   padding: var(--space-1) 0;
-  font-size: var(--font-size-sm);
-  font-weight: var(--font-weight-medium);
-  line-height: 20px;
-  color: var(--muted-foreground);
+  font-size: var(--ui-font-size);
+  font-weight: var(--font-weight-regular);
+  line-height: 22px;
+  color: color-mix(in oklab, var(--muted-foreground) 72%, var(--background));
   cursor: pointer;
 }
 
 .agt-act__fold:hover { color: var(--foreground); }
+.agt-act__fold > .chev { order: 1; margin-left: auto; color: inherit; }
 
 .agt-act__body {
   padding-left: var(--space-5);
