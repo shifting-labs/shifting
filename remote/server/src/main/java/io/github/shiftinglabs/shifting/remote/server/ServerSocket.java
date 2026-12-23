@@ -106,6 +106,7 @@ import java.util.function.Supplier;
 
 import static com.google.common.base.Suppliers.memoize;
 import static com.google.common.collect.ImmutableList.toImmutableList;
+import static com.google.common.collect.ImmutableSet.toImmutableSet;
 import static io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.PROTOCOL;
 import static io.github.shiftinglabs.shifting.support.DeviceSignatures.pairingKey;
 import static java.util.Objects.requireNonNull;
@@ -135,8 +136,10 @@ public class ServerSocket
     private static final int DELIVERIES = 10_000;
     /** Characters that may wait to go out to one device, besides its envelopes, which wait in its mailbox; past them it isn't reading. */
     private static final int MOST_UNSENT = 8 * 1024 * 1024;
-    /** How often every connected device is checked though nothing changed, for what runs out by itself, such as a phone's note. */
-    private static final Duration FULL_PASS = Duration.ofMinutes(1);
+    /** How often every connected device is checked though nothing changed, for what runs out by itself, such as a phone's note. It reads all about everyone. */
+    private static final Duration FULL_PASS = Duration.ofMinutes(10);
+    /** How often what's over is deleted, and what was deleted leaves the disk. */
+    private static final Duration TIDY = Duration.ofMinutes(1);
     private static final Executor SENDERS = Executors.newVirtualThreadPerTaskExecutor();
     private static final Logger log = LoggerFactory.getLogger(ServerSocket.class);
     private static final ObjectMapper MAPPER = JsonContracts.mapper();
@@ -165,6 +168,8 @@ public class ServerSocket
     private final Set<String> changed = Sets.newConcurrentHashSet();
     /** When every connected device was last checked; 0 for with the next tick. */
     private volatile long passedAt;
+    /** When what's over was last deleted; only the tick reads it. */
+    private long tidiedAt;
     /** The database's version as the last tick found it. */
     private volatile long version;
     /** Envelopes taken, by ID, so a resent one is kept once and its recipient's {@code received} reaches its sender. */
@@ -234,6 +239,8 @@ public class ServerSocket
         private volatile long seenAt;
         private volatile long pingedAt;
         private volatile Admitted device;
+        /** The devices it may pass envelopes to, and {@link #device}, as the last tick after a change of its account found them. */
+        private volatile Set<UUID> peers = ImmutableSet.of();
         private volatile UUID askingFor;
         /** Runs what sends to it, in order; only {@link #send}, {@link #close} and its mailbox's envelopes go through here. */
         private final Executor outgoing = MoreExecutors.newSequentialExecutor(SENDERS);
@@ -375,16 +382,18 @@ public class ServerSocket
             changed.clear();
             asking.values().forEach(this::settle);
             refresh(device -> true);
-            devices.tidy();
-            mailboxes.tidy(now);
-            devices.emptyLog();
-            return;
         }
         Set<String> accounts = ImmutableSet.copyOf(changed);
         if (!accounts.isEmpty()) {
             changed.removeAll(accounts);
             // An admin's device shows everyone's changes: at once where admins invite the people, with the next pass where anyone may sign up.
             refresh(device -> accounts.contains(device.accountId()) || device.admin() && !properties.anyoneMaySignUp());
+        }
+        if (Math.abs(now - tidiedAt) >= TIDY.toMillis()) {
+            tidiedAt = now;
+            devices.tidy();
+            mailboxes.tidy(now);
+            devices.emptyLog();
         }
     }
 
@@ -417,6 +426,7 @@ public class ServerSocket
         }
         connection.device = device;
         Set<UUID> peers = devices.peers(device.id());
+        connection.peers = peers;
         Connection previous;
         synchronized (presenceLock) {
             List<Presence> where = peers.stream().map(this::presence).collect(toImmutableList());
@@ -590,15 +600,20 @@ public class ServerSocket
         if (verdict == Limits.Verdict.PAUSED) {
             throw new Refused(CloseReason.CloseCodes.TRY_AGAIN_LATER);
         }
-        // A device removed meanwhile is cut off at its next frame; one that stays acts as its account stands now.
-        Optional<Admitted> current = devices.admitted(connection.device.id());
-        if (current.isEmpty()) {
-            cutOff(connection);
-            return;
+        ServerFrame frame = read(text, CloseCode.BAD_FRAME);
+        // A device removed meanwhile is cut off at its next frame; one that stays acts as its account stands now. Envelopes and their
+        // receipts, nearly all that comes, go by what the last tick found instead, as asking the database for each costs most of what
+        // passing one on does: they change nothing here, and their recipient trusts only what it can open.
+        if (!(frame instanceof Envelope || frame instanceof Received)) {
+            Optional<Admitted> current = devices.admitted(connection.device.id());
+            if (current.isEmpty()) {
+                cutOff(connection);
+                return;
+            }
+            connection.device = current.get();
         }
-        Admitted sender = current.get();
-        connection.device = sender;
-        switch (read(text, CloseCode.BAD_FRAME)) {
+        Admitted sender = connection.device;
+        switch (frame) {
             case Member member when sender.role() == Role.MAC -> member(sender, member);
             case Revoke revoke when sender.role() == Role.MAC -> revoke(sender, revoke);
             case Decide decide -> decide(sender, decide);
@@ -796,8 +811,8 @@ public class ServerSocket
         if (!envelope.from().equals(sender.id()) || envelope.expiresAt() <= clock.millis()) {
             throw new Refused(CloseCode.BAD_FRAME);
         }
-        // Only to the sender's own devices: a Mac's phones, or the Macs that let a phone in.
-        if (!devices.peers(sender.id()).contains(envelope.to())) {
+        // Only to the sender's own devices: a Mac's phones, or the Macs that let a phone in. One let in since the last tick isn't among its peers yet.
+        if (!connection.peers.contains(envelope.to()) && !devices.peers(sender.id()).contains(envelope.to())) {
             return;
         }
         if (envelope.wake() == Wake.ALERT) {
@@ -943,7 +958,10 @@ public class ServerSocket
             return;
         }
         connection.device = device.get();
-        accounts.apply(device.get().accountId()).ifPresent(account -> tell(connection, account));
+        accounts.apply(device.get().accountId()).ifPresent(account -> {
+            connection.peers = account.devices().stream().map(Account.Device::deviceId).filter(id -> !id.equals(device.get().id())).collect(toImmutableSet());
+            tell(connection, account);
+        });
         if (device.get().admin()) {
             tell(connection, people.get());
         }

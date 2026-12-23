@@ -76,6 +76,9 @@ import io.github.shiftinglabs.shifting.remote.server.repository.PushTokenReposit
 import io.github.shiftinglabs.shifting.remote.server.repository.SealingKeyRepository;
 import io.github.shiftinglabs.shifting.remote.server.repository.SetupCodeRepository;
 import io.github.shiftinglabs.shifting.remote.server.repository.WaitingEnvelopeRepository;
+import jakarta.persistence.EntityManagerFactory;
+import org.hibernate.SessionFactory;
+import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -123,6 +126,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BooleanSupplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.IntStream;
 import java.util.stream.LongStream;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
@@ -210,6 +214,8 @@ class TestServerSocket
     private ChatReactionRepository chatReactions;
     @Autowired
     private JdbcTemplate jdbc;
+    @Autowired
+    private EntityManagerFactory entities;
 
     @DynamicPropertySource
     static void database(DynamicPropertyRegistry registry)
@@ -388,6 +394,32 @@ class TestServerSocket
         assertThat(database()).doesNotContain("words the server must never keep").doesNotContain(encoded);
         assertThat(output.getAll()).doesNotContain("words the server must never keep").doesNotContain(encoded)
                 .doesNotContain("sealed for a phone that's away").doesNotContain(Base64.getEncoder().encodeToString(kept));
+    }
+
+    @Test
+    void passingAnEnvelopeOnAsksTheDatabaseLittle()
+            throws Exception
+    {
+        long now = System.currentTimeMillis();
+        TestDevice mac = admin();
+        TestDevice phone = new TestDevice();
+        mac.send(mac.member(phone, now));
+        await(() -> devices.admitted(phone.id).isPresent());
+        phone.connect(port).greet(HOST);
+        Statistics statistics = entities.unwrap(SessionFactory.class).getStatistics();
+        statistics.setStatisticsEnabled(true);
+        statistics.clear();
+        for (int sent = 0; sent < 50; sent++) {
+            UUID id = UUID.randomUUID();
+            phone.send(phone.envelope(id, mac, "sealed".getBytes(UTF_8)));
+            ServerFrame heard = mac.next();
+            while (!(heard instanceof Envelope)) {
+                heard = mac.next();
+            }
+            mac.send(new Received(id));
+        }
+        // Who sent it and to whom it may go would be a dozen more each time.
+        assertThat(statistics.getPrepareStatementCount() / 50).isLessThan(12);
     }
 
     @Test
@@ -1124,6 +1156,24 @@ class TestServerSocket
         tooLate.joins(lee.code(), HOST);
         assertThat(tooLate.closeCode()).isEqualTo(4403);
         assertThat(devices.people().people()).extracting(People.Person::email).containsExactly(JANE, SAM);
+    }
+
+    @Test
+    void anAdminsMacHearsOfTheNewestPeopleAndTheCommandLineListsThemAll()
+            throws Exception
+    {
+        TestDevice admin = admin();
+        long now = clock.millis();
+        accounts.saveAll(IntStream.range(0, People.MOST + 10)
+                .mapToObj(index -> new AccountEntity(UUID.randomUUID(), "person" + index + "@example.com", false, UUID.randomUUID(), now + index))
+                .collect(toImmutableList()));
+
+        TestDevice back = admin.twin().connect(port);
+        back.greet(HOST);
+        assertThat(back.people(heard -> true).people()).hasSize(People.MOST)
+                .satisfies(newest -> assertThat(newest.getFirst().email()).isEqualTo("person10@example.com"))
+                .satisfies(newest -> assertThat(newest.getLast().email()).isEqualTo("person" + (People.MOST + 9) + "@example.com"));
+        assertThat(run("people")).contains(ADMIN).contains("person0@example.com").contains("person" + (People.MOST + 9) + "@example.com");
     }
 
     @Test

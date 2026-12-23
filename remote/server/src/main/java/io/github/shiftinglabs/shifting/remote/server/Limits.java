@@ -42,7 +42,8 @@ import static java.util.Objects.requireNonNull;
 @Component
 public class Limits
 {
-    static final long ACCOUNT_BYTES_A_DAY = 10L * 1024 * 1024 * 1024;
+    /** Sixteen hours of following a busy task from an iPhone. */
+    static final long ACCOUNT_BYTES_A_DAY = 500L * 1024 * 1024;
     /** What an account's devices may send a minute together, in as many times what one of them may. */
     private static final int ACCOUNT_SHARE = 3;
     static final int PUSHES_AN_HOUR = 2_000;
