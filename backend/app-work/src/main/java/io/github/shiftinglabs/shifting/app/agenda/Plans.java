@@ -23,10 +23,12 @@ import io.github.shiftinglabs.shifting.core.domain.AgendaItem;
 import io.github.shiftinglabs.shifting.core.domain.AgendaTarget;
 import io.github.shiftinglabs.shifting.core.domain.Epic;
 import io.github.shiftinglabs.shifting.core.domain.GoalItem;
+import io.github.shiftinglabs.shifting.core.domain.PickRead;
 import io.github.shiftinglabs.shifting.core.domain.WorkItem;
 import io.github.shiftinglabs.shifting.core.domain.Workspace;
 import io.github.shiftinglabs.shifting.core.store.AgendaStore;
 import io.github.shiftinglabs.shifting.core.store.EpicStore;
+import io.github.shiftinglabs.shifting.core.store.PickReadStore;
 import io.github.shiftinglabs.shifting.core.store.WorkItemStore;
 import io.github.shiftinglabs.shifting.core.store.WorkspaceStore;
 import org.springframework.stereotype.Service;
@@ -46,6 +48,7 @@ import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
+import static com.google.common.collect.ImmutableMap.toImmutableMap;
 import static com.google.common.collect.ImmutableSet.toImmutableSet;
 import static java.util.Objects.requireNonNull;
 
@@ -56,6 +59,7 @@ public class Plans
     /** Epics no pick is in fill the plan up to this many groups. */
     private static final int GROUPS = 4;
     private static final int OFFERS = 5;
+    private static final int GAINS = 3;
 
     private final AgendaStore days;
     private final AgendaReader reader;
@@ -67,10 +71,13 @@ public class Plans
     private final AimProgress progress;
     private final AreaProfiles profiles;
     private final AgendaService agenda;
+    private final PickGains gains;
+    private final PickReadStore reads;
     private final Clock clock;
 
     public Plans(AgendaStore days, AgendaReader reader, WorkspaceStore workspaces, WorkItemStore items, WorkItemService work, EpicStore epics,
-            PickSettingsService settings, AimProgress progress, AreaProfiles profiles, AgendaService agenda, Clock clock)
+            PickSettingsService settings, AimProgress progress, AreaProfiles profiles, AgendaService agenda, PickGains gains, PickReadStore reads,
+            Clock clock)
     {
         this.days = requireNonNull(days, "days is null");
         this.reader = requireNonNull(reader, "reader is null");
@@ -82,14 +89,23 @@ public class Plans
         this.progress = requireNonNull(progress, "progress is null");
         this.profiles = requireNonNull(profiles, "profiles is null");
         this.agenda = requireNonNull(agenda, "agenda is null");
+        this.gains = requireNonNull(gains, "gains is null");
+        this.reads = requireNonNull(reads, "reads is null");
         this.clock = requireNonNull(clock, "clock is null");
     }
 
     /**
      * @param groups the groups today's picks are in, in the day's order, then the other aims, then the Epics worked on last
      * @param offers the areas the user works in most that could be an aim, while there is room for one
+     * @param picks what is known of each of today's picks beyond its place in a group, by ref
      */
-    public record Plan(List<PlanGroup> groups, List<AreaOffer> offers) {}
+    public record Plan(List<PlanGroup> groups, List<AreaOffer> offers, Map<String, About> picks) {}
+
+    /**
+     * @param written what the model wrote about it; none until it was read, or when the pick is no pull request
+     * @param gains what the user gets out of it, the most telling first
+     */
+    public record About(Optional<PickRead> written, List<PickGain> gains) {}
 
     /** What the user did in an area over the last two weeks. */
     public record AreaOffer(String area, String name, int merged, int reviews) {}
@@ -97,7 +113,13 @@ public class Plans
     public Plan plan()
     {
         PickSettings current = settings.get();
-        return new Plan(groups(current.aims()), offers(current));
+        List<AgendaItem> picks = days.find(LocalDate.ofInstant(clock.instant(), ZoneId.systemDefault())).map(AgendaDay::items).orElse(ImmutableList.of());
+        List<Group> groups = groups(current.aims(), picks);
+        Map<String, PickRead> written = reads.find(picks.stream().map(AgendaItem::ref).collect(toImmutableList()));
+        return new Plan(groups.stream().map(Group::plan).collect(toImmutableList()), offers(current),
+                picks.stream().collect(toImmutableMap(AgendaItem::ref, pick -> new About(Optional.ofNullable(written.get(pick.ref())),
+                        Stream.concat(groups.stream().flatMap(group -> group.gains().getOrDefault(pick.ref(), ImmutableList.of()).stream()), gains.of(pick).stream())
+                                .limit(GAINS).collect(toImmutableList())))));
     }
 
     private List<AreaOffer> offers(PickSettings current)
@@ -114,9 +136,8 @@ public class Plans
                 .collect(toImmutableList());
     }
 
-    private List<PlanGroup> groups(List<Aim> aims)
+    private List<Group> groups(List<Aim> aims, List<AgendaItem> picks)
     {
-        List<AgendaItem> picks = days.find(LocalDate.ofInstant(clock.instant(), ZoneId.systemDefault())).map(AgendaDay::items).orElse(ImmutableList.of());
         List<Group> found = new ArrayList<>();
         for (Workspace workspace : workspaces.findAll()) {
             Map<String, List<WorkItemView>> byEpic = new LinkedHashMap<>();
@@ -130,11 +151,10 @@ public class Plans
         List<AgendaItem> others = picks.stream().filter(pick -> !placed.contains(pick.ref())).collect(toImmutableList());
         Set<String> today = picks.stream().map(AgendaItem::ref).collect(toImmutableSet());
         // An aim is always worked on, so it comes before the Epics no pick is in.
-        aims.stream().map(aim -> aim(aim, others, today)).forEach(plan -> found.add(new Group(plan, first(plan, picks), Instant.MAX)));
+        aims.stream().map(aim -> aim(aim, others, today, picks)).forEach(found::add);
         found.sort(Comparator.comparingInt(Group::firstPick).thenComparing(Comparator.comparing(Group::touched).reversed()));
         long kept = found.stream().filter(Group::kept).count();
         return Stream.concat(found.stream().filter(Group::kept), found.stream().filter(group -> !group.kept()).limit(Math.max(0, GROUPS - kept)))
-                .map(Group::plan)
                 .collect(toImmutableList());
     }
 
@@ -164,9 +184,23 @@ public class Plans
                             .map(piece -> piece(piece, ReadyWork.open(piece) && today(piece, here)))
                             .collect(toImmutableList()),
                     last, here.stream().map(AgendaItem::ref).collect(toImmutableList()), next);
-            return new Group(plan, first(plan, picks),
-                    all.stream().map(WorkItemView::updatedAt).max(Comparator.naturalOrder()).orElseThrow());
+            Map<String, List<PickGain>> gains = here.stream().collect(toImmutableMap(AgendaItem::ref, pick -> gains(pick, all, pieces)));
+            return new Group(plan, first(plan, picks), all.stream().map(WorkItemView::updatedAt).max(Comparator.naturalOrder()).orElseThrow(), gains);
         });
+    }
+
+    /** What finishing a pick does for its Epic, while its piece is open. */
+    private static List<PickGain> gains(AgendaItem pick, List<WorkItemView> all, List<WorkItemView> pieces)
+    {
+        return pieces.stream().filter(piece -> ReadyWork.open(piece) && works(pick, piece)).findFirst().map(piece -> {
+            ImmutableList.Builder<PickGain> gains = ImmutableList.builder();
+            int waiting = ReadyWork.unblocks(piece, all);
+            if (waiting > 0) {
+                gains.add(new PickGain(PickGain.Kind.UNBLOCKS, waiting == 1 ? "Another piece waits for it" : waiting + " more pieces wait for it"));
+            }
+            long done = pieces.stream().filter(each -> each.state() == WorkItem.State.DONE).count();
+            return gains.add(new PickGain(PickGain.Kind.PLAN, done + 1 + " of " + pieces.size() + " pieces done after this")).build();
+        }).orElse(ImmutableList.of());
     }
 
     private static PlanGroup.Part piece(WorkItemView piece, boolean today)
@@ -176,18 +210,19 @@ public class Plans
     }
 
     /** An aim with the parts the user knows best first, then what today adds, then what is still ahead. */
-    private PlanGroup aim(Aim aim, List<AgendaItem> picks, Set<String> today)
+    private Group aim(Aim aim, List<AgendaItem> others, Set<String> today, List<AgendaItem> picks)
     {
-        List<AgendaItem> here = picks.stream().filter(pick -> aim.holds(pick.area())).collect(toImmutableList());
-        Set<Aim.Part> touched = here.stream().filter(pick -> pick.target().kind() == AgendaTarget.Kind.PULL)
-                .flatMap(pick -> this.progress.touches(aim, AimProgress.subject(pick.target()), pick.title()).stream())
-                .collect(toImmutableSet());
+        List<AgendaItem> here = others.stream().filter(pick -> aim.holds(pick.area())).collect(toImmutableList());
+        Map<String, Set<String>> touched = here.stream().filter(pick -> pick.target().kind() == AgendaTarget.Kind.PULL)
+                .collect(toImmutableMap(AgendaItem::ref, pick -> this.progress.touches(aim, AimProgress.subject(pick.target()), pick.title()).stream()
+                        .map(Aim.Part::name).collect(toImmutableSet())));
         AimProgress.Progress progress = this.progress.of(aim, today);
         List<PlanGroup.Part> parts = IntStream.range(0, aim.parts().size())
                 .mapToObj(index -> {
                     Aim.Part part = aim.parts().get(index);
                     AimProgress.Known known = progress.parts().get(index);
-                    return new PlanGroup.Part(part.name(), known.level(), Optional.empty(), known.merged(), known.reviews(), touched.contains(part));
+                    return new PlanGroup.Part(part.name(), known.level(), Optional.empty(), known.merged(), known.reviews(),
+                            touched.values().stream().anyMatch(names -> names.contains(part.name())));
                 })
                 .sorted(Comparator.comparingInt(PlanGroup.Part::level).reversed().thenComparing(part -> !part.today()))
                 .collect(toImmutableList());
@@ -196,7 +231,20 @@ public class Plans
                 .filter(change -> change.target().kind() == AgendaTarget.Kind.PULL && aim.holds(change.area()) && !today.contains(change.ref()))
                 .findFirst().map(AgendaItem::title)
                 .or(() -> parts.stream().filter(part -> part.level() == 0 && !part.today()).findFirst().map(PlanGroup.Part::name));
-        return new PlanGroup("aim:" + aim.area(), aim.sentence(), true, parts, progress.last(), here.stream().map(AgendaItem::ref).collect(toImmutableList()), next);
+        PlanGroup plan = new PlanGroup("aim:" + aim.area(), aim.sentence(), true, parts, progress.last(), here.stream().map(AgendaItem::ref).collect(toImmutableList()), next);
+        Map<String, List<PickGain>> gains = touched.entrySet().stream()
+                .collect(toImmutableMap(Map.Entry::getKey, pick -> gain(parts, pick.getValue()).stream().collect(toImmutableList())));
+        return new Group(plan, first(plan, picks), Instant.MAX, gains);
+    }
+
+    /** What a change does for an aim: parts that are new to the user, else a part they do not know well yet. */
+    private static Optional<PickGain> gain(List<PlanGroup.Part> parts, Set<String> touched)
+    {
+        long known = parts.stream().filter(part -> part.level() > 0).count();
+        long added = parts.stream().filter(part -> part.level() == 0 && touched.contains(part.name())).count();
+        return added > 0 ? Optional.of(new PickGain(PickGain.Kind.PLAN, known + added + " of " + parts.size() + " parts known after this, up from " + known))
+                : parts.stream().filter(part -> part.level() < PlanGroup.Part.WELL_KNOWN && touched.contains(part.name())).findFirst()
+                        .map(part -> new PickGain(PickGain.Kind.PLAN, "More practice in " + part.name() + ", a part you know a little"));
     }
 
     private static int first(PlanGroup plan, List<AgendaItem> picks)
@@ -226,7 +274,7 @@ public class Plans
         return piece.links().stream().anyMatch(link -> link.key().equals(key));
     }
 
-    private record Group(PlanGroup plan, int firstPick, Instant touched)
+    private record Group(PlanGroup plan, int firstPick, Instant touched, Map<String, List<PickGain>> gains)
     {
         /** An aim, and what today's picks are in, show however many there are. */
         private boolean kept()

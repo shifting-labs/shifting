@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { AlarmClock, ArrowUpRight, BookOpen, CalendarDays, Check, ChevronDown, CircleMinus, FlaskConical, Loader, Sparkle, SlidersHorizontal, Sun } from 'lucide-react';
+import { AlarmClock, ArrowUpRight, BookOpen, CalendarDays, Check, ChevronDown, CircleMinus, FlaskConical, Loader, LockOpen, Map as MapIcon, Sparkle, SlidersHorizontal, Sun, Users, type LucideIcon } from 'lucide-react';
 import { Button } from '@shifting/ui/slate';
 import { plural } from '@shifting/ui/displayText';
 import { HoldStatus, StatePill } from '../assistant/Cards';
@@ -20,7 +20,7 @@ import { RuleSource } from '../cards/RuleSource';
 import type { RunningTask } from '../agents/runningTaskModel';
 import { useSeeded } from '../dataCache';
 import MarkdownBody from '../pulls/MarkdownBody';
-import type { AgendaDto, AgendaItemDto, AgendaTargetDto, AreaOfferDto, PlanDto, PlanGroupDto, RecapDto } from '../types';
+import type { AgendaDto, AgendaItemDto, AgendaTargetDto, AreaOfferDto, PickGainDto, PickReadDto, PlanDto, PlanGroupDto, RecapDto } from '../types';
 import { AimDialog, FirstAims, MakeAim } from './Aims';
 import { useAsk, useCardAsk, type CardAsk } from './askInCard';
 import { cardAgents } from './cardAgents';
@@ -88,7 +88,7 @@ function usePlan(agenda: AgendaDto | null): PlanDto {
   return value ?? NO_PLAN;
 }
 
-const NO_PLAN: PlanDto = { groups: [], offers: [] };
+const NO_PLAN: PlanDto = { groups: [], offers: [], picks: {} };
 
 const TODAY: CardKind = { label: 'Today', icon: Sun };
 
@@ -119,7 +119,7 @@ export function Today({ today, picks, tasks, now, hold, undo, heldOf, heldRow, r
   onPlan: () => void;
 }) {
   const [headRef, setHeadRef] = useState<string | null>(null);
-  const { groups, offers } = usePlan(today.agenda);
+  const { groups, offers, picks: about } = usePlan(today.agenda);
   // The area whose aim is open; null once the user picks another area first.
   const [aiming, setAiming] = useState<{ area: string | null } | null>(null);
   const busy = (item: AgendaItemDto) => pullTask(tasks, item.target)?.status === 'RUNNING';
@@ -138,8 +138,8 @@ export function Today({ today, picks, tasks, now, hold, undo, heldOf, heldRow, r
       </span>}
     </>} meta={back ?? <>
       {free !== null && <span className="home-today__free"><CalendarDays size={16} aria-hidden="true" />{free}</span>}
-      <Button variant="ghost" size="sm" type="button" aria-haspopup="dialog" title="Set what you aim at, and see how picks are chosen" onClick={onPlan}>
-        <SlidersHorizontal size={16} aria-hidden="true" />Aims and picks
+      <Button variant="ghost" size="sm" type="button" aria-haspopup="dialog" aria-label="Aims and picks" title="Aims and picks: set what you aim at, and see how picks are chosen" onClick={onPlan}>
+        <SlidersHorizontal size={16} aria-hidden="true" /><span className="home-today__plan">Aims and picks</span>
       </Button>
     </>} />
   );
@@ -151,7 +151,7 @@ export function Today({ today, picks, tasks, now, hold, undo, heldOf, heldRow, r
     const held = heldOf(`pick:${head.ref}`);
     return <>
       {aim}
-      <PickHead key={head.ref} item={head} group={groups.find(group => group.picks.includes(head.ref))} today={today} hold={hold} cardHead={cardHead} heldRow={heldRow} plan={side}
+      <PickHead key={head.ref} item={head} group={groups.find(group => group.picks.includes(head.ref))} about={about[head.ref]} today={today} hold={hold} cardHead={cardHead} heldRow={heldRow} plan={side}
         holding={holdingOf(held, now, `${held?.pending ?? ''} · ${head.title}`, () => undo(`pick:${head.ref}`))} />
     </>;
   }
@@ -183,11 +183,15 @@ export function Today({ today, picks, tasks, now, hold, undo, heldOf, heldRow, r
   );
 }
 
+const GAINS: Record<PickGainDto['kind'], LucideIcon> = { PLAN: MapIcon, UNBLOCKS: LockOpen, FILES: BookOpen, PERSON: Users };
+const NO_NOTES: PickReadDto['notes'] = [];
+
 /** The pick Today leads with: what it is, why it is here, what it changes with its long parts folded, and its buttons. */
-function PickHead({ item, group, today, hold, holding, cardHead, heldRow, plan }: {
+function PickHead({ item, group, about, today, hold, holding, cardHead, heldRow, plan }: {
   item: AgendaItemDto;
   /** The longer work it is a piece of. */
   group: PlanGroupDto | undefined;
+  about: PlanDto['picks'][string];
   today: TodayAgenda;
   hold: ReturnType<typeof useHolds>['hold'];
   /** The pick's action while it waits out its hold, in place of the buttons. */
@@ -199,10 +203,11 @@ function PickHead({ item, group, today, hold, holding, cardHead, heldRow, plan }
 }) {
   const key = pickKey(item.target, 'global', item.where);
   const step = usePickStep(item, key, openTarget, today.start, today.agenda?.generatedAt);
-  // A read that needs the user says why in place of the pick's own line.
+  // Why it is a step of the plan, once written; before that, what a read that needs the user says, else the rule's own line.
   const read = today.agenda?.reads[item.ref];
   const running = step.rerunning ? 'Its checks are rerunning.' : item.running ?? null;
-  const why = read?.why ?? item.why;
+  const written = about?.written ?? null;
+  const why = written?.why ?? read?.why ?? item.why;
   const tag = reasonTag(item, group !== undefined);
   const subject = { verdict: item.title, itemKey: pickShort(item, key), by: [tag.label, item.size === null ? null : `size ${item.size}`, key].filter(Boolean).join(' · '), refs: pickRefs(item, key) };
   const held = (words: HoldWords, run: () => Promise<void>) => hold(`pick:${item.ref}`, words, subject, run);
@@ -233,12 +238,19 @@ function PickHead({ item, group, today, hold, holding, cardHead, heldRow, plan }
           {ask.active ? <div className="home-today__talk">{ask.thread}</div> : <>
             <section>
               <div className="home-today__label">
-                <h3>Why this one</h3>{read !== undefined && <Sparkle size={14} className="home-today__ai" aria-label="Written by AI" role="img" />}
+                <h3>Why this one</h3>{(written !== null || read !== undefined) && <Sparkle size={14} className="home-today__ai" aria-label="Written by AI" role="img" />}
                 <RuleSource history={pickHistory(item, read)}><tag.icon size={14} aria-hidden="true" />{tag.label}</RuleSource>
               </div>
               {why !== '' && <p className="home-today__why">{why}</p>}
             </section>
-            <PickWork item={item} intent={read?.intent ?? null} talk={ask.talk} />
+            {about !== undefined && about.gains.length > 0 && <section>
+              <div className="home-today__label"><h3>What you gain</h3></div>
+              <ul className="home-today__gains">{about.gains.map(gain => {
+                const Gain = GAINS[gain.kind];
+                return <li key={gain.text}><Gain size={16} aria-hidden="true" />{gain.text}</li>;
+              })}</ul>
+            </section>}
+            <PickWork item={item} intent={written?.what ?? read?.intent ?? null} notes={written?.notes ?? NO_NOTES} talk={ask.talk} />
           </>}
           <footer className="home-today__foot">
             {holding !== undefined ? <HoldStatus {...holding} /> : <>
@@ -268,10 +280,10 @@ function PickHead({ item, group, today, hold, holding, cardHead, heldRow, plan }
 }
 
 /** What the pick changes, or what a piece of work asks for, then its long parts. */
-function PickWork({ item, intent, talk }: { item: AgendaItemDto; intent: string | null; talk: CardAsk['talk'] }) {
+function PickWork({ item, intent, notes, talk }: { item: AgendaItemDto; intent: string | null; notes: PickReadDto['notes']; talk: CardAsk['talk'] }) {
   const { target } = item;
   switch (target.kind) {
-    case 'PULL': return <PullWork item={item.ref} target={target} intent={intent} talk={talk} />;
+    case 'PULL': return <PullWork item={item.ref} target={target} intent={intent} notes={notes} talk={talk} />;
     case 'JIRA': return <div className="home-today__work"><TicketFolds item={item.ref} target={target} /><Talk item={item.ref} talk={talk} /></div>;
     case 'ISSUE': return <IssueWork item={item.ref} target={target} talk={talk} />;
     case 'WORK': return <CriteriaWork item={item.ref} target={target} talk={talk} />;
@@ -282,16 +294,21 @@ function PickWork({ item, intent, talk }: { item: AgendaItemDto; intent: string 
 /** The conversation alone, for a pick with no other long part. */
 const Talk = ({ item, talk }: { item: string; talk: CardAsk['talk'] }) => talk.count === 0 ? null : <Folds><TalkFold item={item} talk={talk} /></Folds>;
 
-function PullWork({ item, target, intent, talk }: { item: string; target: AgendaTargetDto; intent: string | null; talk: CardAsk['talk'] }) {
+function PullWork({ item, target, intent, notes, talk }: { item: string; target: AgendaTargetDto; intent: string | null; notes: PickReadDto['notes']; talk: CardAsk['talk'] }) {
   const where = whereOf(target);
-  const files = useStoredFiles(where);
-  const sorted = useMemo(() => sortFiles(files ?? []), [files]);
+  // Writing about the change reads its files first, so they are looked up again with the words.
+  const files = useStoredFiles(where, intent ?? '');
+  const sorted = useMemo(() => {
+    const { main, ...rest } = sortFiles(files ?? []);
+    const place = (path: string) => { const at = notes.findIndex(note => note.path === path); return at < 0 ? notes.length : at; };
+    return { ...rest, main: main.toSorted((left, right) => place(left.filename) - place(right.filename)) };
+  }, [files, notes]);
   if (where === null) return null;
   return (
     <section className="home-today__work">
       {(intent !== null || sorted.count > 0) && <div className="home-today__label"><h3>What it changes</h3>{sorted.count > 0 && <span>{plural(sorted.count, 'file')}</span>}</div>}
       {intent !== null && <p>{intent}</p>}
-      {sorted.count > 0 && <PickFiles item={item} {...sorted} />}
+      {sorted.count > 0 && <PickFiles item={item} notes={notes} {...sorted} />}
       <PullFolds item={item} target={target} talk={talk} />
     </section>
   );
@@ -300,18 +317,19 @@ function PullWork({ item, target, intent, talk }: { item: string; target: Agenda
 /** How many changed files show before the rest fold. */
 const SHOWN_FILES = 5;
 
-/** The changed files, the largest change first, each by its own name; the tests share the last line. */
-function PickFiles({ item, main, tests }: { item: string } & Omit<ReturnType<typeof sortFiles>, 'count'>) {
+/** The changed files, those with a note first and then the largest change, each by its own name; the tests share the last line. */
+function PickFiles({ item, notes, main, tests }: { item: string; notes: PickReadDto['notes'] } & Omit<ReturnType<typeof sortFiles>, 'count'>) {
   const [all, setAll] = useFold(item, 'files:all');
   const names = ownNames(main.map(file => file.filename));
+  const said = (paths: string[]) => { const note = notes.find(each => paths.includes(each.path))?.text; return <span className="home-today__note" title={note}>{note}</span>; };
   const size = (additions: number, deletions: number) => <span className="home-today__size">
     {additions > 0 && <span className="is-add">+{additions}</span>}{deletions > 0 && <span className="is-del">−{deletions}</span>}</span>;
   return <>
     <ol className="home-today__files">
       {(all ? main : main.slice(0, SHOWN_FILES)).map((file, index) => (
-        <li key={file.filename} title={file.filename}><span className="home-today__no">{index + 1}</span><code>{names(file.filename)}</code>{size(file.additions, file.deletions)}</li>
+        <li key={file.filename} title={file.filename}><span className="home-today__no">{index + 1}</span><code>{names(file.filename)}</code>{said([file.filename])}{size(file.additions, file.deletions)}</li>
       ))}
-      {tests.length > 0 && <li title={tests.map(file => file.filename).join('\n')}><FlaskConical size={14} aria-hidden="true" /><span>{plural(tests.length, 'test file')}</span>
+      {tests.length > 0 && <li title={tests.map(file => file.filename).join('\n')}><FlaskConical size={14} aria-hidden="true" /><span>{plural(tests.length, 'test file')}</span>{said(tests.map(file => file.filename))}
         {size(tests.reduce((sum, file) => sum + file.additions, 0), tests.reduce((sum, file) => sum + file.deletions, 0))}</li>}
     </ol>
     {main.length > SHOWN_FILES && <Button variant="ghost" size="sm" type="button" className="home-fold__more" aria-expanded={all} onClick={() => setAll(!all)}>

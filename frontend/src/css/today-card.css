@@ -19,7 +19,7 @@
 .home-today__pick { display: flex; min-width: 0; flex-direction: column; gap: var(--space-4); padding: var(--space-3) var(--space-4); }
 .home-today__pick > .upfront-quiet { gap: var(--space-3); margin: auto; padding: var(--space-4) 0 var(--space-6); }
 .home-today :is(h2, h3, p, ul, ol) { margin: 0; }
-.home-today :is(.home-today__files, .home-plan ul) { padding: 0; list-style: none; }
+.home-today :is(.home-today__files, .home-today__gains, .home-plan ul) { padding: 0; list-style: none; }
 .home-today h3 { font-size: var(--ui-font-size); font-weight: var(--font-weight-medium); line-height: 20px; }
 
 .home-today__top { display: flex; min-width: 0; flex-direction: column; gap: var(--space-1); }
@@ -35,6 +35,10 @@
 .home-today__label > .rule-source { margin: 0 calc(-1 * var(--space-1)) 0 auto; font-size: 13px; line-height: 20px; }
 .home-today__ai { flex: none; color: var(--brand-text); }
 .home-today__why { margin-top: var(--space-1); overflow-wrap: anywhere; text-wrap: pretty; }
+.home-today__gains { display: flex; flex-direction: column; gap: var(--space-1-5); }
+.home-today .home-today__gains { margin-top: var(--space-1); }
+.home-today__gains > li { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: var(--space-2); overflow-wrap: anywhere; }
+.home-today__gains svg { margin-top: 2px; color: var(--muted-foreground); }
 .home-today__talk { display: flex; min-width: 0; flex-direction: column; gap: var(--space-4); }
 
 /* The change itself, under a line: what it does, its files, then its long parts, which need no line of their own. */
@@ -46,7 +50,8 @@
 .home-today__work > .home-folds + .home-folds { margin-top: calc(-1 * var(--space-2)); }
 .home-today__work > .home-fold__more { margin-left: var(--space-3); }
 .home-today__files { display: flex; min-width: 0; flex-direction: column; }
-.home-today__files > li { display: grid; min-height: 28px; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; gap: var(--space-2); }
+.home-today__files > li { display: grid; min-height: 28px; grid-template-columns: 16px fit-content(60%) minmax(0, 1fr) auto; align-items: center; gap: var(--space-2); }
+.home-today__note { overflow: hidden; color: var(--muted-foreground); text-overflow: ellipsis; white-space: nowrap; }
 .home-today__files svg { color: var(--muted-foreground); }
 .home-today__no { color: var(--muted-foreground); font-size: 13px; font-variant-numeric: tabular-nums; text-align: center; }
 .home-today__files code { overflow: hidden; font-family: var(--font-mono); font-size: 13px; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
@@ -126,7 +131,11 @@ button.home-plan__step:hover { background: var(--fill); }
 @container upfront (width < 620px) {
   .home-today__split { grid-template-columns: minmax(0, 1fr); }
   .home-plan { border-top: 1px solid var(--border); border-left: 0; }
-  .home-today__free { display: none; }
+  .home-today__files > li { grid-template-columns: 16px minmax(0, 1fr) auto; row-gap: 0; }
+  .home-today__files > li:has(.home-today__note:not(:empty)) { padding: var(--space-1) 0; }
+  .home-today__note { grid-row: 2; grid-column: 2 / -1; white-space: normal; }
+  .home-today__note:empty { display: none; }
+  :is(.home-today__free, .home-today__plan) { display: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {

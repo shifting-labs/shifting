@@ -18,7 +18,7 @@ import '../../css/upfront.css';
 import type { RunningTask } from '../../agents/runningTaskModel';
 import { assert, button, changeInput, element, runScenarios, settle, until } from '../../fixtures/harness';
 import { pr, timelineActivity } from '../../pulls/fixtures/pullRequest';
-import type { AgendaDto, AgendaItemDto, AgendaTargetDto, AreaOfferDto, Bridge, DiffFileDto, PicksDto, PlanGroupDto } from '../../types';
+import type { AgendaDto, AgendaItemDto, AgendaTargetDto, AreaOfferDto, Bridge, DiffFileDto, PicksDto, PlanDto, PlanGroupDto } from '../../types';
 import { resetDeclined } from '../Aims';
 import { forgetCached } from '../../dataCache';
 import { AskProvider } from '../askInCard';
@@ -82,7 +82,18 @@ const AGENDA: AgendaDto = {
 type View = { host: HTMLElement; marks: [string, string | null][]; held: string[]; saves: unknown[]; asked: string[]; dispose: () => void };
 
 /** The card in Home's frame, on a bridge that holds only what is stored. */
-function mount({ agenda = AGENDA, plan = [AIM, EPIC], offers = [], tasks = [], width = 912 }: { agenda?: AgendaDto; plan?: PlanGroupDto[]; offers?: AreaOfferDto[]; tasks?: RunningTask[]; width?: number } = {}): View {
+/** What the reader wrote about the first pick, and what the rules counted. */
+const ABOUT: PlanDto['picks'] = {
+  [SORT.ref]: {
+    written: { why: 'Sort order is a part of the planner you have never opened. This change is small and stays inside that part, so it is an easy way in. It also builds on the join rules you reviewed last week.',
+      what: 'When two tables are already sorted the right way, the join still sorts its result again. This keeps the order, so the second sort is skipped.',
+      notes: [{ path: 'core/src/main/java/planner/JoinPlanner.java', text: 'Keeps the order when both sides agree' }, { path: 'core/src/main/java/planner/SortOrder.java', text: 'Decides when two orders match' }] },
+    gains: [{ kind: 'PLAN', text: '5 of 9 parts known after this, up from 4' }, { kind: 'FILES', text: 'You changed 1 of its 3 files before' }, { kind: 'PERSON', text: 'leo-brandt has waited 2 days for a review' }],
+  },
+  [PIECE.ref]: { written: null, gains: [{ kind: 'UNBLOCKS', text: '2 more pieces wait for it' }, { kind: 'PLAN', text: '6 of 8 pieces done after this' }] },
+};
+
+function mount({ agenda = AGENDA, plan = [AIM, EPIC], offers = [], about = {}, tasks = [], width = 912 }: { agenda?: AgendaDto; plan?: PlanGroupDto[]; offers?: AreaOfferDto[]; about?: PlanDto['picks']; tasks?: RunningTask[]; width?: number } = {}): View {
   localStorage.removeItem('shifting.home-folds');
   localStorage.removeItem('shifting.aims-declined');
   resetFolds();
@@ -100,7 +111,7 @@ function mount({ agenda = AGENDA, plan = [AIM, EPIC], offers = [], tasks = [], w
   const picks: PicksDto = { aims: [], personalized: true, less: [], resting: [], areas: [{ key: 'owner/query-engine:planner', folder: 'planner', name: 'Query planner', muted: false },
     { key: 'owner/mirror', folder: 'mirror', name: null, muted: false }] };
   const base = window.bridge;
-  window.bridge = { getPlan: async () => ({ groups: plan, offers }), getPicks: async () => picks,
+  window.bridge = { getPlan: async () => ({ groups: plan, offers, picks: about }), getPicks: async () => picks,
     savePicks: async (...args: unknown[]) => { saves.push(args); return picks; },
     suggestAimParts: async (area: string, sentence: string) => { asked.push(`${area} ${sentence}`); return ['Filter pushdown', 'Join order', 'Cost estimates', 'Sort order', 'Limits', 'Window functions'].map(name => ({ name, paths: [name] })); },
     listWorkspaces: async () => [], onPullRequestsSynced: () => () => {}, listRunningTasks: async () => tasks,
@@ -167,6 +178,26 @@ async function aStepTakesTheCard(): Promise<void> {
   finally { view.dispose(); }
 }
 
+async function saysWhyAndWhereToStartOnceWritten(): Promise<void> {
+  const view = mount({ about: ABOUT });
+  try {
+    const written = ABOUT[SORT.ref]?.written;
+    await until(() => text(view.host, '.home-today__why') === written?.why, 'The written why takes the place of the rule’s line');
+    assert(view.host.querySelector('.home-today__ai') !== null, 'It is marked as written by AI');
+    assert([...view.host.querySelectorAll('.home-today__gains > li')].map(each => each.textContent).join('|') === ABOUT[SORT.ref]?.gains.map(gain => gain.text).join('|'), 'The gains show as counted');
+    assert(text(view.host, '.home-today__work > p') === written?.what, 'It says what the change does');
+    await until(() => view.host.querySelectorAll('.home-today__files > li').length === 4, 'The files show');
+    const rows = [...view.host.querySelectorAll('.home-today__files > li')].map(each => each.textContent);
+    assert(rows[0]?.startsWith('1JoinPlanner.javaKeeps the order when both sides agree') && rows[1]?.startsWith('2SortOrder.javaDecides when') && rows[2]?.startsWith('3PlanPrinter.java+'),
+      `The file to start from is first, with its note: ${rows.join(', ')}`);
+    step(view.host, PIECE.title).click();
+    await until(() => text(view.host, '.home-today__title') === PIECE.title, 'The next pick leads');
+    assert(text(view.host, '.home-today__why') === PIECE.why && view.host.querySelector('.home-today__ai') === null, 'A pick nobody read keeps the rule’s own line');
+    assert(view.host.querySelectorAll('.home-today__gains > li').length === 2, 'Its gains are counted all the same');
+  }
+  finally { view.dispose(); }
+}
+
 async function foldsHoldTheLongParts(): Promise<void> {
   const view = mount();
   try {
@@ -186,7 +217,7 @@ const REVIEWING = { id: 'review-1', kind: 'REVIEW', status: 'RUNNING', title: SO
   startedAt: ago(0) } as unknown as RunningTask;
 
 async function fitsANarrowWindow(): Promise<void> {
-  const view = mount({ width: 440 });
+  const view = mount({ width: 440, about: ABOUT });
   try {
     await until(() => view.host.querySelector('.home-plan__bar') !== null && view.host.querySelectorAll('.home-today__files > li').length === 4, 'The card fills');
     const lead = element('.home-today__pick', view.host).getBoundingClientRect();
@@ -259,6 +290,7 @@ export const run = () => runScenarios([
   ['folds hold the long parts', foldsHoldTheLongParts],
   ['fits a narrow window', fitsANarrowWindow],
   ['stands alone without a plan', standsAloneWithoutAPlan],
+  ['says why and where to start once written', saysWhyAndWhereToStartOnceWritten],
   ['the first day offers an aim', theFirstDayOffersAnAim],
   ['offers the pick’s area as one more aim', offersThePicksAreaAsOneMoreAim],
 ]);
@@ -268,7 +300,7 @@ let shown: View | null = null;
 /** Leaves one state on screen for a screenshot. */
 export async function preview(name: 'day' | 'open' | 'piece' | 'running' | 'narrow' | 'first' | 'outside' | 'aim'): Promise<void> {
   shown?.dispose();
-  shown = mount({ width: name === 'narrow' ? 440 : 912, tasks: name === 'running' ? [REVIEWING] : [],
+  shown = mount({ width: name === 'narrow' ? 440 : 912, tasks: name === 'running' ? [REVIEWING] : [], about: name === 'running' || name === 'first' ? {} : ABOUT,
     ...name === 'first' || name === 'aim' ? { plan: [], offers: OFFERS } : name === 'outside' ? { plan: [AIM], offers: OFFERS.slice(1) } : {} });
   await settle();
   await settle();

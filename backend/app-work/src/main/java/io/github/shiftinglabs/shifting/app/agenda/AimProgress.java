@@ -139,6 +139,14 @@ class AimProgress
         return steps;
     }
 
+    /** The files the user's own merged changes touched in a repository. */
+    Set<String> ownFiles(String repository)
+    {
+        return changes().stream().filter(change -> change.merged() && change.repository().equalsIgnoreCase(repository))
+                .flatMap(change -> profiles.changedFiles(change.subject()).stream())
+                .collect(toImmutableSet());
+    }
+
     static String subject(AgendaTarget pull)
     {
         return pull.repo().orElseThrow() + "#" + pull.number().orElseThrow();

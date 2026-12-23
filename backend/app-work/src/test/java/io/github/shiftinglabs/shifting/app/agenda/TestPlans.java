@@ -30,12 +30,14 @@ import io.github.shiftinglabs.shifting.core.domain.AgendaTarget;
 import io.github.shiftinglabs.shifting.core.domain.Gain;
 import io.github.shiftinglabs.shifting.core.domain.GainRecord;
 import io.github.shiftinglabs.shifting.core.domain.GoalItemKind;
+import io.github.shiftinglabs.shifting.core.domain.PickRead;
 import io.github.shiftinglabs.shifting.core.domain.WorkItem;
 import io.github.shiftinglabs.shifting.core.domain.Workspace;
 import io.github.shiftinglabs.shifting.core.store.ActivityStore;
 import io.github.shiftinglabs.shifting.core.store.AgendaStore;
 import io.github.shiftinglabs.shifting.core.store.EpicStore;
 import io.github.shiftinglabs.shifting.core.store.GainStore;
+import io.github.shiftinglabs.shifting.core.store.PickReadStore;
 import io.github.shiftinglabs.shifting.core.store.WorkItemStore;
 import io.github.shiftinglabs.shifting.core.store.WorkspaceStore;
 import org.junit.jupiter.api.BeforeEach;
@@ -78,11 +80,13 @@ class TestPlans
     private final GainStore gains = mock(GainStore.class);
     private final ActivityStore activities = mock(ActivityStore.class);
     private final AgendaService agenda = mock(AgendaService.class);
+    private final PickGains gained = mock(PickGains.class);
+    private final PickReadStore reads = mock(PickReadStore.class);
     private final Clock clock = Clock.fixed(NOW, ZoneId.systemDefault());
     private final List<WorkItem> stored = new ArrayList<>();
     private final AimProgress progress = new AimProgress(gains, activities, profiles, new WriteVersion(), clock);
     private final Plans plans = new Plans(days, reader, workspaces, items, work, epics, settings,
-            progress, profiles, agenda, clock);
+            progress, profiles, agenda, gained, reads, clock);
 
     @BeforeEach
     void setUp()
@@ -119,6 +123,7 @@ class TestPlans
             // The next piece waits for today's pick, which is still what comes after it.
             assertThat(group.next()).contains("writes");
         });
+        assertThat(plans.plan().picks().get("work:merge").gains()).extracting(PickGain::text).containsExactly("Another piece waits for it", "3 of 4 pieces done after this");
     }
 
     @Test
@@ -189,6 +194,16 @@ class TestPlans
             assertThat(group.picks()).containsExactly("pr:owner/repo#41");
             assertThat(group.next()).contains("Limits");
         });
+        PickRead written = new PickRead("pr:owner/repo#41", "head", NOW, "It opens a new part.", Optional.empty(), ImmutableList.of());
+        when(reads.find(ImmutableList.of("pr:owner/repo#41"))).thenReturn(ImmutableMap.of("pr:owner/repo#41", written));
+        when(gained.of(plannerPick())).thenReturn(ImmutableList.of(new PickGain(PickGain.Kind.PERSON, "leo has waited 2 days for a review")));
+        assertThat(plans.plan().picks()).hasEntrySatisfying("pr:owner/repo#41", about -> {
+            assertThat(about.written()).contains(written);
+            assertThat(about.gains()).extracting(PickGain::text).containsExactly("3 of 4 parts known after this, up from 2", "leo has waited 2 days for a review");
+        });
+        // A change in a part the user knows a little adds practice, not a part.
+        files("owner/repo#41", "planner/join/Order.java");
+        assertThat(plans.plan().picks().get("pr:owner/repo#41").gains()).first().extracting(PickGain::text).isEqualTo("More practice in Join order, a part you know a little");
     }
 
     @Test

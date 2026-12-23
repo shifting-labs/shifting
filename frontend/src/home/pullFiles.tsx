@@ -34,8 +34,11 @@ export function Scoped({ where, children }: { where: Pick<Where, 'workspaceId' |
     : <AccountPullRequestScope accountId={where.accountId}>{children}</AccountPullRequestScope>;
 }
 
-/** The changed files as the last diff read stored them: undefined while they are read, null when none are stored. It never reaches the host. */
-export function useStoredFiles(where: Where | null): DiffFileDto[] | null | undefined {
+/**
+ * The changed files as the last diff read stored them: undefined while they are read, null when none are stored. It never reaches the
+ * host; a new `version` reads them again.
+ */
+export function useStoredFiles(where: Where | null, version?: string): DiffFileDto[] | null | undefined {
   const [files, setFiles] = useState<DiffFileDto[] | null>();
   const { repo, number, workspaceId, accountId } = where ?? {};
   useEffect(() => {
@@ -44,7 +47,7 @@ export function useStoredFiles(where: Where | null): DiffFileDto[] | null | unde
     Promise.resolve().then(() => window.bridge.fetchPrDiffFiles(repo, number, undefined, undefined, routeOf(workspaceId, accountId)))
       .then(found => { if (current) setFiles(found); }, () => { if (current) setFiles(null); });
     return () => { current = false; };
-  }, [repo, number, workspaceId, accountId]);
+  }, [repo, number, workspaceId, accountId, version]);
   return files;
 }
 

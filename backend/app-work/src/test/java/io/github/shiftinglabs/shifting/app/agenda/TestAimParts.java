@@ -15,10 +15,7 @@ package io.github.shiftinglabs.shifting.app.agenda;
 
 import com.google.common.collect.ImmutableList;
 import io.github.shiftinglabs.shifting.app.activity.AreaProfiles;
-import io.github.shiftinglabs.shifting.app.agent.runtime.LaneAgents;
 import io.github.shiftinglabs.shifting.app.git.command.GitCommandRunner;
-import io.github.shiftinglabs.shifting.app.service.ai.TextOnlyHelper;
-import io.github.shiftinglabs.shifting.app.service.settings.ModelSettingsService;
 import io.github.shiftinglabs.shifting.core.store.WorkspaceStore;
 import org.junit.jupiter.api.Test;
 
@@ -35,8 +32,8 @@ class TestAimParts
             "engine/exchange/Buffer.java", "engine/README.md");
 
     private final AreaProfiles profiles = mock(AreaProfiles.class);
-    private final AimParts parts = new AimParts(mock(WorkspaceStore.class), profiles, mock(GitCommandRunner.class), mock(ModelSettingsService.class), mock(LaneAgents.class),
-            mock(TextOnlyHelper.class), AgendaFixtures.mapper());
+    private final AimParts parts = new AimParts(mock(WorkspaceStore.class), profiles, mock(GitCommandRunner.class), mock(HelperModel.class),
+            AgendaFixtures.mapper());
 
     @Test
     void keepsOnlyShortNamesWithFilesThatExist()

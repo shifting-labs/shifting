@@ -18,16 +18,9 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.base.Splitter;
 import com.google.common.collect.ImmutableList;
-import io.github.shiftinglabs.shifting.agent.spi.AgentLaneId;
 import io.github.shiftinglabs.shifting.agent.spi.AgentUnavailableException;
 import io.github.shiftinglabs.shifting.app.activity.AreaProfiles;
-import io.github.shiftinglabs.shifting.app.agent.runtime.LaneAgents;
-import io.github.shiftinglabs.shifting.app.agent.runtime.WorkflowAgentTasks;
 import io.github.shiftinglabs.shifting.app.git.command.GitCommandRunner;
-import io.github.shiftinglabs.shifting.app.service.ai.TextOnlyHelper;
-import io.github.shiftinglabs.shifting.app.service.settings.AgentModelSetting;
-import io.github.shiftinglabs.shifting.app.service.settings.AgentModelType;
-import io.github.shiftinglabs.shifting.app.service.settings.ModelSettingsService;
 import io.github.shiftinglabs.shifting.core.domain.Workspace;
 import io.github.shiftinglabs.shifting.core.store.WorkspaceStore;
 import org.slf4j.Logger;
@@ -87,20 +80,15 @@ public class AimParts
     private final WorkspaceStore workspaces;
     private final AreaProfiles profiles;
     private final GitCommandRunner git;
-    private final ModelSettingsService models;
-    private final LaneAgents agents;
-    private final TextOnlyHelper textOnly;
+    private final HelperModel model;
     private final ObjectMapper mapper;
 
-    public AimParts(WorkspaceStore workspaces, AreaProfiles profiles, GitCommandRunner git, ModelSettingsService models, LaneAgents agents, TextOnlyHelper textOnly,
-            ObjectMapper mapper)
+    public AimParts(WorkspaceStore workspaces, AreaProfiles profiles, GitCommandRunner git, HelperModel model, ObjectMapper mapper)
     {
         this.workspaces = requireNonNull(workspaces, "workspaces is null");
         this.profiles = requireNonNull(profiles, "profiles is null");
         this.git = requireNonNull(git, "git is null");
-        this.models = requireNonNull(models, "models is null");
-        this.agents = requireNonNull(agents, "agents is null");
-        this.textOnly = requireNonNull(textOnly, "textOnly is null");
+        this.model = requireNonNull(model, "model is null");
         this.mapper = requireNonNull(mapper, "mapper is null");
     }
 
@@ -116,12 +104,8 @@ public class AimParts
         Aim aim = new Aim(area, sentence, ImmutableList.of());
         List<String> files = files(aim);
         checkArgument(!files.isEmpty(), "Shifting has no files of %s yet. Add the repository to a workspace, or name the parts yourself", aim.repository());
-        AgentModelSetting model = models.agentModel(AgentModelType.DEVELOPMENT, Optional.empty());
-        AgentLaneId lane = new AgentLaneId(model.configId());
-        agents.checkWorkspaceAccess(lane, Optional.empty());
-        WorkflowAgentTasks.requireReady(agents, lane, Optional.of(model.model()));
         String failure = "The parts could not be suggested";
-        List<Aim.Part> parts = parts(textOnly.answer(model, facts(aim, files), INSTRUCTIONS, failure, ANSWER, "aim-parts"), files);
+        List<Aim.Part> parts = parts(model.answer(facts(aim, files), INSTRUCTIONS, failure, ANSWER, "aim-parts"), files);
         if (parts.isEmpty()) {
             throw new AgentUnavailableException(failure + ": the answer named no files of the area");
         }
@@ -162,7 +146,7 @@ public class AimParts
     /** The aim, then the area's folders, each with how many files it has and the names of some; those the aim's own words name show most. */
     static String facts(Aim aim, List<String> files)
     {
-        Map<String, List<String>> folders = files.stream().filter(file -> !TEST.matcher(file).find())
+        Map<String, List<String>> folders = files.stream().filter(file -> !test(file))
                 .collect(groupingBy(file -> file.contains("/") ? file.substring(0, file.lastIndexOf('/')) : "", TreeMap::new, toList()));
         Set<String> words = Splitter.on(' ').splitToList(aim.sentence()).stream().map(Aim::plain).filter(word -> word.length() >= SHORTEST).collect(toImmutableSet());
         List<Map.Entry<String, List<String>>> named = new ArrayList<>();
@@ -173,6 +157,11 @@ public class AimParts
         return "Aim: " + aim.sentence() + "\nArea: " + aim.area() + "\n\nFolders, with how many files each has:\n"
                 + named.stream().limit(FOLDERS).map(folder -> line(folder, NAMED_FOLDER)).collect(joining())
                 + others.stream().limit(FOLDERS).map(folder -> line(folder, each)).collect(joining());
+    }
+
+    static boolean test(String path)
+    {
+        return TEST.matcher(path).find();
     }
 
     private static String line(Map.Entry<String, List<String>> folder, int names)

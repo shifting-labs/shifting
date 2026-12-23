@@ -50,8 +50,7 @@ public class Growth
     static final int REGULAR = 40;
     static final int GO_TO = 120;
     static final int GO_TO_ASKERS = 3;
-    /** Others asking, and the people the user's reviews unblocked, count over the 90 days before. */
-    static final Duration RECENT = Duration.ofDays(90);
+    /** Others asking, and the people the user's reviews unblocked, count over the 90 days before. */public static final Duration RECENT = Duration.ofDays(90);
 
     private static final int FIRST_MERGE = 2;
     private static final List<Integer> UNBLOCKED_MARKS = ImmutableList.of(10, 50);

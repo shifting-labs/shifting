@@ -18,10 +18,14 @@ import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.datatype.jdk8.Jdk8Module;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
 import io.github.shiftinglabs.shifting.app.agenda.AgendaSnapshot.RefInfo;
 import io.github.shiftinglabs.shifting.core.domain.AgendaCalendar;
 import io.github.shiftinglabs.shifting.core.domain.AgendaTarget;
+import io.github.shiftinglabs.shifting.core.domain.PullRequest;
+import io.github.shiftinglabs.shifting.core.domain.PullRequestDetail;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -40,6 +44,14 @@ public final class AgendaFixtures
     {
         // As Spring Boot configures the backend's mapper: ISO dates, Optional unwrapped.
         return new ObjectMapper().registerModule(new Jdk8Module()).registerModule(new JavaTimeModule()).disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
+    }
+
+    /** An open pull request of leo-brandt's, opened six days before {@link #NOW}, which the user never reviewed. */
+    static PullRequest pullRequest(long id, String repo, int number)
+    {
+        return new PullRequest(id, repo, number, "PR " + number, "leo-brandt", "https://github.com/" + repo + "/pull/" + number, NOW.minus(Duration.ofDays(6)), NOW,
+                PullRequest.Origin.OTHER, ImmutableList.of(), ImmutableMap.of(), false, null, null, null, ImmutableList.of(), PullRequestDetail.CiStatus.PASSING, 10, 2, 0,
+                "open", null, null, true, "clean", NOW, "branch", null, NOW, null, null);
     }
 
     public static AgendaSnapshot friday(int changes)

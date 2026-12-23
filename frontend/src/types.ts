@@ -2210,7 +2210,14 @@ export type PlanGroupDto = {
 /** An area the user works in that could be an aim, with what they did there in the last two weeks. */
 export type AreaOfferDto = { area: string; name: string; merged: number; reviews: number };
 
-export type PlanDto = { groups: PlanGroupDto[]; offers: AreaOfferDto[] };
+/** One thing the user gets out of a pick, counted from what is stored. */
+export type PickGainDto = { kind: 'PLAN' | 'UNBLOCKS' | 'FILES' | 'PERSON'; text: string };
+
+/** What the model wrote about a pull request pick; `notes` say what some files' changes do, the one to read first at the top. */
+export type PickReadDto = { why: string; what: string | null; notes: { path: string; text: string }[] };
+
+/** `picks` holds what is known of each of today's picks beyond its place in a group, by ref. */
+export type PlanDto = { groups: PlanGroupDto[]; offers: AreaOfferDto[]; picks: Record<string, { written: PickReadDto | null; gains: PickGainDto[] } | undefined> };
 
 /** One thing to know in an aim's area, and what the paths of its files say; a part the user names goes by its name. */
 export type AimPartDto = { name: string; paths: string[] };
