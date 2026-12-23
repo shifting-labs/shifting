@@ -25,6 +25,7 @@ import io.github.shiftinglabs.shifting.agent.core.store.AgentTurnStore;
 import io.github.shiftinglabs.shifting.agent.spi.DevelopmentResultReport;
 import io.github.shiftinglabs.shifting.app.activity.AreaProfile;
 import io.github.shiftinglabs.shifting.app.activity.AreaProfiles;
+import io.github.shiftinglabs.shifting.app.agent.IssueDevelopmentService;
 import io.github.shiftinglabs.shifting.app.agent.runtime.ReviewFixTurns;
 import io.github.shiftinglabs.shifting.app.jira.JiraService;
 import io.github.shiftinglabs.shifting.app.memory.GrowthNotes;
@@ -51,7 +52,6 @@ import io.github.shiftinglabs.shifting.core.store.JiraIssueTaskStore;
 import io.github.shiftinglabs.shifting.core.store.PrDetailStore;
 import io.github.shiftinglabs.shifting.core.store.PrDiffStore;
 import io.github.shiftinglabs.shifting.core.store.PullRequestStore;
-import io.github.shiftinglabs.shifting.core.store.RepositoryIssueStore;
 import io.github.shiftinglabs.shifting.core.store.RuleRunStore;
 import io.github.shiftinglabs.shifting.core.store.WorkspaceStore;
 import jakarta.annotation.PreDestroy;
@@ -122,7 +122,7 @@ public class RuleObserver
     private final PullRequestStore pullRequests;
     private final PrDiffStore diffs;
     private final WorkspaceStore workspaces;
-    private final RepositoryIssueStore issues;
+    private final IssueDevelopmentService issues;
     private final IssueDevelopmentStore issueTasks;
     private final JiraService jira;
     private final JiraIssueTaskStore jiraTasks;
@@ -145,7 +145,7 @@ public class RuleObserver
     private final Map<RuleDefinition.Event, Set<String>> before = new EnumMap<>(RuleDefinition.Event.class);
 
     public RuleObserver(AgentRuleService rules, RuleRunStore runs, RuleWork work, PullRequestStore pullRequests, PrDiffStore diffs, WorkspaceStore workspaces,
-            RepositoryIssueStore issues, IssueDevelopmentStore issueTasks, JiraService jira, JiraIssueTaskStore jiraTasks, BackportChainStore backports,
+            IssueDevelopmentService issues, IssueDevelopmentStore issueTasks, JiraService jira, JiraIssueTaskStore jiraTasks, BackportChainStore backports,
             CredentialService credentials, Clock clock, PrDetailStore details, PullRequestService reads, RuleLineOwnership lineOwnership, WorkspaceHostingService hosting,
             GrowthNotes growthNotes, AreaProfiles areas, AgentTaskStore tasks, AgentTurnStore turns)
     {
@@ -400,11 +400,10 @@ public class RuleObserver
                 Optional.ofNullable(pr.author()), OptionalLong.of(pr.id()));
     }
 
-    // A rule that starts work has nothing to do for an issue a task already works on. ponytail: each minute this reads every stored
-    // issue of each watched repository; query by assignee if that shows in a profile.
+    // A rule that starts work has nothing to do for an issue a task already works on.
     private Stream<Happened> assignedIssues(String viewer, Instant now)
     {
-        return workspaces.findAll().stream().flatMap(workspace -> issues.findPage(workspaces, workspace, 0, Integer.MAX_VALUE).issues().stream()
+        return workspaces.findAll().stream().flatMap(workspace -> issues.attentionWithoutBodies(workspace.id()).issues().stream()
                 .filter(issue -> issue.assignees().stream().anyMatch(viewer::equalsIgnoreCase))
                 .filter(issue -> issueTasks.findTask(workspace.issueHost(), issue.id()).isEmpty())
                 .map(issue -> new Happened("issue:" + issue.id() + ":" + workspace.issueHost(), repository(workspace) + "#" + issue.number(), issue.title(),

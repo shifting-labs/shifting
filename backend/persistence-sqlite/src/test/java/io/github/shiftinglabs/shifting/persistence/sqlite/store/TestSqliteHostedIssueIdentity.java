@@ -16,13 +16,16 @@ package io.github.shiftinglabs.shifting.persistence.sqlite.store;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
+import com.sun.management.ThreadMXBean;
 import io.github.shiftinglabs.shifting.core.domain.IssueFilter;
 import io.github.shiftinglabs.shifting.core.domain.OpenIssuePage;
 import io.github.shiftinglabs.shifting.core.domain.RepoRef;
 import io.github.shiftinglabs.shifting.core.domain.RepositoryIssue;
+import io.github.shiftinglabs.shifting.core.domain.RepositoryIssuePage;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
+import java.lang.management.ManagementFactory;
 import java.time.Instant;
 import java.util.Optional;
 
@@ -100,6 +103,21 @@ class TestSqliteHostedIssueIdentity
         assertThat(issues.findPageAcross(ImmutableSet.of(101L, 102L), numbered, 1, 2).rows()).extracting(row -> row.issue().number()).containsExactly(1);
         assertThat(issues.findPage(101, RepoRef.of("group", "repo"), numbered, 0, 50).issues()).extracting(RepositoryIssue::number).containsExactly(12, 1);
         assertThat(issues.findPage(101, RepoRef.of("group", "repo"), IssueFilter.of("", Optional.of("bug"), Optional.empty()), 0, 50).totalIssues()).isZero();
+    }
+
+    @Test
+    void readsEveryIssueWithoutRoomForAFullPage()
+    {
+        issues.saveSyncPage(101, ImmutableList.of(issue(1, 10), issue(2, 40)));
+        RepositoryIssuePage every = issues.findPage(101, RepoRef.of("group", "repo"), IssueFilter.NONE, 0, Integer.MAX_VALUE);
+        assertThat(every.issues()).extracting(RepositoryIssue::number).containsExactly(2, 1);
+        assertThat(every.totalIssues()).isEqualTo(2);
+        assertThat(every.hasMore()).isFalse();
+
+        ThreadMXBean threads = (ThreadMXBean) ManagementFactory.getThreadMXBean();
+        long before = threads.getCurrentThreadAllocatedBytes();
+        issues.findPage(101, RepoRef.of("group", "repo"), IssueFilter.NONE, 0, Integer.MAX_VALUE);
+        assertThat(threads.getCurrentThreadAllocatedBytes() - before).isLessThan(1_000_000);
     }
 
     private static RepositoryIssue issue(int number, long updatedSecond)

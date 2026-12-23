@@ -26,6 +26,7 @@ import io.github.shiftinglabs.shifting.agent.core.store.AgentTurnStore;
 import io.github.shiftinglabs.shifting.agent.spi.DevelopmentResultReport;
 import io.github.shiftinglabs.shifting.app.activity.AreaProfile;
 import io.github.shiftinglabs.shifting.app.activity.AreaProfiles;
+import io.github.shiftinglabs.shifting.app.agent.IssueDevelopmentService;
 import io.github.shiftinglabs.shifting.app.jira.JiraService;
 import io.github.shiftinglabs.shifting.app.memory.GrowthNotes;
 import io.github.shiftinglabs.shifting.app.service.InMemoryAppSettingsStore;
@@ -57,7 +58,6 @@ import io.github.shiftinglabs.shifting.core.store.JiraIssueTaskStore;
 import io.github.shiftinglabs.shifting.core.store.PrDetailStore;
 import io.github.shiftinglabs.shifting.core.store.PrDiffStore;
 import io.github.shiftinglabs.shifting.core.store.PullRequestStore;
-import io.github.shiftinglabs.shifting.core.store.RepositoryIssueStore;
 import io.github.shiftinglabs.shifting.core.store.WorkspaceStore;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -82,7 +82,6 @@ import static io.github.shiftinglabs.shifting.core.domain.RuleRun.Verdict.PENDIN
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
@@ -105,7 +104,7 @@ class TestRuleObserver
     private final PullRequestService reads = mock(PullRequestService.class);
     private final PrDiffStore diffs = mock(PrDiffStore.class);
     private final WorkspaceStore workspaces = mock(WorkspaceStore.class);
-    private final RepositoryIssueStore issues = mock(RepositoryIssueStore.class);
+    private final IssueDevelopmentService issues = mock(IssueDevelopmentService.class);
     private final IssueDevelopmentStore issueTasks = mock(IssueDevelopmentStore.class);
     private final JiraService jira = mock(JiraService.class);
     private final CredentialService credentials = mock(CredentialService.class);
@@ -714,7 +713,7 @@ class TestRuleObserver
 
     private void storedIssues(RepositoryIssue... rows)
     {
-        when(issues.findPage(any(WorkspaceStore.class), eq(WAREHOUSE), eq(0), anyInt())).thenReturn(new RepositoryIssuePage(1, WAREHOUSE.monitoredRepository(),
+        when(issues.attentionWithoutBodies(WAREHOUSE.id())).thenReturn(new RepositoryIssuePage(1, WAREHOUSE.monitoredRepository(),
                 ImmutableList.copyOf(rows), 0, Integer.MAX_VALUE, rows.length, false, Optional.empty()));
     }
 

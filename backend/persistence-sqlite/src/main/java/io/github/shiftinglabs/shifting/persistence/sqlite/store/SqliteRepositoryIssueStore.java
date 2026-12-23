@@ -29,6 +29,7 @@ import io.github.shiftinglabs.shifting.persistence.sqlite.repository.RepositoryI
 import io.github.shiftinglabs.shifting.persistence.sqlite.repository.RepositoryIssueRowJpaRepository.IssueNumber;
 import io.github.shiftinglabs.shifting.persistence.sqlite.repository.RepositoryIssueSyncJpaRepository;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
@@ -72,7 +73,9 @@ public class SqliteRepositoryIssueStore
             List<RepositoryIssue> shown = slice(found, page, pageSize).stream().map(OpenIssuePage.Row::issue).collect(ImmutableList.toImmutableList());
             return new RepositoryIssuePage(repositoryId, repositoryRef, shown, page, pageSize, found.size(), (long) (page + 1) * pageSize < found.size(), syncedAt);
         }
-        var rows = issueRows.findByRepositoryId(repositoryId, PageRequest.of(page, pageSize, NEWEST_FIRST));
+        // A size this large asks for all of them; as a limit it would make Hibernate set aside 4 MB for the list, however few there are.
+        Pageable shown = pageSize == Integer.MAX_VALUE ? Pageable.unpaged(NEWEST_FIRST) : PageRequest.of(page, pageSize, NEWEST_FIRST);
+        var rows = issueRows.findByRepositoryId(repositoryId, shown);
         return new RepositoryIssuePage(
                 repositoryId, repositoryRef, rows.stream().map(RepositoryIssueEntity::toDomain).collect(ImmutableList.toImmutableList()), page, pageSize, rows.getTotalElements(),
                 rows.hasNext(), syncedAt);
