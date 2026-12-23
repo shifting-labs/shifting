@@ -30,6 +30,7 @@ import java.util.Map;
 import java.util.Optional;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
+import static com.google.common.collect.ImmutableMap.toImmutableMap;
 
 final class PullRequestDetailMapper
 {
@@ -73,7 +74,7 @@ final class PullRequestDetailMapper
                 raw.changedFiles(),
                 countApprovals(stored.reviews()),
                 ciStatus.orElseGet(() -> aggregateCiStatus(stored.checkRuns())),
-                toActivityItems(stored.timeline()),
+                toActivityItems(stored),
                 toCheckRuns(stored.checkRuns()),
                 stored.unavailableSections(),
                 viewerCanWrite);
@@ -145,12 +146,20 @@ final class PullRequestDetailMapper
         return PullRequestDetail.CiStatus.PASSING;
     }
 
-    static List<PullRequestDetail.ActivityItem> toActivityItems(List<PrTimelineEvent> timeline)
+    /**
+     * The stored activity, oldest first, each review with the commit it was made on. Only the stored reviews name that commit: in the
+     * stored timeline it would change the hash that tells new activity.
+     */
+    static List<PullRequestDetail.ActivityItem> toActivityItems(StoredPrDetail stored)
     {
-        return timeline.stream()
+        Map<Long, String> commits = stored.reviews().stream().filter(review -> review.remoteId() != null && review.commitId() != null)
+                .collect(toImmutableMap(PrReviewState::remoteId, PrReviewState::commitId, (_, last) -> last));
+        return stored.timeline().stream()
                 .sorted(Comparator.comparing(PullRequestDetailMapper::time)
                         .thenComparing(event -> Optional.ofNullable(event.remoteId()).orElse(Long.MAX_VALUE)))
-                .map(event -> new PullRequestDetail.ActivityItem(event.actor(), event.event(), event.timestamp(), event.body(), event.remoteId(), event.payload()))
+                .map(event -> new PullRequestDetail.ActivityItem(event.actor(), event.event(), event.timestamp(), event.body(), event.remoteId(),
+                        "reviewed".equals(event.event()) && commits.containsKey(event.remoteId()) ? event.payload().toBuilder().commitSha(commits.get(event.remoteId())).build()
+                                : event.payload()))
                 .collect(toImmutableList());
     }
 

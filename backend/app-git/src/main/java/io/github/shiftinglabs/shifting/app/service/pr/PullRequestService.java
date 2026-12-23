@@ -340,7 +340,7 @@ public class PullRequestService
     /** The pull request's activity as a detail read stored it, as on the pull request's page, without contacting the provider. */
     public List<PullRequestDetail.ActivityItem> findStoredActivity(PullRequestRead route)
     {
-        return findStoredDetail(route).map(detail -> PullRequestDetailMapper.toActivityItems(detail.timeline())).orElse(ImmutableList.of());
+        return findStoredDetail(route).map(PullRequestDetailMapper::toActivityItems).orElse(ImmutableList.of());
     }
 
     /** Reads cached avatar URLs without loading full details or contacting the provider. */

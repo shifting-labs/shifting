@@ -150,6 +150,21 @@ class TestPullRequestDetailMapper
     }
 
     @Test
+    void aReviewNamesTheCommitItWasMadeOn()
+    {
+        Instant at = Instant.parse("2026-01-01T00:00:00Z");
+        StoredPrDetail stored = new StoredPrDetail(raw(),
+                ImmutableList.of(
+                        new PrReviewState(5L, "alice", null, false, "COMMENTED", at, null, null, "read"),
+                        new PrReviewState(6L, "carol", null, false, "COMMENTED", at, null, null, null)),
+                ImmutableList.of(new PrTimelineEvent(5L, "reviewed", "alice", at, null, Optional.empty()), new PrTimelineEvent(6L, "reviewed", "carol", at, null, Optional.empty()),
+                        new PrTimelineEvent(5L, "commented", "bob", at.plusSeconds(1), null, Optional.empty())),
+                ImmutableList.of(), ImmutableList.of(), false);
+
+        assertThat(PullRequestDetailMapper.toActivityItems(stored)).extracting(item -> item.payload().commitSha()).containsExactly("read", null, null);
+    }
+
+    @Test
     void mapsACompleteHeaderAndChronologicalTypedTimeline()
     {
         PrTimelinePayload label = new PrTimelinePayload(
