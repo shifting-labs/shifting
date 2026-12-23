@@ -122,6 +122,12 @@ export function useHolds(): {
     const next = change(held);
     return next === null ? [] : [next];
   })), []);
+  // Leaving the page is not Undo: what waits there still runs at its time.
+  const left = useRef(false);
+  useEffect(() => {
+    left.current = false;
+    return () => { left.current = true; };
+  }, []);
   // Timers follow the holds rather than the clicks: a hot reload re-runs this effect but keeps the holds, and must not strand one.
   useEffect(() => {
     const timers = holds.filter(held => held.phase === 'held').map(({ key, at }) => setTimeout(() => {
@@ -134,7 +140,7 @@ export function useHolds(): {
         (cause: unknown) => patch(key, held => ({ ...held, phase: 'failed', doneAt: Date.now(), error: cause instanceof Error ? cause.message : String(cause),
           stopped: cause instanceof Stopped })));
     }, at + HOLD_MS - Date.now()));
-    return () => timers.forEach(timer => clearTimeout(timer));
+    return () => { if (!left.current) timers.forEach(timer => clearTimeout(timer)); };
   }, [holds, patch]);
   const hold = useCallback((key: string, words: HoldWords, subject: HoldSubject, run: () => Promise<void>) => {
     runs.current.set(key, run);

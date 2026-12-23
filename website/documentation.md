@@ -222,8 +222,9 @@ workspace holds a repository’s tasks, PRs, work items, commits, and memory.
   buttons off, and says what it is doing, such as **Starting review**, beside
   **Undo** and the seconds left; it moves on once the step has run. Beside the
   tabs a ring empties while the step and its key, such as
-  **Starting review owner/repo#482**, count down. **Undo** there takes back the
-  newest step still waiting, then the one before it. If a step fails, its card
+  **Sending reply owner/repo#482**, count down. **Undo** there takes back the
+  newest step still waiting, then the one before it. A step still runs if you
+  leave Home before its time. If a step fails, its card
   comes back first with why in a red box, and **Try again**. A reply you edited
   or an answer you picked comes back with its card. With nothing left, Decide
   says **All caught up** and links to Today and Updates.
