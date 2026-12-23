@@ -71,7 +71,8 @@ struct ChatReviewRow: View {
     Button { review.item.pullURL.map { openURL($0) } } label: {
       ChatLine(icon: look.icon, color: look.color, at: review.verdict.at) {
         FlowRow(spacing: 6, lineSpacing: 2) {
-          Text(look.words)
+          // As tall as the number's box, so both stand on one line.
+          Text(look.words).frame(minHeight: 20)
           HStack(spacing: 4) {
             DesignIcon(mark?.icon ?? "git-pull-request", size: 14).foregroundStyle(mark?.color ?? Slate.mutedForeground)
             Text(verbatim: "#\(review.item.number)").slateText(.ui.weight(.semibold)).foregroundStyle(Slate.foreground)
