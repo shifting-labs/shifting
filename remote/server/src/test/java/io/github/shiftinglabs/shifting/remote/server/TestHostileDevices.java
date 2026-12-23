@@ -346,6 +346,8 @@ class TestHostileDevices
     void whatOnePersonWritesAMinuteAndHasSentIsLimited()
             throws Exception
     {
+        // At the start of an hour, so that none of what's counted by the minute or hour starts again in between.
+        clock.advance(Duration.ofMillis(3_600_000 - clock.millis() % 3_600_000));
         TestDevice jane = chatter(JANE, "jane-example", 1002);
         TestDevice sam = chatter(SAM, "sam-example", 1003);
         UUID conversation = talk(account(1002), account(1003));
