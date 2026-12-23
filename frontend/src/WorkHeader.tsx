@@ -102,9 +102,11 @@ export function useScrolled(view: string): { scrolled: boolean; onScrollCapture:
     onScrollCapture: event => {
       // A wide code block scrolls too, and says nothing about the page.
       if (!(event.target instanceof Element) || !event.target.matches(PAGE_SCROLLERS)) return;
-      const top = event.target.scrollTop;
+      const { scrollTop, scrollHeight, clientHeight } = event.target;
+      // Folding gives the header's height to the page. A page with less than that to scroll would then fit, land back at its top and unfold it.
+      const keepsPlace = scrollHeight - clientHeight > (event.currentTarget.querySelector<HTMLElement>('.work-head')?.offsetHeight ?? 0);
       // The two bounds differ, so the header's own change of height cannot send it back and forth.
-      setPast(current => top > (current === view ? 4 : 24) ? view : null);
+      setPast(current => (current === view ? scrollTop > 4 : scrollTop > 24 && keepsPlace) ? view : null);
     },
   };
 }
