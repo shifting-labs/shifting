@@ -16,10 +16,19 @@ package io.github.shiftinglabs.shifting.remote.server;
 import com.google.common.collect.ImmutableList;
 import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame;
 import io.github.shiftinglabs.shifting.remote.protocol.GitHubUser;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Decide;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Invitation;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.InviteCodes;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.People;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Request;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.StartOver;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Welcome;
+import io.github.shiftinglabs.shifting.remote.server.Devices.Code;
+import io.github.shiftinglabs.shifting.remote.server.Devices.NoCode;
+import io.github.shiftinglabs.shifting.remote.server.Devices.SignInAnswer;
+import io.github.shiftinglabs.shifting.remote.server.SignInProvider.SignedIn;
 import io.github.shiftinglabs.shifting.remote.server.TestOpenSignUp.StandInGoogle;
+import io.github.shiftinglabs.shifting.remote.server.entity.AccountEntity;
 import io.github.shiftinglabs.shifting.remote.server.repository.AccountRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -146,15 +155,104 @@ class TestInviteCodes
         Invitation invitation = (Invitation) next.connect(port).check(signIn(next, "github", JANE, Optional.empty()).orElseThrow());
         assertThat(invitation.github()).hasValue(user);
 
-        // One person has each GitHub user, so signing in there again with another email brings none.
-        joined("github", "jane@work.example", links.get(1));
-        assertThat(accounts.findByEmail("jane@work.example").orElseThrow().getGitHub()).isEmpty();
-        assertThat(jane.pollChat(300)).isNull();
-
         // Google doesn't say who someone is on GitHub; an admin may.
-        TestDevice sam = joined("google", SAM, links.get(2));
+        TestDevice sam = joined("google", SAM, links.get(1));
         assertThat(sam.pollChat(300)).isNull();
-        assertThat(devices.setGitHub(SAM, new GitHubUser(1003, "sam-example"))).isTrue();
+        GitHubUser named = new GitHubUser(1003, "sam-example");
+        assertThat(devices.setGitHub(SAM, named)).isTrue();
+
+        // An admin may be wrong, so that doesn't let the GitHub user into the account: they're new here, and nameless, as one person has each.
+        google.onGitHub.set(named);
+        joined("github", "other@example.com", links.get(2));
+        assertThat(accounts.findByEmail("other@example.com").orElseThrow().getGitHub()).isEmpty();
+        assertThat(jane.pollChat(300)).isNull();
+    }
+
+    @Test
+    void someoneWhoseEmailChangesIsStillWhoTheyWere()
+            throws Exception
+    {
+        google.onGitHub.set(new GitHubUser(1002, "jane-example"));
+        TestDevice jane = joined("github", JANE, links(1).getFirst());
+        String accountId = accounts.findByEmail(JANE).orElseThrow().getId();
+
+        // Their next Mac takes no invite code, and asks the first one.
+        TestDevice next = new TestDevice();
+        String code = signIn(next, "github", "Jane@New.example", Optional.empty()).orElseThrow();
+        Invitation invitation = (Invitation) new TestDevice().connect(port).check(code);
+        assertThat(invitation.email()).isEqualTo("jane@new.example");
+        assertThat(invitation.nextDevice()).isTrue();
+        next.connect(port).asks(invitation.email(), code, TestServerSocket.HOST);
+        assertThat(((Request) next.next()).devices()).hasValueSatisfying(devices -> assertThat(devices).hasSize(1));
+        assertThat(jane.account(account -> !account.waiting().isEmpty()).email()).isEqualTo("jane@new.example");
+        assertThat(accounts.findByEmail("jane@new.example").orElseThrow().getId()).isEqualTo(accountId);
+
+        // A Mac that still waits goes along when the email changes once more, and so does the invite code they used.
+        assertThat(signIn(new TestDevice(), "github", "jane@newer.example", Optional.empty())).isPresent();
+        assertThat(run("codes")).contains("  used by jane@newer.example ");
+        jane.send(jane.approve(next, TestDevice.name("jane@new.example"), jane.id, System.currentTimeMillis()));
+        assertThat(next.next()).isInstanceOf(Welcome.class);
+
+        // Blocked or removed, they're so by any email.
+        run("suspend", "jane@newer.example");
+        assertThat(answer("github:1002", "jane@newest.example")).isEqualTo(NoCode.SUSPENDED);
+        assertThat(run("remove", "jane@newer.example")).startsWith("Removed");
+        assertThat(run("codes").lines()).isEmpty();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM provider_account", Integer.class)).isZero();
+    }
+
+    @Test
+    void anAccountThereOpensOneHereOnlyOnceADeviceCameInWithIt()
+            throws Exception
+    {
+        google.onGitHub.set(new GitHubUser(1002, "jane-example"));
+        TestDevice jane = joined("github", JANE, links(1).getFirst());
+
+        // Whoever signs in with the email alone is no one yet, once theirs is another.
+        TestDevice other = asking("google:7", JANE);
+        jane.send(new Decide(other.id, Decide.Choice.DECLINE, Optional.empty()));
+        assertThat(other.next()).isEqualTo(Request.declined(Optional.of("Studio Mac")));
+        assertThat(answer("google:7", SAM)).isEqualTo(NoCode.NO_INVITE_CODE);
+        // Approved, it's one more way in.
+        TestDevice second = asking("google:7", JANE);
+        jane.send(jane.approve(second, TestDevice.name(JANE), jane.id, System.currentTimeMillis()));
+        assertThat(second.next()).isInstanceOf(Welcome.class);
+        assertThat(answer("google:7", "jane@new.example")).isInstanceOf(Code.class);
+        assertThat(answer("github:1002", JANE)).isInstanceOf(Code.class);
+
+        // Started over, the account opens only with what that was done with.
+        TestDevice last = asking("google:8", JANE);
+        last.send(new StartOver());
+        assertThat(last.next()).isInstanceOf(Welcome.class);
+        assertThat(answer("github:1002", SAM)).isEqualTo(NoCode.NO_INVITE_CODE);
+        assertThat(answer("google:7", SAM)).isEqualTo(NoCode.NO_INVITE_CODE);
+        assertThat(answer("google:8", SAM)).isInstanceOf(Code.class);
+        assertThat(accounts.findByEmail(SAM)).isPresent();
+    }
+
+    @Test
+    void anAdminsEmailStaysAndSoDoesOneThatWouldBeAnothers()
+            throws Exception
+    {
+        // The server's settings and a setup line name an admin by email.
+        TestDevice admin = new TestDevice();
+        admin.connect(port).join(devices.setupCode(), TestServerSocket.HOST);
+        TestDevice second = asking("github:1", TestServerSocket.ADMIN);
+        admin.send(admin.approve(second, TestDevice.name(TestServerSocket.ADMIN), admin.id, System.currentTimeMillis()));
+        assertThat(second.next()).isInstanceOf(Welcome.class);
+        TestDevice third = new TestDevice();
+        String code = ((Code) answer(third, "github:1", "admin@new.example")).code();
+        assertThat(((Invitation) third.connect(port).check(code)).email()).isEqualTo(TestServerSocket.ADMIN);
+        TestDevice asks = third.twin().connect(port);
+        asks.asks(TestServerSocket.ADMIN, code, TestServerSocket.HOST);
+        assertThat(((Request) asks.next()).state()).isEqualTo(Request.State.WAITING);
+
+        List<String> links = links(2);
+        google.onGitHub.set(new GitHubUser(1002, "jane-example"));
+        joined("github", JANE, links.getFirst());
+        joined("google", SAM, links.getLast());
+        assertThat(answer("github:1002", SAM)).isInstanceOf(Code.class);
+        assertThat(accounts.findAll()).extracting(AccountEntity::getEmail).containsExactlyInAnyOrder(TestServerSocket.ADMIN, JANE, SAM);
     }
 
     @Test
@@ -290,6 +388,28 @@ class TestInviteCodes
             throws Exception
     {
         return get(URI.create(link).getPath(), Optional.empty()).headers().firstValue("Set-Cookie").orElseThrow().split(";")[0];
+    }
+
+    /** What signing in leads to with this account at Google or GitHub, as its email is now, without an invite code. */
+    private SignInAnswer answer(String id, String email)
+            throws Exception
+    {
+        return answer(new TestDevice(), id, email);
+    }
+
+    private SignInAnswer answer(TestDevice device, String id, String email)
+    {
+        return devices.signIn(new SignedIn(id, email, Optional.empty()), Devices.keyHash(device.keys.getPublic().getEncoded()), Optional.empty());
+    }
+
+    /** A Mac whose person signed in with this account there, waiting for a device of the account with this email. */
+    private TestDevice asking(String id, String email)
+            throws Exception
+    {
+        TestDevice mac = new TestDevice();
+        mac.connect(port).asks(email, ((Code) answer(mac, id, email)).code(), TestServerSocket.HOST);
+        assertThat(((Request) mac.next()).state()).isEqualTo(Request.State.WAITING);
+        return mac;
     }
 
     /** Someone new on a Mac with chat, signed in with a code's link and joined. */

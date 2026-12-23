@@ -27,7 +27,7 @@ import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.Objects.requireNonNull;
 
 /**
- * Signing in with Google: the email in the ID token it gives for a code. The token comes straight from Google's token endpoint over
+ * Signing in with Google: who the ID token it gives for a code is for. The token comes straight from Google's token endpoint over
  * HTTPS, in exchange for this server's client secret, so its signature isn't checked again, as OpenID Connect allows; its issuer,
  * audience, expiry and email are.
  */
@@ -48,8 +48,7 @@ public class GoogleSignIn
     Optional<SignedIn> signedIn(Tokens given)
             throws IOException
     {
-        return given.idToken().isEmpty() ? Optional.empty() : idToken(given.idToken().get()).verifiedEmail(clientId, clock.instant().getEpochSecond())
-                .map(email -> new SignedIn(email, Optional.empty()));
+        return given.idToken().isEmpty() ? Optional.empty() : idToken(given.idToken().get()).signedIn(clientId, clock.instant().getEpochSecond());
     }
 
     /** What an ID token says, read from its middle part. */
@@ -63,18 +62,20 @@ public class GoogleSignIn
 
     /** The claims a sign-in needs, of the many Google puts in an ID token. */
     @JsonIgnoreProperties(ignoreUnknown = true)
-    record IdToken(String iss, String aud, long exp, Optional<String> email, @JsonProperty("email_verified") boolean emailVerified)
+    record IdToken(String iss, String aud, String sub, long exp, Optional<String> email, @JsonProperty("email_verified") boolean emailVerified)
     {
         IdToken
         {
+            checkArgument(!requireNonNull(sub, "sub is null").isBlank(), "An ID token says whose it is");
             requireNonNull(email, "email is null");
         }
 
-        /** The email, when Google issued this token for this server, it hasn't expired, and Google verified the email. */
-        Optional<String> verifiedEmail(String clientId, long now)
+        /** Whose it is, when Google issued this token for this server, it hasn't expired, and Google verified the email. */
+        Optional<SignedIn> signedIn(String clientId, long now)
         {
             boolean fromGoogle = "https://accounts.google.com".equals(iss) || "accounts.google.com".equals(iss);
-            return email.filter(address -> fromGoogle && clientId.equals(aud) && exp > now && emailVerified);
+            return email.filter(address -> fromGoogle && clientId.equals(aud) && exp > now && emailVerified)
+                    .map(address -> new SignedIn("google:" + sub, address, Optional.empty()));
         }
     }
 }

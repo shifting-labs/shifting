@@ -26,6 +26,10 @@ public interface AccountRepository
 {
     Optional<AccountEntity> findByEmail(String email);
 
+    /** The account that someone's account at Google or GitHub opened before. */
+    @Query("SELECT a FROM AccountEntity a JOIN ProviderAccountEntity p ON p.accountId = a.id WHERE p.id = :id")
+    Optional<AccountEntity> findByProviderAccount(String id);
+
     Optional<AccountEntity> findByGithubId(long githubId);
 
     List<AccountEntity> findTop50ByGithubLoginStartingWithIgnoreCaseOrderByGithubLogin(String prefix);

@@ -40,8 +40,8 @@ import static java.util.stream.Collectors.joining;
 
 /**
  * Who a person signs in with: the page where they pick their account there, and who the account the provider hands back a code for
- * belongs to. Both providers do it by OAuth's authorization code with PKCE; each vouches for the email in its own way. Nothing else a
- * provider gives is kept.
+ * belongs to. Both providers do it by OAuth's authorization code with PKCE; each vouches for the email in its own way. Nothing a
+ * provider gives is kept besides {@link SignedIn}.
  */
 abstract class SignInProvider
 {
@@ -144,11 +144,15 @@ abstract class SignInProvider
     abstract Optional<SignedIn> signedIn(Tokens given)
             throws IOException, InterruptedException;
 
-    /** Someone who signed in: an email the provider verified, and who they are on GitHub when that's where they did. */
-    public record SignedIn(String email, Optional<GitHubUser> github)
+    /**
+     * Someone who signed in: their account at the provider, by the number it keeps for good, as in {@code github:1002}, an email the
+     * provider verified, which may be another one next time, and who they are on GitHub when that's where they did.
+     */
+    public record SignedIn(String id, String email, Optional<GitHubUser> github)
     {
         public SignedIn
         {
+            requireNonNull(id, "id is null");
             requireNonNull(email, "email is null");
             requireNonNull(github, "github is null");
         }

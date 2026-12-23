@@ -144,7 +144,7 @@ class TestOpenSignUp
         registry.add("SHIFTING_SERVER_DATA", DATA::toString);
     }
 
-    /** Google, as far as this server sees it: the account a person picks, and the verifiers the server sends back with codes. */
+    /** Google, as far as this server sees it: the account a person picks, by its email, and the verifiers the server sends back with codes. */
     static final class StandInGoogle
             extends GoogleSignIn
     {
@@ -164,7 +164,7 @@ class TestOpenSignUp
         {
             verifiers.add(verifier);
             returnAddresses.add(returnAddress);
-            return Optional.ofNullable(picked.get()).map(email -> new SignedIn(email, Optional.empty()));
+            return Optional.ofNullable(picked.get()).map(email -> new SignedIn("google:" + email, email, Optional.empty()));
         }
     }
 
@@ -181,7 +181,9 @@ class TestOpenSignUp
                 @Override
                 public Optional<SignedIn> signedIn(String code, String verifier, String returnAddress)
                 {
-                    return google.signedIn(code, verifier, returnAddress).map(person -> new SignedIn(person.email(), Optional.ofNullable(google.onGitHub.get())));
+                    Optional<GitHubUser> user = Optional.ofNullable(google.onGitHub.get());
+                    return google.signedIn(code, verifier, returnAddress)
+                            .map(person -> new SignedIn("github:" + user.map(found -> "" + found.id()).orElse(person.email()), person.email(), user));
                 }
             };
         }
@@ -381,7 +383,7 @@ class TestOpenSignUp
         TestDevice stranger = new TestDevice();
         long now = System.currentTimeMillis();
         requests.save(JoinRequestEntity.waiting(stranger.id, stranger.keys.getPublic().getEncoded(), JANE, "Mac", Account.Device.Kind.MAC, now, now + 86_400_000,
-                Optional.empty(), false));
+                Optional.empty(), Optional.empty()));
         assertThat(stranger.connect(port).ask(JANE, false, TestServerSocket.HOST)).isEqualTo(Request.waiting(now + 86_400_000, Optional.empty()));
         assertStartsNothingOver(stranger, jane);
 
@@ -783,7 +785,8 @@ class TestOpenSignUp
     /** What signing in with this email gives this device, without the pages. */
     private String code(TestDevice device, String email)
     {
-        return ((Devices.Code) devices.signIn(new SignedIn(email, Optional.empty()), Devices.keyHash(device.keys.getPublic().getEncoded()), Optional.empty())).code();
+        SignedIn person = new SignedIn("google:" + email, email, Optional.empty());
+        return ((Devices.Code) devices.signIn(person, Devices.keyHash(device.keys.getPublic().getEncoded()), Optional.empty())).code();
     }
 
     private String run(int status, String... arguments)

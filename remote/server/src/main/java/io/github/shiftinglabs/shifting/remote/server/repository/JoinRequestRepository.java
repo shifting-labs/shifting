@@ -37,4 +37,9 @@ public interface JoinRequestRepository
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("DELETE FROM JoinRequestEntity j WHERE j.expiresAt < :before")
     int deleteExpiredBefore(long before);
+
+    /** Someone's email changed. */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("UPDATE JoinRequestEntity e SET e.email = :after WHERE e.email = :before")
+    int changeEmail(String before, String after);
 }

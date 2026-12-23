@@ -27,6 +27,7 @@ import java.net.http.HttpResponse;
 import java.util.Arrays;
 import java.util.Optional;
 
+import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.Objects.requireNonNull;
 
 /**
@@ -71,12 +72,11 @@ public class GitHubSignIn
                 .filter(found -> found.primary() && found.verified())
                 .map(Email::email)
                 .findFirst();
-        if (email.isEmpty() || !namesPeople) {
-            return email.map(address -> new SignedIn(address, Optional.empty()));
+        if (email.isEmpty()) {
+            return Optional.empty();
         }
-        Optional<User> whose = ask(user, given.accessToken().get(), User.class);
-        // Without the name they'd be in and couldn't chat, which only an admin could mend; signing in again may bring it.
-        return whose.map(found -> new SignedIn(email.get(), GitHubUser.isLogin(found.login()) ? Optional.of(new GitHubUser(found.id(), found.login())) : Optional.empty()));
+        return ask(user, given.accessToken().get(), User.class).map(found -> new SignedIn("github:" + found.id(), email.get(),
+                namesPeople && GitHubUser.isLogin(found.login()) ? Optional.of(new GitHubUser(found.id(), found.login())) : Optional.empty()));
     }
 
     private <T> Optional<T> ask(URI address, String token, Class<T> type)
@@ -102,6 +102,7 @@ public class GitHubSignIn
     {
         User
         {
+            checkArgument(id > 0, "Invalid GitHub user ID");
             requireNonNull(login, "login is null");
         }
     }

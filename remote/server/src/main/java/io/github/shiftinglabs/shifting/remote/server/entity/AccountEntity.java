@@ -82,6 +82,11 @@ public class AccountEntity
         return requireNonNull(email, "email is null").toLowerCase(Locale.ROOT);
     }
 
+    public void email(String email)
+    {
+        this.email = normalized(email);
+    }
+
     public Optional<GitHubUser> getGitHub()
     {
         return githubId == null ? Optional.empty() : Optional.of(new GitHubUser(githubId, githubLogin));

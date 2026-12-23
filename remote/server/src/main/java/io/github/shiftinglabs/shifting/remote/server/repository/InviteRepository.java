@@ -35,4 +35,9 @@ public interface InviteRepository
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("DELETE FROM InviteEntity i WHERE i.expiresAt < :before")
     int deleteExpiredBefore(long before);
+
+    /** Someone's email changed. */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("UPDATE InviteEntity e SET e.email = :after WHERE e.email = :before")
+    int changeEmail(String before, String after);
 }

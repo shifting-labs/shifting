@@ -13,6 +13,7 @@
  */
 package io.github.shiftinglabs.shifting.remote.server;
 
+import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
@@ -88,7 +89,7 @@ class TestGitHubSignIn
     @Test
     void takesThePrimaryEmailGitHubVerified()
     {
-        assertThat(signIn()).hasValue(new SignedIn("jane@example.com", Optional.empty()));
+        assertThat(signIn()).hasValue(new SignedIn("github:1002", "jane@example.com", Optional.empty()));
         assertThat(forms).containsExactly(ImmutableMap.of(
                 "code", "a code",
                 "client_id", "client",
@@ -96,21 +97,30 @@ class TestGitHubSignIn
                 "redirect_uri", "https://test.example/sign-in/github",
                 "grant_type", "authorization_code",
                 "code_verifier", "verifier"));
-        assertThat(tokens).containsExactly("Bearer gho_test");
+        assertThat(tokens).containsExactly("Bearer gho_test", "Bearer gho_test");
+    }
+
+    @Test
+    void takesNobodyWithoutTheirNumber()
+    {
+        // Everyone without one would be the same person here.
+        for (String unnumbered : ImmutableList.of("{\"login\":\"jane-example\"}", "{\"login\":\"jane-example\",\"id\":null}", "{\"login\":\"jane-example\",\"id\":0}")) {
+            user = unnumbered;
+            assertThat(signIn()).isEmpty();
+        }
+        userStatus = 503;
+        assertThat(signIn()).isEmpty();
     }
 
     @Test
     void namesThePersonWherePeopleChat()
     {
         namesPeople = true;
-        assertThat(signIn()).hasValue(new SignedIn("jane@example.com", Optional.of(new GitHubUser(1002, "jane-example"))));
-        assertThat(tokens).containsExactly("Bearer gho_test", "Bearer gho_test");
+        assertThat(signIn()).hasValue(new SignedIn("github:1002", "jane@example.com", Optional.of(new GitHubUser(1002, "jane-example"))));
 
         // A name chat can't show, as a company's own GitHub gives, keeps nobody out.
         user = "{\"login\":\"jane_example\",\"id\":1002}";
-        assertThat(signIn()).hasValue(new SignedIn("jane@example.com", Optional.empty()));
-        userStatus = 503;
-        assertThat(signIn()).isEmpty();
+        assertThat(signIn()).hasValue(new SignedIn("github:1002", "jane@example.com", Optional.empty()));
     }
 
     @Test

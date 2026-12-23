@@ -41,6 +41,7 @@ import io.github.shiftinglabs.shifting.remote.server.entity.InviteEntity;
 import io.github.shiftinglabs.shifting.remote.server.entity.JoinRequestEntity;
 import io.github.shiftinglabs.shifting.remote.server.entity.MacEntity;
 import io.github.shiftinglabs.shifting.remote.server.entity.MemberEntity;
+import io.github.shiftinglabs.shifting.remote.server.entity.ProviderAccountEntity;
 import io.github.shiftinglabs.shifting.remote.server.entity.PushTokenEntity;
 import io.github.shiftinglabs.shifting.remote.server.entity.SealingKeyEntity;
 import io.github.shiftinglabs.shifting.remote.server.entity.SetupCodeEntity;
@@ -52,6 +53,7 @@ import io.github.shiftinglabs.shifting.remote.server.repository.InviteRepository
 import io.github.shiftinglabs.shifting.remote.server.repository.JoinRequestRepository;
 import io.github.shiftinglabs.shifting.remote.server.repository.MacRepository;
 import io.github.shiftinglabs.shifting.remote.server.repository.MemberRepository;
+import io.github.shiftinglabs.shifting.remote.server.repository.ProviderAccountRepository;
 import io.github.shiftinglabs.shifting.remote.server.repository.PushTokenRepository;
 import io.github.shiftinglabs.shifting.remote.server.repository.SealingKeyRepository;
 import io.github.shiftinglabs.shifting.remote.server.repository.SetupCodeRepository;
@@ -126,6 +128,7 @@ public class Devices
     private final Cache<String, SignIn> signIns = CacheBuilder.newBuilder().expireAfterWrite(Duration.ofMillis(2 * SIGN_IN_LIFETIME)).maximumSize(10_000).build();
 
     private final AccountRepository accounts;
+    private final ProviderAccountRepository providerAccounts;
     private final MacRepository macs;
     private final SetupCodeRepository setupCodes;
     private final InviteRepository invites;
@@ -142,11 +145,13 @@ public class Devices
     private final Clock clock;
     private final SecureRandom random = new SecureRandom();
 
-    public Devices(AccountRepository accounts, MacRepository macs, SetupCodeRepository setupCodes, InviteRepository invites, InviteCodeRepository inviteCodes,
-            AccountEntryRepository entries, JoinRequestRepository joins, MemberRepository members, SealingKeyRepository sealingKeys, PushTokenRepository pushTokens,
-            ActivityTokenRepository activityTokens, WaitingEnvelopeRepository envelopes, Chats chats, RemoteServerProperties properties, Clock clock)
+    public Devices(AccountRepository accounts, ProviderAccountRepository providerAccounts, MacRepository macs, SetupCodeRepository setupCodes,
+            InviteRepository invites, InviteCodeRepository inviteCodes, AccountEntryRepository entries, JoinRequestRepository joins, MemberRepository members,
+            SealingKeyRepository sealingKeys, PushTokenRepository pushTokens, ActivityTokenRepository activityTokens, WaitingEnvelopeRepository envelopes, Chats chats,
+            RemoteServerProperties properties, Clock clock)
     {
         this.accounts = requireNonNull(accounts, "accounts is null");
+        this.providerAccounts = requireNonNull(providerAccounts, "providerAccounts is null");
         this.macs = requireNonNull(macs, "macs is null");
         this.setupCodes = requireNonNull(setupCodes, "setupCodes is null");
         this.invites = requireNonNull(invites, "invites is null");
@@ -183,11 +188,6 @@ public class Devices
     /** Who signed in, for the device whose key has this hash, with which invite code, until when. */
     private record SignIn(SignedIn person, String keyHash, Optional<String> inviteCode, long expiresAt)
     {
-        String email()
-        {
-            return normalized(person.email());
-        }
-
         boolean isFor(byte[] publicKey)
         {
             return keyHash.equals(Devices.keyHash(publicKey));
@@ -265,12 +265,12 @@ public class Devices
      * A code for someone who just signed in on this server's page, for the device whose key hash opened it: it works once, within
      * {@link #SIGN_IN_LIFETIME}, and only with that key, so another app that catches it can't use it. With it the device makes the
      * person's account, or asks to join it once it has devices. No code for a suspended account, or for a new one once sign-up is full
-     * or, where it takes one, without an invite code.
+     * or, where it takes one, without an invite code. When their email changed at Google or GitHub, their account's does here.
      */
-    @Transactional(readOnly = true)
+    @Transactional
     public SignInAnswer signIn(SignedIn person, String keyHash, Optional<String> inviteCode)
     {
-        Optional<AccountEntity> account = accounts.findByEmail(normalized(person.email()));
+        Optional<AccountEntity> account = findAccount(person);
         if (account.isEmpty()) {
             Optional<NoCode> refused = refused(inviteCode);
             if (refused.isPresent()) {
@@ -280,9 +280,47 @@ public class Devices
         if (account.filter(AccountEntity::isSuspended).isPresent()) {
             return NoCode.SUSPENDED;
         }
+        account.ifPresent(found -> changeEmail(found, normalized(person.email())));
         String code = code();
         signIns.put(hash(code), new SignIn(person, keyHash, inviteCode, clock.millis() + SIGN_IN_LIFETIME));
         return new Code(code);
+    }
+
+    /** The account of someone who signed in: the one a device came in to with their account at Google or GitHub, else the one with their email. */
+    private Optional<AccountEntity> findAccount(SignedIn person)
+    {
+        return accounts.findByProviderAccount(person.id()).or(() -> accounts.findByEmail(normalized(person.email())));
+    }
+
+    /** The email of the account someone who signed in has here, or will have. */
+    private String accountEmail(SignedIn person)
+    {
+        return findAccount(person).map(AccountEntity::getEmail).orElseGet(() -> normalized(person.email()));
+    }
+
+    /**
+     * Gives an account the email its person has now, with what's kept by the one before. An admin's stays, as the server's settings
+     * and a setup line name them by it, and so does one whose new email is another account's.
+     */
+    private void changeEmail(AccountEntity account, String email)
+    {
+        String before = account.getEmail();
+        if (before.equals(email) || account.isAdmin() || accounts.findByEmail(email).isPresent()) {
+            return;
+        }
+        account.email(email);
+        joins.changeEmail(before, email);
+        invites.changeEmail(before, email);
+        inviteCodes.changeEmail(before, email);
+    }
+
+    /**
+     * From now on this account at Google or GitHub opens the account here, whatever its email is. Only for one a device just came in
+     * with: signing in alone proves no more than the email.
+     */
+    private void open(String providerAccount, AccountEntity account)
+    {
+        providerAccounts.save(new ProviderAccountEntity(providerAccount, account.getId()));
     }
 
     /** Why someone new who signed in may not have an account now; empty when they may. */
@@ -349,7 +387,7 @@ public class Devices
         long now = clock.millis();
         Optional<SignIn> signIn = signIn(hash, now);
         if (signIn.isPresent()) {
-            String email = signIn.get().email();
+            String email = accountEmail(signIn.get().person());
             boolean nextDevice = accounts.findByEmail(email).filter(account -> !macs.findByAccountIdOrderByJoinedAt(account.getId()).isEmpty()).isPresent();
             return Optional.of(new Invitation(email, false, Optional.empty(), OptionalLong.of(signIn.get().expiresAt()),
                     signIn.get().person().github().filter(user -> !taken(user, email)), nextDevice));
@@ -381,7 +419,7 @@ public class Devices
         if (setup.isEmpty() && invite.isEmpty() && signIn.isEmpty()) {
             return Optional.empty();
         }
-        String email = setup.map(SetupCodeEntity::getEmail).or(() -> invite.map(InviteEntity::getEmail)).orElseGet(() -> signIn.orElseThrow().email());
+        String email = setup.map(SetupCodeEntity::getEmail).or(() -> invite.map(InviteEntity::getEmail)).orElseGet(() -> accountEmail(signIn.orElseThrow().person()));
         Optional<AccountEntity> account = accounts.findByEmail(email);
         if (setup.isEmpty() && account.isPresent() && !macs.findByAccountIdOrderByJoinedAt(account.get().getId()).isEmpty()) {
             return Optional.empty();
@@ -415,6 +453,7 @@ public class Devices
         invite.ifPresent(used -> used.use(now));
         invite.flatMap(InviteEntity::getGitHub).ifPresent(joined::github);
         accounts.save(joined);
+        signIn.ifPresent(used -> open(used.person().id(), joined));
         joins.deleteById(deviceId.toString());
         macs.save(new MacEntity(deviceId, publicKey, name, kind, joined.getId(), now));
         return admitted(deviceId);
@@ -442,13 +481,13 @@ public class Devices
                 return Optional.of(request);
             }
         }
+        Optional<SignIn> signIn = code.flatMap(given -> signIn(hash(given), now))
+                .filter(found -> found.isFor(publicKey) && accountEmail(found.person()).equals(normalized(email)));
         if (properties.peopleSignIn()) {
-            Optional<String> signedIn = code.map(Devices::hash)
-                    .filter(hash -> signIn(hash, now).filter(found -> found.isFor(publicKey) && found.email().equals(normalized(email))).isPresent());
-            if (signedIn.isEmpty()) {
+            if (signIn.isEmpty()) {
                 return Optional.empty();
             }
-            signIns.invalidate(signedIn.get());
+            signIns.invalidate(hash(code.orElseThrow()));
         }
         else if (joins.countByStateAndExpiresAtGreaterThan(Request.State.WAITING, now) >= MOST_WAITING ||
                 joins.countByEmailAndStateAndExpiresAtGreaterThan(normalized(email), Request.State.WAITING, now) >= MOST_WAITING_FOR_ONE ||
@@ -457,7 +496,7 @@ public class Devices
         }
         pairingKey(publicKey);
         return Optional.of(request(joins.save(JoinRequestEntity.waiting(deviceId, publicKey, email, name, kind, now, now + REQUEST_LIFETIME, address,
-                properties.peopleSignIn())), now));
+                signIn.map(found -> found.person().id()))), now));
     }
 
     /** How a device's request stands, with the key it asked with; empty when it has none. */
@@ -502,6 +541,7 @@ public class Devices
         }
         macs.save(new MacEntity(deviceId, join.getPublicKey(), join.getName(), join.getKind(), account.get().getId(), clock.millis()));
         entries.save(new AccountEntryEntity(deviceId, account.get().getId(), signed));
+        join.getProviderAccount().ifPresent(providerAccount -> open(providerAccount, account.get()));
         joins.delete(join);
         return true;
     }
@@ -518,7 +558,8 @@ public class Devices
 
     /**
      * Starts the account a waiting device asks to join again with that device alone, for a person who lost every other: the others
-     * leave it, their Macs hearing so when they come back. Its account, or empty when it may not; then nothing changes.
+     * leave it, their Macs hearing so when they come back, and only what this person signed in with opens it. Its account, or empty
+     * when it may not; then nothing changes.
      */
     @Transactional
     public Optional<String> startOver(UUID deviceId)
@@ -532,6 +573,7 @@ public class Devices
         clear(account.get());
         account.get().restart(deviceId);
         accounts.save(account.get());
+        open(join.getProviderAccount().orElseThrow(), account.get());
         joins.deleteById(join.getDeviceId());
         macs.save(new MacEntity(deviceId, join.getPublicKey(), join.getName(), join.getKind(), account.get().getId(), clock.millis()));
         return Optional.of(account.get().getId());
@@ -543,8 +585,8 @@ public class Devices
      */
     private Optional<AccountEntity> signedInto(JoinRequestEntity join)
     {
-        return Optional.of(join).filter(JoinRequestEntity::isSignedIn)
-                .flatMap(signedIn -> accounts.findByEmail(signedIn.getEmail()))
+        return join.getProviderAccount()
+                .flatMap(signedIn -> accounts.findByEmail(join.getEmail()))
                 .filter(account -> !account.isAdmin() && !account.isSuspended());
     }
 
@@ -743,6 +785,7 @@ public class Devices
         Stream.concat(macs.findByAccountIdOrderByJoinedAt(accountId).stream().map(MacEntity::getId), phones(accountId).stream()).distinct()
                 .map(UUID::fromString).forEach(this::forget);
         entries.deleteByAccount(accountId);
+        providerAccounts.deleteByAccount(accountId);
         joins.deleteByEmail(person);
         invites.deleteByEmail(person);
         inviteCodes.deleteByUsedBy(person);
@@ -1037,7 +1080,10 @@ public class Devices
         return computers.isEmpty() ? ImmutableList.of() : members.findByMacIdIn(computers).stream().map(MemberEntity::getPhoneId).distinct().collect(toImmutableList());
     }
 
-    /** Takes every device off an account, each Mac hearing it was removed, and the account's entries with them. A phone may come back with another Mac's note. */
+    /**
+     * Takes every device off an account, each Mac hearing it was removed, and with them the account's entries and what its person signed in
+     * with. A phone may come back with another Mac's note.
+     */
     private void clear(AccountEntity account)
     {
         phones(account.getId()).stream().map(UUID::fromString).forEach(this::forget);
@@ -1045,6 +1091,7 @@ public class Devices
             remove(UUID.fromString(mac.getId()));
         }
         entries.deleteByAccount(account.getId());
+        providerAccounts.deleteByAccount(account.getId());
     }
 
     private boolean forget(UUID deviceId)

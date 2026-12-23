@@ -76,10 +76,10 @@ public class JoinRequestEntity
     @Getter(AccessLevel.NONE)
     private String address;
 
-    /** Its person signed in with the email to ask, so the account is theirs; null in requests from before the server kept this. */
+    /** The account at Google or GitHub its person signed in with to ask, so the account is theirs; null where people don't sign in. */
     @Getter(AccessLevel.NONE)
-    @Column(name = "signed_in")
-    private Boolean signedIn;
+    @Column(name = "provider_account")
+    private String providerAccount;
 
     /** The device that turned it down. */
     @Getter(AccessLevel.NONE)
@@ -89,7 +89,7 @@ public class JoinRequestEntity
     protected JoinRequestEntity() {}
 
     private JoinRequestEntity(UUID deviceId, byte[] publicKey, String email, String name, Account.Device.Kind kind, long askedAt, long expiresAt, Request.State state,
-            Optional<String> address, boolean signedIn)
+            Optional<String> address, Optional<String> providerAccount)
     {
         this.deviceId = deviceId.toString();
         this.publicKey = requireNonNull(publicKey, "publicKey is null").clone();
@@ -100,13 +100,13 @@ public class JoinRequestEntity
         this.expiresAt = expiresAt;
         this.state = requireNonNull(state, "state is null");
         this.address = address.orElse(null);
-        this.signedIn = signedIn;
+        this.providerAccount = providerAccount.orElse(null);
     }
 
     public static JoinRequestEntity waiting(UUID deviceId, byte[] publicKey, String email, String name, Account.Device.Kind kind, long askedAt, long expiresAt,
-            Optional<String> address, boolean signedIn)
+            Optional<String> address, Optional<String> providerAccount)
     {
-        return new JoinRequestEntity(deviceId, publicKey, email, name, kind, askedAt, expiresAt, Request.State.WAITING, address, signedIn);
+        return new JoinRequestEntity(deviceId, publicKey, email, name, kind, askedAt, expiresAt, Request.State.WAITING, address, providerAccount);
     }
 
     /** What a removed Mac or host hears when it comes back. */
@@ -118,7 +118,7 @@ public class JoinRequestEntity
     /** A device removed from the account with this email: a Mac or host hears so when it comes back, and a phone's Macs stop noting it. */
     public static JoinRequestEntity removed(UUID deviceId, byte[] publicKey, String email, String name, Account.Device.Kind kind, long now)
     {
-        return new JoinRequestEntity(deviceId, publicKey, email, name, kind, now, now, Request.State.REMOVED, Optional.empty(), false);
+        return new JoinRequestEntity(deviceId, publicKey, email, name, kind, now, now, Request.State.REMOVED, Optional.empty(), Optional.empty());
     }
 
     /** Where it asked from, when the server sits behind its proxy. */
@@ -127,9 +127,9 @@ public class JoinRequestEntity
         return Optional.ofNullable(address);
     }
 
-    public boolean isSignedIn()
+    public Optional<String> getProviderAccount()
     {
-        return Boolean.TRUE.equals(signedIn);
+        return Optional.ofNullable(providerAccount);
     }
 
     public Optional<String> getDeclinedBy()
