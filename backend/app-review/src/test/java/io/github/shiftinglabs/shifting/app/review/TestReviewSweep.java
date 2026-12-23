@@ -27,7 +27,6 @@ import io.github.shiftinglabs.shifting.agent.core.TaskWorktree;
 import io.github.shiftinglabs.shifting.agent.core.TitleSource;
 import io.github.shiftinglabs.shifting.agent.spi.AgentLaneId;
 import io.github.shiftinglabs.shifting.agent.spi.AgentPermissionPolicy;
-import io.github.shiftinglabs.shifting.app.git.command.GitCommandRunner;
 import io.github.shiftinglabs.shifting.app.memory.MemoryDelivery;
 import io.github.shiftinglabs.shifting.app.memory.MemoryFixtures;
 import io.github.shiftinglabs.shifting.app.service.hosting.HostingReadSession;
@@ -50,7 +49,6 @@ import org.junit.jupiter.params.provider.EnumSource;
 
 import java.net.URI;
 import java.nio.file.Path;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -68,9 +66,6 @@ import static io.github.shiftinglabs.shifting.core.hosting.HostingProvider.GITHU
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.anyList;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -88,7 +83,6 @@ class TestReviewSweep
             {"leads":[{"path":"src/App.java","line":7,"lens":"words","kind":"nit","claim":"The comment is stale.","ask":"Reword it."}]}
             """;
 
-    private final GitCommandRunner git = mock(GitCommandRunner.class);
     private final PullRequestService pullRequests = mock(PullRequestService.class);
     private final MemoryDelivery memories = mock(MemoryDelivery.class);
     private final ReviewHelperTokens helperTokens = mock(ReviewHelperTokens.class);
@@ -104,9 +98,8 @@ class TestReviewSweep
     @Test
     void aReadKeepsWhatItsSessionUsedOnItsRunEvenWithoutAnAnswer()
     {
-        when(git.runLocalBoundedStdout(eq(CHECKOUT), any(Duration.class), anyInt(), anyList())).thenReturn(new GitCommandRunner.Result(128, "", false));
         Usage used = new Usage(5000, 4000, 300, Optional.empty());
-        ReviewSweep sweep = new ReviewSweep(git, pullRequests, memories, helperTokens, Runnable::run,
+        ReviewSweep sweep = new ReviewSweep(pullRequests, memories, helperTokens, Runnable::run,
                 (task, prompt, context, started) -> new ReviewSweep.Read(Optional.empty(), used));
 
         sweep.start(review(Optional.of(new AgentReview.Replay("replay", 7, false, NOW))), run(), task(), settled::incrementAndGet);
@@ -144,53 +137,17 @@ class TestReviewSweep
         }
     }
 
-    @Test
-    void theFactsNameTestsThatArriveAfterTheirCode()
-    {
-        String first = "c".repeat(40);
-        when(git.runLocalBoundedStdout(eq(CHECKOUT), any(Duration.class), anyInt(), anyList())).thenAnswer(invocation -> {
-            List<String> arguments = invocation.getArgument(3);
-            if (arguments.getFirst().equals("log")) {
-                return new GitCommandRunner.Result(0, first + "\u001fAdd the loader\u001f\u001e\n" + HEAD + "\u001fTest the loader\u001f\u001e\n", false);
-            }
-            // Git lists the newest commit first here, and only the commits that add a file.
-            return arguments.contains("--diff-filter=A")
-                    ? new GitCommandRunner.Result(0, "\u001e" + HEAD + "\n\nsrc/test/java/TestLoader.java\n\u001e" + first + "\n\nsrc/main/java/Loader.java\n", false)
-                    : new GitCommandRunner.Result(128, "fatal: path does not exist", false);
-        });
-        when(pullRequests.getPullRequestDetail(route)).thenReturn(detail("Add the loader", ""));
-        List<String> prompts = new ArrayList<>();
-        ReviewSweep sweep = new ReviewSweep(git, pullRequests, memories, helperTokens, Runnable::run, (task, prompt, context, started) -> {
-            assertThat(prompt).contains("review_get_context").hasSizeLessThan(600);
-            prompts.add(read(context, "scope") + read(context, "pr") + read(context, "facts") + read(context, "assignment"));
-            return answered(ANSWER);
-        });
-
-        sweep.start(review(Optional.empty()), run(), task(), settled::incrementAndGet);
-
-        assertThat(prompts.getFirst()).contains("commit bbbbbbbbbbb adds TestLoader.java, the test of Loader.java, which commit ccccccccccc added");
-    }
-
     @ParameterizedTest
     @EnumSource(HostingProvider.class)
     void readsOnceWithTheGatheredReferenceAndHandsItsLeadsOverOnce(HostingProvider provider)
     {
         PullRequestRead route = route(provider);
         when(pullRequests.prepareRead("workspace", "owner/repo", 7)).thenReturn(route);
-        when(git.runLocalBoundedStdout(eq(CHECKOUT), any(Duration.class), anyInt(), anyList())).thenAnswer(invocation -> {
-            List<String> arguments = invocation.getArgument(3);
-            if (arguments.getFirst().equals("log")) {
-                return new GitCommandRunner.Result(0, HEAD + "\u001fAdd the loader\u001fWhy it exists.\n\u001e\n", false);
-            }
-            return arguments.equals(ImmutableList.of("show", BASE + ":.github/pull_request_template.md"))
-                    ? new GitCommandRunner.Result(0, "## Release notes\n( ) Not needed\n( ) Please propose a note\n", false)
-                    : new GitCommandRunner.Result(128, "fatal: path does not exist", false);
-        });
-        when(pullRequests.getPullRequestDetail(route)).thenReturn(detail("Add the loader", "## Release notes\n( ) Not needed\n(x) Please propose a note\n"));
+        when(pullRequests.getPullRequestDetail(route)).thenReturn(detail("Add the loader", "## Release notes\nNot needed\n"));
         List<String> prompts = new ArrayList<>();
-        ReviewSweep sweep = new ReviewSweep(git, pullRequests, memories, helperTokens, Runnable::run, (task, prompt, context, started) -> {
+        ReviewSweep sweep = new ReviewSweep(pullRequests, memories, helperTokens, Runnable::run, (task, prompt, context, started) -> {
             assertThat(prompt).contains("review_get_context").hasSizeLessThan(600);
-            prompts.add(read(context, "scope") + read(context, "pr") + read(context, "facts") + read(context, "assignment"));
+            prompts.add(read(context, "scope") + read(context, "pr") + read(context, "assignment"));
             return answered(ANSWER);
         });
 
@@ -200,9 +157,8 @@ class TestReviewSweep
         verify(pullRequests).prepareRead("workspace", "owner/repo", 7);
         verify(pullRequests).getPullRequestDetail(route);
         assertThat(prompts).hasSize(1);
-        assertThat(prompts.getFirst()).contains("Repository: owner/repo\nFrozen head: " + HEAD, "git diff " + BASE + " " + HEAD, "src/App.java",
-                "Add the loader\n\n## Release notes", "commit bbbbbbbbbbb \"Add the loader\": subject 14 characters, body 3 words",
-                "description section \"Release notes\": marked \"Please propose a note\"", ReviewLead.SHAPE);
+        assertThat(prompts.getFirst()).contains("Repository: owner/repo\nFrozen head: " + HEAD, "git diff " + BASE + " " + HEAD, "git grep -n <pattern> " + HEAD, "src/App.java",
+                "Add the loader\n\n## Release notes", ReviewLead.SHAPE);
         assertThat(sweep.pending("review", "run")).isFalse();
         assertThat(sweep.take("review", "other-run")).isEmpty();
         assertThat(sweep.take("review", "run")).containsExactly(
@@ -213,9 +169,8 @@ class TestReviewSweep
     @Test
     void aReplayReadsWithoutThePullRequestItMustNotSee()
     {
-        when(git.runLocalBoundedStdout(eq(CHECKOUT), any(Duration.class), anyInt(), anyList())).thenReturn(new GitCommandRunner.Result(128, "", false));
         AtomicReference<String> prompt = new AtomicReference<>();
-        ReviewSweep sweep = new ReviewSweep(git, pullRequests, memories, helperTokens, Runnable::run, (task, request, context, started) -> {
+        ReviewSweep sweep = new ReviewSweep(pullRequests, memories, helperTokens, Runnable::run, (task, request, context, started) -> {
             prompt.set(read(context, "scope") + read(context, "pr"));
             return answered("{\"leads\":[]}");
         });
@@ -223,19 +178,18 @@ class TestReviewSweep
         sweep.start(review(Optional.of(new AgentReview.Replay("replay", 7, false, NOW))), run(), task(), settled::incrementAndGet);
 
         verifyNoInteractions(pullRequests);
-        assertThat(prompt.get()).contains("Repository: owner/repo\nFrozen head: " + HEAD).doesNotContain("## Description", "## Facts Shifting measured", "## Repository rules");
+        assertThat(prompt.get()).contains("Repository: owner/repo\nFrozen head: " + HEAD).doesNotContain("## Description", "## Repository rules");
         assertThat(sweep.take("review", "run")).isEmpty();
     }
 
     @Test
     void theRulesSayWhichOnesMaintainersAskForOften()
     {
-        when(git.runLocalBoundedStdout(eq(CHECKOUT), any(Duration.class), anyInt(), anyList())).thenReturn(new GitCommandRunner.Result(128, "", false));
         when(pullRequests.getPullRequestDetail(route)).thenReturn(detail("Add the loader", ""));
         when(memories.rules(any(), any())).thenReturn(ImmutableList.of(MemoryFixtures.rule("m1", "workspace", "Comments", "Keep comments short.", ImmutableList.of(), 1, 2, 3),
                 MemoryFixtures.rule("m2", "workspace", "Loaders", "Loaders close their input.", ImmutableList.of(), 4)));
         AtomicReference<String> rules = new AtomicReference<>();
-        ReviewSweep sweep = new ReviewSweep(git, pullRequests, memories, helperTokens, Runnable::run, (task, prompt, context, started) -> {
+        ReviewSweep sweep = new ReviewSweep(pullRequests, memories, helperTokens, Runnable::run, (task, prompt, context, started) -> {
             rules.set(read(context, "rules"));
             return answered("{\"leads\":[]}");
         });
@@ -248,13 +202,12 @@ class TestReviewSweep
     @Test
     void aFailedOrUnreadableReadSettlesWithoutLeads()
     {
-        when(git.runLocalBoundedStdout(eq(CHECKOUT), any(Duration.class), anyInt(), anyList())).thenReturn(new GitCommandRunner.Result(128, "", false));
         when(pullRequests.getPullRequestDetail(route)).thenThrow(new IllegalStateException("offline"));
-        ReviewSweep failing = new ReviewSweep(git, pullRequests, memories, helperTokens, Runnable::run, (task, prompt, context, started) -> {
+        ReviewSweep failing = new ReviewSweep(pullRequests, memories, helperTokens, Runnable::run, (task, prompt, context, started) -> {
             throw new IllegalStateException("The model did not answer in time");
         });
-        ReviewSweep unreadable = new ReviewSweep(git, pullRequests, memories, helperTokens, Runnable::run, (task, prompt, context, started) -> answered("No leads, sorry."));
-        ReviewSweep silent = new ReviewSweep(git, pullRequests, memories, helperTokens, Runnable::run,
+        ReviewSweep unreadable = new ReviewSweep(pullRequests, memories, helperTokens, Runnable::run, (task, prompt, context, started) -> answered("No leads, sorry."));
+        ReviewSweep silent = new ReviewSweep(pullRequests, memories, helperTokens, Runnable::run,
                 (task, prompt, context, started) -> new ReviewSweep.Read(Optional.empty(), Usage.NONE));
 
         for (ReviewSweep sweep : ImmutableList.of(failing, unreadable, silent)) {
@@ -268,10 +221,9 @@ class TestReviewSweep
     @Test
     void cancellingBeforeTheReaderStartsSkipsItsTurn()
     {
-        when(git.runLocalBoundedStdout(eq(CHECKOUT), any(Duration.class), anyInt(), anyList())).thenReturn(new GitCommandRunner.Result(128, "", false));
         List<Runnable> queued = new ArrayList<>();
         Turn turn = mock(Turn.class);
-        ReviewSweep sweep = new ReviewSweep(git, pullRequests, memories, helperTokens, queued::add, (task, prompt, context, started) -> {
+        ReviewSweep sweep = new ReviewSweep(pullRequests, memories, helperTokens, queued::add, (task, prompt, context, started) -> {
             started.accept(turn);
             return new ReviewSweep.Read(Optional.empty(), Usage.NONE);
         });
@@ -287,7 +239,7 @@ class TestReviewSweep
         queued.getFirst().run();
 
         verify(turn, never()).interrupt();
-        verify(git, never()).runLocalBoundedStdout(any(), any(), anyInt(), anyList());
+        verifyNoInteractions(pullRequests);
         assertThat(sweep.pending("review", "run")).isFalse();
         assertThat(settled).hasValue(1);
     }
@@ -296,11 +248,10 @@ class TestReviewSweep
     void closingInterruptsTheReaderAndCancelsItsTurn()
             throws Exception
     {
-        when(git.runLocalBoundedStdout(eq(CHECKOUT), any(Duration.class), anyInt(), anyList())).thenReturn(new GitCommandRunner.Result(128, "", false));
         CountDownLatch entered = new CountDownLatch(1);
         Turn turn = mock(Turn.class);
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
-            ReviewSweep sweep = new ReviewSweep(git, pullRequests, memories, helperTokens, executor, (task, prompt, context, started) -> {
+            ReviewSweep sweep = new ReviewSweep(pullRequests, memories, helperTokens, executor, (task, prompt, context, started) -> {
                 started.accept(turn);
                 entered.countDown();
                 try {
@@ -329,7 +280,7 @@ class TestReviewSweep
     @Test
     void aRejectedReaderStillSettlesValidation()
     {
-        ReviewSweep sweep = new ReviewSweep(git, pullRequests, memories, helperTokens, command -> {
+        ReviewSweep sweep = new ReviewSweep(pullRequests, memories, helperTokens, command -> {
             throw new RejectedExecutionException("closing");
         }, (task, prompt, context, started) -> answered(ANSWER));
 
@@ -342,11 +293,10 @@ class TestReviewSweep
     @Test
     void capturedContextIsRevokedAfterCancellationReplacementOrCompletion()
     {
-        when(git.runLocalBoundedStdout(eq(CHECKOUT), any(Duration.class), anyInt(), anyList())).thenReturn(new GitCommandRunner.Result(128, "", false));
         List<Runnable> queued = new ArrayList<>();
         List<Tool> captured = new ArrayList<>();
         AtomicReference<ReviewSweep> current = new AtomicReference<>();
-        ReviewSweep sweep = new ReviewSweep(git, pullRequests, memories, helperTokens, queued::add, (task, prompt, context, started) -> {
+        ReviewSweep sweep = new ReviewSweep(pullRequests, memories, helperTokens, queued::add, (task, prompt, context, started) -> {
             captured.add(context);
             assertThat(read(context, "scope")).contains(HEAD);
             if (captured.size() == 1) {

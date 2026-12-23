@@ -58,6 +58,7 @@ identifier the change adds, or leaves next to code it changed:
 - A precondition the code relies on that nothing states.
 - A commit message that disagrees with the final diff, or a commit that is not
   correct on its own.
+- A comment the change deletes although its reason still holds: it should stay.
 
 ## Lens `mechanisms`: every new mechanism earns its place
 
@@ -72,9 +73,20 @@ helper, and branch the change adds:
   or a default: does it?
 - Two fields, maps, objects, or methods holding the same thing with one varying
   part: one plus a parameter.
-- A value dereferenced or rebuilt repeatedly that could be a local or built
-  once.
-- An existing helper in the touched files that already does the same.
+
+## Lens `less`: what can go
+
+For the code the change adds, and the code it stops needing:
+
+- Does a helper, constant or library method already do this? Search the
+  repository by name and by shape, not only the touched files, and name it.
+- Who still calls each method, overload, constructor and field the change
+  touches? One that only tests call can go.
+- Two methods, branches or checks that do one job: say which one stays.
+- A value worked out twice, a copy in between, or a check a later call repeats.
+- A test class, fixture or local that an existing one already covers.
+
+A lead names what goes away and shows the shorter code.
 
 ## Lens `siblings`: siblings and stated reasons
 
@@ -120,13 +132,3 @@ rule marked `asked often` on several pull requests, so breaking it is a lead
 even when it is only about wording, names, comments, docs or style: say in the
 claim that the rule is asked often. Check every comment, name and doc sentence
 the change adds against those rules.
-
-## Lens `facts`: what Shifting measured
-
-The request may list measurements of the commits, the description, the tests
-and the added lines. Each one is true. Decide whether it deserves a comment
-under this repository's rules and conventions. When a marked option asks the
-reviewer for something, the lead supplies it. Tests that arrive after their
-code, and a multi-line string written as escapes where the language has a
-multi-line literal, are leads unless the touched files show that this
-repository does otherwise.

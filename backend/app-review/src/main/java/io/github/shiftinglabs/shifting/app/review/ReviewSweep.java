@@ -23,7 +23,6 @@ import io.github.shiftinglabs.codej.Usage;
 import io.github.shiftinglabs.shifting.agent.core.AgentTask;
 import io.github.shiftinglabs.shifting.app.agent.runtime.LaneAgents;
 import io.github.shiftinglabs.shifting.app.agent.runtime.StoppableTurn;
-import io.github.shiftinglabs.shifting.app.git.command.GitCommandRunner;
 import io.github.shiftinglabs.shifting.app.memory.MemoryDelivery;
 import io.github.shiftinglabs.shifting.app.memory.MemoryService;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestService;
@@ -38,11 +37,9 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
-import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -54,7 +51,6 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
-import static com.google.common.collect.ImmutableList.toImmutableList;
 import static java.util.Objects.requireNonNull;
 
 /**
@@ -66,15 +62,12 @@ import static java.util.Objects.requireNonNull;
 @Component
 public class ReviewSweep
 {
+    /** The origin of every candidate a lead became, in place of a turn of the review's own. */
+    static final String ORIGIN = "second-reader";
     private static final Logger log = LoggerFactory.getLogger(ReviewSweep.class);
     private static final Duration MAXIMUM_RUNTIME = Duration.ofMinutes(25);
-    private static final Duration GIT_TIMEOUT = Duration.ofSeconds(10);
-    private static final int GIT_BYTES = 512 * 1024;
     private static final int MAX_HYPOTHESIS = 2000;
-    private static final List<String> TEMPLATES = ImmutableList.of(
-            ".github/pull_request_template.md", ".github/PULL_REQUEST_TEMPLATE.md", "pull_request_template.md", "PULL_REQUEST_TEMPLATE.md", "docs/pull_request_template.md");
 
-    private final GitCommandRunner git;
     private final PullRequestService pullRequests;
     private final MemoryDelivery memories;
     private final ReviewHelperTokens helperTokens;
@@ -85,15 +78,14 @@ public class ReviewSweep
     private volatile boolean closing;
 
     @Autowired
-    public ReviewSweep(LaneAgents agents, GitCommandRunner git, PullRequestService pullRequests, MemoryDelivery memories, ReviewHelperTokens helperTokens)
+    public ReviewSweep(LaneAgents agents, PullRequestService pullRequests, MemoryDelivery memories, ReviewHelperTokens helperTokens)
     {
-        this(git, pullRequests, memories, helperTokens, Executors.newVirtualThreadPerTaskExecutor(), oneShot(agents));
+        this(pullRequests, memories, helperTokens, Executors.newVirtualThreadPerTaskExecutor(), oneShot(agents));
     }
 
     /** Lets a test read on the calling thread and supply the reader's answer. */
-    ReviewSweep(GitCommandRunner git, PullRequestService pullRequests, MemoryDelivery memories, ReviewHelperTokens helperTokens, Executor reads, Reader reader)
+    ReviewSweep(PullRequestService pullRequests, MemoryDelivery memories, ReviewHelperTokens helperTokens, Executor reads, Reader reader)
     {
-        this.git = requireNonNull(git, "git is null");
         this.pullRequests = requireNonNull(pullRequests, "pullRequests is null");
         this.memories = requireNonNull(memories, "memories is null");
         this.helperTokens = requireNonNull(helperTokens, "helperTokens is null");
@@ -221,21 +213,20 @@ public class ReviewSweep
         return new ReviewCandidate(number, perspective, "Second reader, " + lens + " lens",
                 Ascii.truncate(hypothesis, MAX_HYPOTHESIS, ""),
                 ImmutableList.of(), "Read " + lead.location() + " at the frozen head, then confirm or refute this unverified lead.",
-                Optional.empty(), step, "second-reader", Optional.of("second reader"));
+                Optional.empty(), step, ORIGIN, Optional.of("second reader"));
     }
 
     private List<ReviewLead> read(AgentReview review, ReviewRun run, AgentTask task, Flight flight)
     {
-        Path checkout = task.taskWorktree().orElseThrow(() -> new IllegalStateException("The review has no working copy")).canonicalWorktree();
         // A replay may not see how the change was received, and a local change has no pull request to describe it.
         Optional<PullRequestDetail> detail = review.replay().isPresent() || review.number().isEmpty() ? Optional.empty() : detail(review);
-        List<String> facts = ReviewFacts.describe(commits(checkout, run), detail.map(value -> Optional.ofNullable(value.body()).orElse("")), template(checkout, run), run.diff());
         String description = detail.map(value -> value.title() + "\n\n" + Optional.ofNullable(value.body()).orElse("")).orElse("PR description unavailable for this pass.");
         String rules = memories.rules(review, run).stream().map(rule -> "[" + rule.id() + "] " + rule.title() + " (" + MemoryService.sourceLabel(rule) + ")\n" + rule.text())
                 .collect(Collectors.joining("\n\n"));
         String scope = "Repository: " + review.repo() + "\nFrozen head: " + run.headSha() + "\nMerge base: " + run.mergeBaseSha()
                 + "\nRead Git objects only; the working files may hold another agent's temporary experiments. Use git diff " + run.mergeBaseSha() + " " + run.sourceRevision()
-                + "; git log --format=fuller " + run.mergeBaseSha() + ".." + run.headSha() + "; git show " + run.sourceRevision() + ":<path>.\nChanged files:\n"
+                + "; git log --format=fuller " + run.mergeBaseSha() + ".." + run.headSha() + "; git show " + run.sourceRevision() + ":<path>"
+                + "; git grep -n <pattern> " + run.sourceRevision() + ".\nChanged files:\n"
                 + run.diff().stream().map(file -> file.filename()).collect(Collectors.joining("\n"))
                 + (run.scope() == ReviewRun.Scope.COMMITS ? "\nThe user chose to review only commits " + run.commits().getFirst().sha()
                         + " through " + run.commits().getLast().sha() + ": list leads only about what they change (git diff "
@@ -244,11 +235,11 @@ public class ReviewSweep
                         + ". Do not read PR discussion, reviews, later commits or branches, and do not fetch.").orElse("");
         Tool context = ReviewContextPages.tool(ImmutableMap.of(
                 "assignment", ReviewPrompts.SWEEP + "\n\nReturn exactly one JSON object: " + ReviewLead.SHAPE
-                        + "\nlens: words, mechanisms, siblings, tests, rules or facts. kind: defect, suggestion, nit or question."
+                        + "\nlens: words, mechanisms, less, siblings, tests or rules. kind: defect, suggestion, nit or question."
                         + "\nList at most " + ReviewLead.MAX_LEADS + " leads, one per topic. Merge shared root causes; strongest concrete leads first, questions last. "
                         + "{\"leads\":[]} is valid."
                         + "\nUse head-side line numbers. For commits or descriptions, leave path empty and omit line.",
-                "scope", scope, "pr", description, "facts", String.join("\n", facts), "rules", rules),
+                "scope", scope, "pr", description, "rules", rules),
                 () -> flights.get(review.id()) == flight && !flight.turn.stopped() && !flight.leads.isDone());
         if (flight.turn.stopped() || closing) {
             return ImmutableList.of();
@@ -267,56 +258,6 @@ public class ReviewSweep
             log.warn("The second reader of review {} reads without the pull request description: {}", review.id(), failure.toString());
             return Optional.empty();
         }
-    }
-
-    /** The run's commits with their bodies, oldest first; none when Git cannot list them, so no size is reported wrongly. */
-    private List<ReviewFacts.Commit> commits(Path checkout, ReviewRun run)
-    {
-        GitCommandRunner.Result listed = git.runLocalBoundedStdout(checkout, GIT_TIMEOUT, GIT_BYTES,
-                ImmutableList.of("log", "--reverse", "--format=%H%x1f%s%x1f%b%x1e", run.mergeBaseSha() + ".." + run.headSha()));
-        if (!listed.successful() || listed.truncated()) {
-            return ImmutableList.of();
-        }
-        Map<String, List<String>> added = addedFiles(checkout, run);
-        ImmutableList.Builder<ReviewFacts.Commit> commits = ImmutableList.builder();
-        for (String entry : listed.output().split("\\x1e")) {
-            String[] parts = entry.strip().split("\\x1f", 3);
-            if (parts.length >= 2 && !parts[0].isBlank()) {
-                commits.add(new ReviewFacts.Commit(parts[0], parts[1], parts.length == 3 ? parts[2] : "", added.getOrDefault(parts[0], ImmutableList.of())));
-            }
-        }
-        return commits.build();
-    }
-
-    /** The files each commit adds; none when Git cannot list them, so no commit is said to add what it does not. */
-    private Map<String, List<String>> addedFiles(Path checkout, ReviewRun run)
-    {
-        // This lists only the commits that add a file, which is why the messages are read on their own.
-        GitCommandRunner.Result listed = git.runLocalBoundedStdout(checkout, GIT_TIMEOUT, GIT_BYTES, ImmutableList.of(
-                "-c", "core.quotePath=false", "log", "--diff-filter=A", "--name-only", "--format=%x1e%H", run.mergeBaseSha() + ".." + run.headSha()));
-        if (!listed.successful() || listed.truncated()) {
-            return ImmutableMap.of();
-        }
-        ImmutableMap.Builder<String, List<String>> added = ImmutableMap.builder();
-        for (String entry : listed.output().split("\\x1e")) {
-            List<String> lines = entry.lines().filter(line -> !line.isBlank()).collect(toImmutableList());
-            if (!lines.isEmpty()) {
-                added.put(lines.getFirst().strip(), lines.subList(1, lines.size()));
-            }
-        }
-        return added.buildOrThrow();
-    }
-
-    /** The template the author started from, read at the merge base. */
-    private Optional<String> template(Path checkout, ReviewRun run)
-    {
-        for (String path : TEMPLATES) {
-            GitCommandRunner.Result shown = git.runLocalBoundedStdout(checkout, GIT_TIMEOUT, GIT_BYTES, ImmutableList.of("show", run.mergeBaseSha() + ":" + path));
-            if (shown.successful() && !shown.truncated() && !shown.output().isBlank()) {
-                return Optional.of(shown.output());
-            }
-        }
-        return Optional.empty();
     }
 
     private static Reader oneShot(LaneAgents agents)

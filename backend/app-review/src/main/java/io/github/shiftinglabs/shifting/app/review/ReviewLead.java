@@ -60,10 +60,10 @@ record ReviewLead(String path, OptionalInt line, Lens lens, Kind kind, String cl
     {
         WORDS,
         MECHANISMS,
+        LESS,
         SIBLINGS,
         TESTS,
-        RULES,
-        FACTS
+        RULES
     }
 
     enum Kind

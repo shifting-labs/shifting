@@ -325,21 +325,22 @@ describe('the review body', () => {
   it('folds the points the review set aside beside what it left out, each led by its comment', () => {
     const original = reviewFixture();
     const source = original.runs[0];
-    const asideOf = (candidate: number, kind: string, line: number, comment: string) => ({ candidate, outcome: 'REJECTED', conclusion: 'Too small to post.',
-      evidenceRefs: ['E1'], counterevidence: '', findingId: null, findingRevision: null, request: null,
-      aside: { kind, anchor: { path: 'src/main/java/IcebergMetadata.java', side: 'RIGHT', startLine: line, endLine: line, excerpt: [], addedLines: [] },
+    const asideOf = (candidate: number, reason: string, line: number | null, comment: string) => ({ candidate, outcome: 'REJECTED', conclusion: 'Too small to post.',
+      evidenceRefs: ['E1'], counterevidence: '', findingId: null, findingRevision: null, request: null, reason,
+      aside: { anchor: line === null ? null : { path: 'src/main/java/IcebergMetadata.java', side: 'RIGHT', startLine: line, endLine: line, excerpt: [], addedLines: [] },
         comment, why: 'The number appears once.' } });
     const review = parseAgentReview(JSON.parse(JSON.stringify({ ...original, runs: [{ ...source, steps: source.steps.map(step => ({ ...step,
       validation: step.validation === null ? null : { ...step.validation, candidates: [...step.validation.candidates,
-        asideOf(4, 'STYLE', 2405, 'Name the 3 in the nesting check, as MAX_SORT_DEPTH.'), asideOf(5, 'TESTED', 2410, 'Add a case for a map value.')] },
+        asideOf(4, 'STYLE', 2405, 'Name the 3 in the nesting check, as MAX_SORT_DEPTH.'), asideOf(5, 'INTENDED', null, 'Say why in the commit message.')] },
     })) }] })));
     expect(tab(review)).toMatch(/class="sm-fold"[^>]*>.*?<\/svg>2 set aside<\/button>/);
-    const [first] = setAside(review);
-    expect(first).toMatchObject({ runId: source.id, candidate: 4, kind: 'STYLE', startLine: 2405 });
+    const [first, second] = setAside(review);
+    expect(first).toMatchObject({ runId: source.id, candidate: 4, reason: 'STYLE', startLine: 2405 });
     const row = renderToStaticMarkup(<SetAsidePoint point={first} busy={false} onTake={() => {}} />);
     expect(row).toContain('<span class="sa__point">Name the 3 in the nesting check, as MAX_SORT_DEPTH.</span>');
     expect(row).toContain('IcebergMetadata.java:2405</span> · Only style</span>');
     expect(row).toContain('Why it was set aside: The number appears once.');
+    expect(renderToStaticMarkup(<SetAsidePoint point={second} busy={false} onTake={() => {}} />)).toContain('>Whole change · Meant that way</span>');
     expect(row).toContain('>Drop</button>');
     expect(row).toContain('>Make it a comment</button>');
   });

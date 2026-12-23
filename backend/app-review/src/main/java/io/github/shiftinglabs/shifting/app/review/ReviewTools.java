@@ -21,12 +21,14 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
+import com.google.common.collect.SetMultimap;
 import com.google.common.hash.Hashing;
 import io.github.shiftinglabs.codej.Tool;
 import io.github.shiftinglabs.shifting.agent.core.TurnId;
 import io.github.shiftinglabs.shifting.agent.spi.ReviewBridge;
 import io.github.shiftinglabs.shifting.agent.spi.ToolArguments;
 import io.github.shiftinglabs.shifting.app.memory.MemoryService;
+import io.github.shiftinglabs.shifting.app.review.ReviewValidationPolicy.Reader;
 import io.github.shiftinglabs.shifting.core.domain.DiffFile;
 import io.github.shiftinglabs.shifting.core.memory.Memory;
 import io.github.shiftinglabs.shifting.core.memory.MemoryStore;
@@ -39,6 +41,7 @@ import io.github.shiftinglabs.shifting.core.review.ReviewAside;
 import io.github.shiftinglabs.shifting.core.review.ReviewCandidate;
 import io.github.shiftinglabs.shifting.core.review.ReviewCandidateCheck;
 import io.github.shiftinglabs.shifting.core.review.ReviewCandidateValidation;
+import io.github.shiftinglabs.shifting.core.review.ReviewCandidateValidation.Reason;
 import io.github.shiftinglabs.shifting.core.review.ReviewConflictException;
 import io.github.shiftinglabs.shifting.core.review.ReviewCoverage;
 import io.github.shiftinglabs.shifting.core.review.ReviewEvidence;
@@ -107,11 +110,13 @@ import static io.github.shiftinglabs.shifting.app.review.ReviewToolDefinitions.M
 import static io.github.shiftinglabs.shifting.app.review.ReviewToolDefinitions.MAX_TITLE;
 import static io.github.shiftinglabs.shifting.app.review.ReviewToolDefinitions.MAX_VERDICT_EXPLANATION;
 import static io.github.shiftinglabs.shifting.app.review.ReviewToolDefinitions.MAX_WALKTHROUGH;
+import static io.github.shiftinglabs.shifting.app.review.ReviewToolDefinitions.REJECTION_REASONS;
 import static io.github.shiftinglabs.shifting.app.utils.Locks.withLock;
 import static io.github.shiftinglabs.shifting.core.review.ReviewCandidateValidation.Outcome.NEEDS_EVIDENCE;
 import static io.github.shiftinglabs.shifting.core.review.ReviewCandidateValidation.Outcome.REJECTED;
 import static io.github.shiftinglabs.shifting.core.review.ReviewCandidateValidation.Outcome.SUPPORTED;
 import static io.github.shiftinglabs.shifting.core.review.ReviewCandidateValidation.Outcome.UNRESOLVED;
+import static io.github.shiftinglabs.shifting.core.review.ReviewCandidateValidation.Reason.REPEAT;
 import static io.github.shiftinglabs.shifting.core.review.ReviewStep.Kind.COLLECT_EVIDENCE;
 import static io.github.shiftinglabs.shifting.core.review.ReviewStep.Kind.INVESTIGATE;
 import static io.github.shiftinglabs.shifting.core.review.ReviewStep.Kind.VALIDATE;
@@ -468,7 +473,7 @@ public class ReviewTools
         Set<String> changed = call.run().diff().stream().map(DiffFile::filename).collect(toImmutableSet());
         List<LocalRun> mirrored = localRuns.listByTask(call.review().taskId(), MAX_LOCAL_RUNS);
         started(mirrored, headRef).ifPresent(run -> {
-            List<String> local = run.localPaths().stream().filter(path -> changed.contains(path) && !ReviewFacts.test(path)).collect(toImmutableList());
+            List<String> local = run.localPaths().stream().filter(path -> changed.contains(path) && !ReviewTestPaths.test(path)).collect(toImmutableList());
             if (!run.sourceHeadSha().orElseThrow().equals(headSha) || !local.isEmpty()) {
                 throw new ReviewInvalidRequestException("headEvidenceRef: that run did not test the reviewed head"
                         + (local.isEmpty() ? "" : ", because it started with local changes to " + bounded(String.join(", ", local), 500))
@@ -901,18 +906,25 @@ public class ReviewTools
             if (complete.asBoolean() && outcome == NEEDS_EVIDENCE) {
                 throw new ReviewInvalidRequestException("complete: candidates awaiting evidence require complete=false and explicit omissions");
             }
+            Optional<Reason> reason = outcome == REJECTED ? Optional.of(choice(item, "reason", Reason.class, String.join(", ", REJECTION_REASONS))) : Optional.empty();
+            Optional<Integer> sameAs = reason.filter(REPEAT::equals).map(_ -> integer(item, "sameAs").filter(number -> number <= candidateCount)
+                    .orElseThrow(() -> new ReviewInvalidRequestException("sameAs: a REPEAT names the candidate that says the same")));
             Optional<ReviewAside> aside = Optional.empty();
             if (item.hasNonNull("aside")) {
-                if (outcome != REJECTED) {
-                    throw new ReviewInvalidRequestException("aside: only a REJECTED candidate is set aside");
+                if (reason.filter(Reason::holds).isEmpty()) {
+                    throw new ReviewInvalidRequestException("aside: only a REJECTED candidate whose reason says that the claim holds is set aside");
                 }
                 JsonNode value = item.path("aside");
-                aside = Optional.of(new ReviewAside(choice(value, "kind", ReviewAside.Kind.class, "SMALL_COST, STYLE, or TESTED"),
-                        ReviewDiffAnchors.of(call.run().diff()).range(text(value, "startAnchor", 20), optionalText(value, "endAnchor", 20)),
+                Optional<String> startAnchor = optionalText(value, "startAnchor", 20);
+                Optional<String> endAnchor = optionalText(value, "endAnchor", 20);
+                if (startAnchor.isEmpty() && endAnchor.isPresent()) {
+                    throw new ReviewInvalidRequestException("startAnchor: required with endAnchor");
+                }
+                aside = Optional.of(new ReviewAside(startAnchor.map(start -> ReviewDiffAnchors.of(call.run().diff()).range(start, endAnchor)),
                         text(value, "comment", 1000), text(value, "why", 300)));
             }
             validations.add(new ReviewCandidateValidation(candidate, outcome, text(item, "conclusion", 2000), refs,
-                    text(item, "counterevidence", 2000), findingId, findingRevision, request, aside));
+                    text(item, "counterevidence", 2000), findingId, findingRevision, request, reason, sameAs, aside));
         }
         if (validations.size() != candidateCount) {
             throw new ReviewInvalidRequestException("validations: assess every candidate, including rejected and unresolved hypotheses; this report holds "
@@ -937,6 +949,7 @@ public class ReviewTools
                     + " are. Revise a question that shows a consequence into a defect or a suggestion that says what should change, "
                     + "or leave it unselected; it stays supported");
         }
+        requirePointsKept(investigation.candidates(), call.run().checks(), validations, selected.size() == ReviewValidation.MAX_SELECTED);
         String selectionExplanation = text(arguments, "selectionExplanation", 2000);
         ThreadVerdicts judged = threadVerdicts(call, complete.asBoolean());
         List<ReviewThreadVerdict> threadVerdicts = judged.verdicts();
@@ -964,6 +977,41 @@ public class ReviewTools
         store.updateRun(replay.recordedOn(run, result, now()));
         answerPostedFindings(call, judged);
         return result;
+    }
+
+    /**
+     * Validation is the investigation's own session and undervalues what the others saw, so on its own it drops a claim that holds only when nobody
+     * else raised it. One that two readers said yes to becomes a finding, or is set aside once the selection is full, and one that only the second
+     * reader raised is set aside. Every such claim is named at once, since each refusal costs the agent a whole report.
+     */
+    private static void requirePointsKept(List<ReviewCandidate> candidates, List<ReviewCandidateCheck> checks, List<ReviewCandidateValidation> validations, boolean full)
+    {
+        Map<Integer, Integer> sameAs = validations.stream().filter(value -> value.sameAs().isPresent())
+                .collect(toImmutableMap(ReviewCandidateValidation::candidate, value -> value.sameAs().orElseThrow()));
+        if (sameAs.keySet().stream().anyMatch(candidate -> ReviewValidationPolicy.original(candidate, sameAs).isEmpty())) {
+            throw new ReviewInvalidRequestException("sameAs: candidates that only repeat each other lose the claim; assess one of them on its own");
+        }
+        SetMultimap<Integer, Reader> readers = ReviewValidationPolicy.readers(candidates, checks, sameAs);
+        List<String> outvoted = new ArrayList<>();
+        List<String> unseen = new ArrayList<>();
+        for (ReviewCandidateValidation validation : validations) {
+            Set<Reader> raised = readers.get(validation.candidate());
+            if (validation.reason().filter(Reason::holds).isEmpty() || raised.equals(ImmutableSet.of(Reader.INVESTIGATION))) {
+                continue;
+            }
+            if (raised.size() > 1 && !full) {
+                outvoted.add(Integer.toString(validation.candidate()));
+            }
+            else if (validation.aside().isEmpty()) {
+                unseen.add(Integer.toString(validation.candidate()));
+            }
+        }
+        if (!outvoted.isEmpty() || !unseen.isEmpty()) {
+            throw new ReviewInvalidRequestException("validations: these claims hold, so they are not dropped."
+                    + (outvoted.isEmpty() ? "" : " Two readers said yes to candidates " + String.join(", ", outvoted)
+                            + ": save each as a Low defect or a nit and report it SUPPORTED, or reject it as WRONG with what disproves it.")
+                    + (unseen.isEmpty() ? "" : " The user has not seen candidates " + String.join(", ", unseen) + ": give each an aside with the comment it would be."));
+        }
     }
 
     /** The schema asks for it; a report without one is still kept, and its merge verdict then cannot be Ready. */

@@ -157,9 +157,10 @@ export function openFindings(review: AgentReviewDto): ReviewFindingDto[] {
 
 export type AsidePoint = NonNullable<ReviewCandidateValidationDto['aside']> & { runId: string; candidate: number };
 
-export const ASIDE_REASONS: Record<AsidePoint['kind'], string> = { SMALL_COST: 'Cost looks small', STYLE: 'Only style', TESTED: 'Tests may cover it' };
+export const ASIDE_REASONS: Record<NonNullable<AsidePoint['reason']>, string> = { SMALL_COST: 'Cost looks small', STYLE: 'Only style', TESTED: 'Tests may cover it',
+  NOT_REACHABLE: 'Cannot happen today', INTENDED: 'Meant that way' };
 
-/** The latest finished round's points that held but were too small to post, less those the user already made a comment or dropped. */
+/** The latest finished round's points that hold but were not posted, less those the user already made a comment or dropped. */
 export function setAside(review: AgentReviewDto): AsidePoint[] {
   const run = review.runs.find(item => item.id === review.latestCompletedRunId);
   if (run === undefined || run.state !== 'ACCEPTED' || !completeCoverage(run)) return [];

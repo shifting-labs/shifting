@@ -33,7 +33,7 @@ class TestReviewLead
                 ```json
                 {"leads":[
                   {"path":"src/App.java","line":12,"lens":"words","kind":"nit","claim":"The comment is stale.","ask":"Reword it."},
-                  {"path":"","line":3,"lens":"FACTS","kind":"Question","claim":"A release note is requested.","ask":"Propose one."},
+                  {"path":"","line":3,"lens":"LESS","kind":"Question","claim":"Two commits do one thing.","ask":"Squash them."},
                   {"path":"src/App.java","lens":"style","kind":"nit","claim":"An unknown lens.","ask":"Drop it."},
                   {"path":"src/App.java","lens":"tests","kind":"nit","claim":" ","ask":"A blank claim."},
                   "not an object"
@@ -43,7 +43,7 @@ class TestReviewLead
 
         assertThat(leads).containsExactly(
                 new ReviewLead("src/App.java", OptionalInt.of(12), ReviewLead.Lens.WORDS, ReviewLead.Kind.NIT, "The comment is stale.", "Reword it."),
-                new ReviewLead("", OptionalInt.empty(), ReviewLead.Lens.FACTS, ReviewLead.Kind.QUESTION, "A release note is requested.", "Propose one."));
+                new ReviewLead("", OptionalInt.empty(), ReviewLead.Lens.LESS, ReviewLead.Kind.QUESTION, "Two commits do one thing.", "Squash them."));
         assertThat(leads.getFirst().location()).isEqualTo("src/App.java:12");
         assertThat(leads.getLast().location()).isEqualTo("the commits or the description");
     }

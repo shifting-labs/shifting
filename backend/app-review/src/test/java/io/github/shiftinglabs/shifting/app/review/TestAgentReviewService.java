@@ -2286,15 +2286,17 @@ class TestAgentReviewService
     @Test
     void aPointSetAsideBecomesACommentOrIsDropped()
     {
-        ReviewRun validating = beginCandidateValidation(fixture, ImmutableList.of("The depth limit is unnamed", "The guard repeats the lookup", "The parser may leak"));
+        ReviewRun validating = beginCandidateValidation(fixture, ImmutableList.of("The depth limit is unnamed", "The commit message gives no reason", "The parser may leak"));
         ReviewAnchor lines = new ReviewAnchor("src/App.java", "RIGHT", 4, 4, ImmutableList.of("int depth = 3;"), ImmutableList.of(4));
         ReviewCandidateValidation named = new ReviewCandidateValidation(1, ReviewCandidateValidation.Outcome.REJECTED, "Only style", ImmutableList.of("E1"), "",
-                Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(new ReviewAside(ReviewAside.Kind.STYLE, lines, "Name the 3, as MAX_DEPTH.", "It appears once.")));
-        ReviewCandidateValidation helper = new ReviewCandidateValidation(2, ReviewCandidateValidation.Outcome.REJECTED, "Saves two lines", ImmutableList.of("E1"), "",
-                Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(new ReviewAside(ReviewAside.Kind.SMALL_COST, lines, "One helper would do.", "Two lines.")));
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(ReviewCandidateValidation.Reason.STYLE), Optional.empty(),
+                Optional.of(new ReviewAside(Optional.of(lines), "Name the 3, as MAX_DEPTH.", "It appears once.")));
+        ReviewCandidateValidation message = new ReviewCandidateValidation(2, ReviewCandidateValidation.Outcome.REJECTED, "Costs little", ImmutableList.of("E1"), "",
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.of(ReviewCandidateValidation.Reason.SMALL_COST), Optional.empty(),
+                Optional.of(new ReviewAside(Optional.empty(), "Say why in the commit message.", "The title already names the change.")));
         ReviewCandidateValidation disproved = new ReviewCandidateValidation(3, ReviewCandidateValidation.Outcome.REJECTED, "The owner closes it", ImmutableList.of("E1"), "",
                 Optional.empty(), Optional.empty(), Optional.empty());
-        ReviewValidation report = new ReviewValidation(1, ImmutableList.of(named, helper, disproved), coverage(), ImmutableList.of(), ImmutableList.of(),
+        ReviewValidation report = new ReviewValidation(1, ImmutableList.of(named, message, disproved), coverage(), ImmutableList.of(), ImmutableList.of(),
                 "Nothing to select", ImmutableList.of(), Optional.empty());
         fixture.store.updateRun(validating.replaceCurrentStep(validating.currentStep().orElseThrow().withValidation(report), NOW));
         settleCurrentTurn(fixture, validating);
@@ -2316,6 +2318,8 @@ class TestAgentReviewService
         ReviewFinding dropped = fixture.findings.takeAside(reviewId, validating.id(), 2, false);
         assertThat(dropped.state()).isEqualTo(ReviewFinding.State.RESOLVED);
         assertThat(dropped.stateReason()).contains(ReviewFinding.DROPPED);
+        assertThat(dropped.anchor()).isEmpty();
+        assertThat(fixture.findings.takeAside(reviewId, validating.id(), 2, true)).isEqualTo(dropped);
         assertThat(fixture.store.listFindings(reviewId)).hasSize(2);
         assertThat(ReviewFindingService.asideTitle("x".repeat(120))).hasSize(105).endsWith("…");
     }

@@ -821,7 +821,7 @@ export default function AgentReviewTab({
         Left out of the result. Unfinished findings stay provisional; a supported one from a finished review can still be posted.</p>],
       ...out.left.map(finding => place(finding, !outOpen)),
       ...out.aside.length === 0 || !outOpen ? [] : [<div key="aside" className="sm-group"><span className="sm-label">Set aside</span>
-        <span className="sm-dim sm-small">found, then judged too small to post</span></div>,
+        <span className="sm-dim sm-small">found, then judged not worth posting</span></div>,
       ...out.aside.map(point => <SetAsidePoint key={`aside:${point.runId}:${point.candidate}`} point={point} busy={cardBusy} onTake={keep => { void takeAside(point, keep); }} />)],
     ],
   ];

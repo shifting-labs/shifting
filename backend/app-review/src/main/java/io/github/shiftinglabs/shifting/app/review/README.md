@@ -94,17 +94,11 @@ review tools and cannot edit. [ReviewSweep](ReviewSweep.java) starts it beside
 the investigation turn and gives it everything in one request:
 
 - its assignment, `agent-skills/shifting-review-sweep.md`: one read of the whole
-  change per lens (words, mechanisms, siblings, tests, rules, facts), and the
+  change per lens (words, mechanisms, less, siblings, tests, rules), and the
   four kinds a lead may be;
 - where to read the frozen change from Git objects, because the working files
   may hold the investigation's temporary experiments;
 - the pull request title and description, except for a local change or a replay;
-- measurements from [ReviewFacts](ReviewFacts.java): each commit's subject
-  length, body size and fixup, work-in-progress or merge markers, tests a commit
-  adds for code an earlier commit of the change added, the options the
-  description marks under a template section, added tests that are switched
-  off, and added JVM-language strings that hold several lines as `\n` escapes.
-  A fact is a measurement, never a judgement;
 - the text of the repository memories that match the changed paths, without
   recipes, and after the first twenty the rest that are `asked often`. A reader
   has no memory tool, so a title alone would reach nothing.
@@ -122,11 +116,12 @@ Thirty bounds what validation spends on leads. Each lead that holds costs a verd
 and usually a saved draft, and one measured validation of 25 candidates took 21
 minutes.
 
-The assignment names three habits of reviewers so the reader does not have to
-think of them: tests arrive in the commit that adds their code, a multi-line
-string is written as a multi-line literal, and a helper reused from another
-feature's package moves to a shared place. The first two also arrive as measured
-facts.
+The assignment names habits of reviewers so the reader does not have to think of
+them: tests arrive in the commit that adds their code, and a helper reused from
+another feature's package moves to a shared place. Its `less` lens reads only for
+what can go: code an existing helper already covers, a member nobody but a test
+calls, two paths for one job, and work done twice. That needs a search beyond the
+changed files, so the scope also names `git grep` over the frozen source.
 
 The read is not durable state. A failed, timed-out, unparsable or cancelled read
 contributes nothing and the run continues; after a restart no read is running
@@ -205,7 +200,7 @@ reading, and the base branch's own new commits were not reviewed.
 A change that touches tests and other code owes a test check before its
 investigation seals: do the added and changed tests fail once the change is
 undone? `assignment.testCheckRequired` says so, judged from the names of the
-paths this run must review ([ReviewFacts](ReviewFacts.java)), and
+paths this run must review ([ReviewTestPaths](ReviewTestPaths.java)), and
 `review_save_investigation` refuses the seal until the run holds a `testCheck`.
 
 The agent runs the check in its own sandbox: the tests on the unmodified head,
@@ -644,9 +639,23 @@ improvement may coexist with a defect. Nits are not suppressed merely because
 another finding exists; pure wording preferences remain lowest priority and need
 an actionable benefit or a rule asked often. Defects take Critical, High, Medium or Low. A shown
 consequence that is only small, rare or bounded is supported as a Low defect or
-a nit rather than rejected; rejection is for a claim the evidence disproves, a
-preference with no concrete cost, or behavior the change neither causes nor
-touches.
+a nit rather than rejected.
+
+Every rejection gives one reason (`ReviewCandidateValidation.Reason`). In four of
+them nothing is left to say here: the claim is `WRONG`, it is about code this
+change neither causes nor touches (`NOT_THIS_CHANGE`), another candidate carries
+it (`REPEAT`, with that candidate's number as `sameAs`), or somebody asked for it
+on the pull request or the user does not want such comments (`ALREADY_ASKED`). In
+the other five the claim holds and only the comment is in doubt: `SMALL_COST`,
+`STYLE`, `TESTED`, `NOT_REACHABLE` and `INTENDED`.
+
+A claim that holds is not validation's alone to drop, because validation continues
+the investigation's own session and undervalues what the others saw. Three readers
+vote on it: the investigation and the second reader by raising it, also through a
+candidate that repeats it, and the checker by supporting it
+(`ReviewValidationPolicy.readers`). With two votes it becomes a Low defect or a
+nit. With only the second reader's it is set aside. With only the investigation's,
+validation may drop it.
 
 A repository decides which small comments it wants. A memory is marked
 `asked often` when its sources span three or more pull requests and nobody
@@ -656,15 +665,15 @@ wording, names, comments or docs. Without such a rule, a preference is still
 rejected. The checker cannot read memories, so it leaves a candidate that rests
 on a rule alone to validation.
 
-A candidate that holds but is rejected only as too small to post is set aside,
-not lost. Its assessment carries an `aside`: the kind (its cost looks small, it
-is only style, or other tests may cover it), its lines, the comment as it would
-be posted, and why (`ReviewAside`). A claim the evidence disproves, or behavior
-the change neither causes nor touches, has none. The review panel folds the
-latest round's points beside what was left out. **Make it a comment** turns one
-into a discussion finding at once; **Drop** saves it resolved without posting
-(`ReviewFinding.DROPPED`), which learning reads as a comment the user did not
-want there. Neither starts a turn (`ReviewFindingService.takeAside`).
+A point set aside is shown to the user, not lost. Its assessment carries an
+`aside`: the comment as it would be posted, why it was set aside, and its lines,
+which only a point about no changed line, such as a commit message, leaves out
+(`ReviewAside`). Only a rejection whose claim holds has one. The review panel folds
+the latest round's points beside what was left out, each with the reason of its
+rejection. **Make it a comment** turns one into a discussion finding at once;
+**Drop** saves it resolved without posting (`ReviewFinding.DROPPED`), which
+learning reads as a comment the user did not want there. Neither starts a turn
+(`ReviewFindingService.takeAside`).
 
 A question is the fourth kind and the last resort. Its title starts with
 `Question:` and it has no severity. It carries an observation verified in current
@@ -677,16 +686,19 @@ severity to rank it by and leaves the author to do the reviewer's deciding.
 Behavior that got worse as a side effect of the change, a sibling that handles
 the same case differently, and a dependency's documented behavior are each a
 basis for a defect, so a candidate is not rejected only because no written
-contract is violated. It is rejected, naming where, when the code, a commit
-message or the PR text answers it. An unverified claim never becomes a question.
+contract is violated. It is rejected as `WRONG`, naming where, when the code, a
+commit message or the PR text answers it. An unverified claim never becomes a
+question.
 
-Those are rules for the agent. One limit is enforced: `review_finish` refuses a
-selection that holds more than two questions (`ReviewToolDefinitions.MAX_SELECTED_QUESTIONS`)
-and names the count, so the reviewer revises a question that shows a consequence
-into a defect or a suggestion, or leaves it unselected, where it stays supported in
-the details. A question is known by its title alone. The limit covers one run's
-selection; findings carried from earlier runs and findings saved in a discussion
-are not counted.
+Those are rules for the agent, and `review_finish` enforces two of them. It refuses
+a report that drops a claim the votes keep, naming every such candidate at once; a
+full selection has no room for one more finding, so a claim with two votes may then
+be set aside instead. It also refuses a selection that holds more than two questions
+(`ReviewToolDefinitions.MAX_SELECTED_QUESTIONS`) and names the count, so the reviewer
+revises a question that shows a consequence into a defect or a suggestion, or leaves
+it unselected, where it stays supported in the details. A question is known by its
+title alone. The limit covers one run's selection; findings carried from earlier runs
+and findings saved in a discussion are not counted.
 
 Every supported result remains bound to current evidence and the exact saved
 finding revision. Multiple candidates for the same root cause can reference the
@@ -859,10 +871,11 @@ The implementation is concentrated in the current review service:
 | Responsibility mapping, concrete contrasts and parent fallback | [ReviewPrompts](ReviewPrompts.java), `agent-skills/shifting-review.md` |
 | Investigation, validation and bounded evidence collection | [AgentReviewService](AgentReviewService.java), `ReviewStep` |
 | Supported pool, final selection and discussion origin | `ReviewValidation`, `ReviewFinding`, [ReviewSelection](ReviewSelection.java), publication checks |
-| Second reader, its facts and its leads | [ReviewSweep](ReviewSweep.java), [ReviewFacts](ReviewFacts.java), [ReviewLead](ReviewLead.java), `agent-skills/shifting-review-sweep.md` |
+| Second reader and its leads | [ReviewSweep](ReviewSweep.java), [ReviewLead](ReviewLead.java), `agent-skills/shifting-review-sweep.md` |
 | Checker batches, their tools and verdicts | [ReviewChecker](ReviewChecker.java), `checkerTools` in [ReviewTools](ReviewTools.java), `core.review.ReviewCandidateCheck`, `agent-skills/shifting-review-check.md` |
 | Carrying an accepted review to a head with the same change | [ReviewHeadCheck](ReviewHeadCheck.java), `followHead` in [AgentReviewService](AgentReviewService.java), `ReviewFinding.carried` |
-| Test check gate, its outcomes and the comparison with recorded runs | `core.review.ReviewTestCheck`, [ReviewTools](ReviewTools.java), [ReviewFacts](ReviewFacts.java), `LocalRun` records |
+| Test check gate, its outcomes and the comparison with recorded runs | `core.review.ReviewTestCheck`, [ReviewTools](ReviewTools.java), [ReviewTestPaths](ReviewTestPaths.java), `LocalRun` records |
+| Reasons for a rejection, the readers' votes and points set aside | `core.review.ReviewCandidateValidation`, `core.review.ReviewAside`, [ReviewValidationPolicy](ReviewValidationPolicy.java), `review_finish` in [ReviewTools](ReviewTools.java), `takeAside` in [ReviewFindingService](ReviewFindingService.java) |
 | Private Maven repository per reviewed head | [ReviewMavenRepository](ReviewMavenRepository.java), `assignment` context, `end` in [AgentReviewService](AgentReviewService.java) |
 | Verdicts on the user's own threads, kept on the findings that opened them | [ReviewOwnThreads](ReviewOwnThreads.java), `own_threads` and `review_finish` in [ReviewTools](ReviewTools.java), `core.review.ReviewThreadVerdict`, `ReviewFinding.threadVerdict` |
 | Merge verdict and the reviewer's readiness judgment | [ReviewMergeVerdict](ReviewMergeVerdict.java), `readiness` in `review_finish` in [ReviewTools](ReviewTools.java), `core.review.ReviewReadiness` |

@@ -23,6 +23,7 @@ import io.github.shiftinglabs.shifting.agent.core.TurnId;
 import io.github.shiftinglabs.shifting.app.agent.runtime.TaskInput;
 import io.github.shiftinglabs.shifting.core.review.AgentReview;
 import io.github.shiftinglabs.shifting.core.review.AgentReviewStore;
+import io.github.shiftinglabs.shifting.core.review.ReviewAnchor;
 import io.github.shiftinglabs.shifting.core.review.ReviewAside;
 import io.github.shiftinglabs.shifting.core.review.ReviewCandidateValidation;
 import io.github.shiftinglabs.shifting.core.review.ReviewConflictException;
@@ -317,7 +318,7 @@ public class ReviewFindingService
             List<ReviewEvidence> evidence = validation.evidenceRefs().stream().map(run.evidence()::get).filter(Objects::nonNull).collect(toImmutableList());
             Instant now = Instant.now(clock);
             return store.insertFinding(new ReviewFinding(UUID.randomUUID().toString(), reviewId, runId, findings.size() + 1, asideTitle(aside.comment()), aside.comment(),
-                    Optional.empty(), Optional.empty(), Optional.of(aside.anchor()), evidence, 1, keep ? ReviewFinding.State.OPEN : ReviewFinding.State.RESOLVED,
+                    Optional.empty(), Optional.empty(), aside.anchor(), evidence, 1, keep ? ReviewFinding.State.OPEN : ReviewFinding.State.RESOLVED,
                     keep ? Optional.empty() : Optional.of(ReviewFinding.DROPPED), run.sourceRevision(), false, 0, now, now, ImmutableList.of(), ReviewFinding.Origin.DISCUSSION,
                     Optional.empty()));
         });
@@ -327,7 +328,8 @@ public class ReviewFindingService
     static boolean madeFrom(ReviewFinding finding, ReviewRun run, ReviewAside aside)
     {
         return finding.runId().equals(run.id()) && finding.body().equals(aside.comment())
-                && finding.anchor().filter(anchor -> anchor.path().equals(aside.anchor().path()) && anchor.startLine() == aside.anchor().startLine()).isPresent();
+                && finding.anchor().map(ReviewAnchor::path).equals(aside.anchor().map(ReviewAnchor::path))
+                && finding.anchor().map(ReviewAnchor::startLine).equals(aside.anchor().map(ReviewAnchor::startLine));
     }
 
     /** A nit titled by the comment's first line, as a reviewer would title it. */

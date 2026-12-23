@@ -143,21 +143,22 @@ function parseCandidateValidation(value: unknown, retained = false) {
       check: text(request.check, 'requested check'),
       resolvesWhen: text(request.resolvesWhen, 'evidence resolution criteria'),
     },
-    aside: parseAside(validation.aside),
+    aside: parseAside(validation.aside, validation.reason),
   };
 }
 
-/** A point that held but was too small to post: the comment it would be, where, and why it was set aside. */
-function parseAside(value: unknown) {
+/** A point that holds but was not posted: the comment it would be, its lines when it has some, and why it was set aside. */
+function parseAside(value: unknown, reason: unknown) {
   if (value === null || value === undefined) return null;
   const aside = object(value, 'set-aside point');
-  const anchor = object(aside.anchor, 'set-aside lines');
+  const anchor = aside.anchor === null || aside.anchor === undefined ? null : object(aside.anchor, 'set-aside lines');
   return {
-    kind: oneOf(aside.kind, ['SMALL_COST', 'STYLE', 'TESTED'] as const, 'set-aside kind'),
-    path: text(anchor.path, 'set-aside path'),
-    startLine: count(anchor.startLine, 'set-aside line'),
+    reason: reason === null || reason === undefined ? null
+      : oneOf(reason, ['SMALL_COST', 'STYLE', 'TESTED', 'NOT_REACHABLE', 'INTENDED'] as const, 'rejection reason'),
+    path: anchor === null ? null : text(anchor.path, 'set-aside path'),
+    startLine: anchor === null ? null : count(anchor.startLine, 'set-aside line'),
     comment: text(aside.comment, 'set-aside comment'),
-    why: text(aside.why, 'set-aside reason'),
+    why: text(aside.why, 'set-aside explanation'),
   };
 }
 

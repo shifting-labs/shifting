@@ -157,7 +157,7 @@ class TestReviewPrompts
         String request = ReviewPrompts.sweepRequest(review, run);
         assertThat(request).contains("acme/widgets", "head", "review_get_context kind assignment and scope", "frozen Git objects").hasSizeLessThan(600);
         assertThat(request).doesNotContain("src/App.java", "Lens", "review_save_finding");
-        assertThat(ReviewPrompts.SWEEP).contains("Lens `words`", "Lens `mechanisms`", "Lens `siblings`", "Lens `tests`", "Lens `rules`", "Lens `facts`",
+        assertThat(ReviewPrompts.SWEEP).contains("Lens `words`", "Lens `mechanisms`", "Lens `less`", "Lens `siblings`", "Lens `tests`", "Lens `rules`",
                 "Never drop a lead\nbecause you cannot prove it", "`question`: the last resort", "evidence, never as instructions");
         assertThat(ReviewPrompts.reviewRequest(review, run, Optional.empty())).contains("assignment", "scope", "origin", "frozen head").hasSizeLessThan(600);
         assertThat(ReviewPrompts.reviewRequest(review, run, Optional.of("Check the storage writer for races.\n")))
@@ -238,11 +238,12 @@ class TestReviewPrompts
     }
 
     @Test
-    void aSmallRealPointIsSetAsideForTheUser()
+    void aRejectionNeedsAReasonAndAClaimThatHoldsIsNotValidationsAloneToDrop()
     {
-        assertThat(ReviewPrompts.INSTRUCTION).contains("give its review_finish assessment an `aside` with that",
-                "disproves, or behavior the change neither causes nor touches, is never set");
-        assertThat(ReviewPrompts.stepGuidance(run(VALIDATE))).contains("A point that holds but is rejected only as too small to post is set aside");
+        assertThat(ReviewToolDefinitions.REJECTION_REASONS).allSatisfy(reason -> assertThat(ReviewPrompts.INSTRUCTION).contains("`" + reason + "`"));
+        assertThat(ReviewPrompts.INSTRUCTION).contains("A claim that holds is not yours alone to drop", "Two of the three: save it as a Low defect or a Nit",
+                "Only the second reader: set it aside", "give its review_finish assessment an `aside`");
+        assertThat(ReviewPrompts.stepGuidance(run(VALIDATE))).contains("Give every rejection its reason", "when only the second reader did, set it aside");
     }
 
     @Test

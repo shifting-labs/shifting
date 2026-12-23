@@ -828,19 +828,19 @@ describe('a review on the Summary timeline', () => {
 describe('points set aside', () => {
   const base = reviewFixture();
   const source = base.runs[0];
-  const point = (candidate: number, comment: string) => ({ candidate, outcome: 'REJECTED' as const, conclusion: 'Too small.', evidenceRefs: ['E1'],
+  const point = (candidate: number, comment: string, line: number | null) => ({ candidate, outcome: 'REJECTED' as const, conclusion: 'Too small.', evidenceRefs: ['E1'],
     counterevidence: '', findingId: null, findingRevision: null, request: null,
-    aside: { kind: 'SMALL_COST' as const, path: 'src/App.java', startLine: 4, comment, why: 'Two lines.' } });
+    aside: { reason: 'SMALL_COST' as const, path: line === null ? null : 'src/App.java', startLine: line, comment, why: 'Two lines.' } });
   const withPoints: AgentReviewDto = { ...base, runs: [{ ...source, steps: source.steps.map((step): ReviewStepDto => ({ ...step,
-    validation: step.validation === null ? null : { ...step.validation, candidates: [...step.validation.candidates, point(4, 'One helper would do.'), point(5, 'Name the 3.')] },
+    validation: step.validation === null ? null : { ...step.validation, candidates: [...step.validation.candidates, point(4, 'One helper would do.', 4), point(5, 'Say why in the commit message.', null)] },
   })) }] };
-  const madeFrom = (comment: string, stateReason: string | null): ReviewFindingDto => ({ ...base.findings[0], id: `made:${comment}`, runId: source.id,
-    origin: 'DISCUSSION', body: comment, path: 'src/App.java', startLine: 4, state: stateReason === null ? 'OPEN' : 'RESOLVED', stateReason });
+  const madeFrom = (comment: string, line: number | null, stateReason: string | null): ReviewFindingDto => ({ ...base.findings[0], id: `made:${comment}`, runId: source.id,
+    origin: 'DISCUSSION', body: comment, path: line === null ? null : 'src/App.java', startLine: line, state: stateReason === null ? 'OPEN' : 'RESOLVED', stateReason });
 
   it('lists the latest finished round’s points until one becomes a comment or is dropped', () => {
     expect(setAside(withPoints).map(each => each.candidate)).toEqual([4, 5]);
-    const kept = madeFrom('One helper would do.', null);
-    const dropped = madeFrom('Name the 3.', ASIDE_DROPPED);
+    const kept = madeFrom('One helper would do.', 4, null);
+    const dropped = madeFrom('Say why in the commit message.', null, ASIDE_DROPPED);
     const taken = { ...withPoints, findings: [...withPoints.findings, kept, dropped] };
     expect(setAside(taken)).toEqual([]);
     expect(openFindings(taken).map(each => each.id)).toContain(kept.id);

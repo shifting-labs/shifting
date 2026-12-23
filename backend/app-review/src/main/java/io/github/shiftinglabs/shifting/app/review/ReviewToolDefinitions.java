@@ -18,11 +18,15 @@ import com.google.common.collect.ImmutableMap;
 import io.github.shiftinglabs.codej.Tool;
 import io.github.shiftinglabs.shifting.agent.spi.ReviewTool;
 import io.github.shiftinglabs.shifting.app.context.SelectedCommitPullRequestReader;
+import io.github.shiftinglabs.shifting.core.review.ReviewCandidateValidation.Reason;
 import io.github.shiftinglabs.shifting.core.review.ReviewValidation;
 
+import java.util.Arrays;
+import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 
+import static com.google.common.collect.ImmutableList.toImmutableList;
 import static io.github.shiftinglabs.shifting.agent.spi.ToolSchemas.object;
 
 /** The model-facing descriptions, schemas and limits shared by review tool handlers. */
@@ -42,6 +46,7 @@ final class ReviewToolDefinitions
     static final int CANDIDATE_PAGE = 20;
     /** How many of a run's selected findings may be questions; the others say what should change. */
     static final int MAX_SELECTED_QUESTIONS = 2;
+    static final List<String> REJECTION_REASONS = Arrays.stream(Reason.values()).map(Reason::name).collect(toImmutableList());
 
     private ReviewToolDefinitions() {}
 
@@ -257,10 +262,16 @@ final class ReviewToolDefinitions
                         + "Once assignment evidenceRoundsRemaining is 0, NEEDS_EVIDENCE is refused: "
                         + "a candidate or new hypothesis the evidence at hand cannot settle is UNRESOLVED. "
                         + "SUPPORTED binds a saved findingId and findingRevision. "
-                        + "A REJECTED candidate that holds but is too small to post carries aside, which the user sees and can make a comment: "
-                        + "kind SMALL_COST when its cost looks small, STYLE when it is only style, TESTED when other tests may cover it; "
-                        + "the anchors of its lines; comment, the review comment as it would be posted; and why, one plain sentence on why it was set aside. "
-                        + "A candidate the evidence disproves, or that the change neither causes nor touches, has none. "
+                        + "REJECTED gives one reason. The claim falls: WRONG when the evidence disproves it or it is no longer true at this head, "
+                        + "NOT_THIS_CHANGE when the change neither causes nor touches it, REPEAT when another candidate says the same, named in sameAs, "
+                        + "ALREADY_ASKED when someone asked for it on the pull request or the user does not want such comments. "
+                        + "The claim holds: SMALL_COST when its cost looks small, STYLE when it is only style, TESTED when other tests may cover it, "
+                        + "NOT_REACHABLE when nothing reaches it today, INTENDED when the author chose it. "
+                        + "A claim that holds is not yours alone to drop. Count who said yes to it or to a repeat of it: your investigation recorded it, "
+                        + "the second reader listed it, or a check is SUPPORTED. With two of these, save it as a Low defect or a nit and report it SUPPORTED. "
+                        + "With only the second reader, give it an aside. Once " + ReviewValidation.MAX_SELECTED + " findings are selected, a claim with two gets an aside too. "
+                        + "aside is what the user sees and can make a comment: the anchors of its lines, left out only when it is about no changed line, "
+                        + "such as a commit message; comment, the review comment as it would be posted; and why, one plain sentence on why it was set aside. "
                         + "Each candidate's evidenceRefs allows at most " + MAX_EVIDENCE + " refs; SUPPORTED must include every ref cited by its saved finding. "
                         + "Use the same small decisive evidence set for the finding and its assessment. "
                         + "Every open finding, including carried findings, needs a current assessment or withdrawal. "
@@ -343,12 +354,13 @@ final class ReviewToolDefinitions
                         "question", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", 2000),
                         "check", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", 2000),
                         "resolvesWhen", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", 2000)), "question", "check", "resolvesWhen"))
+                .put("reason", ImmutableMap.of("type", "string", "enum", REJECTION_REASONS))
+                .put("sameAs", ImmutableMap.of("type", "integer", "minimum", 1))
                 .put("aside", object(ImmutableMap.of(
-                        "kind", ImmutableMap.of("type", "string", "enum", ImmutableList.of("SMALL_COST", "STYLE", "TESTED")),
                         "startAnchor", ImmutableMap.of("type", "string"),
                         "endAnchor", ImmutableMap.of("type", "string"),
                         "comment", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", 1000),
-                        "why", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", 300)), "kind", "startAnchor", "comment", "why"))
+                        "why", ImmutableMap.of("type", "string", "minLength", 1, "maxLength", 300)), "comment", "why"))
                 .buildOrThrow(), "candidate", "outcome", "conclusion", "evidenceRefs", "counterevidence");
     }
 

@@ -13,7 +13,10 @@
  */
 package io.github.shiftinglabs.shifting.app.review;
 
+import com.google.common.collect.ImmutableSetMultimap;
+import com.google.common.collect.SetMultimap;
 import io.github.shiftinglabs.shifting.core.review.ReviewCandidate;
+import io.github.shiftinglabs.shifting.core.review.ReviewCandidateCheck;
 import io.github.shiftinglabs.shifting.core.review.ReviewCandidateValidation;
 import io.github.shiftinglabs.shifting.core.review.ReviewEvidence;
 import io.github.shiftinglabs.shifting.core.review.ReviewFinding;
@@ -22,6 +25,7 @@ import io.github.shiftinglabs.shifting.core.review.ReviewRun;
 import io.github.shiftinglabs.shifting.core.review.ReviewStep;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -86,6 +90,32 @@ final class ReviewValidationPolicy
                 && candidate.findingId().equals(Optional.of(finding.id())) && candidate.findingRevision().equals(Optional.of(finding.revision())));
     }
 
+    /** The candidate that carries a claim, at the end of any chain of repeats; empty when the chain has no end. */
+    static Optional<Integer> original(int candidate, Map<Integer, Integer> sameAs)
+    {
+        int original = candidate;
+        for (int hop = 0; hop < sameAs.size(); hop++) {
+            original = sameAs.getOrDefault(original, original);
+        }
+        return sameAs.containsKey(original) ? Optional.empty() : Optional.of(original);
+    }
+
+    /** Who said yes to each claim: whoever recorded it, and the checker when it supported it. A repeat counts for the candidate it repeats. */
+    static SetMultimap<Integer, Reader> readers(List<ReviewCandidate> candidates, List<ReviewCandidateCheck> checks, Map<Integer, Integer> sameAs)
+    {
+        Set<String> supported = checks.stream().filter(check -> check.outcome() == ReviewCandidateCheck.Outcome.SUPPORTED)
+                .map(ReviewCandidateCheck::candidate).collect(toImmutableSet());
+        ImmutableSetMultimap.Builder<Integer, Reader> readers = ImmutableSetMultimap.builder();
+        for (ReviewCandidate candidate : candidates) {
+            int original = original(candidate.number(), sameAs).orElseThrow();
+            readers.put(original, candidate.originTurnId().equals(ReviewSweep.ORIGIN) ? Reader.SECOND_READER : Reader.INVESTIGATION);
+            if (supported.contains(Integer.toString(candidate.number()))) {
+                readers.put(original, Reader.CHECKER);
+            }
+        }
+        return readers.build();
+    }
+
     /** A complete report carries every finding still open from an earlier run into a hypothesis. */
     static boolean carriesOpenFindings(ReviewRun run, List<ReviewCandidate> candidates, List<ReviewFinding> findings)
     {
@@ -102,6 +132,13 @@ final class ReviewValidationPolicy
                 .filter(finding -> finding.state() == ReviewFinding.State.OPEN
                         || (finding.runId().equals(run.id()) && finding.origin() == ReviewFinding.Origin.AUTOMATIC && finding.state() != ReviewFinding.State.WITHDRAWN))
                 .allMatch(finding -> supported.contains(finding.id()));
+    }
+
+    enum Reader
+    {
+        INVESTIGATION,
+        SECOND_READER,
+        CHECKER
     }
 
     enum FindingProblem

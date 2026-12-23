@@ -13,28 +13,24 @@
  */
 package io.github.shiftinglabs.shifting.core.review;
 
+import java.util.Optional;
+
 import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.Objects.requireNonNull;
 
 /**
- * A point validation found real but too small to post, kept for the user: the comment it would be, the lines it is on, and why it was set aside.
+ * A point validation found real but did not post, kept for the user: the comment it would be, the lines it is on, and why it was set aside.
  * The user can make it a comment or drop it.
+ *
+ * @param anchor empty when the point is about no line of the change, such as a commit message
  */
-public record ReviewAside(Kind kind, ReviewAnchor anchor, String comment, String why)
+public record ReviewAside(Optional<ReviewAnchor> anchor, String comment, String why)
 {
     public ReviewAside
     {
-        requireNonNull(kind, "kind is null");
         requireNonNull(anchor, "anchor is null");
         requireNonNull(comment, "comment is null");
         requireNonNull(why, "why is null");
         checkArgument(!comment.isBlank(), "comment is blank");
-    }
-
-    public enum Kind
-    {
-        SMALL_COST,
-        STYLE,
-        TESTED
     }
 }

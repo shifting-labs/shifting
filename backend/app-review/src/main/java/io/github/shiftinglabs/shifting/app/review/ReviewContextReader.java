@@ -251,7 +251,7 @@ final class ReviewContextReader
     {
         return call.step().filter(step -> step.kind() == INVESTIGATE).isPresent()
                 && call.run().investigation().flatMap(ReviewInvestigation::testCheck).isEmpty()
-                && ReviewFacts.touchesTestsAndCode(requiredFiles(call));
+                && ReviewTestPaths.touchesTestsAndCode(requiredFiles(call));
     }
 
     /**

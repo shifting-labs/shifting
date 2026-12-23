@@ -1246,7 +1246,7 @@ Watch the repository and pick a ready Review model first.
    It never approves or merges; that stays your click.
 3. A completed pull request review adds its eligible inline findings to the
    pending review; **Add to review** adds one it left out. Points the review
-   found but judged too small to post wait in the same fold, under
+   found but judged not worth posting wait in the same fold, under
    **Set aside**, each with the comment it would be and why it was left.
    **Make it a comment** adds one to the review's findings; **Drop** hides it,
    and the reviewer learns you don't want that kind of comment there. Comments you

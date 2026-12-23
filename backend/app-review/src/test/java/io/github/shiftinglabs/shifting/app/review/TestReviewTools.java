@@ -852,24 +852,108 @@ class TestReviewTools
     }
 
     @Test
-    void aRejectedPointTooSmallToPostIsSetAsideForTheUser()
+    void aRejectedPointThatHoldsIsSetAsideForTheUser()
     {
         readSource();
-        Map<String, Object> aside = ImmutableMap.of("kind", "STYLE", "startAnchor", "A2", "comment", "Name the 3, as MAX_DEPTH.", "why", "The number appears once.");
+        Map<String, Object> aside = ImmutableMap.of("startAnchor", "A2", "comment", "Name the 3, as MAX_DEPTH.", "why", "The number appears once.");
         JsonNode supportedAside = call("review_finish", finish("supported-aside", ImmutableList.of(ImmutableMap.<String, Object>builder()
                 .putAll(assessment(1, "UNRESOLVED")).put("aside", aside).buildOrThrow())));
         assertThat(supportedAside.at("/error/field").asText()).isEqualTo("aside");
-        Map<String, Object> rejected = ImmutableMap.<String, Object>builder().putAll(assessment(1, "REJECTED")).put("aside", aside).buildOrThrow();
-        assertThat(call("review_finish", finish("bad-kind", ImmutableList.of(with(rejected, "x", "aside", ImmutableMap.of("kind", "SMALL", "startAnchor", "A2",
-                "comment", "c", "why", "w"))))).at("/error/field").asText()).isEqualTo("kind");
+        assertThat(call("review_finish", finish("wrong-aside", ImmutableList.of(rejected(1, "WRONG", ImmutableMap.of("aside", aside))))).at("/error/field").asText())
+                .isEqualTo("aside");
+        assertThat(call("review_finish", finish("end-only", ImmutableList.of(rejected(1, "STYLE", ImmutableMap.of("aside",
+                ImmutableMap.of("endAnchor", "A2", "comment", "c", "why", "w")))))).at("/error/field").asText()).isEqualTo("startAnchor");
 
-        assertThat(call("review_finish", finish("finish", ImmutableList.of(rejected))).path("status").asText()).isEqualTo("accepted");
-        ReviewAside saved = store.findRun(RUN_ID).orElseThrow().currentStep().orElseThrow().validation().orElseThrow().candidates().getFirst().aside().orElseThrow();
-        assertThat(saved.kind()).isEqualTo(ReviewAside.Kind.STYLE);
-        assertThat(saved.anchor().path()).isEqualTo(DIFF_PATH);
-        assertThat(saved.anchor().startLine()).isEqualTo(2);
-        assertThat(saved.comment()).isEqualTo("Name the 3, as MAX_DEPTH.");
-        assertThat(saved.why()).isEqualTo("The number appears once.");
+        assertThat(call("review_finish", finish("finish", ImmutableList.of(rejected(1, "STYLE", ImmutableMap.of("aside", aside))))).path("status").asText())
+                .isEqualTo("accepted");
+        ReviewCandidateValidation saved = store.findRun(RUN_ID).orElseThrow().currentStep().orElseThrow().validation().orElseThrow().candidates().getFirst();
+        assertThat(saved.reason()).contains(ReviewCandidateValidation.Reason.STYLE);
+        ReviewAside point = saved.aside().orElseThrow();
+        assertThat(point.anchor().orElseThrow().path()).isEqualTo(DIFF_PATH);
+        assertThat(point.anchor().orElseThrow().startLine()).isEqualTo(2);
+        assertThat(point.comment()).isEqualTo("Name the 3, as MAX_DEPTH.");
+        assertThat(point.why()).isEqualTo("The number appears once.");
+    }
+
+    @Test
+    void everyRejectionNamesItsReason()
+    {
+        readSource();
+        Map<String, Object> unexplained = new LinkedHashMap<>(assessment(1, "REJECTED"));
+        unexplained.remove("reason");
+        JsonNode refused = call("review_finish", finish("no-reason", ImmutableList.of(unexplained)));
+        assertThat(refused.at("/error/field").asText()).isEqualTo("reason");
+        assertThat(refused.at("/error/message").asText()).contains("WRONG", "NOT_REACHABLE");
+        for (Map<String, Object> target : ImmutableList.<Map<String, Object>>of(ImmutableMap.of(), ImmutableMap.of("sameAs", 1), ImmutableMap.of("sameAs", 2))) {
+            assertThat(call("review_finish", finish("repeat", ImmutableList.of(rejected(1, "REPEAT", target)))).at("/error/field").asText()).isEqualTo("sameAs");
+        }
+    }
+
+    @Test
+    void aClaimThatHoldsIsNotDroppedOnValidationsWordAlone()
+    {
+        sealed(ImmutableList.of(discoveryCandidate(1, CANDIDATE), lead(2), lead(3), lead(4), discoveryCandidate(5, "Only the investigation saw this")), "4");
+        readSource();
+        Map<String, Object> aside = ImmutableMap.of("aside", ImmutableMap.of("comment", "One helper would do.", "why", "It saves two lines."));
+        Map<String, Object> repeat = rejected(2, "REPEAT", ImmutableMap.of("sameAs", 1));
+        Map<String, Object> investigationOnly = rejected(5, "TESTED", ImmutableMap.of());
+
+        // The second reader says yes to candidate 1 through its repeat and the checker to candidate 4, so an aside does not settle them.
+        JsonNode refused = call("review_finish", finish("dropped", ImmutableList.of(rejected(1, "SMALL_COST", aside), repeat, rejected(3, "STYLE", ImmutableMap.of()),
+                rejected(4, "NOT_REACHABLE", ImmutableMap.of()), investigationOnly)));
+        assertThat(refused.at("/error/field").asText()).isEqualTo("validations");
+        assertThat(refused.at("/error/message").asText()).contains("candidates 1, 4: save each", "candidates 3: give each an aside");
+        assertThat(call("review_finish", finish("circle", ImmutableList.of(rejected(1, "REPEAT", ImmutableMap.of("sameAs", 2)), repeat, rejected(3, "STYLE", aside),
+                rejected(4, "WRONG", ImmutableMap.of()), investigationOnly))).at("/error/field").asText()).isEqualTo("sameAs");
+
+        assertThat(call("review_finish", finish("kept", ImmutableList.of(rejected(1, "WRONG", ImmutableMap.of()), repeat, rejected(3, "STYLE", aside),
+                rejected(4, "ALREADY_ASKED", ImmutableMap.of()), investigationOnly))).path("status").asText()).isEqualTo("accepted");
+        List<ReviewCandidateValidation> saved = store.findRun(RUN_ID).orElseThrow().currentStep().orElseThrow().validation().orElseThrow().candidates();
+        assertThat(saved.get(1).sameAs()).contains(1);
+        assertThat(saved.get(2).aside().orElseThrow().anchor()).isEmpty();
+    }
+
+    @Test
+    void aFullSelectionSetsAsideWhatTwoReadersSaidYesTo()
+    {
+        int limit = ReviewValidation.MAX_SELECTED;
+        sealed(ImmutableList.<ReviewCandidate>builder()
+                .addAll(IntStream.rangeClosed(1, limit).mapToObj(index -> discoveryCandidate(index, "Unchecked input " + index)).collect(toImmutableList()))
+                .add(lead(limit + 1)).build(), Integer.toString(limit + 1));
+        readSource();
+        List<Map<String, Object>> supported = new ArrayList<>();
+        List<String> ids = new ArrayList<>();
+        for (int index = 1; index <= limit; index++) {
+            ids.add(call("review_save_finding", finding("finding-" + index, "Unchecked input " + index, "A2", ImmutableList.of(evidence("E1")))).path("findingId").asText());
+            supported.add(supported(index, ids.getLast(), 1));
+        }
+        List<Map<String, Object>> dropped = ImmutableList.<Map<String, Object>>builder().addAll(supported)
+                .add(rejected(limit + 1, "SMALL_COST", ImmutableMap.of())).build();
+        List<Map<String, Object>> setAside = ImmutableList.<Map<String, Object>>builder().addAll(supported)
+                .add(rejected(limit + 1, "SMALL_COST", ImmutableMap.of("aside", ImmutableMap.of("comment", "One helper would do.", "why", "The review is full.")))).build();
+
+        assertThat(call("review_finish", with(finish("room-left", setAside), "room-left", "selectedFindingIds", ids.subList(1, limit))).at("/error/message").asText())
+                .contains("candidates " + (limit + 1) + ": save each");
+        assertThat(call("review_finish", with(finish("dropped", dropped), "dropped", "selectedFindingIds", ids)).at("/error/message").asText())
+                .contains("candidates " + (limit + 1) + ": give each an aside");
+        assertThat(call("review_finish", with(finish("full", setAside), "full", "selectedFindingIds", ids)).path("status").asText()).isEqualTo("accepted");
+    }
+
+    /** Hands validation the sealed candidates, one of them supported by the checker. */
+    private void sealed(List<ReviewCandidate> candidates, String checked)
+    {
+        ReviewRun investigating = run(RUN_ID, 1, PATCH, false);
+        ReviewStep step = investigating.currentStep().orElseThrow();
+        ReviewInvestigation report = new ReviewInvestigation("Account for changed input behavior", ImmutableList.of(DIFF_PATH), ImmutableList.of(),
+                candidates, ImmutableList.of(), ImmutableList.of(), Optional.empty(), perspectives(), Optional.empty());
+        store.updateRun(investigating.withInvestigation(report, NOW).replaceCurrentStep(step.withInvestigation(report), NOW).withStep(step.next(VALIDATE), NOW)
+                .withCheck(new ReviewCandidateCheck(checked, ReviewCandidateCheck.Outcome.SUPPORTED, "The source shows it", ImmutableList.of(), Optional.of("finding"),
+                        Optional.of(1)), NOW));
+    }
+
+    private static ReviewCandidate lead(int number)
+    {
+        return ReviewSweep.candidate(new ReviewLead(DIFF_PATH, OptionalInt.of(2), ReviewLead.Lens.WORDS, ReviewLead.Kind.NIT, "The 3 has no name.", "Name it."), number, 1);
     }
 
     @Test
@@ -3226,9 +3310,15 @@ class TestReviewTools
 
     private static Map<String, Object> assessment(int candidate, String outcome)
     {
-        return ImmutableMap.of("candidate", candidate, "outcome", outcome, "conclusion", "The caller guard determines whether this path is reachable",
+        Map<String, Object> assessment = ImmutableMap.of("candidate", candidate, "outcome", outcome, "conclusion", "The caller guard determines whether this path is reachable",
                 "evidenceRefs", outcome.equals("UNRESOLVED") ? ImmutableList.of() : ImmutableList.of("E1"),
                 "counterevidence", "The reported caller behavior was checked against the frozen source");
+        return outcome.equals("REJECTED") ? ImmutableMap.<String, Object>builder().putAll(assessment).put("reason", "WRONG").buildOrThrow() : assessment;
+    }
+
+    private static Map<String, Object> rejected(int candidate, String reason, Map<String, Object> more)
+    {
+        return ImmutableMap.<String, Object>builder().putAll(assessment(candidate, "REJECTED")).put("reason", reason).putAll(more).buildKeepingLast();
     }
 
     private static Map<String, Object> supported(int candidate, String findingId, int revision)
