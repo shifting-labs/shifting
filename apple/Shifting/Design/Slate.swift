@@ -35,6 +35,10 @@ enum Slate {
   static let brandText = color(oklch(0.51, 0.2, 277), oklch(0.78, 0.12, 277))
   /// The Mac app's green accent, which chats wear on both.
   static let chatAccent = color(oklch(0.52, 0.14, 160), oklch(0.8, 0.15, 155))
+  /// The bubble of what you wrote in a chat.
+  static let chatTint = color(oklch(0.97, 0.03, 160), oklch(0.76, 0.17, 155, 0.12))
+  /// What has a fill of its own in either bubble, such as code.
+  static let bubbleFill = background.opacity(0.72)
   /// A quiet box without an edge that holds small muted words, which on `muted` itself would be 4.4:1 in light.
   static let fill = color(oklch(0.977, 0.001, 286.375), oklch(0.274, 0.006, 286.033))
   static let success = color(rgb(0x1F883D), rgb(0x238636))

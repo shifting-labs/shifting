@@ -40,14 +40,50 @@
 .chat-head { display: flex; flex: none; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--ask-bar-room, var(--space-4)) var(--space-3) var(--space-5); border-bottom: 1px solid var(--border); }
 .chat-head h2 { overflow: hidden; font-size: inherit; font-weight: var(--font-weight-semibold); text-overflow: ellipsis; white-space: nowrap; }
 /* Reversed, so the newest message stays in view as others come and older ones load. */
-.chat-log { display: flex; flex: 1; flex-direction: column-reverse; min-height: 0; overflow: auto; }
+.chat-log { display: flex; flex: 1; flex-direction: column-reverse; min-height: 0; overflow: auto; scrollbar-gutter: stable; }
+/* The scroll bar's 9px count as part of the edge, so yours end where the box under them does. */
+.chat-log :is(.slate-msg, .slate-msg-divider, .slate-sysmsg) { padding-right: calc(var(--msg-px) - 9px); }
+.chat-thread .slate-msgs { --msg-px: var(--space-4); }
 .chat-log__start { padding: var(--space-2) var(--space-5); color: var(--muted-foreground); font-size: var(--font-size-sm); line-height: 16px; text-align: center; }
 .chat-log .markdown-body { padding: 0; font-size: inherit; line-height: inherit; }
+/* Its icon and its name go to the next line together. */
+.chat-bubble .md-reference { display: inline-block; }
+/* Everyone's words in a bubble: the others' under their names, yours on the right in the accent's tint. What a message links, its reactions and its
+   thread stand under it. */
+.chat-bubble { width: fit-content; max-width: min(78%, 560px); box-sizing: border-box; margin-top: var(--space-0-5); padding: var(--space-2) var(--space-3); border-radius: 4px var(--radius-xl) var(--radius-xl); background: var(--muted); anchor-name: --said; }
+.chat-bubble.is-gone { border: 1px solid var(--border); background: none; color: var(--muted-foreground); }
+.chat-log .is-mine { grid-template-columns: minmax(0, 1fr); }
+.is-mine > .slate-msg-main, .is-mine .slate-msg-body { display: flex; flex-direction: column; align-items: flex-end; }
+.is-mine .slate-msg-body { align-self: stretch; }
+.is-mine .chat-bubble { border-radius: var(--radius-xl) var(--radius-xl) 4px; }
+.is-mine .chat-bubble:not(.is-gone) { background: var(--brand-subtle); }
+.is-mine .chat-embed { width: min(100%, 480px); }
+.is-mine .slate-reactions { justify-content: flex-end; }
+.is-mine .slate-thread { margin: 0 -6px 0 0; }
+.is-mine .slate-thread-chevron, .is-mine:not([data-continued]) > .slate-msg-gutter { display: none; }
+.slate-sysmsg.is-mine { display: flex; justify-content: flex-end; column-gap: var(--space-1-5); padding-top: 0; }
+/* What has a fill of its own stays apart from either bubble. */
+.chat-log .chat-bubble :is(.chat-quote, .md-code-block, :not(pre) > code, .slate-mention:not([data-self])) { background: color-mix(in oklab, var(--background) 72%, transparent); }
+/* The bubble stands out by itself, so its row has no fill, but for a moment after a jump to it; it's a shade darker while its thread is open. */
+.chat-log { --chat-lit: color-mix(in oklab, var(--warning-subtle) 60%, transparent); }
+.chat-log .slate-msg:is(:hover, :focus-within, [data-highlighted], [data-actions-open]) { background: none; }
+[data-highlighted] .chat-bubble { background-image: linear-gradient(color-mix(in oklab, var(--foreground) 4%, transparent) 0 0); }
+/* What can be done with a message shows beside its bubble, or over its corner where there's no room. */
+.chat-log .slate-msg { anchor-scope: --said; }
+.chat-log .slate-msg-actions { position-anchor: --said; top: calc(anchor(top) + 2px); right: auto; left: calc(anchor(right) + var(--space-1)); position-try-fallbacks: --said-end; }
+@position-try --said-end { top: calc(anchor(top) - 26px); right: var(--space-1); left: auto; }
+.chat-log .is-mine > .slate-msg-actions { right: calc(anchor(left) + var(--space-1)); left: auto; position-try-fallbacks: --said-start; }
+@position-try --said-start { top: calc(anchor(top) - 26px); right: auto; left: var(--space-1); }
+/* The time of one that goes on from the last, level with its words: in the gutter, and beside yours. */
+.chat-log [data-continued] > .slate-msg-gutter { padding-top: var(--space-2-5); }
+.chat-log .is-mine[data-continued] > .slate-msg-gutter { position: absolute; position-anchor: --said; top: anchor(top); right: calc(anchor(left) + var(--space-2)); padding-top: var(--space-2); }
+.chat-log .is-mine[data-continued] > .slate-msg-actions { right: calc(anchor(left) + 46px); }
+.chat-log [data-actions-open] .slate-msg-gutter-time { visibility: visible; }
 /* The box is as wide as the messages over it. */
 .chat-foot .agt-compose { width: 100%; max-width: none; margin: 0; }
 .chat-quote { display: flex; max-width: min(560px, 100%); flex-direction: column; width: fit-content; box-sizing: border-box; margin-bottom: var(--space-1); padding: var(--space-1) var(--space-2-5); border: 0; border-radius: var(--radius-md); background: var(--muted); color: inherit; font: inherit; font-size: 13px; line-height: 18px; text-align: left; }
 button.chat-quote:enabled { cursor: pointer; }
-button.chat-quote:enabled:hover { background: var(--accent); }
+.chat-log button.chat-quote:enabled:hover { background: var(--background); }
 .chat-event { padding: 0; border: 0; border-radius: var(--radius-sm); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .chat-event:hover { color: var(--foreground); }
 /* What someone did on GitHub to a pull request the chat is about */
@@ -63,10 +99,10 @@ button.chat-quote:enabled:hover { background: var(--accent); }
 .chat-pin__at { flex: none; margin-left: auto; font-variant-numeric: tabular-nums; }
 /* Floats over the last message while newer ones are further down */
 .chat-latest { position: relative; z-index: 1; display: flex; flex: none; height: 0; justify-content: center; }
-.chat-latest > button { position: absolute; bottom: var(--space-2); background: var(--popover); box-shadow: var(--shadow-md); }
+.chat-latest > button { position: absolute; bottom: var(--space-2); box-shadow: var(--shadow-md); }
 .chat-quote > .chat-cut, .chat-quote--composer .chat-cut { color: var(--muted-foreground); }
 .chat-quote--composer { width: 100%; max-width: none; flex-direction: row; align-items: center; gap: var(--space-2); margin: 0; }
-.chat-read { display: flex; align-items: center; gap: var(--space-1); color: var(--muted-foreground); font-size: var(--font-size-sm); line-height: 18px; }
+.chat-read { display: flex; align-items: center; gap: var(--space-1); margin-top: var(--space-1); color: var(--muted-foreground); font-size: var(--font-size-sm); line-height: 18px; }
 /* What a message links, under its words */
 .chat-embed { max-width: 560px; }
 .chat-embed:not(:empty) { margin-top: var(--space-1-5); }
@@ -107,7 +143,7 @@ a.chat-note:hover { background: var(--accent); }
 .chat-topic > svg { flex: none; color: var(--muted-foreground); }
 .chat-topic__icon { display: inline-flex; flex: none; }
 .chat-side.chat-beside { display: flex; flex: 0 1 340px; min-width: 340px; min-height: 0; flex-direction: column; overflow: hidden; padding: 0; }
-.chat-side.chat-thread { --msg-px: var(--space-4); flex-basis: 400px; }
+.chat-side.chat-thread { flex-basis: 400px; }
 .chat-beside__head { display: flex; flex: none; align-items: center; gap: var(--space-2); height: 102px; box-sizing: border-box; padding: var(--window-row-height) var(--space-3) 0 var(--space-4); border-bottom: 1px solid var(--border); }
 .chat-beside__head > svg { flex: none; color: var(--muted-foreground); }
 .chat-beside__head h2 { font-size: inherit; font-weight: var(--font-weight-semibold); }

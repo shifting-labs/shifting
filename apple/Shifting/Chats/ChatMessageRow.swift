@@ -14,9 +14,10 @@
 import ShiftingSync
 import SwiftUI
 
-/// One message in a chat, as Slate draws it: who and when over the words, then what it links, reactions, its thread and how it went.
-/// A hold on it opens what can be done with it.
+/// One message in a chat: who and when over a bubble with the words, then what it links, reactions, its thread and how it went. Yours
+/// stands at the right, without a name. A hold on it opens what can be done with it.
 struct ChatMessageRow: View {
+  @Environment(\.dynamicTypeSize) private var typeSize
   @Environment(Chats.self) private var chats
   @Environment(AppStore.self) private var store
   let row: ChatRow
@@ -77,26 +78,36 @@ struct ChatMessageRow: View {
     }
   }
 
+  private var mine: Bool {
+    row.from.id == you.id
+  }
+
   private var message: some View {
-    HStack(alignment: .top, spacing: 12) {
-      if row.continued {
+    let side = mine ? HorizontalAlignment.trailing : .leading
+    let sentAt = ChatTime.clock(row.sentAt)
+    return HStack(alignment: .top, spacing: 12) {
+      if mine {
+        EmptyView()
+      } else if row.continued {
         Color.clear.frame(width: face, height: 1)
       } else {
         Avatar(repository: "", login: row.from.login, size: 32)
       }
-      VStack(alignment: .leading, spacing: 8) {
-        VStack(alignment: .leading, spacing: 2) {
+      VStack(alignment: side, spacing: 8) {
+        VStack(alignment: side, spacing: 2) {
           if !row.continued {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-              Text(row.from.login).slateText(.ui.weight(.semibold)).foregroundStyle(Slate.foreground).lineLimit(1)
-              Text(ChatTime.clock(row.sentAt)).slateCaption().fixedSize()
+              if !mine {
+                Text(row.from.login).slateText(.ui.weight(.semibold)).foregroundStyle(Slate.foreground).lineLimit(1)
+              }
+              Text(sentAt).slateCaption().fixedSize().accessibilityLabel(mine ? String(localized: "You, \(sentAt)") : sentAt)
               edited
             }
           }
-          if let quoted {
-            quote(quoted)
+          bubble
+          if row.continued {
+            edited
           }
-          words
         }
         if let message = row.message, !message.deleted {
           ChatCards(text: message.text, from: message.from.login)
@@ -109,12 +120,12 @@ struct ChatMessageRow: View {
         }
         status
       }
-      .frame(maxWidth: .infinity, alignment: .leading)
+      .frame(maxWidth: .infinity, alignment: Alignment(horizontal: side, vertical: .center))
       // As tall as its words: large text in a card would lose its last lines otherwise.
       .fixedSize(horizontal: false, vertical: true)
     }
-    .padding(.top, row.continued ? 4 : 12)
-    .background { Slate.muted.padding(.horizontal, -16).padding(.bottom, -8).opacity(lit ? 1 : 0) }
+    .padding(.top, row.continued ? 6 : 12)
+    .background { Slate.warningSubtle.opacity(0.6).padding(.horizontal, -16).padding(.top, 4).padding(.bottom, -8).opacity(lit ? 1 : 0) }
     .contentShape(Rectangle())
     .onLongPressGesture(minimumDuration: 0.4) {
       guard row.message?.deleted == false else { return }
@@ -131,17 +142,28 @@ struct ChatMessageRow: View {
     }
   }
 
-  @ViewBuilder private var words: some View {
-    if row.message?.deleted == true {
-      Text("Message deleted").slateText(.muted).foregroundStyle(Slate.mutedForeground)
-    } else {
-      let cards = ChatCards.links(in: row.text)
-      let text = ChatLink.without(commentsShown(cards), in: row.text)
-      if !text.isEmpty {
-        MarkdownView(text: ChatLink.linked(text, named: named) { chats.github.url($0, store: store) }, size: 14, style: .conversation, tags: tags(cards), found: found).foregroundStyle(Slate.foreground)
-      }
-      if row.continued {
-        edited
+  /// The words with what they answer; none for a message that is only a link whose card shows.
+  @ViewBuilder private var bubble: some View {
+    let gone = row.message?.deleted == true
+    let cards = gone ? [] : ChatCards.links(in: row.text)
+    let text = gone ? "" : ChatLink.without(commentsShown(cards), in: row.text)
+    if gone || quoted != nil || !text.isEmpty {
+      let shape = UnevenRoundedRectangle(topLeadingRadius: mine ? 14 : 4, bottomLeadingRadius: 14, bottomTrailingRadius: mine ? 4 : 14, topTrailingRadius: 14)
+      WidthFraction(fraction: typeSize.isAccessibilitySize ? 1 : 0.78, edge: mine ? .trailing : .leading) {
+        VStack(alignment: .leading, spacing: 4) {
+          if gone {
+            Text("Message deleted").slateText(.muted).foregroundStyle(Slate.mutedForeground)
+          } else if let quoted {
+            quote(quoted)
+          }
+          if !text.isEmpty {
+            MarkdownView(text: ChatLink.linked(text, named: named) { chats.github.url($0, store: store) }, size: 14, style: .conversation, tags: tags(cards), found: found).foregroundStyle(Slate.foreground)
+          }
+        }
+        .environment(\.inBubble, true)
+        .padding(.horizontal, 12).padding(.vertical, 8)
+        .background(gone ? .clear : mine ? Slate.chatTint : Slate.muted, in: shape)
+        .overlay { shape.strokeBorder(gone ? Slate.border : .clear, lineWidth: 1) }
       }
     }
   }
@@ -181,8 +203,8 @@ struct ChatMessageRow: View {
       Text(words).lineLimit(1)
     }
     .slateText(.caption.weight(.regular)).foregroundStyle(Slate.foreground)
-    .padding(.horizontal, 10).padding(.vertical, 6).frame(maxWidth: .infinity, alignment: .leading)
-    .background(Slate.fill, in: RoundedRectangle(cornerRadius: Slate.controlRadius)).padding(.vertical, 2)
+    .padding(.horizontal, 10).padding(.vertical, 6)
+    .background(Slate.bubbleFill, in: RoundedRectangle(cornerRadius: Slate.controlRadius))
     .accessibilityElement(children: .combine)
   }
 
@@ -236,7 +258,7 @@ struct ChatMessageRow: View {
   @ViewBuilder private var status: some View {
     if let outgoing = row.outgoing {
       if outgoing.unsent {
-        HStack(spacing: 12) {
+        FlowRow(spacing: 12, lineSpacing: 0) {
           HStack(spacing: 4) {
             DesignIcon("circle-alert", size: 14)
             Text("Not sent")

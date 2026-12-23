@@ -20,7 +20,7 @@ struct RequestBubble: View {
   var generated: String?
 
   var body: some View {
-    TrailingFraction(fraction: 0.84) {
+    WidthFraction(fraction: 0.84) {
       HStack(alignment: .top, spacing: 8) {
         if let generated {
           DesignIcon(generated, size: 16).foregroundStyle(Slate.mutedForeground).padding(.top, 4)

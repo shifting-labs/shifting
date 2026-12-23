@@ -58,7 +58,7 @@ export function GitHubReplyLine({ message, you }: { message: ChatMessage; you: n
   const reply = useSyncExternalStore(subscribe, () => replies.get(message.id));
   const url = message.posted ?? (reply !== undefined && 'url' in reply ? reply.url : undefined);
   if (message.deleted || url === undefined && reply === undefined) return null;
-  return <SystemMessage icon={<MessageSquare />}>{url !== undefined
+  return <SystemMessage icon={<MessageSquare />} className={message.from.id === you ? 'is-mine' : undefined}>{url !== undefined
     ? <>{message.from.id === you ? 'You' : message.from.login} also posted this to the review thread on <a href={url} onClick={event => { event.preventDefault(); void openWebLink(url); }}>#{/\/pull\/(\d+)/.exec(url)?.[1]}</a></>
     : reply !== undefined && 'failure' in reply ? <span className="chat-error" role="alert">Not posted on GitHub: {reply.failure}</span> : 'Posting on GitHub…'}</SystemMessage>;
 }
