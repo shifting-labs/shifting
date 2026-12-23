@@ -850,6 +850,9 @@ A finished task reaches you only when it matters:
   says why it stopped. The Assistant reads the pull request's state itself, so
   a finish that only leaves a check, or an update that didn't publish while the
   pull request waits on reviewers, stays quiet.
+- **Check the task** — the Assistant tried twice and could not read the finish,
+  so it can't tell whether the task needs you. You get one alert; the card shows
+  what the agent said.
 - Anything else stays quiet. The **Assistant** line on
   [Home](#home-and-workspaces) lists it with the reason, and its bell tells you
   the next time. To hear about every finish, turn off **Quiet finishes** in
