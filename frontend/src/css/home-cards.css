@@ -430,9 +430,9 @@
 .home-facts__words { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .home-facts__branch > code { min-width: 0; overflow: hidden; font-size: var(--font-size-sm); text-overflow: ellipsis; white-space: nowrap; }
 
-/* Home's composer stays at the window's bottom while a long card goes under it, and the card's buttons stop just above it. Its own
-   padding covers the gap over it, so nothing shows between the two; its history opens upward from there. */
-.mw-home > .assistant-home { position: sticky; bottom: 0; z-index: 2; margin-top: calc(-1 * var(--space-4)); padding-top: var(--space-4); background: var(--background);
+/* Home's composer stays at the window's bottom while a long card goes under it, and the card's buttons stop just above it. Its ground
+   starts under the box's round corners, so the card shows right up to the box and nothing shows below it. */
+.mw-home > .assistant-home { position: sticky; bottom: 0; z-index: 2; background: linear-gradient(transparent var(--radius-xl), var(--background) 0);
   box-shadow: 0 var(--space-5) 0 0 var(--background); }
 
 /*
