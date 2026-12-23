@@ -22,6 +22,7 @@ import com.google.common.escape.Escapers;
 import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame;
 import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame.React;
 import io.github.shiftinglabs.shifting.remote.protocol.GitHubUser;
+import io.github.shiftinglabs.shifting.remote.server.chat.entity.ChatConversationEntity;
 import io.github.shiftinglabs.shifting.remote.server.chat.entity.ChatMessageEntity;
 import io.github.shiftinglabs.shifting.remote.server.chat.entity.ChatReachEntity;
 import io.github.shiftinglabs.shifting.remote.server.chat.entity.ChatReactionEntity;
@@ -83,8 +84,12 @@ class ChatMessages
     }
 
     /** What changed in a conversation since the change a device holds, or its newest page when it holds none or too much changed. */
-    Optional<ChatFrame.Messages> since(String conversationId, String accountId, Optional<Long> seen)
+    Optional<ChatFrame.Messages> since(ChatConversationEntity conversation, String accountId, Optional<Long> seen)
     {
+        if (seen.orElse(0L) >= conversation.getChanges()) {
+            return Optional.empty();
+        }
+        String conversationId = conversation.getId();
         List<ChatMessageEntity> changed = seen.map(change -> messages.changedSince(conversationId, accountId, change, Limit.of(ChatFrame.MAX_PAGE + 1))).orElse(ImmutableList.of());
         boolean gap = seen.isEmpty() || changed.size() > ChatFrame.MAX_PAGE;
         List<ChatMessageEntity> missed = gap ? messages.before(conversationId, accountId, Long.MAX_VALUE, Limit.of(ChatFrame.MAX_PAGE)) : changed;
@@ -159,6 +164,9 @@ class ChatMessages
     /** Messages in the order given, with who sent each, who reacted how, whom it reaches, and what its thread holds. */
     private List<ChatFrame.Message> heard(List<ChatMessageEntity> page)
     {
+        if (page.isEmpty()) {
+            return ImmutableList.of();
+        }
         Map<String, Optional<GitHubUser>> known = new HashMap<>();
         Function<String, Optional<GitHubUser>> github = id -> known.computeIfAbsent(id, this::github);
         List<String> ids = page.stream().map(ChatMessageEntity::getId).collect(toImmutableList());

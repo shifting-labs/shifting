@@ -14,6 +14,7 @@
 package io.github.shiftinglabs.shifting.remote.server.chat;
 
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import com.google.common.hash.Hashing;
 import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame;
@@ -60,6 +61,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
@@ -233,13 +235,14 @@ class ChatGroups
     /** Each group the person is in, with its topics and what changed in each since the change the device holds. ponytail: a few queries a topic. */
     void catchUp(String accountId, Map<String, Long> seen, long now, Out out)
     {
+        Map<String, GitHubUser> me = talk.github(accountId).map(github -> ImmutableMap.of(accountId, github)).orElse(ImmutableMap.of());
         for (ChatGroupMemberEntity member : groupMembers.findByAccountIdOrderByJoinedAt(accountId)) {
             ChatGroupEntity group = groups.findById(member.getGroupId()).orElseThrow();
             out.answers.add(view(group, accountId, now));
             for (ChatConversationEntity topic : topics(group)) {
                 seat(topic, accountId).filter(ChatMemberEntity::isListed).ifPresent(seat -> {
-                    views(topic, ImmutableList.of(seat)).forEach(view -> out.answers.add(view.frame()));
-                    talk.since(topic.getId(), accountId, Optional.ofNullable(seen.get(topic.getId()))).ifPresent(out.answers::add);
+                    views(topic, ImmutableList.of(seat), me).forEach(view -> out.answers.add(view.frame()));
+                    talk.since(topic, accountId, Optional.ofNullable(seen.get(topic.getId()))).ifPresent(out.answers::add);
                     out.answers.add(talk.pins(topic.getId(), any -> true));
                 });
             }
@@ -545,7 +548,7 @@ class ChatGroups
     private void bring(ChatConversationEntity topic, ChatMemberEntity seat, Out out)
     {
         tellViews(topic, ImmutableList.of(seat), out);
-        talk.since(topic.getId(), seat.getAccountId(), Optional.empty()).ifPresent(page -> out.tells.add(new Tell(seat.getAccountId(), page)));
+        talk.since(topic, seat.getAccountId(), Optional.empty()).ifPresent(page -> out.tells.add(new Tell(seat.getAccountId(), page)));
         tellPins(topic, ImmutableList.of(seat), out);
     }
 
@@ -575,12 +578,17 @@ class ChatGroups
     /** A topic as it stands for each of these people. */
     private List<Tell> views(ChatConversationEntity topic, List<ChatMemberEntity> seats)
     {
+        return views(topic, seats, githubs(seats));
+    }
+
+    private List<Tell> views(ChatConversationEntity topic, List<ChatMemberEntity> seats, Map<String, GitHubUser> github)
+    {
         String id = topic.getId();
         String groupId = topic.getGroupId().orElseThrow();
-        Map<String, GitHubUser> github = githubs(seats);
-        Map<String, Integer> unread = counts(messages.unread(id, github.keySet()));
-        Map<String, Integer> reachedInThreads = counts(messages.reached(id, github.keySet(), true));
-        Map<String, Integer> reached = counts(messages.reached(id, github.keySet(), false));
+        Set<String> behind = seats.stream().filter(seat -> seat.getRead() < topic.getMessages()).map(ChatMemberEntity::getAccountId).collect(toImmutableSet());
+        Map<String, Integer> unread = counts(behind, () -> messages.unread(id, behind));
+        Map<String, Integer> reachedInThreads = counts(behind, () -> messages.reached(id, behind, true));
+        Map<String, Integer> reached = counts(behind, () -> messages.reached(id, behind, false));
         Optional<ChatFrame.Conversation.Topic> about = Optional.of(new ChatFrame.Conversation.Topic(UUID.fromString(groupId), topic.getName(), topic.getMessages()));
         return seats.stream().filter(seat -> github.containsKey(seat.getAccountId())).map(seat -> {
             String accountId = seat.getAccountId();
@@ -592,9 +600,9 @@ class ChatGroups
         }).collect(toImmutableList());
     }
 
-    private static Map<String, Integer> counts(List<ChatMessageRepository.Unread> counted)
+    private static Map<String, Integer> counts(Set<String> behind, Supplier<List<ChatMessageRepository.Unread>> counted)
     {
-        return counted.stream().collect(toImmutableMap(ChatMessageRepository.Unread::getAccountId, each -> (int) each.getMessages()));
+        return behind.isEmpty() ? ImmutableMap.of() : counted.get().stream().collect(toImmutableMap(ChatMessageRepository.Unread::getAccountId, each -> (int) each.getMessages()));
     }
 
     /** The people of these seats, by account. */

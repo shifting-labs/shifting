@@ -73,6 +73,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -87,6 +88,7 @@ import static io.github.shiftinglabs.shifting.remote.server.chat.entity.ChatRequ
 import static io.github.shiftinglabs.shifting.remote.server.chat.entity.ChatRequestEntity.State.DROPPED;
 import static io.github.shiftinglabs.shifting.remote.server.chat.entity.ChatRequestEntity.State.WAITING;
 import static java.util.Objects.requireNonNull;
+import static java.util.function.Function.identity;
 
 /**
  * Chat between the people on this server, by the GitHub users their admins named: friend requests, friends, blocks, each person's
@@ -213,21 +215,23 @@ public class Chats
         }
         long now = clock.millis();
         ChatPersonEntity me = person(accountId);
-        Set<String> mine = me.repositories();
-        List<ChatBlockEntity> blocked = blocks.findByBlockerIdOrderByBlockedAt(accountId);
-        Set<String> blockedIds = blocked.stream().map(ChatBlockEntity::getBlockedId).collect(toImmutableSet());
+        List<String> friendIds = friends.findByAccountIdOrderBySince(accountId).stream().map(ChatFriendEntity::getFriendId).collect(toImmutableList());
+        List<String> blockedIds = blocks.findByBlockerIdOrderByBlockedAt(accountId).stream().map(ChatBlockEntity::getBlockedId).collect(toImmutableList());
+        List<ChatRequestEntity> incoming = incoming(accountId, now).stream().filter(request -> !blockedIds.contains(request.getFromId())).collect(toImmutableList());
+        List<ChatRequestEntity> outgoing = outgoing(accountId, now);
+        // Read at once, however many they are: every device hears this each time it connects.
+        Map<String, Person> known = people(
+                Stream.of(friendIds.stream(), blockedIds.stream(), incoming.stream().map(ChatRequestEntity::getFromId), outgoing.stream().map(ChatRequestEntity::getToId))
+                        .flatMap(identity())
+                        .collect(toImmutableSet()),
+                me.repositories());
         return Optional.of(new ChatFrame.State(
                 me.privacy(),
                 me.notifications(),
-                friends.findByAccountIdOrderBySince(accountId).stream().flatMap(friend -> person(friend.getFriendId(), mine).stream()).collect(toImmutableList()),
-                requests.findByToIdAndStateAndAskedAtGreaterThanOrderByAskedAtDesc(accountId, WAITING, now - REQUEST_LIFETIME).stream()
-                        .filter(request -> !blockedIds.contains(request.getFromId()))
-                        .flatMap(request -> request(request, request.getFromId(), mine))
-                        .collect(toImmutableList()),
-                requests.findByFromIdAndStateInAndAskedAtGreaterThanOrderByAskedAtDesc(accountId, PENDING, now - REQUEST_LIFETIME).stream()
-                        .flatMap(request -> request(request, request.getToId(), mine))
-                        .collect(toImmutableList()),
-                blocked.stream().flatMap(block -> person(block.getBlockedId(), mine).stream()).collect(toImmutableList())));
+                friendIds.stream().map(known::get).filter(Objects::nonNull).collect(toImmutableList()),
+                incoming.stream().flatMap(request -> request(request, known.get(request.getFromId()))).collect(toImmutableList()),
+                outgoing.stream().flatMap(request -> request(request, known.get(request.getToId()))).collect(toImmutableList()),
+                blockedIds.stream().map(known::get).filter(Objects::nonNull).collect(toImmutableList())));
     }
 
     /** What a device of this person says. Someone without a GitHub user here says nothing. */
@@ -245,8 +249,9 @@ public class Chats
         switch (frame) {
             case Repositories repositories -> {
                 // ponytail: others see how many they share with this person with the server's next look at everyone, within ten minutes.
-                kept(accountId).repositories(repositories.repositories());
-                out.changed.add(accountId);
+                if (kept(accountId).repositories(repositories.repositories())) {
+                    out.changed.add(accountId);
+                }
             }
             case Settings settings -> {
                 // ponytail: others see a read mark appear or go with their conversation's next change.
@@ -626,13 +631,14 @@ public class Chats
     {
         Map<String, Long> seen = catchUp.seen().stream().collect(toImmutableMap(held -> held.conversation().toString(), CatchUp.Seen::change, Math::max));
         for (ChatMemberEntity member : members.findByAccountId(accountId)) {
-            Optional<Seat> found = seat(member.getConversationId(), accountId).filter(seat -> status(seat) != Status.HIDDEN);
-            if (found.isEmpty()) {
-                continue;
-            }
-            out.answers.add(view(found.get()));
-            talk.since(member.getConversationId(), accountId, Optional.ofNullable(seen.get(member.getConversationId()))).ifPresent(out.answers::add);
-            out.answers.add(pins(found.get()));
+            seat(member.getConversationId(), accountId).ifPresent(seat -> {
+                ChatFrame.Conversation stands = view(seat);
+                if (stands.status() != Status.HIDDEN) {
+                    out.answers.add(stands);
+                    talk.since(seat.conversation(), accountId, Optional.ofNullable(seen.get(member.getConversationId()))).ifPresent(out.answers::add);
+                    out.answers.add(pins(seat));
+                }
+            });
         }
         groups.catchUp(accountId, seen, now, out);
         out.answers.add(new ChatFrame.CaughtUp());
@@ -668,7 +674,8 @@ public class Chats
                                         member == seat.mine() || person(member.getAccountId()).privacy().receipts() ? Optional.of(member.getRead()) : Optional.empty())))
                         .collect(toImmutableList()),
                 Optional.empty(),
-                (int) messages.unread(seat.conversation().getId(), seat.mine().getAccountId(), seat.mine().getRead()),
+                seat.mine().getRead() >= seat.conversation().getMessages() ? 0
+                        : (int) messages.unread(seat.conversation().getId(), seat.mine().getAccountId(), seat.mine().getRead()),
                 0,
                 seat.mine().isMuted(),
                 seat.mine().isPinned());
@@ -719,18 +726,41 @@ public class Chats
         return people.findById(accountId).orElseGet(() -> people.save(new ChatPersonEntity(accountId)));
     }
 
-    private Optional<Person> person(String accountId, Set<String> mine)
+    /** Those of these who have a GitHub user here, by account, each with how many repositories they share with someone who follows {@code mine}. */
+    private Map<String, Person> people(Set<String> accountIds, Set<String> mine)
     {
-        return accounts.findById(accountId).flatMap(AccountEntity::getGitHub).map(github -> new Person(github, shared(mine, accountId)));
+        Map<String, ChatPersonEntity> kept = people.findAllById(accountIds).stream().collect(toImmutableMap(ChatPersonEntity::getAccountId, identity()));
+        return accounts.findAllById(accountIds).stream()
+                .filter(account -> account.getGitHub().isPresent())
+                .collect(toImmutableMap(
+                        AccountEntity::getId,
+                        account -> new Person(account.getGitHub().orElseThrow(), shared(mine, Optional.ofNullable(kept.get(account.getId()))))));
     }
 
-    private Stream<Request> request(ChatRequestEntity request, String otherId, Set<String> mine)
+    private static Stream<Request> request(ChatRequestEntity request, Person person)
     {
-        return person(otherId, mine).stream().map(person -> new Request(UUID.fromString(request.getId()), person, request.getNote(), request.getAskedAt()));
+        return Stream.ofNullable(person).map(someone -> new Request(UUID.fromString(request.getId()), someone, request.getNote(), request.getAskedAt()));
+    }
+
+    /** Requests for this person to answer, the latest first. */
+    private List<ChatRequestEntity> incoming(String accountId, long now)
+    {
+        return requests.findByToIdAndStateAndAskedAtGreaterThanOrderByAskedAtDesc(accountId, WAITING, now - REQUEST_LIFETIME);
+    }
+
+    /** Requests this person waits on, the latest first. */
+    private List<ChatRequestEntity> outgoing(String accountId, long now)
+    {
+        return requests.findByFromIdAndStateInAndAskedAtGreaterThanOrderByAskedAtDesc(accountId, PENDING, now - REQUEST_LIFETIME);
     }
 
     private int shared(Set<String> mine, String otherId)
     {
-        return (int) person(otherId).repositories().stream().filter(mine::contains).count();
+        return shared(mine, people.findById(otherId));
+    }
+
+    private static int shared(Set<String> mine, Optional<ChatPersonEntity> other)
+    {
+        return (int) other.stream().flatMap(person -> person.repositories().stream()).filter(mine::contains).count();
     }
 }
