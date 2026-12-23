@@ -487,6 +487,19 @@ class TestManagedWorktreeService
     }
 
     @Test
+    void onlyWhatAPageShowsKeepsAnEarlierProof()
+    {
+        TaskWorktree worktree = service.provision(command(TaskId.random()));
+        assertThat(service.shownCheckout(worktree)).isEqualTo(worktree.canonicalWorktree());
+        run(repository, "remote", "set-url", "origin", "https://github.com/other/project.git");
+
+        assertThat(service.shownCheckout(worktree)).isEqualTo(worktree.canonicalWorktree());
+        assertThatThrownBy(() -> service.ownedCheckout(worktree))
+                .isInstanceOf(InvalidAgentRequestException.class)
+                .hasMessageContaining("origin");
+    }
+
+    @Test
     void pushRoutingAndExtraOriginUrlsAreRejectedAtEitherConfigLevel()
     {
         TaskWorktree worktree = service.provision(command(TaskId.random()));

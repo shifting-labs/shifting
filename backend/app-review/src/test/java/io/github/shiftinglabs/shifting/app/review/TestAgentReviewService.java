@@ -888,7 +888,7 @@ class TestAgentReviewService
         verifyNoInteractions(fixture.worktrees, fixture.git, fixture.experiments);
 
         assertThat(fixture.service.get(started.review().id()).worktreeSync()).isPresent();
-        verify(fixture.worktrees).ownedCheckout(taskWorktree());
+        verify(fixture.worktrees).shownCheckout(taskWorktree());
     }
 
     @Test
@@ -4121,6 +4121,7 @@ class TestAgentReviewService
         {
             Path checkout = taskWorktree().canonicalWorktree();
             when(fixture.worktrees.ownedCheckout(taskWorktree())).thenReturn(checkout);
+            when(fixture.worktrees.shownCheckout(taskWorktree())).thenReturn(checkout);
             when(fixture.git.run(checkout, "rev-parse", "HEAD", "--symbolic-full-name", "HEAD"))
                     .thenAnswer(invocation -> ok(head + "\nrefs/heads/" + taskWorktree().generatedBranch() + "\n"));
             when(fixture.git.runLocalBoundedStdout(eq(checkout), eq(Duration.ofSeconds(2)), eq(128 * 1024), anyList()))

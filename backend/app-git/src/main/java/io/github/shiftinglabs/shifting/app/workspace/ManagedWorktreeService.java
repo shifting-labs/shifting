@@ -13,6 +13,8 @@
  */
 package io.github.shiftinglabs.shifting.app.workspace;
 
+import com.google.common.cache.Cache;
+import com.google.common.cache.CacheBuilder;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import io.github.shiftinglabs.shifting.agent.core.AgentConflictException;
@@ -36,6 +38,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -71,6 +74,7 @@ public final class ManagedWorktreeService
     private final WorkspaceStore workspaces;
     private final GitCommandRunner git;
     private final WorktreeProcesses processes;
+    private final Cache<TaskWorktree, Path> shownCheckouts = CacheBuilder.newBuilder().maximumSize(100).expireAfterWrite(Duration.ofSeconds(30)).build();
 
     public ManagedWorktreeService(WorkspacePaths paths, WorkspaceStore workspaces, GitCommandRunner git, WorktreeProcesses processes)
     {
@@ -263,6 +267,18 @@ public final class ManagedWorktreeService
         Workspace workspace = requireWorkspace(worktree.workspaceId());
         verifyPhysicalRepository(workspace, worktree.physicalRepository());
         return verifyOwnedWorktree(workspace, verifyManagedRepository(workspace), worktree);
+    }
+
+    /** The proof is five Git commands, and an open review asks for its file list and its working copy's state every few seconds. */
+    @Override
+    public Path shownCheckout(TaskWorktree worktree)
+    {
+        Path proven = shownCheckouts.getIfPresent(worktree);
+        if (proven == null) {
+            proven = ownedCheckout(worktree);
+            shownCheckouts.put(worktree, proven);
+        }
+        return proven;
     }
 
     private Optional<WorktreeChanges> readChanges(Workspace workspace, Path repository, TaskWorktree worktree)

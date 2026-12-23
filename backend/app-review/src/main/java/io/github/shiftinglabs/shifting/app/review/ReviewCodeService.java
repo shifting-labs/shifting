@@ -15,8 +15,6 @@ package io.github.shiftinglabs.shifting.app.review;
 
 import com.google.common.base.Splitter;
 import com.google.common.base.Suppliers;
-import com.google.common.cache.Cache;
-import com.google.common.cache.CacheBuilder;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSortedSet;
 import com.google.common.collect.ListMultimap;
@@ -54,7 +52,6 @@ import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
-import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -108,7 +105,6 @@ public class ReviewCodeService
     private final PullRequestService pullRequests;
     private final AgentProperties agentProperties;
     private final ClaudeAccounts claudeAccounts;
-    private final Cache<TaskWorktree, Path> provenCheckouts = CacheBuilder.newBuilder().maximumSize(100).expireAfterWrite(Duration.ofSeconds(30)).build();
 
     public ReviewCodeService(
             AgentReviewStore store,
@@ -142,18 +138,7 @@ public class ReviewCodeService
 
     public CodeFiles files(TaskCodeHost host)
     {
-        return files(source(host, this::provenCheckout), host.reviewId().flatMap(this::targetRevision));
-    }
-
-    /** The editor asks for the file list every five seconds, so Git proves who owns its checkout twice a minute; any other use proves it each time. */
-    private Path provenCheckout(TaskWorktree worktree)
-    {
-        Path proven = provenCheckouts.getIfPresent(worktree);
-        if (proven == null) {
-            proven = worktrees.ownedCheckout(worktree);
-            provenCheckouts.put(worktree, proven);
-        }
-        return proven;
+        return files(source(host, worktrees::shownCheckout), host.reviewId().flatMap(this::targetRevision));
     }
 
     /** The pull-request head a review's working copy catches up to; a development review and a replay stay where they are. */

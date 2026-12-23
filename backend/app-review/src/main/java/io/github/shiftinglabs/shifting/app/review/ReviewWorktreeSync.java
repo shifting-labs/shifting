@@ -257,12 +257,13 @@ final class ReviewWorktreeSync
 
     /**
      * HEAD while the checkout is on its review branch. Every review read inspects the checkout, and on a large repository the
-     * status walk over untracked files costs most of that read; a checkout already at its target needs only HEAD.
+     * status walk over untracked files costs most of that read; a checkout already at its target needs only HEAD. One that is not is
+     * read again in full before anything moves it.
      */
     private Optional<String> checkoutHead(AgentTask task)
     {
         TaskWorktree worktree = reviewWorktree(task);
-        GitCommandRunner.Result result = git.run(worktrees.ownedCheckout(worktree), "rev-parse", "HEAD", "--symbolic-full-name", "HEAD");
+        GitCommandRunner.Result result = git.run(worktrees.shownCheckout(worktree), "rev-parse", "HEAD", "--symbolic-full-name", "HEAD");
         List<String> lines = result.successful() ? result.output().strip().lines().collect(toImmutableList()) : ImmutableList.of();
         return lines.size() == 2 && lines.getLast().equals("refs/heads/" + worktree.generatedBranch()) ? Optional.of(lines.getFirst()) : Optional.empty();
     }

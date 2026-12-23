@@ -36,6 +36,15 @@ public interface WorktreeService
     Path ownedCheckout(TaskWorktree worktree);
 
     /**
+     * {@link #ownedCheckout} for what a page shows and asks for again every few seconds; an implementation may keep a proof for half a minute.
+     * Anything that changes the checkout asks for {@link #ownedCheckout}.
+     */
+    default Path shownCheckout(TaskWorktree worktree)
+    {
+        return ownedCheckout(worktree);
+    }
+
+    /**
      * Returns current Git facts after revalidating the recorded ownership facts.
      *
      * @throws InvalidAgentRequestException when the worktree is absent or unverifiable
