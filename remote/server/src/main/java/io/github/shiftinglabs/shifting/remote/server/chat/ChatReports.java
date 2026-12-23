@@ -68,6 +68,8 @@ class ChatReports
     private static final long DAY = 24 * 3_600_000L;
     /** A report an admin decided on goes after this long. */
     static final long KEPT = 90 * DAY;
+    /** Characters of what waits that an admin's devices hear at once: six times as many may go out, and a Mac takes no more than 6 MB. */
+    private static final int MOST_HEARD = 500_000;
 
     private final AccountRepository accounts;
     private final ChatReportRepository reports;
@@ -177,7 +179,7 @@ class ChatReports
     /** What an admin's devices hear of the reports. ponytail: reads through all of the last 90 days' done ones, which a server with thousands would page. */
     Reports reports(String adminId)
     {
-        List<ChatReportEntity> waiting = reports.findByAboutIdNotAndVerdictNullOrderByReportedAtDesc(adminId, Limit.of(Reports.MOST));
+        List<ChatReportEntity> waiting = fitting(reports.findByAboutIdNotAndVerdictNullOrderByReportedAtDesc(adminId, Limit.of(Reports.MOST)));
         List<ChatReportEntity> done = reports.findByAboutIdNotAndVerdictNotNullOrderByJudgedAtDesc(adminId);
         Map<String, AccountEntity> people = accounts.findAllById(Stream.of(
                 Stream.concat(waiting.stream(), done.stream()).map(ChatReportEntity::getAboutId),
@@ -216,6 +218,20 @@ class ChatReports
                                     about.isSuspended());
                         })
                         .collect(toImmutableList()));
+    }
+
+    /** The first of these, up to {@link #MOST_HEARD}; the rest follow once those are decided. */
+    private static List<ChatReportEntity> fitting(List<ChatReportEntity> waiting)
+    {
+        int count = 0;
+        for (int heard = 0; count < waiting.size(); count++) {
+            ChatReportEntity report = waiting.get(count);
+            heard += report.getLines().stream().mapToInt(line -> line.text().length()).sum() + report.getBy().size() * ChatFrame.MAX_NOTE;
+            if (heard > MOST_HEARD) {
+                break;
+            }
+        }
+        return waiting.subList(0, count);
     }
 
     /** Takes out what's about someone, what they reported, and what they wrote from the copies. */

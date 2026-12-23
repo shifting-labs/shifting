@@ -16,6 +16,7 @@ package io.github.shiftinglabs.shifting.remote.server;
 import com.google.common.collect.ImmutableList;
 import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame;
 import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame.Privacy;
+import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame.Report.Reason;
 import io.github.shiftinglabs.shifting.remote.protocol.GitHubUser;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Account;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Chat;
@@ -430,6 +431,33 @@ class TestHostileDevices
     }
 
     @Test
+    void anAdminsMacTakesTheReportsHoweverLongTheirWordsAre()
+    {
+        String admin = person("admin-example", 1001);
+        accounts.findById(admin).ifPresent(account -> {
+            account.admin(true);
+            accounts.save(account);
+        });
+        String sam = person("sam-example", 1003);
+        for (int index = 0; index < 4; index++) {
+            String reporter = person("person-" + index, 1100 + index);
+            befriend(reporter, sam);
+            UUID conversation = talk(reporter, sam);
+            fill(conversation, sam, 30, "\ud83d\ude00".repeat(ChatFrame.MAX_TEXT / 2));
+            jdbc.queryForList("SELECT id FROM chat_message WHERE conversation_id = ? AND number > 2", String.class, conversation.toString())
+                    .forEach(id -> chats.handle(reporter, new ChatFrame.Report(Optional.of(UUID.fromString(id)), Optional.empty(), Reason.SPAM, Optional.empty(), false)));
+        }
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM chat_report", Integer.class)).isEqualTo(120);
+
+        // Each of these characters goes out as six, and a device takes 6 MB at once. The rest follow once these are decided.
+        List<ChatFrame.Reports.Waiting> waiting = chats.state(admin).orElseThrow().reports().orElseThrow().waiting();
+        assertThat(waiting).isNotEmpty();
+        assertThat(waiting.stream().flatMap(report -> report.said().stream()).mapToLong(said -> said.text().length()).sum()).isLessThan(1024 * 1024);
+        waiting.forEach(report -> chats.handle(admin, new ChatFrame.Judge(report.id(), ChatFrame.Judge.Verdict.DISMISS)));
+        assertThat(chats.state(admin).orElseThrow().reports().orElseThrow().waiting()).isNotEmpty().doesNotContainAnyElementsOf(waiting);
+    }
+
+    @Test
     void whatSomeoneTurnedOffStaysTheirs()
     {
         String jane = person("jane-example", 1002);
@@ -439,6 +467,7 @@ class TestHostileDevices
 
         // Nobody learns that he's here by trying his GitHub user.
         chats.handle(jane, new ChatFrame.Block(1003));
+        chats.handle(jane, new ChatFrame.Report(Optional.empty(), Optional.of(1003L), Reason.SPAM, Optional.empty(), true));
         chats.handle(jane, new ChatFrame.Ask(1003, Optional.empty()));
         assertThat(chats.handle(jane, send(1003, "Are you here?")).tells()).isEmpty();
         assertThat(chats.state(jane).orElseThrow()).satisfies(state -> assertThat(ImmutableList.of(state.blocked().isEmpty(), state.outgoing().isEmpty())).containsOnly(true));
@@ -459,9 +488,12 @@ class TestHostileDevices
         assertThat(chats.handle(sam, new ChatFrame.Read(conversation, 99)).tells()).extracting(Chats.Tell::accountId).containsOnly(sam);
         assertThat(chats.handle(jane, new ChatFrame.Read(conversation, 99)).tells()).extracting(Chats.Tell::accountId).contains(sam);
 
-        // Kim can't tell from what her words reach that he blocked her.
-        chats.handle(sam, new ChatFrame.Block(1004));
+        // Kim can't tell from what her words reach that he blocked her, and what she named him in before waits for him no more.
         UUID general = UUID.fromString(jdbc.queryForObject("SELECT general_id FROM chat_group", String.class));
+        assertThat(told(chats.handle(kim, send(general, "@sam-example hey")), sam, ChatFrame.Conversation.class).getLast().mentions()).isEqualTo(1);
+        chats.handle(sam, new ChatFrame.Block(1004));
+        assertThat(chats.catchUp(sam, general, Optional.empty())).filteredOn(ChatFrame.Conversation.class::isInstance).singleElement()
+                .satisfies(view -> assertThat(ImmutableList.of(((ChatFrame.Conversation) view).unread(), ((ChatFrame.Conversation) view).mentions())).containsOnly(0));
         Chats.Handled named = chats.handle(kim, send(general, "@sam-example @jane-example look"));
         assertThat(told(named, kim, ChatFrame.Messages.class).getFirst().messages().getFirst().reaches()).isEmpty();
         assertThat(told(named, sam, ChatFrame.Messages.class).getFirst().messages().getFirst().reaches()).isEmpty();
