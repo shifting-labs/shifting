@@ -14,6 +14,7 @@
 import { join } from 'node:path';
 import { defineConfig } from 'vite';
 import { passkeyKeychainGroup } from './forge.signing';
+import { workspaceSource } from './workspaceSource';
 
 // A client-only build, Linux's, opens no terminal, so it has the stand-in in node-pty's place: node-pty ships prebuilds for macOS
 // and Windows only.
@@ -21,6 +22,7 @@ const clientOnly = process.env.SHIFTING_CLIENT_ONLY === '1';
 
 // https://vitejs.dev/config
 export default defineConfig({
+  plugins: [workspaceSource()],
   define: {
     __SHIFTING_JIRA_AUTH_URL__: JSON.stringify(process.env.SHIFTING_JIRA_AUTH_URL?.trim() ?? ''),
     __SHIFTING_SIGNED_RELEASE__: process.env.SHIFTING_SIGN_RELEASE === '1',
