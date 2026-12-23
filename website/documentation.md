@@ -1495,8 +1495,10 @@ right-click menu, goes as a quote. Closing Ask keeps a question you haven't
 sent. Type **@**, or click it in the box, to ask about up to five open pages at
 once. Sign-in pages are never read, and a PDF or a page that didn't load sends
 only its address; a very long page sends its first part. Answers come from the
-Assistant, in the same conversations as **⌘J**, and say what they read. Write
-the next question while one is written: it is answered after this one. Each
+Assistant, in the same conversations as **⌘J**, and say what they read. While
+one is written, a small log under it shows each call the Assistant makes, with
+what it asked for, and the words as they come. Write the next question
+meanwhile: it is answered after this one. Each
 page keeps its own conversation: Ask stays open as you
 move to another page and shows that page's conversation instead. Under an
 answer, **Open owner/repo#123** opens a pull request it names, **Start a task

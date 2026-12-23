@@ -17,6 +17,7 @@ import { ArrowLeft, AtSign, Bot, Check, Copy, FileText, GitPullRequest, Globe, H
   Quote, Search, Settings, Sparkle, SquarePen, TriangleAlert, X } from 'lucide-react';
 import { renderMarkdown } from './agents/markdown';
 import { JiraIcon } from '@shifting/jira/renderer';
+import { stopwatch } from '@shifting/ui/displayText';
 import { AskTicket, ticketSite } from './jira/askTicket';
 import { zoomReference } from './githubReference';
 import { linkRefs, openAssistant, refFromHref } from './assistant/model';
@@ -29,7 +30,7 @@ import RoleModel from './agents/RoleModel';
 import Composer, { StopButton } from './Composer';
 import { ContextChip } from './ContextChip';
 import { DragEdge } from './DragEdge';
-import type { AgendaTargetDto, AssistantAskDto, AssistantItemDto, AssistantPageDto, AssistantSummaryDto, BrowserSpace, InAppBrowserTab,
+import type { AgendaTargetDto, AssistantAskDto, AssistantItemDto, AssistantLogLineDto, AssistantPageDto, AssistantSummaryDto, BrowserSpace, InAppBrowserTab,
   WebPageRead } from './types';
 
 export const ASK_MIN_WIDTH = 360;
@@ -278,7 +279,7 @@ export default function AskColumn({ tab, tabs, spaces, width, onWidth, takeover,
                   catch { /* it shows again next time */ }
                 }} />}
                 {items.length === 0 && !running && <Starters page={front !== null} quote={quote} onAsk={text => void submit(text)} />}
-                <Talk items={items} running={running} steps={chat?.steps ?? []} conversation={conversation} tabs={tabs} onLeave={onLeave}
+                <Talk items={items} running={running} waiting={chat?.waiting ?? []} steps={chat?.steps ?? []} log={chat?.log ?? []} conversation={conversation} tabs={tabs} onLeave={onLeave}
                   onStartTask={onStartTask} onRetry={retry} onSettings={() => settings('models')} />
                 {error !== null && <p className="ask-error" role="alert">{error}</p>}
               </div>
@@ -388,10 +389,13 @@ function Blocked({ kind, onSettings }: { kind: 'off' | 'provider'; onSettings: (
 }
 
 /** The questions and answers, then what the reply being written has read so far. */
-function Talk({ items, running, steps, conversation, tabs, onLeave, onStartTask, onRetry, onSettings }: {
+function Talk({ items, running, waiting, steps, log, conversation, tabs, onLeave, onStartTask, onRetry, onSettings }: {
   items: AssistantItemDto[];
   running: boolean;
+  /** The questions still in line behind the one being answered. */
+  waiting: string[];
   steps: string[];
+  log: AssistantLogLineDto[];
   conversation: string;
   tabs: InAppBrowserTab[];
   onLeave: (go: () => void) => void;
@@ -446,14 +450,30 @@ function Talk({ items, running, steps, conversation, tabs, onLeave, onStartTask,
     return <div key={item.id} className="ask-elsewhere"><MessageSquare size={14} aria-hidden="true" /><span className="ask-grow ask-cut">{item.text}</span>
       <button type="button" className="ask-link" onClick={() => onLeave(() => openAssistant({ conversation }))}>Open in the Assistant</button></div>;
   });
+  const asked = items.findLast(item => item.kind === 'USER' && !waiting.includes(item.id));
   return <div className="ask-talk" onClickCapture={openLink}>
     {nodes}
     {running && <div className="ask-answer"><div className="ask-who"><Sparkle size={14} aria-hidden="true" />Assistant</div>
       <div className="ask-steps" role="status">
         {steps.map(step => <span key={step} className="ask-step"><Check size={14} className="ask-ok" aria-hidden="true" />{step}</span>)}
-        <span className="ask-step"><Loader size={14} className="ask-spin" aria-hidden="true" />Writing the answer</span>
-      </div></div>}
+        <span className="ask-step"><Loader size={14} className="ask-spin" aria-hidden="true" />{log.at(-1)?.kind === 'WRITING' ? 'Writing the answer' : 'Thinking'}
+          {/* The conversation is read every second while a reply runs, which redraws this too. */}
+          {asked !== undefined && <span className="ask-time" aria-hidden="true">{stopwatch(Math.max(0, Math.floor((Date.now() - Date.parse(asked.at)) / 1000)))}</span>}</span>
+      </div>
+      {log.length > 0 && <Log lines={log} />}</div>}
   </div>;
+}
+
+const LOG_ICONS: Partial<Record<AssistantLogLineDto['kind'], ReactNode>> = {
+  CALLING: <Loader size={12} className="ask-spin" aria-label="Running" />, CALLED: <Check size={12} className="ask-ok" aria-label="Done" />,
+  FAILED: <X size={12} className="ask-bad" aria-label="Failed" />,
+};
+
+/** What the reply does as it happens, in a small window that stays on its newest line unless scrolled up. */
+function Log({ lines }: { lines: AssistantLogLineDto[] }) {
+  return <div className="ask-log" role="log" aria-live="off" aria-label="Live log" tabIndex={0}><div>
+    {lines.map((line, index) => <div key={index} className={`ask-log__line is-${line.kind.toLowerCase()}`}>{LOG_ICONS[line.kind]}<span>{line.text}</span></div>)}
+  </div></div>;
 }
 
 function Question({ item, tabs }: { item: AssistantItemDto; tabs: InAppBrowserTab[] }) {

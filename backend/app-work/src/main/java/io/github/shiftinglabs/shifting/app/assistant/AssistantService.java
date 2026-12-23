@@ -287,10 +287,11 @@ public class AssistantService
     {
         List<AssistantItem> items = store.items(conversationId);
         List<String> listed = items.stream().flatMap(item -> item.list().stream()).flatMap(list -> list.refs().stream()).collect(toImmutableList());
-        List<String> steps = Optional.ofNullable(running.get(conversationId)).map(Run::steps).orElse(ImmutableList.of());
+        Optional<Run> run = Optional.ofNullable(running.get(conversationId));
         return new AssistantView(conversationId, store.find(conversationId).flatMap(AssistantConversation::model), answering(conversationId),
                 waitingIds(conversationId), items.stream().map(AssistantItem::withoutPageText).collect(toImmutableList()),
-                listed.isEmpty() ? ImmutableMap.of() : rows.rows(listed), following.assessing(conversationId), steps, readsPages(items));
+                listed.isEmpty() ? ImmutableMap.of() : rows.rows(listed), following.assessing(conversationId),
+                run.map(Run::steps).orElse(ImmutableList.of()), run.map(value -> value.log.lines()).orElse(ImmutableList.of()), readsPages(items));
     }
 
     /** What became of the conversation's messages to its card's agents, and what the next one to each would share. */
@@ -994,7 +995,7 @@ public class AssistantService
     /** Takes the slot, which the caller holds the lock for, and answers the message on a virtual thread that hands the slot on when it ends. */
     private void launch(AssistantItem message)
     {
-        Run run = new Run(message.id());
+        Run run = new Run(message.id(), new AssistantLog(mapper));
         running.put(message.conversationId(), run);
         changed();
         try {
@@ -1191,9 +1192,9 @@ public class AssistantService
     {
         AgentLaneId lane = new AgentLaneId(model.configId());
         model.effort().ifPresent(options::effort);
-        tools.forEach(options::tool);
+        tools.stream().map(run.log::logged).forEach(options::tool);
         return agents.answer(lane, options.build(), resume.map(value -> SessionRefs.api(new AgentSessionRef(lane, value.contractVersion(), value.providerValue()))), input,
-                MAXIMUM_RUNTIME, run.turn::started, _ -> {});
+                MAXIMUM_RUNTIME, run.turn::started, run.log::accept);
     }
 
     /**
@@ -1374,13 +1375,15 @@ public class AssistantService
     private static final class Run
     {
         private final String messageId;
+        private final AssistantLog log;
         private final StoppableTurn turn = new StoppableTurn();
         private volatile Optional<String> pages = Optional.empty();
         private volatile Optional<AssistantContext> context = Optional.empty();
 
-        Run(String messageId)
+        Run(String messageId, AssistantLog log)
         {
             this.messageId = requireNonNull(messageId, "messageId is null");
+            this.log = requireNonNull(log, "log is null");
         }
 
         void reading(Optional<String> pages, AssistantContext context)

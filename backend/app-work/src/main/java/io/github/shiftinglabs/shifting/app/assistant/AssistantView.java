@@ -31,9 +31,10 @@ import static java.util.Objects.requireNonNull;
  * @param waiting the ids of this conversation's messages waiting in line behind the reply being written, in the order they will be answered
  * @param items the conversation's messages, replies, receipts, lists and failures, oldest first
  * @param rows each ref the conversation's lists name that still resolves, read now; a ref missing here is gone
+ * @param log what the reply being written does as it happens, oldest first
  */
 public record AssistantView(String id, Optional<String> model, boolean running, List<String> waiting, List<AssistantItem> items, Map<String, AssistantRow> rows, int assessing,
-        List<String> steps, boolean readsPages)
+        List<String> steps, List<AssistantLogLine> log, boolean readsPages)
 {
     public AssistantView
     {
@@ -43,5 +44,6 @@ public record AssistantView(String id, Optional<String> model, boolean running, 
         items = ImmutableList.copyOf(items);
         rows = ImmutableMap.copyOf(rows);
         steps = ImmutableList.copyOf(steps);
+        log = ImmutableList.copyOf(log);
     }
 }

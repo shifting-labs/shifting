@@ -2636,6 +2636,8 @@ export type AssistantFinishedDto = {
 /** What the Assistant would pick for a card or question that waits on the user. */
 export type AssistantSuggestionDto = { pick: 'ALLOW' | 'ANSWER'; answers: Record<string, string>; because: string };
 
+export type AssistantLogLineDto = { kind: 'CALLING' | 'CALLED' | 'FAILED' | 'THINKING' | 'WRITING' | 'NOTICE'; text: string };
+
 export type AssistantViewDto = {
   assessing: number;
   id: string;
@@ -2649,6 +2651,8 @@ export type AssistantViewDto = {
   rows: Record<string, AssistantRowDto>;
   /** What the reply being written read so far, such as "Read this page". */
   steps?: string[];
+  /** What the reply being written does as it happens, oldest first: its tool calls with their arguments, and the end of what it wrote. */
+  log?: AssistantLogLineDto[];
   /** A web page's own words are in it, so the Assistant can't act here. */
   readsPages?: boolean;
 };

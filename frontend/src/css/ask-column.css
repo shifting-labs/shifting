@@ -62,6 +62,13 @@
 .ask-steps { display: flex; flex-direction: column; gap: var(--space-1-5); color: var(--muted-foreground); }
 .ask-step { display: flex; align-items: center; gap: var(--space-2); }
 .ask-ok { color: var(--success-text); }
+.ask-bad { color: var(--destructive); }
+/* A reversed column keeps the newest line in view as lines come, and lets the reader scroll up. */
+.ask-log { display: flex; flex-direction: column-reverse; max-height: 124px; overflow: auto; overscroll-behavior: contain; box-sizing: border-box; padding: var(--space-2) var(--space-2-5);
+  border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--fill); color: var(--muted-foreground); font: var(--font-size-sm)/18px var(--font-mono); }
+.ask-log__line { position: relative; padding-left: 18px; overflow-wrap: anywhere; white-space: pre-wrap; }
+.ask-log__line > svg { position: absolute; top: 3px; left: 0; }
+.ask-log__line:is(.is-calling, .is-called, .is-failed) { color: var(--foreground); }
 .ask-spin { animation: sh-spin 0.9s linear infinite; }
 .ask-failure, .ask-elsewhere { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-2-5); border: 1px solid var(--border); border-radius: var(--radius-lg); }
 .ask-failure > svg { color: var(--destructive); }

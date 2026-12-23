@@ -16,12 +16,14 @@ package io.github.shiftinglabs.shifting.app.assistant;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import io.github.shiftinglabs.codej.Access;
+import io.github.shiftinglabs.codej.AgentEvent;
 import io.github.shiftinglabs.codej.AgentException;
 import io.github.shiftinglabs.codej.AgentStatus;
 import io.github.shiftinglabs.codej.Input;
 import io.github.shiftinglabs.codej.McpServer;
 import io.github.shiftinglabs.codej.SessionOptions;
 import io.github.shiftinglabs.codej.SessionRef;
+import io.github.shiftinglabs.codej.Source;
 import io.github.shiftinglabs.codej.Tool;
 import io.github.shiftinglabs.codej.TurnResult;
 import io.github.shiftinglabs.codej.Usage;
@@ -621,6 +623,25 @@ class TestAssistantConversation
         assertThat(assistant.conversations()).containsExactly(new AssistantSummary(C2, "Allowed once · Retry Warehouse commit", now.get(), false, Optional.empty()));
         assertThat(assistant.conversation(C2).items()).extracting(AssistantItem::kind).containsExactly(RECEIPT);
         assertThat(agent.opened()).isEmpty();
+    }
+
+    @Test
+    void showsWhatAReplyDoesOnlyWhileItIsWritten()
+    {
+        CompletableFuture<TurnResult> slow = new CompletableFuture<>();
+        results.add(slow);
+        beforeAnswer = turn -> {
+            turn.call("assistant_context", "{\"kind\":\"running\"}");
+            turn.emit(new AgentEvent.MessageDelta(Source.root(), "m", AgentEvent.MessageKind.COMMENTARY, "Nothing waits"));
+        };
+        assistant.send(C1, "what's running?", ImmutableList.of(), Optional.empty(), "key-1");
+        await().pollInterval(Duration.ofMillis(10)).atMost(Duration.ofSeconds(10)).untilAsserted(() -> assertThat(assistant.conversation(C1).log()).containsExactly(
+                new AssistantLogLine(AssistantLogLine.Kind.CALLED, "assistant_context kind=running"),
+                new AssistantLogLine(AssistantLogLine.Kind.WRITING, "Nothing waits")));
+
+        slow.complete(completed("Nothing waits on you."));
+        waitForReply();
+        assertThat(assistant.conversation(C1).log()).isEmpty();
     }
 
     @Test

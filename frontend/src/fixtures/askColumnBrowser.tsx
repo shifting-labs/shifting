@@ -16,7 +16,7 @@ import InAppBrowser from '../InAppBrowser';
 import { ZOOM_REFERENCE, type ZoomedReference } from '../githubReference';
 import { AskTicket, askTicket } from '../jira/askTicket';
 import { jiraConnection, jiraIssue } from '../jira/fixtures/jira';
-import type { AssistantAskDto, AssistantItemDto, AssistantSummaryDto, AssistantViewDto, Bridge, InAppBrowserTab, ModelSettingsDto, WebPageRead } from '../types';
+import type { AssistantAskDto, AssistantItemDto, AssistantLogLineDto, AssistantSummaryDto, AssistantViewDto, Bridge, InAppBrowserTab, ModelSettingsDto, WebPageRead } from '../types';
 import { assert, button, changeInput, element, runScenarios, settle, until } from './harness';
 import { createFixtureRoot } from './reactFixture';
 import '../index.css';
@@ -99,7 +99,8 @@ function mount({ front = DOCS, assistantOn = true, ready = true, summaries = [] 
     mounted: () => mounted,
     width: () => bounds?.width ?? 0,
     ask: (ask: { tabId: string; quote: string; link: string | null; toggle?: boolean }) => askRequested(ask),
-    answer: (reply: AssistantItemDto) => { view = { ...view, running: false, steps: [], items: [...view.items, reply] }; },
+    log: (log: AssistantLogLineDto[]) => { view = { ...view, log }; },
+    answer: (reply: AssistantItemDto) => { view = { ...view, running: false, steps: [], log: [], items: [...view.items, reply] }; },
   };
 }
 
@@ -169,7 +170,15 @@ async function asksAboutPages() {
     assert(ask?.pages.map(each => each.url).join(' ') === `${DOCS.url} ${CI.url}` && ask.quote === QUOTE, `The question carries its pages and quote: ${JSON.stringify(ask)}`);
     await until(() => document.querySelector('.ask-quote') === null && question().value === '', 'Sending clears the question and the quote');
     assert([...document.querySelectorAll('.ctx-chip')].length === 2, 'The chips stay for a follow-up');
-    await until(() => document.body.textContent?.includes('Writing the answer') === true && document.body.textContent.includes('Read this page'), 'The reply shows what it reads');
+    await until(() => document.querySelector('.ask-steps')?.textContent?.includes('Thinking') === true && document.body.textContent?.includes('Read this page') === true, 'The reply shows what it reads');
+    assert(document.querySelector('.ask-log') === null, 'With nothing to show yet there is no log');
+    browser.log([{ kind: 'CALLED', text: 'assistant_context kind=lookup ref=pr:owner/repo#123' }, ...Array.from({ length: 12 }, (_, index) => ({ kind: 'CALLED' as const, text: `call ${index}` })),
+      { kind: 'WRITING', text: 'Yes, after #123' }]);
+    await until(() => document.querySelector('.ask-log')?.textContent?.includes('ref=pr:owner/repo#123') === true, 'The log shows each call with what it was given');
+    assert(document.querySelector('.ask-steps')?.textContent?.includes('Writing the answer') === true, 'Once words come, it is writing');
+    const log = element('.ask-log').getBoundingClientRect();
+    const newest = element('.ask-log__line:last-child').getBoundingClientRect();
+    assert(log.height <= 124 && newest.bottom <= log.bottom && newest.top >= log.top, `The log stays small, on its newest line: ${log.height}`);
     button('Stop this reply').click();
     await until(() => browser.actions.includes('stop'), 'Stop stops the reply');
     browser.answer(item('REPLY', 'Yes, after [#123](pr:owner/repo#123) merges.', { targets: { 'pr:owner/repo#123': PR }, read: 'Read 2 pages · Checked owner/repo#123' }));
