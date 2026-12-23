@@ -271,6 +271,19 @@ export async function busy(): Promise<void> {
   assert(inARow(), 'None skipped on the way there');
 }
 
+/** Someone who left the server is gone from the page that's open, with the message on its way to them. */
+export async function gone(): Promise<void> {
+  window.location.hash = `#/chats/${LEO.id}`;
+  await until(() => texts('.chat-pane .slate-msg').join().includes('benchmark script'), 'The chat');
+  await tell({ kind: 'found', query: 'leo', people: [{ github: LEO, shared: 1, askable: false }] });
+  await tell({ kind: 'sending', message: { id: ID(++ids), conversation: LEOS, text: 'Did it run?', sentAt: NOON } });
+  assert(texts('.chat-pane .slate-msg').at(-1)?.includes('Did it run?') === true, 'On its way');
+  await tell({ kind: 'conversation', id: LEOS, status: 'hidden', members: [], unread: 0, mentions: 0, muted: false, pinned: false },
+    { ...STATE.groups[GROUP], kind: 'group', people: PEOPLE.filter(each => each !== LEO).map(github => ({ github, admin: github === DANA })) });
+  assert(element('.chat-pane').textContent === 'This person isn’t on your server.', `What's left: ${element('.chat-pane').textContent}`);
+  assert(!texts('.chat-list .slate-convo-name').includes('leo-brandt'), 'Nor in the list');
+}
+
 /** With little room the list gives way to the chat, and a panel covers it until something in it is picked. */
 export async function narrow(): Promise<void> {
   window.location.hash = `#/chats/${KENJI.id}`;

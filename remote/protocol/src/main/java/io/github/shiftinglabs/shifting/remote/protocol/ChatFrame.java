@@ -539,7 +539,7 @@ public sealed interface ChatFrame
      * Server to a person's devices: a conversation as it stands for them, whenever that changes. Read marks show for them, and for
      * the other of a direct one who shows read receipts. A group's {@code topic} names only them as a member; {@link Group} names
      * everyone. {@code mentions} are the unread messages that reach them, which {@code unread} counts too. A topic is muted and pinned as
-     * its group is.
+     * its group is. A direct one whose other person left the server is over: hidden, with no members.
      */
     @JsonInclude(JsonInclude.Include.NON_ABSENT)
     record Conversation(UUID id, Status status, List<Member> members, Optional<Topic> topic, int unread, int mentions, boolean muted, boolean pinned)

@@ -244,7 +244,8 @@ export function applyChat(state: ChatState, event: ChatEvent): ChatState {
       const { kind: _kind, ...stands } = event;
       if (stands.status === 'hidden') {
         const { [stands.id]: _hidden, ...others } = state.conversations;
-        return { ...state, conversations: others };
+        // Without members it's over: who left the server isn't to be found there any more either.
+        return { ...state, conversations: others, found: stands.members.length === 0 ? null : state.found };
       }
       const held = state.conversations[stands.id] ?? { messages: [], whole: false, loading: false, past: null, pins: [], threads: {}, latest: 0, change: 0, heard: 0 };
       return put(state, { ...held, ...stands, listed: true });

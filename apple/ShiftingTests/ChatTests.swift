@@ -136,6 +136,11 @@ struct ChatStateTests {
     // One the server no longer lists is gone, as is one hidden here or on another device.
     #expect(started.after(run: true, .caughtUp).conversations.isEmpty)
     #expect(started.after(.conversation(standing(status: .hidden))).conversations.isEmpty)
+    // Without members it's over: they left the server, whatever a search said before.
+    let found = started.after(.found(ChatFound(query: "sam", people: [ChatMatch(github: sam, shared: 1, askable: false)])))
+    #expect(found.after(.conversation(standing(status: .hidden))).found != nil)
+    let over = found.after(.conversation(ChatStanding(id: talk, status: .hidden, members: [], unread: 0, mentions: 0, muted: false)))
+    #expect(over.conversations.isEmpty && over.found == nil)
   }
 
   @Test func keepsATopicApartFromItsThreadsAndAGroupUntilItsGone() {
