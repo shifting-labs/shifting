@@ -17,6 +17,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
+import io.github.shiftinglabs.shifting.agent.spi.AgentCapabilities;
+import io.github.shiftinglabs.shifting.agent.spi.AgentLaneId;
+import io.github.shiftinglabs.shifting.agent.spi.AgentProviderStatus;
 import io.github.shiftinglabs.shifting.app.agenda.PickSettingsService;
 import io.github.shiftinglabs.shifting.app.agent.IssueDevelopmentService;
 import io.github.shiftinglabs.shifting.app.agent.runtime.LaneAgents;
@@ -25,6 +28,8 @@ import io.github.shiftinglabs.shifting.app.review.CommentWordsService;
 import io.github.shiftinglabs.shifting.app.service.ai.TextOnlyHelper;
 import io.github.shiftinglabs.shifting.app.service.credentials.CredentialService;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestService;
+import io.github.shiftinglabs.shifting.app.service.settings.AgentModelSetting;
+import io.github.shiftinglabs.shifting.app.service.settings.AgentModelType;
 import io.github.shiftinglabs.shifting.app.service.settings.ModelSettingsService;
 import io.github.shiftinglabs.shifting.app.workspace.WorkspaceHostingService;
 import io.github.shiftinglabs.shifting.core.domain.AgendaDay;
@@ -62,10 +67,12 @@ import java.util.List;
 import java.util.Optional;
 import java.util.stream.IntStream;
 
+import static io.github.shiftinglabs.shifting.app.service.ai.TextOnlyHelper.BACKGROUND_RUNTIME;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -94,10 +101,12 @@ class TestEventReader
     private final IssueDevelopmentService issues = mock(IssueDevelopmentService.class);
     private final AgendaStore agendas = mock(AgendaStore.class);
     private final CommentWordsService words = mock(CommentWordsService.class);
+    private final ModelSettingsService models = mock(ModelSettingsService.class);
+    private final LaneAgents agents = mock(LaneAgents.class);
+    private final TextOnlyHelper textOnly = mock(TextOnlyHelper.class);
     private final EventReader reader = spy(new EventReader(rows, pullRequests, details, workspaces, hosting, issues, reads, agendas,
             new PickSettingsService(settings, new ObjectMapper(), Clock.fixed(NOW, ZoneOffset.UTC)), new AssistantSettings(settings, new ObjectMapper()), credentials,
-            words, mock(ModelSettingsService.class),
-            mock(LaneAgents.class), mock(TextOnlyHelper.class), new ObjectMapper(), Clock.fixed(NOW, ZoneOffset.UTC)));
+            words, models, agents, textOnly, new ObjectMapper(), Clock.fixed(NOW, ZoneOffset.UTC)));
 
     @Test
     void readsOnlyWhatCameAfterTheUsersLastActionAndIsAddressedToThem()
@@ -236,7 +245,7 @@ class TestEventReader
     }
 
     @Test
-    void botsNeedNoModelAndAFailedReadIsNotTriedAgain()
+    void botsNeedNoModelAndAFailedReadGetsOneMoreTryOnly()
     {
         PullRequest first = open(1, 12);
         PullRequest second = open(2, 13);
@@ -254,8 +263,34 @@ class TestEventReader
         verify(reads).save(saved.capture());
         assertThat(saved.getValue().subject()).isEqualTo("pr:owner/repo#12");
         assertThat(saved.getValue().needsYou()).isFalse();
-        // The failed read was asked once over both passes.
-        verify(reader, times(1)).ask(anyString());
+        // The failed read was tried twice over both passes.
+        verify(reader, times(2)).ask(anyString());
+        assertThat(reader.calls).hasSize(2);
+    }
+
+    @Test
+    void keepsWhatASecondTryAnswers()
+    {
+        watch(open(1, 12));
+        StoredPrDetail asked = detail(event("commented", "riley", T2, "@me can you take a look?"));
+        when(details.find(1)).thenReturn(Optional.of(asked));
+        doThrow(new IllegalStateException("The model did not answer in time"))
+                .doReturn("{\"needsYou\": true, \"happening\": \"riley asks you to look at the change.\", \"why\": \"You are asked directly.\"}").when(reader).ask(anyString());
+
+        reader.readNew();
+        verify(reads).save(any());
+    }
+
+    @Test
+    void readsAtExtraWhenTasksRunAtMax()
+    {
+        AgentLaneId claude = new AgentLaneId("claude");
+        when(models.agentModel(AgentModelType.DEVELOPMENT, Optional.empty()))
+                .thenReturn(new AgentModelSetting(AgentModelType.DEVELOPMENT, true, "claude", "Claude Code", "opus", "Opus", Optional.of("Max")));
+        when(agents.status(claude, Optional.of("opus")))
+                .thenReturn(new AgentProviderStatus(claude, AgentProviderStatus.Readiness.READY, Optional.empty(), "ready", AgentCapabilities.none()));
+        reader.ask("Someone mentioned you");
+        verify(textOnly).answer(eq(claude), eq(Optional.of("opus")), eq(Optional.of("Extra")), eq("Someone mentioned you"), anyString(), anyString(), eq(BACKGROUND_RUNTIME));
     }
 
     @Test

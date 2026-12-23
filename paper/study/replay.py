@@ -38,11 +38,12 @@ AGENT = "backend/agent-core/src/main/java/io/github/shiftinglabs/shifting/agent/
 FOLLOWING = APP + "assistant/AssistantFollowing.java"
 NOTICES = APP + "notices/AppNoticeService.java"
 CONTEXT = "backend/app-base/src/main/java/io/github/shiftinglabs/shifting/app/utils/ContextText.java"
+CALL = "backend/app-base/src/main/java/io/github/shiftinglabs/shifting/app/service/ai/TextOnlyHelper.java"
 PAPER = Path(__file__).with_name("read-instructions.txt")  # the text of every read in the paper, which prints its hash
 
 EVIDENCE_CHARACTERS = 24_000
 PAGE_EVENTS, PAGE_BYTES = 1000, 2 * 1024 * 1024  # the one page of the task's log the read draws on
-LIMIT = 120  # the seconds assess() gives a read
+LIMIT, TRIES = 300, 2  # the seconds assess() gives a read, and how often it asks for a valid answer
 POLICIES = ("every", "no_model", "full")
 ATTENTION = ("NONE", "DECISION", "RISK", "REQUESTED_NOTIFICATION")
 NEXT_STEP = ("NONE", "SAFE_CONTINUE")
@@ -72,7 +73,9 @@ MIRRORED = {
         "AssistantRead.Input input = new AssistantRead.Input(sha256(prompt), sha256(evidence.text()), evidence.lastEvent());",
         "return Hashing.sha256().hashString(text, UTF_8).toString();",
         "OptionalLong newest = history.events().isEmpty() ? OptionalLong.empty() : OptionalLong.of(history.events().getLast().sequence());",
-        'INSTRUCTIONS, "The Assistant could not read the result", Duration.ofMinutes(2));',
+        'INSTRUCTIONS, "The Assistant could not read the result", BACKGROUND_RUNTIME);',
+        "return first.answer().isPresent() ? first : tryRead(job, lane, model, effort, prompt, input);",
+        "report = report.delivered(ruleReview ? AssistantReport.Delivery.INTERRUPT : unread ? AssistantReport.Delivery.ANNOUNCE : AssistantReport.Delivery.PASSIVE,",
         "Interpretation answer = mapper.readValue(unfence(answered), Interpretation.class);",
         'case AgentEventPayload.UserMessage message -> "User: " + clip(message.words(), 2500);',
         'case AgentEventPayload.AssistantMessage message -> "Agent: " + clip(message.text(), 4000);',
@@ -105,6 +108,7 @@ MIRRORED = {
         "private record Interpretation(String summary, List<String> options, Attention attention, String reason, NextStep nextStep, HandBack handBack, List<String> checked,",
         "private enum NextStep { NONE, SAFE_CONTINUE }",
     ],
+    CALL: ["public static final Duration BACKGROUND_RUNTIME = Duration.ofMinutes(5);"],
     "backend/core/src/main/java/io/github/shiftinglabs/shifting/core/domain/AssistantRead.java": [
         "public enum Attention { NONE, DECISION, RISK, REQUESTED_NOTIFICATION }", "public enum HandBack { NONE, PUSH, CLOSE, OTHER }"],
     AGENT + "AgentEventPayload.java": ["record DevelopmentResult(boolean readyForDelivery, Optional<String> message)"],
@@ -359,9 +363,10 @@ def interpret(answered):
 
 
 def delivery(answer):
-    """What an inbox read of a turn found (AssistantFollowing.finish): INTERRUPT when the developer is needed, else PASSIVE."""
+    """What an inbox read of a turn found (AssistantFollowing.finish): INTERRUPT when the developer is needed, ANNOUNCE when
+    no try gave a valid answer, else PASSIVE."""
     if answer is None:
-        return "PASSIVE"  # the app could not assess the result
+        return "ANNOUNCE"
     needed = answer["attention"] in ("DECISION", "RISK", "REQUESTED_NOTIFICATION") or answer["handBack"] != "NONE"
     return "INTERRUPT" if needed else "PASSIVE"
 
@@ -374,8 +379,7 @@ def decisions(kind, read):
         return dict.fromkeys(POLICIES, "INTERRUPT")
     if kind == "delivered":
         return dict.fromkeys(POLICIES, "ANNOUNCE")
-    flagged = read == "INTERRUPT"
-    return {"every": "INTERRUPT" if flagged else "ANNOUNCE", "no_model": "PASSIVE", "full": "INTERRUPT" if flagged else "PASSIVE"}
+    return {"every": "INTERRUPT" if read == "INTERRUPT" else "ANNOUNCE", "no_model": "PASSIVE", "full": read or "PASSIVE"}
 
 
 # The model call
@@ -435,8 +439,11 @@ def replay(finish, run, instructions, judge, model, effort, program="claude", ha
     out = {"id": finish["id"], "run": run, "model": model, "effort": effort, "instructions": hashed, "input": given(finish, judge)}
     if finish["kind"] in UNREAD:
         return {**out, "outcome": "NOT_READ", "read": None, "decisions": decisions(finish["kind"], None)}
-    answered, details = ask(read_input(finish, judge), instructions, model, effort, program)
-    answer = None if answered is None else interpret(answered)
+    answer = None
+    for _ in range(TRIES):
+        if answer is None:
+            answered, details = ask(read_input(finish, judge), instructions, model, effort, program)
+            answer = None if answered is None else interpret(answered)
     outcome = "FAILED" if answered is None else "UNREADABLE" if answer is None else "ANSWERED"
     read = delivery(answer)
     return {**out, **details, "outcome": outcome, **(answer or {}), "answer": answered, "read": read, "decisions": decisions(finish["kind"], read)}
@@ -546,10 +553,11 @@ def self_test():
 
     # The decisions
     calm = {"attention": "NONE", "handBack": "NONE"}
-    assert delivery(None) == "PASSIVE" and delivery(calm) == "PASSIVE" and delivery({**calm, "handBack": "OTHER"}) == "INTERRUPT"
+    assert delivery(None) == "ANNOUNCE" and delivery(calm) == "PASSIVE" and delivery({**calm, "handBack": "OTHER"}) == "INTERRUPT"
     assert all(delivery({**calm, "attention": name}) == "INTERRUPT" for name in ("DECISION", "RISK", "REQUESTED_NOTIFICATION"))
     assert decisions("other", "INTERRUPT") == {"every": "INTERRUPT", "no_model": "PASSIVE", "full": "INTERRUPT"}
     assert decisions("other", "PASSIVE") == {"every": "ANNOUNCE", "no_model": "PASSIVE", "full": "PASSIVE"}
+    assert decisions("other", "ANNOUNCE") == {"every": "ANNOUNCE", "no_model": "PASSIVE", "full": "ANNOUNCE"}
     assert decisions("delivered", "INTERRUPT") == dict.fromkeys(POLICIES, "ANNOUNCE")
     assert decisions("question", None) == dict.fromkeys(POLICIES, "INTERRUPT")
 
@@ -579,10 +587,11 @@ def self_test():
         assert out["outcome"] == "ANSWERED" and out["read"] == "INTERRUPT" and out["decisions"]["full"] == "INTERRUPT" and out["models"] == ["m1"]
         assert out["input"] == {"prompt": sha256(call["stdin"]), "evidence": sha256("[event 1] User: Fix the parser\n"), "lastEvent": 1}
         failing = Path(folder) / "failing"
-        failing.write_text("#!/bin/sh\necho 'not signed in' >&2\nexit 1\n")
+        failing.write_text(f"#!/bin/sh\necho x >> {folder}/tries\necho 'not signed in' >&2\nexit 1\n")
         failing.chmod(0o755)
         out = replay(finish, 1, "Be brief.", "Say it.", "m1", None, str(failing), "h")
-        assert out["outcome"] == "FAILED" and "not signed in" in out["error"] and out["decisions"]["full"] == "PASSIVE"
+        assert out["outcome"] == "FAILED" and "not signed in" in out["error"] and out["decisions"]["full"] == "ANNOUNCE"
+        assert (Path(folder) / "tries").read_text().count("x") == TRIES
     assert replay({**finish, "kind": "question"}, 1, "", "", "m1", None)["outcome"] == "NOT_READ"
     unread = replay({**finish, "kind": "delivered"}, 1, "", "", "m1", None)
     assert unread["outcome"] == "NOT_READ" and unread["decisions"] == dict.fromkeys(POLICIES, "ANNOUNCE")

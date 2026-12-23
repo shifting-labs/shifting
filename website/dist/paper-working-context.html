@@ -469,7 +469,7 @@
             </p>
             <p>
               <strong>The assistant's read.</strong> For a recent finish that asked no question, the assistant reads a
-              bounded selection of the task's messages, command outcomes and agent report, and returns a structured answer: a summary whose first sentence states what was delivered or why the turn stopped; up to three suggested next messages, the recommended one first; and an attention level, which is none, decision (a choice only the user can make), risk (a problem the user should know about) or a notification the user asked for. The read can also hand a step back to the user, such as pushing or closing the pull request, which makes the finish a decision. A development turn's read also gets its pull request as last synced: whether it is open, conflicts, passes its checks and how many reviews it waits on. It suggests no step that only checks that state, and an update that adds no change and did not publish, while the pull request merges cleanly and waits on other people's reviews, needs nothing from the user. An answer that fails its checks is dropped. For delivered work, the read's summary heads the result card and its suggested steps join it, unless the read finds nothing for the user; a review's verdict is not read. The first read
+              bounded selection of the task's messages, command outcomes and agent report, and returns a structured answer: a summary whose first sentence states what was delivered or why the turn stopped; up to three suggested next messages, the recommended one first; and an attention level, which is none, decision (a choice only the user can make), risk (a problem the user should know about) or a notification the user asked for. The read can also hand a step back to the user, such as pushing or closing the pull request, which makes the finish a decision. A development turn's read also gets its pull request as last synced: whether it is open, conflicts, passes its checks and how many reviews it waits on. It suggests no step that only checks that state, and an update that adds no change and did not publish, while the pull request merges cleanly and waits on other people's reviews, needs nothing from the user. An answer that fails its checks is dropped, and the finish is read once more. When that fails too, a finish never read before announces, because nothing says whether it needs the user. For delivered work, the read's summary heads the result card and its suggested steps join it, unless the read finds nothing for the user; a review's verdict is not read. The first read
               runs only for the most recently updated tasks, for turns finished within the last hour, and only after a
               change; a task that a conversation follows is read by that conversation instead, which can raise the same
               decision card and may let the task go on with one more turn. A finish already read is read again whenever
@@ -499,8 +499,10 @@ whenever a turn, task or pull request changes:
       continue                           <span class="algo-note"># stays passive</span>
     if a conversation follows t:
       continue                           <span class="algo-note"># the conversation reads it</span>
-    r = read(t)                          <span class="algo-note"># one bounded model call</span>
+    r = read(t)                          <span class="algo-note"># one bounded model call, tried twice at most</span>
     if not valid(r):
+      if t was never read and not delivered(t):
+        notify(t, ANNOUNCE, check(t))    <span class="algo-note"># nothing says whether it needs the user</span>
       continue
     elif delivered(t):
       headResult(t, r.summary, r.options)  <span class="algo-note"># still one announcement</span>
@@ -1562,6 +1564,7 @@ recap(window):                         <span class="algo-note"># a stretch, a da
                 </thead>
                 <tbody>
                   <tr><td>Quiet finishes</td><td>Read window after a finish</td><td>1 hour for the first read; a finish already read is read again whenever its card's line changes</td><td>5.1</td></tr>
+                  <tr><td></td><td>Tries at a read</td><td>2</td><td>5.1</td></tr>
                   <tr><td></td><td>Suggested answers</td><td>At most 3, the recommended one first</td><td>5.1</td></tr>
                   <tr><td>Queue</td><td>Order</td><td>People, agents, the user's own work, then FYI lines; within agents, questions, approvals and stuck work, then results with findings, then next steps and failures, each by the soonest deadline, then the longest wait; elsewhere the longest wait first</td><td>5.3</td></tr>
                   <tr><td></td><td>Holds</td><td>Until the next day begins, the end of the current calendar event, the next push, or passing checks</td><td>5.3</td></tr>

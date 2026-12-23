@@ -40,10 +40,7 @@ import static java.util.Objects.requireNonNull;
 @Component
 public class TextOnlyHelper
 {
-    /**
-     * For a read in the background, which nobody waits on. It runs at the effort the user picked for their tasks, and at Claude's highest
-     * one read takes up to three minutes.
-     */
+    /** For a read in the background, which nobody waits on; at Claude's highest effort one takes up to three minutes. */
     public static final Duration BACKGROUND_RUNTIME = Duration.ofMinutes(5);
     private static final Duration MAXIMUM_RUNTIME = Duration.ofSeconds(45);
 
@@ -53,6 +50,15 @@ public class TextOnlyHelper
     public TextOnlyHelper(LaneAgents agents)
     {
         this.agents = requireNonNull(agents, "agents is null");
+    }
+
+    /**
+     * The effort of a short read that settles whether the user is told of something: the one picked for their tasks, but Extra in place of
+     * Claude's Max, which takes minutes over so short a read.
+     */
+    public static Optional<String> readEffort(Optional<String> picked)
+    {
+        return picked.map(effort -> effort.equals("Max") ? "Extra" : effort);
     }
 
     /**

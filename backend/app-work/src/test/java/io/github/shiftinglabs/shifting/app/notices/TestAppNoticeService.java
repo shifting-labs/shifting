@@ -805,6 +805,34 @@ class TestAppNoticeService
             assertThat(alert.delivery()).isEqualTo(AssistantReport.Delivery.ANNOUNCE);
             assertThat(alert.message()).isEqualTo("It opened draft PR #58 for the parser.");
         });
+        // Work known to be delivered says so even when nothing could read it.
+        AssistantReport unread = new AssistantReport(AssistantReport.State.RESULT_READY, notice.id(), report.target(), Optional.empty(), Optional.empty(), ImmutableList.of(),
+                ImmutableList.of(), Optional.empty()).delivered(AssistantReport.Delivery.ANNOUNCE, "The Assistant could not assess this result.");
+        when(follows.result(task.id().toString(), notice.id(), notice.summaryLine())).thenReturn(Optional.of(read.assessed(unread, AssistantAssessment.State.PUBLISHED)));
+        assertThat(service.alerts()).singleElement().satisfies(alert -> {
+            assertThat(alert.deliveryReason()).isEqualTo(notice.deliveryReason());
+            assertThat(alert.report().orElseThrow().state()).isEqualTo(AssistantReport.State.RESULT_READY);
+        });
+    }
+
+    @Test
+    void aFinishTheAssistantCouldNotReadAsksOnceForACheck()
+    {
+        show(task, turn().withDevelopmentResult(new DevelopmentResultReport(false, Optional.of("Which schema should it use?")))
+                .finish(TurnState.COMPLETED, AgentMetrics.empty(), Optional.empty(), NOW.plusSeconds(10)));
+        AppNotice notice = service.current().getFirst();
+        AssistantReport unread = new AssistantReport(AssistantReport.State.RESULT_READY, notice.id(), AgendaTarget.of(AgendaTarget.Kind.TASK, "workspace", task.id().toString()),
+                Optional.empty(), Optional.empty(), ImmutableList.of(), ImmutableList.of(), Optional.empty())
+                .delivered(AssistantReport.Delivery.ANNOUNCE, "The Assistant could not assess this result.");
+        when(follows.result(task.id().toString(), notice.id(), notice.summaryLine())).thenReturn(Optional.of(new AssistantAssessment("read", Optional.empty(),
+                task.id().toString(), "fingerprint", NOW, notice.summaryLine(), unread, "", true, false, AssistantAssessment.State.PUBLISHED)));
+        assertThat(service.alerts()).singleElement().satisfies(alert -> {
+            assertThat(alert.id()).isEqualTo(notice.id());
+            assertThat(alert.kind()).isEqualTo(AppNotice.Kind.TURN_FINISHED);
+            assertThat(alert.delivery()).isEqualTo(AssistantReport.Delivery.ANNOUNCE);
+            assertThat(alert.message()).isEqualTo("Which schema should it use?");
+            assertThat(alert.report().orElseThrow().state()).isEqualTo(AssistantReport.State.ATTENTION);
+        });
     }
 
     @Test
@@ -866,6 +894,13 @@ class TestAppNoticeService
             assertThat(alert.report().orElseThrow().options()).isEmpty();
             assertThat(alert.report().orElseThrow().offer()).isEmpty();
         });
+        // One the Assistant could not read asks for no check either.
+        AssistantReport unread = new AssistantReport(AssistantReport.State.RESULT_READY, notice.id(), read.target(), Optional.empty(), Optional.empty(), ImmutableList.of(),
+                ImmutableList.of(), Optional.empty()).delivered(AssistantReport.Delivery.ANNOUNCE, "The Assistant could not assess this result.");
+        when(follows.result(task.id().toString(), notice.id(), notice.summaryLine()))
+                .thenReturn(Optional.of(new AssistantAssessment("read", Optional.empty(), task.id().toString(), "fingerprint", NOW, notice.summaryLine(), unread, "", true, false,
+                        AssistantAssessment.State.PUBLISHED)));
+        assertThat(service.alerts()).singleElement().satisfies(alert -> assertThat(AppNoticeService.reaches(alert)).isFalse());
         // Its result says it ended before, or without, the Assistant's read too.
         when(follows.result(task.id().toString(), notice.id(), notice.summaryLine())).thenReturn(Optional.empty());
         assertThat(service.alerts()).singleElement().satisfies(alert -> assertThat(alert.report().orElseThrow().state()).isEqualTo(AssistantReport.State.COMPLETED));

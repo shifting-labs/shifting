@@ -201,11 +201,17 @@ class TestAssistantFollowing
                 lanes, textOnly, publications, clock, writes, executor, facts, cards, BUILD);
     }
 
-    /** What the one read so far was given, as the follower keeps it: hashes of the prompt and of its evidence, here an empty log's. */
     private AssistantRead.Input given()
     {
+        return given(1);
+    }
+
+    /** What the one read so far was given, as the follower keeps it: hashes of the prompt and of its evidence, here an empty log's. */
+    private AssistantRead.Input given(int tries)
+    {
         ArgumentCaptor<String> prompt = ArgumentCaptor.forClass(String.class);
-        verify(textOnly).answer(any(), any(), any(), prompt.capture(), any(), any(), eq(BACKGROUND_RUNTIME));
+        verify(textOnly, times(tries)).answer(any(), any(), any(), prompt.capture(), any(), any(), eq(BACKGROUND_RUNTIME));
+        assertThat(prompt.getAllValues()).containsOnly(prompt.getValue());
         return new AssistantRead.Input(sha256(prompt.getValue()), sha256(prompt.getValue().substring(prompt.getValue().indexOf(EVIDENCE) + EVIDENCE.length())),
                 OptionalLong.empty());
     }
@@ -449,22 +455,72 @@ class TestAssistantFollowing
         queued.removeFirst().run();
         assertThat(conversations.items(CONVERSATION).getFirst().report().orElseThrow().assessment()).isEmpty();
         assertThat(follows.jobs.values()).singleElement().satisfies(job -> assertThat(job.read()).contains(AssistantRead.unanswered(NOW, Optional.of("sonnet"),
-                AssistantFollowing.READ_INSTRUCTIONS, AssistantRead.Outcome.UNREADABLE, Optional.of("claude"), Optional.empty(), Optional.of(BUILD), Optional.of(given()))));
+                AssistantFollowing.READ_INSTRUCTIONS, AssistantRead.Outcome.UNREADABLE, Optional.of("claude"), Optional.empty(), Optional.of(BUILD), Optional.of(given(2)))));
     }
 
     @Test
-    void keepsAFailedReadApartFromAnAnswerThatLeavesNothing()
+    void tellsTheUserOnceOfAFinishTwoTriesCouldNotRead()
     {
         following.poll(conversations::add);
-        when(textOnly.answer(any(), any(), any(), any(), any(), any(), any())).thenThrow(new IllegalStateException("The Assistant could not read the result"));
+        failing();
         queued.removeFirst().run();
-        // Both deliver quietly; only the kept read says this one never answered.
+        assertThat(follows.jobs.values()).singleElement().satisfies(job -> {
+            assertThat(job.state()).isEqualTo(AssistantAssessment.State.PUBLISHED);
+            assertThat(job.report().delivery()).isEqualTo(AssistantReport.Delivery.ANNOUNCE);
+            assertThat(job.read()).contains(AssistantRead.unanswered(NOW, Optional.of("sonnet"), AssistantFollowing.READ_INSTRUCTIONS, AssistantRead.Outcome.FAILED,
+                    Optional.of("claude"), Optional.empty(), Optional.of(BUILD), Optional.of(given(2))));
+        });
+
+        // A question asked in chat is answered there, so its failure raises no alert.
+        following.request(CONVERSATION, "task:" + TASK, "Explain the result", conversations::add);
+        queued.removeFirst().run();
+        assertThat(follows.jobs.values()).filteredOn(AssistantAssessment::requested).singleElement()
+                .satisfies(job -> assertThat(job.report().delivery()).isEqualTo(AssistantReport.Delivery.PASSIVE));
+    }
+
+    @Test
+    void aSecondTrysAnswerStands()
+    {
+        following.poll(conversations::add);
+        when(textOnly.answer(any(), any(), any(), any(), any(), any(), any())).thenThrow(new IllegalStateException("The model did not answer in time"))
+                .thenReturn(answer("No useful change", false));
+        queued.removeFirst().run();
         assertThat(follows.jobs.values()).singleElement().satisfies(job -> {
             assertThat(job.state()).isEqualTo(AssistantAssessment.State.QUIET);
-            assertThat(job.report().delivery()).isEqualTo(AssistantReport.Delivery.PASSIVE);
-            assertThat(job.read()).contains(AssistantRead.unanswered(NOW, Optional.of("sonnet"), AssistantFollowing.READ_INSTRUCTIONS, AssistantRead.Outcome.FAILED,
-                    Optional.of("claude"), Optional.empty(), Optional.of(BUILD), Optional.of(given())));
+            assertThat(job.report().assessment()).contains("No useful change");
+            assertThat(job.read()).map(AssistantRead::outcome).contains(AssistantRead.Outcome.ANSWERED);
         });
+    }
+
+    @Test
+    void failingToReadAFinishAgainTellsTheUserNothing()
+    {
+        unfollowed();
+        answering(answer("The rebase is pushed.", false));
+        following.poll(conversations::add);
+        queued.removeFirst().run();
+
+        AppNotice passed = finished("PR #4021 · checks passing", NOW);
+        when(notices.current(anyCollection())).thenReturn(ImmutableList.of(passed));
+        writes.written("pull_requests");
+        failing();
+        following.poll(conversations::add);
+        queued.removeFirst().run();
+        assertThat(follows.result(TASK.toString(), passed.id(), passed.summaryLine()).orElseThrow()).satisfies(job -> {
+            assertThat(job.sourceLine()).isEqualTo(passed.summaryLine());
+            assertThat(job.state()).isEqualTo(AssistantAssessment.State.QUIET);
+            assertThat(job.report().delivery()).isEqualTo(AssistantReport.Delivery.PASSIVE);
+        });
+    }
+
+    @Test
+    void readsATaskThatRunsAtMaxAtExtra()
+    {
+        when(task.defaults()).thenReturn(new AgentTaskDefaults(Optional.of("opus"), Optional.of("Max"), AgentPermissionPolicy.AUTO));
+        following.poll(conversations::add);
+        queued.removeFirst().run();
+        verify(textOnly).answer(any(), eq(Optional.of("opus")), eq(Optional.of("Extra")), any(), any(), any(), any());
+        assertThat(follows.jobs.values()).singleElement().satisfies(job -> assertThat(job.read()).flatMap(AssistantRead::effort).contains("Extra"));
     }
 
     @Test
@@ -1277,6 +1333,11 @@ class TestAssistantFollowing
     private void answering(String text)
     {
         when(textOnly.answer(any(), any(), any(), any(), any(), any(), any())).thenReturn(text);
+    }
+
+    private void failing()
+    {
+        when(textOnly.answer(any(), any(), any(), any(), any(), any(), any())).thenThrow(new IllegalStateException("The Assistant could not read the result"));
     }
 
     private static String interpretation(String text, String attention, String nextStep)

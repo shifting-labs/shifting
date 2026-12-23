@@ -85,6 +85,14 @@ export async function run() {
       && !front.querySelector('.app-notice__message'), 'Completed tasks state the outcome and its age without a generic message');
     assert(action()?.textContent === 'View result' && front.querySelector('.app-notice__actions span')?.textContent === 'shifting/shifting',
       'A completion opens its result, and the action row names the task repository');
+    const dot = () => getComputedStyle(host.querySelector('.app-notice__dot') as Element).backgroundColor;
+    const delivered = { state, dot: dot() };
+    state = { ...state, notices: state.notices.map(notice => notice.id !== 'done' ? notice : { ...notice, report: { state: 'ATTENTION', noticeId: 'done', sourceTurnId: null,
+      target: { kind: 'TASK', id: 'done', workspaceId: 'workspace', repo: null, number: null, connectionId: null, cloudId: null }, assessment: null, evidence: [], ruleActions: [],
+      outcome: null, delivery: 'ANNOUNCE', deliveryReason: 'The Assistant could not assess this result.' } }) }; listener(state); await wait();
+    assert(alert()?.querySelector('.app-notice__head')?.textContent?.startsWith('Check the task') && dot() !== delivered.dot,
+      'A finish the Assistant could not read asks for a check, without the dot of delivered work');
+    state = delivered.state; listener(state); await wait();
     state = { ...state, notices: state.notices.map(notice => notice.id !== 'done' ? notice : { ...notice, pullRequest: 'shifting/shifting#58',
       message: 'Draft PR #58 · checks running' }) }; listener(state); await wait();
     front = alert(); assert(front, 'Delivered alert missing');

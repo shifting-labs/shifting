@@ -94,6 +94,7 @@ import static io.github.shiftinglabs.shifting.agent.spi.ProviderApprovalRequest.
 import static io.github.shiftinglabs.shifting.app.config.AsyncConfig.IO_EXECUTOR;
 import static io.github.shiftinglabs.shifting.app.service.ai.AgentAttribution.asksForDisclosure;
 import static io.github.shiftinglabs.shifting.app.service.ai.TextOnlyHelper.BACKGROUND_RUNTIME;
+import static io.github.shiftinglabs.shifting.app.service.ai.TextOnlyHelper.readEffort;
 import static io.github.shiftinglabs.shifting.app.utils.ContextText.clip;
 import static io.github.shiftinglabs.shifting.app.utils.ContextText.unfence;
 import static io.github.shiftinglabs.shifting.core.domain.Checks.checkText;
@@ -642,7 +643,7 @@ class AssistantFollowing
         Optional<AgentTurnSettings> settings = job.report().sourceTurnId().map(TurnId::valueOf).flatMap(turns::find).flatMap(AgentTurn::settings);
         AgentLaneId lane = settings.flatMap(AgentTurnSettings::laneId).orElse(task.laneId());
         Optional<String> model = settings.map(AgentTurnSettings::model).orElseGet(() -> task.defaults().model());
-        Optional<String> effort = settings.map(AgentTurnSettings::effort).orElseGet(() -> task.defaults().effort());
+        Optional<String> effort = readEffort(settings.map(AgentTurnSettings::effort).orElseGet(() -> task.defaults().effort()));
         // Private evidence stays with its originating account, including after repository defaults change.
         lanes.checkWorkspaceAccess(lane, task.workspaceId());
         Evidence evidence = review.map(run -> new Evidence(reviewEvidence(run), OptionalLong.empty())).orElseGet(() -> evidence(TaskId.valueOf(job.taskId())));
@@ -656,6 +657,12 @@ class AssistantFollowing
                 + "\nRule actions already recorded (bounded): " + clip(resultReport(job).ruleActions().toString(), 8000)
                 + "\nRetained evidence (bounded, not a complete transcript):\n" + evidence.text();
         AssistantRead.Input input = new AssistantRead.Input(sha256(prompt), sha256(evidence.text()), evidence.lastEvent());
+        Reading first = tryRead(job, lane, model, effort, prompt, input);
+        return first.answer().isPresent() ? first : tryRead(job, lane, model, effort, prompt, input);
+    }
+
+    private Reading tryRead(AssistantAssessment job, AgentLaneId lane, Optional<String> model, Optional<String> effort, String prompt, AssistantRead.Input input)
+    {
         Optional<String> agent = Optional.of(lane.value());
         String answered;
         try {
@@ -899,7 +906,10 @@ class AssistantFollowing
         }
         if (job.interpret() && assessment.isEmpty()) {
             boolean ruleReview = job.conversationId().isEmpty() && job.report().evidence().stream().anyMatch(ref -> ref.startsWith("review-run:"));
-            report = report.delivered(ruleReview ? AssistantReport.Delivery.INTERRUPT : AssistantReport.Delivery.PASSIVE,
+            // Nobody knows whether a finish that was never read needs the user, so they are told once; failing to read it again tells them nothing.
+            boolean unread = read.isPresent() && !job.requested() && follows.result(job.taskId(), report.noticeId(), job.sourceLine())
+                    .flatMap(earlier -> earlier.report().assessment()).isEmpty();
+            report = report.delivered(ruleReview ? AssistantReport.Delivery.INTERRUPT : unread ? AssistantReport.Delivery.ANNOUNCE : AssistantReport.Delivery.PASSIVE,
                     "The Assistant could not assess this result; open the saved work for details.");
         }
         AssistantAssessment completed = job.assessed(report, report.delivery() == AssistantReport.Delivery.PASSIVE && job.interpret() && !job.requested()

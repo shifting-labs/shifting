@@ -1084,8 +1084,10 @@ because issue comments are not stored in the background. Activity by bots alone
 is an FYI with no model call. Otherwise one text-only call with clipped facts
 says what is happening, whether it needs the user, and up to three actions from
 a fixed list, the recommended one first. Comment text is untrusted: the call has
-no tools, code keeps only an answer that passes its checks, and a failed read
-leaves the item as it was. One read is kept per item and newest event, and a
+no tools, code keeps only an answer that passes its checks, and a read that
+fails gets one more try, then leaves the item as it was. It runs at the effort
+picked for tasks, with Extra in place of Claude's Max, which takes minutes over
+so short a read. One read is kept per item and newest event, and a
 read is dropped once the user acts after it or says Got it; reads are capped at
 10 a pass and 150 a day, and the `events.read.off` setting stops them. Any open
 pick shows its unanswered read in place of its stored why line. A read that asks
@@ -1788,15 +1790,19 @@ cards project the current app state; this is not a replay of
 every intermediate task state.
 
 Result interpretation runs in separate bounded, tool-free provider sessions
-with their own scratch folders. Reading a task or review result queues that
-interpretation and immediately returns the stored facts, so the user can keep
-chatting. Jobs retain source fingerprints and publication keys in SQLite;
-restarting can repeat read-only interpretation, but cannot duplicate its card or
-replay an action. The worker reads a bounded selection of retained messages,
-command outcomes and lifecycle events, without copying task logs or blobs into
-another transcript. It checks source freshness before publishing. Changed
-sources supersede the old job; missing or invalid model output keeps the
-app-owned result without an interpretation. Every accepted interpretation remains readable. The report separately records
+with their own scratch folders, on the account, model and effort the turn ran
+with, except that Extra stands in for Claude's Max. Reading a task or review
+result queues that interpretation and immediately returns the stored facts, so
+the user can keep chatting. Jobs retain source fingerprints and publication keys
+in SQLite; restarting can repeat read-only interpretation, but cannot duplicate
+its card or replay an action. The worker reads a bounded selection of retained
+messages, command outcomes and lifecycle events, without copying task logs or
+blobs into another transcript. It checks source freshness before publishing.
+Changed sources supersede the old job; missing or invalid model output gets one
+more try, then keeps the app-owned result without an interpretation. Nothing
+says whether such a finish needs the user, so one that was never read announces
+itself once and asks them to check the task. Every accepted interpretation
+remains readable. The report separately records
 passive, announce or interrupt delivery and its reason. A turn whose publication Shifting verified, or that reached a
 review's verdict, announces itself once without counting as waiting on the user. A development turn that finished in
 the last hour in a task no chat follows gets the same read, checked only after a turn or task changed. Directly

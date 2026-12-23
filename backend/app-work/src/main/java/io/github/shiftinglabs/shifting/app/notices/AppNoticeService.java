@@ -326,6 +326,11 @@ public class AppNoticeService
             if (delivered) {
                 return Optional.of(assessed.delivered(AssistantReport.Delivery.ANNOUNCE, notice.deliveryReason()));
             }
+            // Only a finish the Assistant could not read is saved to tell the user once, so its alert asks them to check the task.
+            if (report.delivery() == AssistantReport.Delivery.ANNOUNCE) {
+                return Optional.of(assessed.withReport(new AssistantReport(AssistantReport.State.ATTENTION, report.noticeId(), report.target(), report.sourceTurnId(),
+                        report.assessment(), report.evidence(), report.ruleActions(), report.outcome()).delivered(report.delivery(), report.deliveryReason())));
+            }
             // A development turn the Assistant found the user must see asks them, offering its suggestions as the answers.
             if (open && report.delivery() == AssistantReport.Delivery.INTERRUPT && notice.reviewId().isEmpty() && notice.turnId().isPresent()) {
                 if (answered(TaskId.valueOf(notice.taskId()), TurnId.valueOf(notice.turnId().orElseThrow()), assessed.message())) {
@@ -351,7 +356,7 @@ public class AppNoticeService
     private static AppNotice ended(AppNotice result)
     {
         AssistantReport report = result.report().orElseGet(() -> report(result));
-        boolean waits = report.delivery() == AssistantReport.Delivery.INTERRUPT;
+        boolean waits = report.delivery() == AssistantReport.Delivery.INTERRUPT || report.state() == AssistantReport.State.ATTENTION;
         return result.withReport(new AssistantReport(AssistantReport.State.COMPLETED, report.noticeId(), report.target(), report.sourceTurnId(), report.assessment(),
                 report.evidence(), report.ruleActions(), report.outcome(), waits ? AssistantReport.Delivery.PASSIVE : report.delivery(),
                 waits ? "The task has ended." : report.deliveryReason(), Optional.empty(), ImmutableList.of(), report.checked(), report.notChecked()));

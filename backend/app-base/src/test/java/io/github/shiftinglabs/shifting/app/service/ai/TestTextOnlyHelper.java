@@ -70,6 +70,14 @@ class TestTextOnlyHelper
     }
 
     @Test
+    void aShortReadTakesExtraInPlaceOfClaudesMaxAndLeavesEveryOtherEffort()
+    {
+        assertThat(TextOnlyHelper.readEffort(Optional.of("Max"))).contains("Extra");
+        assertThat(ImmutableList.of("Low", "High", "Extra", "max", "ultra")).allSatisfy(effort -> assertThat(TextOnlyHelper.readEffort(Optional.of(effort))).contains(effort));
+        assertThat(TextOnlyHelper.readEffort(Optional.empty())).isEmpty();
+    }
+
+    @Test
     void aSecondAnswerUnderARunningKeyIsRefused()
             throws Exception
     {

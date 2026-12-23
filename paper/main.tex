@@ -205,7 +205,7 @@ A finish is \emph{quiet} when it raises no alert; it still appears in the app's 
     Delivered & The app confirmed a published branch and pull request, or a review reached its verdict & A passing alert \\
     Question & The agent ended on a question, or paused to ask approval & A standing alert with the question \\
     Flagged & The read finds a decision, a serious risk, or a step only the developer can take & A standing alert that says why, with up to three suggested replies \\
-    Quiet & The read finds nothing left for the developer, or there is no valid read & No alert; a line in the list of finished work \\
+    Quiet & The read finds nothing left for the developer & No alert; a line in the list of finished work \\
     \bottomrule
   \end{tabularx}
 \end{table}
@@ -235,7 +235,8 @@ The answer can also name a step the developer must do by hand, which counts as a
 
 The read cannot act.
 It runs in an empty folder with no checkout of the code, and the app decides what an answer changes.
-An answer that cannot be parsed or fails its checks is dropped, so the finish stays quiet.
+An answer that cannot be parsed or fails its checks is dropped, and the app reads the finish once more.
+If that fails too, the finish raises a passing alert that asks the developer to check the task, because nothing says whether it needs them.
 
 \subsection{When to Ask}
 \label{sec:ladder}
@@ -856,9 +857,11 @@ Shifting is a macOS desktop app.
 An Electron and React interface talks to a local Java service that keeps its data in SQLite on the developer's Mac.
 The code is released under the Apache 2.0 license.
 
-A read runs as a short, separate session of a coding agent.
+A read runs as a short, separate session of a coding agent, on the agent, model and effort of the task's own turn.
+Where that effort is Claude's highest, the read uses the level below it, since the highest takes minutes over so short a read.
 It draws on the most recent events of the task's log that fit in 24,000 characters.
-At most two reads run at once, and one that has not answered within two minutes fails.
+At most two reads run at once.
+One that has not answered within five minutes fails, and a read that fails is tried once more.
 
 The app looks for finishes to read whenever a turn, a task or a pull request changes.
 It considers the 20 most recently updated tasks and skips those that are archived, not interactive, or followed by a conversation with the app's assistant; a followed task is read by that conversation instead, which can raise the same alert.
@@ -905,7 +908,7 @@ Table~\ref{tab:parameters} lists the values that the app and the study use.
     Page of the log it draws on & 1,000 events, 2 MiB \\
     One message of the developer, of the agent & 2,500, 4,000 characters \\
     One command line & 500 characters \\
-    Time for an answer; reads at once & 2 minutes; 2 \\
+    Time for an answer; tries; reads at once & 5 minutes; 2; 2 \\
     Tasks looked at; age of a finish & 20; 1 hour \\
     \addlinespace
     \multicolumn{2}{@{}l}{\emph{When the app offers to act without asking}} \\

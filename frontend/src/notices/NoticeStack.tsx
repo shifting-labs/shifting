@@ -16,7 +16,7 @@ import { X } from 'lucide-react';
 import { plural } from '@shifting/ui/displayText';
 import { ago } from '@shifting/ui/relativeTime';
 import { useNow, useTimeLeft } from '../useNow';
-import { announces, needsAction, noticeAction, noticeLabel as label, shownAlert, type AppNotice, type NoticeBridge, type NoticeSnapshot } from './contracts';
+import { announces, needsAction, noticeAction, noticeLabel as label, shownAlert, unreadFinish, type AppNotice, type NoticeBridge, type NoticeSnapshot } from './contracts';
 
 const describe = (notice: AppNotice): string => `${label(notice)}: ${notice.pullRequestTitle ?? notice.title}`;
 
@@ -39,7 +39,7 @@ function NoticeCard({ notice, active, onDismiss, onOpen }: { notice: AppNotice; 
   // A development result's message says where its pull request stands; any other completion's would only repeat its label.
   const delivered = notice.kind === 'TURN_FINISHED' && notice.reviewId === null && notice.pullRequest !== null;
   const left = useTimeLeft(notice.expiresAt);
-  return <article className={`app-notice is-${notice.kind.toLowerCase()}`} aria-label={describe(notice)}
+  return <article className={`app-notice is-${unreadFinish(notice) ? 'unread' : notice.kind.toLowerCase()}`} aria-label={describe(notice)}
     onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}
     onFocusCapture={() => setFocused(true)} onBlurCapture={event => { if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false); }}>
     <div className="app-notice__head"><span className="app-notice__dot" aria-hidden="true" /><span>{label(notice)}</span>

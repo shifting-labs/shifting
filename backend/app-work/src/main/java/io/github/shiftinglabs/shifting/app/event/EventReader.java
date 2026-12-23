@@ -82,6 +82,7 @@ import java.util.stream.Stream;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static com.google.common.collect.ImmutableSet.toImmutableSet;
 import static io.github.shiftinglabs.shifting.app.service.ai.TextOnlyHelper.BACKGROUND_RUNTIME;
+import static io.github.shiftinglabs.shifting.app.service.ai.TextOnlyHelper.readEffort;
 import static io.github.shiftinglabs.shifting.app.utils.ContextText.clip;
 import static io.github.shiftinglabs.shifting.app.utils.ContextText.unfence;
 import static java.util.Objects.requireNonNull;
@@ -89,8 +90,8 @@ import static java.util.Objects.requireNonNull;
 /**
  * Reads the newest activity on the user's pull requests, the ones that mention them or ask for their review, threads they wrote in and
  * commits after their review, and the issues assigned to them, once per new event: what is happening, whether it needs the user, and
- * the actions most likely to finish it. Activity by bots alone needs no model. A failed or malformed read saves nothing, so the item
- * stays an ordinary ask; it is tried again only after a newer event or a restart.
+ * the actions most likely to finish it. Activity by bots alone needs no model. A failed or malformed read gets one more try, then saves
+ * nothing, so the item stays an ordinary ask; it is read again only after a newer event or a restart.
  */
 @Component
 public class EventReader
@@ -170,7 +171,7 @@ public class EventReader
     private final Clock clock;
     private final ExecutorService executor = Executors.newSingleThreadExecutor(Thread.ofVirtual().name("event-reader-", 0).factory());
     private final AtomicBoolean reading = new AtomicBoolean();
-    // A read that failed is not tried again for the same newest event until a restart, so a failing model costs one call per event.
+    // A read that failed is not made again for the same newest event until a restart, so a failing model costs two calls per event.
     private final Set<String> tried = ConcurrentHashMap.newKeySet();
     // The model calls of the last day, each counted though its read later replaced or failed; a restart forgets them, so the reads stored in
     // the day floor the count.
@@ -519,6 +520,11 @@ public class EventReader
 
     private Optional<EventRead> modelRead(String subject, String facts, Instant newest, Instant now, Optional<Long> thread)
     {
+        return tryRead(subject, facts, newest, now, thread).or(() -> tryRead(subject, facts, newest, now, thread));
+    }
+
+    private Optional<EventRead> tryRead(String subject, String facts, Instant newest, Instant now, Optional<Long> thread)
+    {
         calls.add(now);
         try {
             return parse(ask(facts), subject, newest, now).map(read -> new EventRead(read.subject(), read.newest(), read.at(), read.needsYou(), read.happening(),
@@ -536,7 +542,7 @@ public class EventReader
         AgentLaneId lane = new AgentLaneId(model.configId());
         agents.checkWorkspaceAccess(lane, Optional.empty());
         WorkflowAgentTasks.requireReady(agents, lane, Optional.of(model.model()));
-        return textOnly.answer(model, facts, INSTRUCTIONS, "The activity could not be read", BACKGROUND_RUNTIME, "event-read");
+        return textOnly.answer(lane, Optional.of(model.model()), readEffort(model.effort()), facts, INSTRUCTIONS, "The activity could not be read", BACKGROUND_RUNTIME);
     }
 
     private String samples(PullRequest pr)

@@ -194,8 +194,10 @@ def first_read(finish, instructions=None):
 
 
 def live_call(read):
-    """The call the app's rule makes of a read's verdict: INTERRUPT when it found the developer needed, else PASSIVE."""
-    needed = read.get("outcome") == "ANSWERED" and (read.get("attention") in NEEDED or read.get("handBack") not in (None, "NONE"))
+    """The call the app's rule makes of a read's verdict: INTERRUPT when it found the developer needed, ANNOUNCE when it gave none, else PASSIVE."""
+    if read.get("outcome") != "ANSWERED":
+        return "ANNOUNCE"
+    needed = read.get("attention") in NEEDED or read.get("handBack") not in (None, "NONE")
     return "INTERRUPT" if needed else "PASSIVE"
 
 

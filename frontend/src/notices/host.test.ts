@@ -550,6 +550,19 @@ it('announces delivered work on macOS while the user is away, once and without a
   host.stop();
 });
 
+it('asks for a check of a finish the Assistant could not read, rather than calling it delivered', async () => {
+  const { host, read, window } = setup();
+  await host.refresh();
+  vi.spyOn(window, 'isFocused').mockReturnValue(false);
+  const unread: AppNotice = { ...notice, id: 'finished:unread', kind: 'TURN_FINISHED', delivery: 'ANNOUNCE', deliveryReason: 'The Assistant could not assess this result.',
+    occurredAt: new Date().toISOString(), report: { state: 'ATTENTION', noticeId: 'finished:unread', sourceTurnId: null,
+      target: { kind: 'TASK', id: 'task', workspaceId: 'workspace', repo: 'owner/repo', number: null, connectionId: null, cloudId: null },
+      assessment: null, evidence: [], ruleActions: [], outcome: null, delivery: 'ANNOUNCE', deliveryReason: 'The Assistant could not assess this result.', offer: null, options: [] } };
+  read.mockResolvedValue([unread]); await host.refresh();
+  expect((desktop.notifications[0] as Shown).options).toEqual({ title: 'Check the task · owner/repo', body: 'Build' });
+  host.stop();
+});
+
 it('keeps passive results readable without native notifications, overlays or a Dock badge', async () => {
   const { host, read, window } = setup();
   vi.spyOn(window, 'isFocused').mockReturnValue(false);

@@ -196,7 +196,7 @@ A question and delivered work are not read, since no policy's call on them depen
 Replaying finishes the app also read live shows how often the two calls agree, and whether the two reads were given
 the same input. The app keeps on each read the outcome, attention and hand-back of its answer, the hash of its
 instructions, the hashes of its prompt and of its evidence, the newest event of its log page, the agent, the model and
-effort the task's settings name (none named means the agent's own default ran), and the build: `dev.sh` names the
+effort it asked for (none named means the agent's own default ran), and the build: `dev.sh` names the
 commit it built, with `+changes` when `backend/` differs from it. A read that fails before it reaches the model is kept
 as failed. It keeps none of the task's words and not the model's whole answer.
 
