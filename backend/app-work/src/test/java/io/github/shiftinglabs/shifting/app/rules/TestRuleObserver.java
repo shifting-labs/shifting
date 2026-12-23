@@ -287,7 +287,11 @@ class TestRuleObserver
         PullRequest undated = new PullRequest(10, "acme/warehouse", 10, "Change 10", "octocat", "https://github.com/acme/warehouse/pull/10", SAVED, SAVED,
                 PullRequest.Origin.REVIEW_REQUESTED, ImmutableList.of(), ImmutableMap.of(), false, null, null, null, ImmutableList.of(),
                 PullRequestDetail.CiStatus.NONE, 1, 0, 0, "open", null, null, true, "clean", null, "feature", null, null, null, null);
-        candidates(asked, pullRequest(8, "octocat", SAVED.minusSeconds(3600), null, null, "clean"), undated);
+        // GitHub's search for your requests finds your team's too, which names only the team.
+        PullRequest team = new PullRequest(12, "acme/warehouse", 12, "Change 12", "octocat", "https://github.com/acme/warehouse/pull/12", SAVED, SAVED,
+                PullRequest.Origin.REVIEW_REQUESTED, ImmutableList.of(), ImmutableMap.of(), false, null, null, null, ImmutableList.of("acme/*"),
+                PullRequestDetail.CiStatus.NONE, 1, 0, 0, "open", null, null, true, "clean", null, "feature", null, null, SAVED.plusSeconds(60), null);
+        candidates(asked, pullRequest(8, "octocat", SAVED.minusSeconds(3600), null, null, "clean"), undated, team);
         when(pullRequests.findById(7)).thenReturn(Optional.of(asked));
 
         tick(Duration.ofMinutes(2));
@@ -308,6 +312,23 @@ class TestRuleObserver
         tick(Duration.ofMinutes(5));
         assertThat(rules.record(id)).extracting(RuleRun::key)
                 .containsExactly("pr:7:requested:" + SAVED.plusSeconds(600).getEpochSecond(), "pr:7:requested:0");
+    }
+
+    @Test
+    void aRequestFromAHostThatListsNoReviewersIsYours()
+    {
+        String id = rule("""
+                when: review-requested
+                does: review
+                agrees-when: reviewed
+                """);
+        candidates(new PullRequest(13, "acme/warehouse", 13, "Change 13", "octocat", "https://gitlab.test/acme/warehouse/-/merge_requests/13", SAVED, SAVED,
+                PullRequest.Origin.REVIEW_REQUESTED, ImmutableList.of(), ImmutableMap.of(), false, null, null, null, ImmutableList.of(),
+                PullRequestDetail.CiStatus.NONE, 1, 0, 0, "open", null, null, true, "clean", null, "feature", null, null, SAVED.plusSeconds(60), null));
+
+        tick(Duration.ofMinutes(2));
+
+        assertThat(rules.record(id)).extracting(RuleRun::key).containsExactly("pr:13:requested:0");
     }
 
     @Test

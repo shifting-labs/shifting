@@ -2064,7 +2064,8 @@ does**, each marked **Built in**. A drop-down on each row turns it **On** or
   still asks you.
 - **Prepare reviews**, **Start on assigned issues** and **Merge when ready**
   start at **Watch**, so they only record what they would have done until
-  their record earns a move up, as your own rules do.
+  their record earns a move up, as your own rules do. **Prepare reviews** counts
+  a request that names you, not one that asks only your team.
 - **Hand off chores** also starts at **Watch**: when checks fail or a conflict
   waits on your own pull request, it records whether you pushed the fix. Once
   you choose **Act** and confirm, it sends the chore to the pull request's task as

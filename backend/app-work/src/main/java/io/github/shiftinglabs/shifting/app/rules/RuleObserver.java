@@ -341,7 +341,7 @@ public class RuleObserver
         Supplier<Stream<PullRequest>> open = () -> candidates.get().stream().filter(RuleObserver::open);
         return switch (event) {
             // Once per round of review, known by your last review: a request is stamped again whenever a sync finds it again.
-            case REVIEW_REQUESTED -> open.get().filter(pr -> pr.reviewRequestedAt() != null && awaitsReview(pr, viewer))
+            case REVIEW_REQUESTED -> open.get().filter(pr -> pr.reviewRequestedAt() != null && awaitsReview(pr, viewers.apply(pr).or(() -> viewer)))
                     .map(pr -> pullRequest(pr, "requested:" + Optional.ofNullable(pr.reviewedAt()).map(Instant::getEpochSecond).orElse(0L),
                             pr.reviewRequestedAt()))
                     .collect(toImmutableList());
@@ -384,11 +384,12 @@ public class RuleObserver
         return was == null ? ImmutableList.of() : now.stream().filter(happened -> !was.contains(happened.key())).collect(toImmutableList());
     }
 
-    /** As Home reads it: your review is asked for, by the search for it or by name, and you have not answered since. */
+    /** As Home reads it: your review is asked for by name, not only your team's, and you have not answered since. */
     private static boolean awaitsReview(PullRequest pr, Optional<String> viewer)
     {
-        boolean requested = pr.origin() == PullRequest.Origin.REVIEW_REQUESTED
-                || viewer.filter(login -> pr.requestedReviewers().stream().anyMatch(login::equalsIgnoreCase)).isPresent();
+        // GitHub's search for the viewer's requests finds their team's too, which lists the team. GitLab's finds only theirs and lists nobody.
+        boolean requested = viewer.filter(login -> pr.requestedReviewers().stream().anyMatch(login::equalsIgnoreCase)).isPresent()
+                || pr.origin() == PullRequest.Origin.REVIEW_REQUESTED && pr.requestedReviewers().isEmpty();
         return requested && !pr.draft() && !pr.mine(viewer) && pr.handledAction() != HandledAction.APPROVED
                 && (pr.reviewedAt() == null || pr.handledAction() == null || pr.reviewRequestedAt() != null && pr.reviewRequestedAt().isAfter(pr.reviewedAt()));
     }
