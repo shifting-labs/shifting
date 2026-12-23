@@ -14,6 +14,7 @@
 import { useEffect, useState } from 'react';
 import { GitMerge, GitPullRequest, GitPullRequestClosed, GitPullRequestDraft } from 'lucide-react';
 import { pushedRows } from '../attentionUpdates';
+import { heldAttentionPrs } from '../home/attentionPrs';
 import type { PullRequestDto } from '../types';
 
 type StatePullRequest = (Pick<PullRequestDto, 'state' | 'draft'> & { queued?: boolean }) | null;
@@ -52,7 +53,7 @@ export function useStoredPullRequest(repo: string, number: number | null, worksp
       }).catch(() => {});
     };
     const name = repo.toLowerCase();
-    const pushed = pushedRows(candidate => candidate.number === number && candidate.repo.toLowerCase() === name);
+    const pushed = pushedRows(candidate => candidate.number === number && candidate.repo.toLowerCase() === name, heldAttentionPrs());
     const updated = (event: Event) => {
       const { rows, changed } = pushed(event);
       const pr = rows?.[0];

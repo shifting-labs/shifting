@@ -27,6 +27,7 @@ import HomePage from '../HomePage';
 import { ATTENTION_SEED, attentionActivityVersion, attentionKind, handledEntry, loadHandled, pullRequestItem, saveHandled, type AttentionItem } from '../attention';
 import { getCached, setCached } from '../../dataCache';
 import { useWorkspaceAttention } from '../../workspaces/workspaceAttention';
+import { holdAttentionPrs } from '../attentionPrs';
 import { loadPinned } from '../pinned';
 import { useAttentionVisit, type AttentionAction } from '../useAttentionVisit';
 import '../../css/base.css';
@@ -555,6 +556,7 @@ async function workspacePushes(): Promise<void> {
   const other = item(72).pr;
   assert(mine !== null && other !== null, 'Push fixtures are pull requests');
   const push = (detail?: PullRequestDto[]) => window.dispatchEvent(new CustomEvent('shifting:pr-attention-updated', { detail }));
+  holdAttentionPrs([mine, { ...other, repo: 'octo/lib' }], 'v1');
   function Workspace() {
     useWorkspaceAttention('ws-1', 'octo/app', { items: [], tasks: [], readStartedAt: {}, activity: {}, refresh: noOp });
     return null;
@@ -564,16 +566,14 @@ async function workspacePushes(): Promise<void> {
   try {
     flushSync(() => root.render(<Workspace />));
     await settle();
-    push([mine, { ...other, repo: 'octo/lib' }]); await settle();
-    assert(readCount() === 2, `The first push re-reads the workspace once its rows are known: ${readCount()}`);
     push([mine, { ...other, repo: 'octo/lib', ciStatus: 'FAILING' }]); await settle();
-    assert(readCount() === 2, `A push that changes only another repository's rows reads nothing: ${readCount()}`);
+    assert(readCount() === 1, `A push that changes only another repository's rows reads nothing: ${readCount()}`);
     push([{ ...mine, ciStatus: 'FAILING' }]); await settle();
-    assert(readCount() === 3, `A changed row of this repository re-reads the workspace: ${readCount()}`);
+    assert(readCount() === 2, `A changed row of this repository re-reads the workspace: ${readCount()}`);
     push(); await settle();
-    assert(readCount() === 4, `A push without rows still re-reads the workspace: ${readCount()}`);
+    assert(readCount() === 3, `A push without rows still re-reads the workspace: ${readCount()}`);
   }
-  finally { flushSync(() => root.unmount()); await settle(); host.remove(); }
+  finally { flushSync(() => root.unmount()); await settle(); host.remove(); holdAttentionPrs([], null); }
 }
 
 /** What came since the last look is grouped and dotted; a glance away keeps it, a minute away or leaving the list moves the look. */

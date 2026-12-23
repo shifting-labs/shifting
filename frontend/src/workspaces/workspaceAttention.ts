@@ -26,6 +26,7 @@ import {
   type AttentionItem,
   type Handled,
 } from '../home/attention';
+import { heldAttentionPrs } from '../home/attentionPrs';
 import { useHandled } from '../home/useHandled';
 import type { PullRequestDto, WorkspaceHostingAttentionDto } from '../types';
 import { ISSUE_DEVELOPMENT_CHANGED } from './issueDevelopment';
@@ -70,7 +71,7 @@ export function useWorkspaceAttention(workspaceId: string, repository: string, t
       }).catch(() => {});
     };
     const repo = repository.toLowerCase();
-    const pushed = pushedRows(pr => pr.repo.toLowerCase() === repo);
+    const pushed = pushedRows(pr => pr.repo.toLowerCase() === repo, heldAttentionPrs());
     const updated = (event: Event) => { if (pushed(event).changed) reload(); };
     reload();
     const stopSync = window.bridge.onPullRequestsSynced(reload);

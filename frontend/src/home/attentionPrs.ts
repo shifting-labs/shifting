@@ -21,6 +21,11 @@ export function holdAttentionPrs(prs: PullRequestDto[], etag: string | null): vo
   held = { etag, prs };
 }
 
+/** The list this page has now, without a read; null before its first one. */
+export function heldAttentionPrs(): PullRequestDto[] | null {
+  return held?.prs ?? null;
+}
+
 /** The list as stored now: the array read before while nothing in it changed. */
 export async function readAttentionPrs(): Promise<PullRequestDto[]> {
   const known = held;

@@ -17,6 +17,7 @@ import '../../index.css';
 import { AgentHomeView } from '../../agents/AgentHome';
 import AttentionList from '../AttentionList';
 import { pullRequestItem, type AttentionItem } from '../attention';
+import { holdAttentionPrs } from '../attentionPrs';
 import type { RunningTask } from '../../agents/runningTaskModel';
 import type { AgentReviewDto } from '../../pulls/agent-review/contracts';
 import { reviewFixture, runningReviewFixture } from '../../pulls/agent-review/fixtures/review';
@@ -536,8 +537,12 @@ async function reviewStartsFromItsPick(): Promise<void> {
   }
 }
 
-/** The list is pushed whenever any pull request changes; a card reads its own row again only when that row did. */
+/** The list is pushed whenever any pull request changes; a card reads its own row when it opens, and again only when that row changed. */
 async function readsOnlyAChangedPullAgain(): Promise<void> {
+  // The open card is about 34.
+  const [own, other] = [34, 700].map(number => pr({ id: number, repo: 'owner/repo', number }));
+  const listed = [own, other];
+  holdAttentionPrs(listed, 'v1');
   const mounted = mount('global');
   try {
     await settle();
@@ -550,12 +555,8 @@ async function readsOnlyAChangedPullAgain(): Promise<void> {
       await settle();
       return [...new Set(reads)].join();
     };
-    // The open card is about 34.
-    const [own, other] = [34, 700].map(number => pr({ id: number, repo: 'owner/repo', number }));
-    const listed = [own, other];
-    await readAfter(listed);
     const same = await readAfter([...listed]);
-    assert(same === '', `A push that changed no row reads nothing again: ${same}`);
+    assert(same === '', `A push that changed no row since the card opened reads nothing again: ${same}`);
     const elsewhere = await readAfter([own, { ...other, ciStatus: 'FAILING' }]);
     assert(elsewhere === '', `A change to a pull request no card shows reads nothing again: ${elsewhere}`);
     const changed = await readAfter([{ ...own, ciStatus: 'FAILING' }, other]);
@@ -564,7 +565,10 @@ async function readsOnlyAChangedPullAgain(): Promise<void> {
     const unlisted = await readAfter([other]);
     assert(unlisted === '34', `A pull request the list leaves out is always read again: ${unlisted}`);
   }
-  finally { mounted.dispose(); }
+  finally {
+    mounted.dispose();
+    holdAttentionPrs([], null);
+  }
 }
 
 export async function run(): Promise<{ name: string; error?: string }[]> {

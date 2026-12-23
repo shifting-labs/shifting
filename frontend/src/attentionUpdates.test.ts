@@ -60,11 +60,15 @@ it('tells a reader of some rows whether a push changed them', () => {
   const push = (detail?: PullRequestDto[]) => new CustomEvent('push', { detail });
   const one = pr({ id: 1, number: 1 });
   const two = pr({ id: 2, number: 2 });
-  const pushed = pushedRows(row => row.number === 1);
+  const pushed = pushedRows(row => row.number === 1, null);
   expect(pushed(push([one, two]))).toEqual({ rows: [one], changed: true });
   expect(pushed(push([one, { ...two }]))).toEqual({ rows: [one], changed: false });
   expect(pushed(push([{ ...one }, two])).changed).toBe(true);
   expect(pushed(push([two])).changed).toBe(true);
   expect(pushed(push([two])).changed).toBe(false);
   expect(pushed(push())).toEqual({ rows: null, changed: true });
+
+  // A reader that mounts on a page with the list has already read these rows once.
+  expect(pushedRows(row => row.number === 1, [one, two])(push([one, { ...two }])).changed).toBe(false);
+  expect(pushedRows(row => row.number === 1, [one, two])(push([{ ...one }, two])).changed).toBe(true);
 });
