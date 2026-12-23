@@ -5,7 +5,7 @@
 # --light builds the window once and runs it without Vite's server: far less
 # memory, but frontend changes show only after a restart.
 #
-# Requirements: a local Maven install (`mvn`) and Node.js (for `npm`).
+# Requirements: a JDK 25, a local Maven install (`mvn`) and Node.js (for `npm`).
 # First run: `(cd frontend && npm install)` if you haven't already.
 
 set -uo pipefail
@@ -127,6 +127,12 @@ if ! command -v npm >/dev/null 2>&1; then
   exit 1
 fi
 
+# The newest JDK 25 on this Mac. Without -F, java_home answers with another Java when there is none.
+if ! java_home="$(/usr/libexec/java_home -F -v 25 2>/dev/null)"; then
+  echo "[dev] error: no JDK 25 found. Install it: brew install --cask temurin@25"
+  exit 1
+fi
+
 SESSION_DIRECTORY="$HOME/Library/Application Support/Shifting"
 SESSION_TOKEN_FILE="$SESSION_DIRECTORY/desktop-session-token"
 session_token="${SHIFTING_DESKTOP_SESSION_TOKEN:-}"
@@ -171,6 +177,10 @@ if ! wait "$build_pid"; then
 fi
 pids=()
 
+java_version="$(sed -n 's/^JAVA_VERSION="\(.*\)"$/\1/p' "$java_home/release")"
+if [[ "$(printf '%s\n' 25.0.5.1 "$java_version" | sort -V | head -1)" != 25.0.5.1 ]]; then
+  echo "[dev] warning: JDK $java_version still accepts certificates whose keys were broken in October 2026. Install 25.0.5.1 or newer: brew install --cask temurin@25"
+fi
 echo "[dev] starting backend (Spring Boot prefers :9527, then an available OS-assigned port)..."
 # The JVM runs in its own session, without this terminal as its controlling
 # terminal, as when Finder launches the app. Otherwise an interactive shell
@@ -194,7 +204,7 @@ backend_runtime_dir="$(mktemp -d "${TMPDIR:-/tmp}/shifting-backend.XXXXXX")" || 
     && cp app/target/shifting-backend.jar "$backend_runtime_dir/shifting-backend.jar" \
     && SHIFTING_BACKEND_PORT_FILE="$backend_runtime_dir/port" exec /usr/bin/perl -MPOSIX -e \
         '$SIG{$_} = "DEFAULT" for qw(INT QUIT); setsid; exec @ARGV or die "$ARGV[0]: $!\n"' \
-        java "${JVM_ARGS[@]}" -jar "$backend_runtime_dir/shifting-backend.jar" ) &
+        "$java_home/bin/java" "${JVM_ARGS[@]}" -jar "$backend_runtime_dir/shifting-backend.jar" ) &
 backend_pid=$!
 pids+=("$backend_pid")
 

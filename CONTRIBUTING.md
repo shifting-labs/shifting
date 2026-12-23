@@ -16,7 +16,7 @@ service within the documented architecture and explicitly approved product scope
 
 | Tool | Version | Notes |
 | --- | --- | --- |
-| JDK | 25.0.4.1+ | Java 25 LTS; the Maven compiler targets Java 25 and CI selects the latest patch. |
+| JDK | 25.0.5.1+ | Java 25 LTS; the Maven compiler targets Java 25, `./dev.sh` runs the backend on the newest one `/usr/libexec/java_home -v 25` finds, and CI selects the latest patch. |
 | Maven | 3.9+ | Used for the local backend. |
 | Node | 24.21.0 | Latest Node LTS; pinned in `.nvmrc` and used by CI. |
 | npm | 11.19+ | Node 24.21.0 ships with npm 11.19.0. |
