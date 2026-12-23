@@ -16,7 +16,7 @@ import { linkTasks, useTaskAttention } from '../agents/attention';
 import { getCached, sameJson, setCached } from '../dataCache';
 import { jiraAttentionItems, useJiraAttention } from '../jira/attention';
 import type { JiraIssue } from '../jira/contracts';
-import type { AuthoredIssueDto, PullRequestDto, UserProfileDto, WorkspaceDto } from '../types';
+import type { AuthoredIssueDto, UserProfileDto, WorkspaceDto } from '../types';
 import type { WorkItemDto } from '../workitems/contracts';
 import { ISSUE_DEVELOPMENT_CHANGED } from '../workspaces/issueDevelopment';
 import { workspaceIsUpdating } from '../workspaces/model';
@@ -26,7 +26,7 @@ import { ATTENTION_SEED, ISSUE_ATTENTION_REFRESH_MS, attentionCandidates, issueA
 import { myWorkItems, taskDecisions, workRows } from './work';
 import { publishWorkCount } from './workCount';
 import { errorMessage } from '../errorMessage';
-import { readAttentionPrs } from './attentionPrs';
+import { useAttentionPrs } from './useAttentionPrs';
 
 // The backend searches GitHub for the viewer's issues at most this often; asking sooner only rereads its answer.
 const AUTHORED_ISSUES_REFRESH_MS = 5 * 60 * 1000;
@@ -38,7 +38,6 @@ const NO_TICKETS: JiraIssue[] = [];
 const SEED = {
   profile: ATTENTION_SEED.profile,
   workspaces: 'home:workspaces',
-  attention: ATTENTION_SEED.prs,
   issues: ATTENTION_SEED.issues,
   authoredIssues: 'home:authored-issues',
 };
@@ -76,8 +75,7 @@ export function useMyWork({ ended = false, quiet = false, tickets = NO_TICKETS }
   const [workspaces, setWorkspaces] = useState<WorkspaceDto[]>(() => getCached<WorkspaceDto[]>(SEED.workspaces) ?? []);
   const [loading, setLoading] = useState(() => getCached(SEED.workspaces) === undefined);
   const [workspaceError, setWorkspaceError] = useState<string | null>(null);
-  const [attentionPrs, setAttentionPrs] = useState<PullRequestDto[] | null>(() => getCached<PullRequestDto[]>(SEED.attention) ?? null);
-  const [attentionError, setAttentionError] = useState<string | null>(null);
+  const { prs: attentionPrs, error: attentionError } = useAttentionPrs();
   const [issueItems, setIssueItems] = useState<AttentionItem[]>(() => getCached<AttentionItem[]>(SEED.issues) ?? []);
   const [issueAttentionError, setIssueAttentionError] = useState<string | null>(null);
   const [authoredIssues, setAuthoredIssues] = useState<AuthoredIssueDto[]>(() => getCached<AuthoredIssueDto[]>(SEED.authoredIssues) ?? []);
@@ -102,40 +100,6 @@ export function useMyWork({ ended = false, quiet = false, tickets = NO_TICKETS }
       setLoading(false);
     });
     return () => { active = false; };
-  }, []);
-
-  useEffect(() => {
-    let active = true;
-    let request = 0;
-    const reload = () => {
-      const current = ++request;
-      void readAttentionPrs().then(rows => {
-        if (!active || current !== request) return;
-        setCached(SEED.attention, rows);
-        setAttentionPrs(rows); setAttentionError(null);
-      }).catch(error => {
-        if (active && current === request) setAttentionError(errorMessage(error));
-      });
-    };
-    const updated = (event: Event) => {
-      request++;
-      // A CustomEvent sent without rows carries null, a plain Event none at all.
-      const rows = (event as CustomEvent<PullRequestDto[] | null | undefined>).detail;
-      if (rows == null) { reload(); return; }
-      setCached(SEED.attention, rows);
-      setAttentionPrs(rows);
-      setAttentionError(null);
-    };
-    reload();
-    const stopSync = window.bridge.onPullRequestsSynced(reload);
-    window.addEventListener('shifting:pr-attention-updated', updated);
-    window.addEventListener('shifting:pr-monitor-changed', reload);
-    return () => {
-      active = false;
-      stopSync();
-      window.removeEventListener('shifting:pr-attention-updated', updated);
-      window.removeEventListener('shifting:pr-monitor-changed', reload);
-    };
   }, []);
 
   const updating = workspaces.some(workspaceIsUpdating);
@@ -257,7 +221,7 @@ export function useMyWork({ ended = false, quiet = false, tickets = NO_TICKETS }
     return next;
   }), []);
 
-  return { profile, workspaces, loading, workspaceError, addWorkspace, candidates, work, ticketWork, jira, attentionError, issueAttentionError };
+  return { profile, workspaces, loading, workspaceError, addWorkspace, candidates, work, ticketWork, jira, prs: attentionPrs, attentionError, issueAttentionError };
 }
 
 /** Keeps the rail's badge right while neither Home nor My work shows. */

@@ -50,6 +50,8 @@ interface Selection {
 interface CommitSelection {
   scope: string;
   commitSha: string;
+  /** The last of the commits, when more than one is selected. */
+  lastSha?: string;
 }
 
 export interface PullRequestChangesSource {
@@ -59,8 +61,8 @@ export interface PullRequestChangesSource {
   error: string | null;
   commitRange: CommitRange;
   changeCommitRange: (range: CommitRange) => void;
-  /** Selects a published commit, including before the PR history has loaded. */
-  selectCommit: (sha: string) => void;
+  /** Selects a published commit, or those from it to a later one, including before the PR history has loaded. */
+  selectCommit: (sha: string, last?: string) => void;
   /** Re-reads the snapshot after the detail refresh has updated its stored diff. */
   refresh: () => void;
   /** A completed detail refresh may have rebuilt a missing default diff without changing its revision. */
@@ -85,10 +87,9 @@ export function usePullRequestChanges(
   const selected = useMemo<Selection | null>(() => {
     if (requested === null) return null;
     if ('range' in requested) return requested;
-    const index = commits.findIndex(commit => commit.sha === requested.commitSha);
-    return index < 0 ? null : {
-      scope, range: { start: index, end: index }, baseSha: commits[index].parentSha ?? undefined, headSha: commits[index].sha,
-    };
+    const start = commits.findIndex(commit => commit.sha === requested.commitSha);
+    const end = requested.lastSha === undefined ? start : commits.findIndex(commit => commit.sha === requested.lastSha);
+    return start < 0 || end < start ? null : { scope, range: { start, end }, baseSha: commits[start].parentSha ?? undefined, headSha: commits[end].sha };
   }, [commits, requested, scope]);
   const missingCommit = requested !== null && 'commitSha' in requested && history?.scope === scope && selected === null;
   const key = JSON.stringify([scope, requested, selected]);
@@ -142,7 +143,7 @@ export function usePullRequestChanges(
     if (selected !== null) return;
     setResult(current => current?.key === key && current.error !== null ? null : current);
   }, [key, selected]);
-  const selectCommit = useCallback((commitSha: string) => setSelection({ scope, commitSha }), [scope]);
+  const selectCommit = useCallback((commitSha: string, lastSha?: string) => setSelection({ scope, commitSha, lastSha }), [scope]);
   const current = result?.key === key ? result : null;
   return {
     files: current?.files ?? [],

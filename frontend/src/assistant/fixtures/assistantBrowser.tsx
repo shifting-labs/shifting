@@ -23,6 +23,7 @@ import { EMPTY_TIMELINE_PAYLOAD } from '../../pulls/model';
 import { dropWords } from '../../home/commentWords';
 import { resetFolds } from '../../home/foldState';
 import { HOLD_MS, LINGER_MS } from '../../home/hold';
+import { forgetReminder } from '../../reviews/useReviews';
 import { AGENDA_CHANGED, useTodayAgenda, type TodayAgenda } from '../../home/useTodayAgenda';
 import '../../index.css';
 import { changeInput, controlTimers, element, runScenarios, until } from '../../fixtures/harness';
@@ -31,7 +32,7 @@ import { previewTask } from '../../agents/fixtures/previewBridge';
 import { uploadLine } from '../../agents/pageBlocks';
 import type { AskCommentDiscussionRequest, CommentTalkQuery, SharedMessageDto, TalkAgent, TaskDiscussionDto } from '../../agents/discussions/contracts';
 import type { AgentReviewDto, ReviewDraftDto, ReviewFindingDto } from '../../pulls/agent-review/contracts';
-import { reviewDraftFixture, reviewFixture, runningReviewFixture } from '../../pulls/agent-review/fixtures/review';
+import { reviewDraftFixture, reviewFixture } from '../../pulls/agent-review/fixtures/review';
 import { pr, prDetail } from '../../pulls/fixtures/pullRequest';
 import AskBar, { focusAskBar } from '../AskBar';
 import { usePointTarget, type PointTarget } from '../pointTargets';
@@ -1640,6 +1641,7 @@ function upFrontFixture({ waiting = [], id = 'question:turn-up', reads = {}, que
   window.localStorage.removeItem('shifting.home-folds');
   resetFolds();
   forgetDecideCard();
+  forgetReminder();
   forgetCached('seed:pull-decisions');
   const asked = { ...notice(id, 'QUESTION', 'task-up', 'Rename the retry setting'), pullRequest: 'owner/repository#58',
     message: 'Keep max_retries working for one more release?' };
@@ -1970,13 +1972,11 @@ async function putsPeopleFirstInDecide(): Promise<void> {
     await settle();
     await settle();
     const card = element<HTMLElement>('.upfront-pick[aria-label="Add metadata cache"]', fresh.host, 'A fresh look shows the person first');
-    assert(card.textContent?.includes('Review') === true && card.textContent.includes('riley asked for your review'), `The card says what riley waits for: ${card.textContent}`);
-    assert(buttonIn(card, 'Got it') === undefined && buttonIn(card, 'Dismiss')?.title.includes('comes back if someone writes again') === true,
-      'Dismiss clears an ask until someone writes again');
+    assert(card.textContent?.includes('Review now') === true && card.textContent.includes('riley asked for your review'), `The card says what riley waits for: ${card.textContent}`);
     element<HTMLButtonElement>('[aria-label="More"]', card, 'The card has a menu for the rest').click();
     await settle();
     const more = element<HTMLElement>('.atn-menu', document, 'The menu opens');
-    assert(more.textContent?.includes('Not interested') === true && more.textContent.includes('out for a year'), `Not interested says how long it lasts: ${more.textContent}`);
+    assert(more.textContent?.includes('Not interested') === true && more.textContent.includes('out for a year') && more.textContent.includes('Dismissuntil they ask again'), `Each says how long it lasts: ${more.textContent}`);
     const action = element<HTMLElement>('.atn-menu__text', more, 'The action has a label');
     const hint = element<HTMLElement>('.atn-menu__hint', more, 'The action has a hint');
     const actionStyle = getComputedStyle(action);
@@ -2036,10 +2036,11 @@ async function holdsAgentCardsInDecide(): Promise<void> {
     assert(timers.tick() > 0, 'The hold runs after its Undo window');
   };
   try {
-    const review = upFrontFixture({ question: false, notices: [failed], waiting: [QUEUE_REVIEW, QUEUE_MERGE] });
+    // Nobody asked the user for this one: they started the review themselves, so what became of it is theirs to decide here.
+    const review = upFrontFixture({ question: false, notices: [failed], waiting: [QUEUE_MERGE] });
     try {
       const failure = () => review.host.querySelector<HTMLElement>('.assistant-card[data-strip="failed"]');
-      await until(() => failure() !== null, 'The review failure takes the place of its pull request');
+      await until(() => failure() !== null, 'Decide shows the review that failed');
       const card = element<HTMLElement>('.assistant-card[data-strip="failed"]', review.host);
       const choices = ['Tomorrow', 'Next push'];
       await start(card, 'Next push', choices);
@@ -2058,7 +2059,7 @@ async function holdsAgentCardsInDecide(): Promise<void> {
       assert(JSON.stringify(review.held) === JSON.stringify([[`notice:${failed.id}`, 'push', null, 'pr:ws1:Owner/Repository#31377']])
         && review.host.querySelector('.upfront-next') === null, 'Next push holds the exact review with its scoped PR, without a duplicate queue item');
 
-      review.queue([QUEUE_REVIEW, QUEUE_MERGE]);
+      review.queue([QUEUE_MERGE]);
       await until(() => review.host.querySelector('.upfront-next')?.textContent?.includes(failed.pullRequestTitle) === true, 'The review returns to the queue after a push');
     }
     finally { review.dispose(); }
@@ -4188,7 +4189,7 @@ async function takesActionsBackNewestFirst(): Promise<void> {
     sent.push(text);
     return {};
   };
-  window.bridge = { ...window.bridge, startAgentReview: async () => { reviews.push('started'); return runningReviewFixture(); },
+  window.bridge = { ...window.bridge, gotItPick: async (ref: string) => { if (ref === QUEUE_REVIEW.item.ref) reviews.push('dismissed'); return AGENDA; },
     commentPr: async (_repo: string, _number: number, text: string) => send(text),
     replyToReviewComment: async (_repo: string, _number: number, _comment: number, text: string) => send(text) } as unknown as Bridge;
   askBridge();
@@ -4214,10 +4215,15 @@ async function takesActionsBackNewestFirst(): Promise<void> {
     await settle();
 
     const nextCard = () => element<HTMLButtonElement>('[aria-label="Next card"]', view.host, 'The window has a next card').click();
-    buttonIn(card(REVIEW), 'Review')?.click();
-    await settle();
-    assert(shown() === REVIEW && acting(card(REVIEW)) === 'Starting reviewUndo 5s' && buttonsOff(card(REVIEW)) && barNote(view.host) === 'Starting review',
-      `The review stays, its buttons off, saying it starts: ${shown()} ${acting(card(REVIEW))} ${barNote(view.host)}`);
+    const dismissReview = async () => {
+      element<HTMLButtonElement>('[aria-label="More"]', card(REVIEW), 'The review has a menu').click();
+      await settle();
+      [...document.querySelectorAll<HTMLButtonElement>('.atn-menu__item')].find(each => each.querySelector('.atn-menu__text')?.textContent === 'Dismiss')?.click();
+      await settle();
+    };
+    await dismissReview();
+    assert(shown() === REVIEW && acting(card(REVIEW)) === 'DismissingUndo 5s' && buttonsOff(card(REVIEW)) && barNote(view.host) === 'Dismissing',
+      `The review stays, its buttons off, saying what it does: ${shown()} ${acting(card(REVIEW))} ${barNote(view.host)}`);
     nextCard();
     await settle();
     assert(shown() === MENTION, `Next card shows sam's question meanwhile: ${shown()}`);
@@ -4229,7 +4235,7 @@ async function takesActionsBackNewestFirst(): Promise<void> {
       `Both wait, the bar names the newest, and nothing has run: ${acting(card(MENTION))} ${barNote(view.host)} ${reviews.length} ${sent.length}`);
     barUndo(view.host)?.click();
     await settle();
-    assert(shown() === MENTION && acting(card(MENTION)) === null && reply().value === WORDS && !reply().disabled && barNote(view.host) === 'Starting review',
+    assert(shown() === MENTION && acting(card(MENTION)) === null && reply().value === WORDS && !reply().disabled && barNote(view.host) === 'Dismissing',
       `Undo takes back the newest first, and the reply comes back as edited: ${shown()} ${reply().value} ${barNote(view.host)}`);
     barUndo(view.host)?.click();
     await settle();
@@ -4238,8 +4244,7 @@ async function takesActionsBackNewestFirst(): Promise<void> {
     await settle();
     assert(reviews.length === 0 && sent.length === 0, 'Nothing taken back ever runs');
 
-    buttonIn(card(REVIEW), 'Review')?.click();
-    await settle();
+    await dismissReview();
     nextCard();
     await settle();
     buttonIn(card(MENTION), 'Send reply')?.click();
@@ -4248,8 +4253,8 @@ async function takesActionsBackNewestFirst(): Promise<void> {
     assert(timers.tick() > 0, 'Both run once their five seconds are over');
     // It never left the screen, so it is first already; its failure shows once both have run.
     await until(() => shown() === MENTION && view.host.querySelector('.upfront-pick .home-fail') !== null, 'The card whose action failed stays first and says why');
-    assert(reviews.join() === 'started' && sent.length === 0 && card(MENTION).querySelector('.home-fail p')?.textContent === 'Couldn’t finish “Sending reply”: no connection'
-      && reply().value === WORDS && barNote(view.host) === 'Review started',
+    assert(reviews.join() === 'dismissed' && sent.length === 0 && card(MENTION).querySelector('.home-fail p')?.textContent === 'Couldn’t finish “Sending reply”: no connection'
+      && reply().value === WORDS && barNote(view.host) === 'Dismissed',
       `It says why and keeps the words, and the bar says what did run: ${card(MENTION).textContent} ${reply().value} ${barNote(view.host)}`);
 
     refuse = false;
@@ -4358,8 +4363,8 @@ async function sendsTheUsersOwnWords(): Promise<void> {
 }
 
 /**
- * A step that starts an agent takes the user's words in the card's one-line field: the review reads them, and the fix's task gets them
- * after what it is asked to fix. An FYI asks nothing, so it has no field and its main button is Got it.
+ * A step that starts an agent takes the user's words in the card's one-line field: the fix's task gets them after what it is asked to
+ * fix. An FYI asks nothing, so it has no field and its main button is Got it.
  */
 async function sendsWordsWithAStep(): Promise<void> {
   const clock = Date.now;
@@ -4368,10 +4373,9 @@ async function sendsWordsWithAStep(): Promise<void> {
   const timers = controlTimers(HOLD_MS);
   const fyi: WaitingDto = { ...QUEUE_REVIEW, item: { ...QUEUE_MERGE.item, ref: 'pr:owner/repository#4024', reason: 'asked', status: 'fyi', title: 'Bump the driver',
     why: 'riley merged the driver bump', target: target('PULL', { repo: 'owner/repository', number: 4024 }) } };
-  const view = upFrontFixture({ question: false, waiting: [QUEUE_REVIEW, QUEUE_CHANGES, fyi] });
-  const [reviewed, fixed, cleared]: unknown[][][] = [[], [], []];
-  window.bridge = { ...window.bridge, startAgentReview: async (...args: unknown[]) => { reviewed.push(args); return runningReviewFixture(); },
-    fixAgendaItem: async (...args: unknown[]) => { fixed.push(args); return AGENDA; }, gotItPick: async (...args: unknown[]) => { cleared.push(args); return AGENDA; } } as unknown as Bridge;
+  const view = upFrontFixture({ question: false, waiting: [QUEUE_CHANGES, fyi] });
+  const [fixed, cleared]: unknown[][][] = [[], []];
+  window.bridge = { ...window.bridge, fixAgendaItem: async (...args: unknown[]) => { fixed.push(args); return AGENDA; }, gotItPick: async (...args: unknown[]) => { cleared.push(args); return AGENDA; } } as unknown as Bridge;
   const card = () => element<HTMLElement>('.upfront-pick', view.host, 'Decide shows a card');
   const field = () => element<HTMLTextAreaElement>('.decision-answer .answer-field textarea', card(), 'The card takes words for its step');
   const run = async (label: string) => {
@@ -4383,15 +4387,7 @@ async function sendsWordsWithAStep(): Promise<void> {
   try {
     await settle();
     await settle();
-    assert(card().getAttribute('aria-label') === QUEUE_REVIEW.item.title && field().placeholder === 'What should the review look at? (optional)',
-      `A review request takes words for the review: ${field().placeholder}`);
-    changeInput(field(), 'Mostly the cache eviction');
-    await run('Review');
-    await until(() => reviewed.length === 1, 'The review starts');
-    assert(reviewed[0].length === 6 && reviewed[0][5] === 'Mostly the cache eviction' && reviewed[0][1] === 'owner/repository',
-      `The review gets the words: ${JSON.stringify(reviewed[0])}`);
-
-    await until(() => card().getAttribute('aria-label') === QUEUE_CHANGES.item.title, 'The user’s own change comes next');
+    assert(card().getAttribute('aria-label') === QUEUE_CHANGES.item.title, 'The user’s own change comes first');
     assert(card().querySelector('.decision-card__yours') !== null && field().placeholder === 'Anything #4023’s task should know? (optional)',
       `The user’s own pull request has its you-mark, and Fix it takes words for its task: ${field().placeholder}`);
     changeInput(field(), 'Keep the old tag order');
@@ -4609,7 +4605,8 @@ async function fillsItsCardsFromStoredFacts(): Promise<void> {
       seen.set(kind, card.textContent ?? '');
       const dismiss = buttonIn(card, 'Dismiss');
       const { reason } = [QUEUE_REVIEW, QUEUE_MENTION, QUEUE_CHANGES].find(each => each.item.title === card.getAttribute('aria-label'))?.item ?? { reason: null };
-      assert((dismiss !== undefined) === (reason === 'asked'), `Only a card that can come back offers Dismiss: ${kind} ${reason} ${dismiss?.title}`);
+      // A review's own answers fill its row, so its Dismiss is behind the menu.
+      assert((dismiss !== undefined) === (reason === 'asked' && kind !== 'Review request'), `Only a card that can come back offers Dismiss: ${kind} ${reason} ${dismiss?.title}`);
       assert(card.querySelector('[aria-label="More"]') !== null, `${kind} keeps Not interested behind its menu`);
       element<HTMLButtonElement>('.upfront__bar [aria-label="Next card"]', view.host, 'The window steps on').click();
     }

@@ -95,7 +95,7 @@ export function isViewerComment(actor: string | null | undefined, viewerLogin: s
   return Boolean(actor && viewerLogin && actor.toLowerCase() === viewerLogin.toLowerCase());
 }
 
-export default function PullOverview({ pr, detail, contributorsWorkspaceId, workspaceId, localReview, privateThreads, onPrivateThreads, onHeading, onRefresh, onDetailUpdate = () => {}, onDetailChange = () => { void onRefresh(); } }: {
+export default function PullOverview({ pr, detail, contributorsWorkspaceId, workspaceId, localReview, privateThreads, onPrivateThreads, onHeading, lead, onRefresh, onDetailUpdate = () => {}, onDetailChange = () => { void onRefresh(); } }: {
   pr: PullRequestDto;
   detail: PullRequestDetailDto;
   contributorsWorkspaceId?: string;
@@ -108,6 +108,8 @@ export default function PullOverview({ pr, detail, contributorsWorkspaceId, work
   onPrivateThreads?: (choice: PrivateThreadsChoice | null) => void;
   /** Where the header puts the title, on a page of the pull request's own. */
   onHeading?: (heading: HTMLElement | null) => void;
+  /** Over the description, such as what a run of reviews has to check here. */
+  lead?: ReactNode;
   onRefresh: () => Promise<void>;
   onDetailUpdate?: PullDetailUpdater;
   onDetailChange?: (detail: PullRequestDetailDto) => void;
@@ -147,6 +149,7 @@ export default function PullOverview({ pr, detail, contributorsWorkspaceId, work
           Some sections are temporarily unavailable: {detail.unavailableSections.join(', ')}.
         </div>
       )}
+      {lead}
 
       <section className="pr-timeline" aria-label="Pull request activity">
         <DescriptionCard pr={pr} detail={detail}
@@ -652,10 +655,12 @@ export function updateReviewThreadResolution(
   };
 }
 
-export function ReviewThread({ activity, viewerLogin, privateThreads, pr, workspaceId, onDetailUpdate, showCode = true, pendingReview, open, origin, notes }: {
+export function ReviewThread({ activity, viewerLogin, privateThreads, pr, workspaceId, onDetailUpdate, showCode = true, pendingReview, open, reply = false, origin, notes }: {
   activity: Activity;
   /** Starts the thread open or folded; by default a resolved thread starts folded. */
   open?: boolean;
+  /** Starts with the reply's box open. */
+  reply?: boolean;
   /** Where the thread came from, such as the viewer's own review finding. */
   origin?: ReactNode;
   /** What only the viewer sees about this thread, after its comments. */
@@ -674,7 +679,7 @@ export function ReviewThread({ activity, viewerLogin, privateThreads, pr, worksp
   const hostPending = useContext(PendingReviewComments);
   const draft = pendingReview ?? hostPending;
   const pending = draft?.target?.repo.toLowerCase() === pr.repo.toLowerCase() && draft.target.number === pr.number ? draft : null;
-  const [replying, setReplying] = useReviewDraft(`remote:${activity.remoteId}:replying`, false);
+  const [replying, setReplying] = useReviewDraft(`remote:${activity.remoteId}:replying`, reply);
   const [body, setBody] = useReviewDraft(`remote:${activity.remoteId}:body`, '');
   const [preview, setPreview] = useState(false);
   const [posting, setPosting] = useState(false);

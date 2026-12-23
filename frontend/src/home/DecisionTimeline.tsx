@@ -102,8 +102,6 @@ function conversation(first: DecisionEventDto, messages: ThreadMessage[]): Decis
 export type PinnedRequest = {
   own?: (events: PullEvent[]) => PullEvent | undefined;
   shown?: ReadonlySet<number | null>;
-  /** What else the request shows itself, such as the commits since a review. */
-  leaves?: (event: PullEvent) => boolean;
   item: (own: { event: PullEvent; drawing: PullDrawing } | undefined) => ReactNode;
   /** A thread's desk is open, which keeps the thread on screen. */
   open?: boolean;
@@ -258,7 +256,7 @@ function Activity({ event, current, saved, stored, error, now, request, talking 
   const events = pull === null ? [] : pullEvents({ pull, activity: pullActivity }, entries.map(row => Date.parse(row.at)), request?.shown);
   // A request stands for its own event, which the rail leaves out. What others did after a question shows in the question's own context instead.
   const own = request?.own?.(events.toReversed());
-  const rows = withoutEchoes(joined(entries, events.filter(each => each !== own && request?.leaves?.(each) !== true && !(Date.parse(each.at) > asked))));
+  const rows = withoutEchoes(joined(entries, events.filter(each => each !== own && !(Date.parse(each.at) > asked))));
   const active = new Set(now !== undefined ? [] : current.filter(row => !row.id.startsWith('talk:')).map(row => row.id));
   const notes = <>
     {((saved === null && !error) || activity.loading) && <p role="status" className="home-fold__note">Loading history…</p>}

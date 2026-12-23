@@ -74,6 +74,7 @@ export default function ReviewFindingCard({
   actions,
   busy = false,
   defaultOpen,
+  foldable = false,
 }: {
   review: AgentReviewDto;
   finding: ReviewFindingDto;
@@ -84,6 +85,8 @@ export default function ReviewFindingCard({
   busy?: boolean;
   /** Resolved and withdrawn findings start as one row unless told otherwise. */
   defaultOpen?: boolean;
+  /** An open one can be folded to a row too, as one of several to go through. */
+  foldable?: boolean;
 }) {
   const [walkthroughOpen, setWalkthroughOpen] = useState(false);
   const [evidenceOpen, setEvidenceOpen] = useState(false);
@@ -255,7 +258,7 @@ export default function ReviewFindingCard({
     aria-pressed={pressed} title={title} onClick={flip}>{icon}{label}</button>;
 
   return (
-    <article ref={card} className={`fc${resolved || withdrawn ? ' can-fold' : ''}`}
+    <article ref={card} className={`fc${resolved || withdrawn || foldable ? ' can-fold' : ''}`}
       id={`agent-review-finding-${finding.id}`} data-finding-id={finding.id} data-review-closed={withdrawn || resolved || undefined}>
       <details open={defaultOpen ?? !(resolved || withdrawn)}>
         <summary className="fc__head">

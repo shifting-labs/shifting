@@ -17,32 +17,24 @@ import { requestAsk } from './requestAsk';
 
 const card = (group: WaitingDto['group'], action: AgendaItemDto['action'], fixable = false, kind: AgendaItemDto['target']['kind'] = 'PULL'): WaitingDto =>
   ({ group, checks: null, fixable, chore: false, item: { action, author: 'sam', target: { kind } } } as unknown as WaitingDto);
-const agent = { reviews: true, opensReview: false };
-const opens = { reviews: false, opensReview: false };
 
 describe('What a request card asks', () => {
-  it('asks whether an agent should review, and says what to do where none can', () => {
-    const again = card('people', 're_review');
-    expect(requestAsk(again, { commits: 1, step: agent })).toBe('Should an agent review sam’s new commit?');
-    expect(requestAsk(again, { commits: 3, step: agent })).toBe('Should an agent review sam’s 3 new commits?');
-    expect(requestAsk(again, { step: agent })).toBe('Should an agent review sam’s new changes?');
-    expect(requestAsk(again, { commits: 1, step: opens })).toBe('Open it and review sam’s new commit.');
-    expect(requestAsk(again, { commits: 1, step: { reviews: true, opensReview: true } })).toBe('An agent is reviewing this now. Open the review to follow it.');
-    expect(requestAsk(card('people', 'review'), { step: agent })).toBe('Should an agent review sam’s pull request?');
+  it('says whose review is late, and asks to do it now', () => {
+    expect(requestAsk(card('people', 'review'))).toBe('sam still waits for your review. Do it now?');
   });
 
   it('follows the button: a drafted reply is sent, whatever else the card could do', () => {
-    expect(requestAsk(card('people', 're_review'), { drafted: true, from: 'riley', step: agent })).toBe('Send this reply to riley? You can change it first.');
-    expect(requestAsk(card('people', 'reply'), { inThread: true, from: 'riley', step: opens })).toBe('Write a reply to riley.');
-    expect(requestAsk(card('people', 'reply'), { step: opens })).toBe('Open it and reply.');
-    expect(requestAsk(card('people', 'reply'), { fyi: true, step: opens })).toBe('You don’t need to do anything.');
+    expect(requestAsk(card('people', 'reply'), { drafted: true, from: 'riley' })).toBe('Send this reply to riley? You can change it first.');
+    expect(requestAsk(card('people', 'reply'), { inThread: true, from: 'riley' })).toBe('Write a reply to riley.');
+    expect(requestAsk(card('people', 'reply'))).toBe('Open it and reply.');
+    expect(requestAsk(card('people', 'reply'), { fyi: true })).toBe('You don’t need to do anything.');
   });
 
   it('offers an agent’s fix only where the card has the button', () => {
-    expect(requestAsk(card('work', 'reply', true), { step: opens })).toBe('Should an agent fix what the review asks for?');
-    expect(requestAsk(card('work', 'reply'), { step: opens })).toBe('Open it and answer the review.');
-    expect(requestAsk(card('work', 'rerun', true), { step: opens })).toBe('Run the failed checks again, or let an agent fix them?');
-    expect(requestAsk(card('work', 'rerun'), { step: opens })).toBe('Run the failed checks again?');
-    expect(requestAsk(card('people', 'start', false, 'JIRA'), { step: opens })).toBe('Should an agent start on this ticket?');
+    expect(requestAsk(card('work', 'reply', true))).toBe('Should an agent fix what the review asks for?');
+    expect(requestAsk(card('work', 'reply'))).toBe('Open it and answer the review.');
+    expect(requestAsk(card('work', 'rerun', true))).toBe('Run the failed checks again, or let an agent fix them?');
+    expect(requestAsk(card('work', 'rerun'))).toBe('Run the failed checks again?');
+    expect(requestAsk(card('people', 'start', false, 'JIRA'))).toBe('Should an agent start on this ticket?');
   });
 });

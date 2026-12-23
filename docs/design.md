@@ -259,6 +259,17 @@ or a conflict, never takes the place of what someone asked; it goes with the
 same answer. A request the answer does not settle, such as findings beside a
 person's question, waits its turn instead of being dropped.
 
+Reviewing other people's changes is work the user does in sittings, so a request
+for a review is not a decision to put in front of everything else. Home gives
+these requests one line: how many wait, and who has waited longest for what. From
+there the user goes through them one after another on each pull request's own
+page, and submitting one leads to the next. Decide asks about a review only once
+someone has waited two days, and about one a day, so a backlog never turns into a
+row of cards. Only a request that names the user counts. What changed after their
+review without one is listed apart, folded, with its reason, and becomes a request
+only when the user says to tell them next time. The user's reviewer reads the pull
+request on screen and one ahead, never the whole backlog.
+
 One answer settles everything the card stands for, and the agent that takes it
 hears all of it. The pull request comes back only for something new: the agent
 stops, finishes or asks, or someone writes. Dismiss and Later are about the

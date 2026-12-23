@@ -117,8 +117,8 @@ export function WindowBar({ fullScreen, settings = false, folded, onToggleWorkLi
   );
 }
 
-/** `work` is My work, whose Jira tab `#/jira` opens. */
-export type AppPage = 'home' | 'work' | 'work-items' | 'recent' | 'calendar' | 'pulls' | 'workspaces' | 'teams' | 'gmail' | 'chats' | 'settings' | 'assistant';
+/** `work` is My work, whose Jira tab `#/jira` opens. `reviews` is the run over the reviews asked of the user, on the pull requests' own page. */
+export type AppPage = 'home' | 'reviews' | 'work' | 'work-items' | 'recent' | 'calendar' | 'pulls' | 'workspaces' | 'teams' | 'gmail' | 'chats' | 'settings' | 'assistant';
 
 
 
@@ -128,6 +128,7 @@ export default function AppSidebar({
   onOpenRecent,
   pane: sidebar,
   settings,
+  run,
 }: {
   workspace: WorkspaceDto | null;
   /** What is on screen, so the work list marks its row. */
@@ -137,6 +138,8 @@ export default function AppSidebar({
   pane: { width: number; resizing: boolean; startResize: (event: ReactMouseEvent) => void };
   /** Present only while settings is open, when the sidebar becomes its category nav. */
   settings?: SettingsNav;
+  /** Present only during a run of reviews, whose page draws its own list here in place of the work. */
+  run?: (place: HTMLElement | null) => void;
 }) {
   const [query, setQuery] = useState('');
   const me = useUserProfile(settings?.github === true);
@@ -233,7 +236,7 @@ export default function AppSidebar({
     >
       {/* The window row sits over this band. */}
       <div className="app-sidebar__traffic" />
-      {settingsBody !== null ? settingsBody : <>
+      {settingsBody !== null ? settingsBody : run !== undefined ? <div className="app-sidebar__run" ref={run} /> : <>
       {workspace !== null && <div className="app-sidebar__head"><WorkspaceSwitcher workspace={workspace} /></div>}
       <WorkList workspace={workspace} shown={shown} onOpenRecent={onOpenRecent} />
       </>}

@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import { plural } from '@shifting/ui/displayText';
 import { moveTab } from '../tabNavigation';
 import { Button, TimelineItem, TimelineQuote } from '@shifting/ui/slate';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
@@ -34,8 +35,7 @@ import { useDigests } from '../assistant/useDigests';
 import { GrowthPage } from '../assistant/Growth';
 import { APPROVAL_NOTICE, noticeLabel, type AppNotice } from '../notices/contracts';
 import type {
-  AgendaCalendarDto, AgendaItemDto, AgendaTargetDto, AssistantFinishedDto, EventReadDto, HoldUntil, HomeDecisionDto, MedalKind, PullDecisionDto, RecapDto, SlackCardDto,
-  WaitingDto,
+  AgendaItemDto, AgendaTargetDto, AssistantFinishedDto, EventReadDto, HomeDecisionDto, MedalKind, PullDecisionDto, PullRequestDto, RecapDto, SlackCardDto, WaitingDto,
 } from '../types';
 import { pollVisible } from '../ide/pollVisible';
 import { useAsyncAction } from '../useAsyncAction';
@@ -52,8 +52,14 @@ import { cardAgents } from './cardAgents';
 import { agendaEvent, linkedPulls, noticeEvent, pullTarget, workKey, type Trigger } from './decisionWork';
 import { DecisionTimeline, TimelineList, isReview, useSaveEvents, receiptEvent, type PinnedRequest } from './DecisionTimeline';
 import { ActivitySection, AiSummary, AnswerField, CardHead, DecisionHead, FailedChecks, FailTile, WaitingItem, eventTime, withPeople, type CardKind, type DecisionAsk } from './HomeCard';
-import { CodeComment, DraftFacts, SinceReview, TicketFolds, changesAsked } from './KindFacts';
-import { BACK_MS, HOLD_MS, HoldContext, LINGER_MS, holdState, shownHolds, undoSeconds, useHolds, useKept, type Acting, type Held, type HoldScope, type HoldSubject, type HoldWords,
+import { CodeComment, DraftFacts, TicketFolds, changesAsked } from './KindFacts';
+import ReviewsLine from '../reviews/ReviewsLine';
+import { LateReview } from '../reviews/LateReview';
+import { reviewOfCard, withoutReviews, type Review } from '../reviews/model';
+import { reviewRoute } from '../reviews/route';
+import { dropReview } from '../reviews/reads';
+import { useReminder, useReviews } from '../reviews/useReviews';
+import { BACK_MS, HOLD_MS, HoldContext, LINGER_MS, Stopped, holdState, shownHolds, undoSeconds, useHolds, useKept, type Acting, type Held, type HoldScope, type HoldSubject, type HoldWords,
   type Holding, type PartHold } from './hold';
 import WeekCard from './WeekCard';
 import DayLine from './DayLine';
@@ -79,7 +85,7 @@ import { useSlackCards } from './useSlackCards';
 import { CloseDecideCard, closeVerb, useReadyToClose } from './CloseDecideCard';
 import type { WorkItemDto } from '../workitems/contracts';
 import { openTarget, pullTask, usePickStep, workState } from './TodayList';
-import { ChoiceMenu } from './AttentionList';
+import { QueueHold } from './QueueHold';
 import { MoreMenu } from './MoreMenu';
 import type { TodayAgenda } from './useTodayAgenda';
 import WorkLine from './WorkLine';
@@ -463,11 +469,12 @@ const HOST: CardHost = {
 /**
  * Home's card window: its tabs over one card frame, as tall as its card; Home scrolls as one page, never the card.
  * Decide shows what waits on the user one item at a time, people first, then the agents' cards, then the user's own pull requests, with the
- * next one behind it, a pull request's long parts folded under its facts; Today the day's picks; My work and Week what they say. What the user handled lists in the panel's
+ * next one behind it, a pull request's long parts folded under its facts. The reviews people ask for wait in a line of their own, and only
+ * one asked for two days ago comes back to Decide, once a day; Today the day's picks; My work and Week what they say. What the user handled lists in the panel's
  * Finished. Every action waits five seconds before it runs: its card leaves Decide at once, and Undo beside the tabs takes
  * back the newest one still waiting. A card whose action failed comes back first and says why.
  */
-export default function UpFront({ notices, today, recap, rate, work, attention = NO_ATTENTION, onOpenUpdate, tabsHost = null }: {
+export default function UpFront({ notices, today, recap, rate, work, attention = NO_ATTENTION, prs = null, onOpenUpdate, tabsHost = null }: {
   /** Null until the app's first read, so the decisions already waiting are not taken for new ones. */
   notices: AppNotice[] | null;
   today: TodayAgenda;
@@ -476,7 +483,8 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
   work: WorkItem[];
   /** What Needs attention already loaded, for what a person wrote and which checks fail. */
   attention?: readonly AttentionItem[];
-  /** Opens Growth in the panel, from Week. */
+  /** The stored pull requests that may ask for the user; null until the first read. */
+  prs?: readonly PullRequestDto[] | null;
   /** Opens what an update is about; without it, Updates opens nothing. */
   onOpenUpdate?: (item: AttentionItem) => void;
   /** Home's top row, which stays put while the page scrolls: the tabs go there. Without it they lead the section. */
@@ -512,13 +520,16 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
   const waiting = today.agenda?.waiting ?? NO_WAITING;
   const slackCards = useSlackCards();
   const closing = useReadyToClose();
-  // Updates leaves out the user's own work, which My work lists, as Needs attention did, and what waits in Decide.
+  const reviews = useReviews({ agenda: today.agenda, prs, cards, tasks, viewer: login });
+  const reminder = useReminder(reviews.asked);
+  const decide = useMemo(() => withoutReviews(cards, waiting, reviews.asked, reminder), [cards, waiting, reviews.asked, reminder]);
+  // Updates leaves out the user's own work, which My work lists, as Needs attention did, and what waits in Decide or in the reviews line.
   const skipUpdate = useCallback((item: AttentionItem) => {
     const listed = new Set(work.flatMap(each => each.keys));
-    const decided = new Set(waiting.map(entry => targetKey(entry.item.target)));
+    const decided = new Set([...decide.waiting.map(entry => targetKey(entry.item.target)), ...reviews.asked.map(each => each.key)]);
     const key = updateKey(item);
     return isOwnWork(item, login) || listed.has(item.key.toLowerCase()) || key !== null && decided.has(key);
-  }, [work, login, waiting]);
+  }, [work, login, decide.waiting, reviews.asked]);
   const heldNotices = new Set(today.agenda?.heldNotices);
   // Group before applying holds so a snoozed review also covers the request that prompted it.
   // A Slack card whose question an agent works on leaves Decide once the user moves on; its chip in the bar brings it back.
@@ -529,7 +540,7 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
     (notices ?? NO_NOTICES).map(notice => notice.id), waiting.map(({ item }) => [item.ref, item.action, item.at, item.status]), today.agenda?.heldNotices,
     tasks.filter(task => task.pullRequestNumber !== null).map(task => [task.id, task.status]),
   ]));
-  const all = upFrontQueue(cards, waiting, decisions, engaged, slackCards, closing, links, today.agenda?.reads);
+  const all = upFrontQueue(decide.cards, decide.waiting, decisions, engaged, slackCards, closing, links, today.agenda?.reads);
   // A newer turn or an active agent may already have displaced a result from the live controls.
   const observations = (notices ?? NO_NOTICES).flatMap(notice => noticeEvent(notice, links) ?? []);
   const agendaEvents = all.flatMap(requestsOf).flatMap(source => isAgendaCard(source) ? source.event ?? [] : []);
@@ -586,6 +597,8 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
   const before = ordered === natural ? 0 : passed.filter(key => natural.some(card => contains(card, key) && !isFyi(card))).length;
   const position = queue[0] === undefined || (count === 1 && fyi === 0) ? null : isFyi(queue[0]) ? `${fyi} to read` : count === 0 ? null : `${Math.min(before + 1, count)} of ${count}`;
   const clock = Date.now();
+  // The one Decide asks about is that card, not also a line; once answered it is gone from both.
+  const lined = reviews.asked.filter(({ key, ref }) => key !== reminder || !ran(`wait:${ref}`) && !natural.some(card => contains(card, `wait:${ref}`)));
   const now = useNow(holds.some(each => holdState(each, clock) !== 'gone') || state.back !== null);
   const decisionHolds = holds.filter(each => !each.key.startsWith('pick:'));
   // Today has Undo in the pick itself. Keep it in reach beside the tabs if the user leaves that pick.
@@ -614,7 +627,13 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
     onScreen.work = head === undefined ? null : workKey(head);
     onScreen.current = head?.key === selected ? selected : onScreen.work;
     const requested = asked;
-    if (requested !== null && (queue[0] !== undefined && contains(queue[0], requested) || loaded && !natural.some(card => contains(card, requested)))) asked = null;
+    if (requested === null) return;
+    const shown = queue[0] !== undefined && contains(queue[0], requested);
+    if (!shown && !(loaded && !natural.some(card => contains(card, requested)))) return;
+    asked = null;
+    // An alert about a review Decide no longer shows opens it in the run.
+    const review = shown ? undefined : reviewOfCard(requested, reviews.asked, notices ?? NO_NOTICES);
+    if (review !== undefined) window.location.hash = reviewRoute(review);
   });
 
   // The countdown, the seen count and Decide's moment after the last answer all follow the decision count and the clock.
@@ -819,12 +838,13 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
     <section className="upfront" aria-label="Up front">
       {tabsHost === null ? bar : createPortal(bar, tabsHost)}
       <WorkLine work={work} />
+      <ReviewsLine reviews={lined} viewer={login} now={clock} />
       <div className="upfront__stack">
       {next !== undefined && <UpNext card={next} position={counted(next) ? `${Math.min(before + (counted(queue[0]) ? 2 : 1), count)} of ${count}` : null} onClick={stepNext} />}
       <div className={`upfront__body is-${tab}`} ref={head}>
         {tab === 'decide' && saveFailed && <div className="home-fold__note" role="status">Couldn’t save some timeline entries.</div>}
         {tab === 'decide' && <Decide queue={queue} now={now} settling={state.settling || decisionInProgress} failedOf={failedOf} acting={acting} onHold={holdCard} onPart={holdPart} onHoldItem={holdItem}
-          today={today} attention={attention} openPicks={picks.length - handled} onTab={pick} />}
+          today={today} attention={attention} reviews={reviews.asked} openPicks={picks.length - handled} onTab={pick} />}
         {tab === 'today' && <>
           {state.back !== null && queue[0] !== undefined && (
             <BackBanner back={state.back} verdict={cardVerdict(queue[0])} now={now}
@@ -916,7 +936,7 @@ function CaughtUp({ openPicks, onTab }: { openPicks: number; onTab: (tab: UpFron
 }
 
 /** Decide: the open decision. */
-function Decide({ queue, now, settling, failedOf, acting, onHold, onPart, onHoldItem, today, attention, openPicks, onTab }: {
+function Decide({ queue, now, settling, failedOf, acting, onHold, onPart, onHoldItem, today, attention, reviews, openPicks, onTab }: {
   queue: QueueCard[];
   now: number;
   settling: boolean;
@@ -929,6 +949,8 @@ function Decide({ queue, now, settling, failedOf, acting, onHold, onPart, onHold
   onHoldItem: ReturnType<typeof useHolds>['hold'];
   today: TodayAgenda;
   attention: readonly AttentionItem[];
+  /** The reviews asked of the user, for the one that came back here. */
+  reviews: readonly Review[];
   openPicks: number;
   onTab: (tab: UpFrontTab) => void;
 }) {
@@ -940,7 +962,7 @@ function Decide({ queue, now, settling, failedOf, acting, onHold, onPart, onHold
   if (isCloseCard(first)) return <CloseDecideCard key={first.key} work={first.close} />;
   if (isAgendaCard(first)) {
     return <QueueItemCard key={`${workKey(first)}:${first.key}`} card={first} today={today} now={now} hold={onHoldItem} onPart={onPart} failed={failedOf(first.key)} acting={acting(first.key)}
-      attention={attention} />;
+      attention={attention} review={reviews.find(({ ref }) => ref === first.entry.item.ref)} />;
   }
   if (isSlackCard(first)) {
     const link = first.slack.posts[0]?.permalink;
@@ -1376,8 +1398,7 @@ function queueKind(card: AgendaCard, drafted = false): { label: string; icon: Lu
   if (card.fyi) return { label: 'FYI', icon: Info, tone: 'muted' };
   if (item.action === 'start') return { label: 'Assigned to you', icon: item.target.kind === 'JIRA' ? SquareKanban : CircleDot, tone: 'needs' };
   if (card.group === 'people') {
-    return item.action === 'review' ? { label: 'Review request', icon: Eye, tone: 'needs' } : item.action === 're_review' ? { label: 'Review again', icon: RotateCcw, tone: 'needs' }
-      : { label: drafted ? 'Reply' : 'Mention', icon: AtSign, tone: 'needs' };
+    return item.action === 'review' ? { label: 'Review request', icon: Eye, tone: 'needs' } : { label: drafted ? 'Reply' : 'Mention', icon: AtSign, tone: 'needs' };
   }
   return item.action === 'rerun' ? { label: 'Check failed', icon: CircleX, tone: 'bad' } : item.action === 'merge' ? { label: 'Ready to merge', icon: GitMerge, tone: 'good' }
     : item.action === 'mark_ready' ? { label: 'Draft ready', icon: GitPullRequestDraft, tone: 'muted' }
@@ -1411,53 +1432,6 @@ export function queueHistory(read: EventReadDto | undefined, why: string, drafte
   ] };
 }
 
-/** One way an item can come back, as Later offers it. */
-type HoldChoice = { id: HoldUntil; label: string; icon: ReactNode; hint: string; until: string; time?: string };
-
-const minutesOf = (clock: string): number => Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3, 5));
-
-/**
- * When an item can come back: tomorrow, after a push to its pull request, when failing or running checks pass, or after a calendar event.
- */
-export function holdChoices(canPush: boolean, checks: string | null, calendar: AgendaCalendarDto | null, now: number): HoldChoice[] {
-  const choices: HoldChoice[] = [{ id: 'tomorrow', label: 'Tomorrow', icon: <Sun />, hint: 'next morning', until: 'tomorrow' }];
-  if (canPush) choices.push({ id: 'push', label: 'Next push', icon: <GitPullRequest />, hint: 'new commits', until: 'the next push' });
-  if (checks !== null && checks !== 'passing') choices.push({ id: 'checks', label: 'Checks pass', icon: <Check />, hint: checks === 'failing' ? 'failing now' : 'running now', until: 'checks pass' });
-  const at = new Date(now);
-  const minutes = at.getHours() * 60 + at.getMinutes();
-  const busy = calendar?.state === 'used' ? calendar.busy.find(block => minutesOf(block.from) <= minutes && minutes < minutesOf(block.to)) : undefined;
-  if (busy !== undefined) {
-    at.setHours(Number(busy.to.slice(0, 2)), Number(busy.to.slice(3, 5)), 0, 0);
-    choices.push({ id: 'time', label: `After ${busy.to}`, icon: <Clock />, hint: 'this event ends', until: busy.to, time: at.toISOString() });
-  }
-  return choices;
-}
-
-function QueueHold({ itemRef, pullRef, canPush, checks, today, hold, buttonClass = 'upfront-button' }: {
-  itemRef: string;
-  pullRef?: string;
-  canPush: boolean;
-  checks: string | null;
-  today: TodayAgenda;
-  hold: HoldScope['hold'];
-  buttonClass?: string;
-}) {
-  const [menu, setMenu] = useState<DOMRect | null>(null);
-  const holdFor = (choice: HoldChoice) => {
-    setMenu(null);
-    hold({ pending: `Setting aside until ${choice.until}`, done: `Set aside until ${choice.until}`, icon: AlarmClock, tone: 'muted', returns: true },
-      () => today.hold(itemRef, choice.id, choice.time, pullRef));
-  };
-  return <>
-    <Button variant="ghost" size="sm" type="button" className={buttonClass} aria-haspopup="menu" aria-expanded={menu !== null} title="Set it aside, and choose when it comes back"
-      onClick={event => setMenu(event.currentTarget.getBoundingClientRect())}>
-      <AlarmClock size={14} aria-hidden="true" />Later
-    </Button>
-    {menu !== null && <ChoiceMenu anchor={menu} label="Show again" options={holdChoices(canPush, checks, today.agenda?.calendar ?? null, Date.now())}
-      hint={choice => choice.hint} onPick={holdFor} onClose={() => setMenu(null)} />}
-  </>;
-}
-
 /** What an agenda card is about, as its icon and its name: a pull request or its draft, an issue, a ticket, a work item or a task. */
 function markOf(target: AgendaTargetDto, action: AgendaItemDto['action']): { icon: LucideIcon; label: string } {
   switch (target.kind) {
@@ -1478,7 +1452,7 @@ const GOT_IT: HoldWords = { pending: 'Marking read', done: 'Got it', icon: Check
  * and the answer: a field for the words an agent's step takes, or the reply drafted for it, over the buttons. Each action waits five seconds
  * with Undo, as every action here does.
  */
-function QueueItemCard({ card, today, now, hold, onPart, failed, acting, attention }: {
+function QueueItemCard({ card, today, now, hold, onPart, failed, acting, attention, review }: {
   card: AgendaCard & QueueCard;
   today: TodayAgenda;
   now: number;
@@ -1489,6 +1463,8 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, acting, attenti
   /** Its own action while it waits or runs. */
   acting?: Acting;
   attention: readonly AttentionItem[];
+  /** The review it asks for, once its author has waited long enough for a card. */
+  review?: Review;
 }) {
   const { item, checks, fixable } = card.entry;
   // The bar can point at the card, which is about its item.
@@ -1501,8 +1477,8 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, acting, attenti
   const { repo, number } = item.target;
   const route = item.target.accountId != null ? { accountId: item.target.accountId } : item.target.workspaceId ?? undefined;
   const replyAction = read?.actions.find(action => action.kind === 'REPLY');
-  // A person's question comes with the reply the read drafted, to edit before it posts.
-  const draft = card.group === 'people' && repo !== null && number !== null ? replyAction?.text ?? null : null;
+  // A person's question comes with the reply the read drafted, to edit before it posts. A review is answered by reviewing.
+  const draft = card.group === 'people' && item.action !== 'review' && repo !== null && number !== null ? replyAction?.text ?? null : null;
   // Words in a review thread are answered in that thread.
   const replyIn = replyAction?.thread ?? null;
   const refs = pickRefs(item, key);
@@ -1510,17 +1486,17 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, acting, attenti
   const held: HoldScope['hold'] = (words, run, extra) => hold(card.key, words, { ...subject, ...extra }, run);
   const { viewer, id: askId, enter, move } = useAsk();
   const ask = useCardAsk({ id: card.key, itemRef: item.ref, visible: card.key, agents: cardAgents(item.ref, card.group === 'work'), about: aboutItem(item, key) });
-  // The user's own words for the agent its step starts: the review, the fix or the task.
+  // The user's own words for the agent its step starts: the fix or the task.
   const [typed, setTyped] = useKept(card.key, 'words', '');
   const extra = typed.trim() === '' ? undefined : typed.trim();
   const primary = () => {
     if (step.opens) { step.run(); return; }
-    step.begin(run => held({ pending: step.reviews ? 'Starting review' : step.reruns ? 'Rerunning checks' : 'Starting', done: step.reviews ? 'Review started' : step.reruns ? 'Checks rerun' : 'Started',
-      icon: step.icon, tone: 'link' }, run), extra);
+    step.begin(run => held({ pending: step.reruns ? 'Rerunning checks' : 'Starting', done: step.reruns ? 'Checks rerun' : 'Started', icon: step.icon, tone: 'link' }, run), extra);
   };
   // Got it: out until the item is read again after newer activity.
   const gotIt = (words: HoldWords) => held(words, async () => {
     await window.bridge.gotItPick(item.ref);
+    if (review !== undefined) await dropReview(review);
     today.reload();
   });
   // What Needs attention stored on the same pull request: the newest words, when they are someone else's, and the checks that fail.
@@ -1535,7 +1511,7 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, acting, attenti
   const { threads, head, reread } = useStoredActivity(item.target, item.target.kind === 'PULL' || replyIn !== null || newest?.where != null, read?.newest ?? row?.updatedAt);
   const thread = replyIn !== null ? threadOfComment(threads, replyIn) : said !== null && newest !== null ? threadOfWords(threads, said) : null;
   // A thread that waits for the user's answer opens in full: the one a reply was drafted for, or the one a person asks them in.
-  const answering = thread !== null && (draft !== null ? replyIn !== null : card.group === 'people' && item.action !== 'review' && item.action !== 're_review') ? thread : null;
+  const answering = thread !== null && (draft !== null ? replyIn !== null : card.group === 'people' && item.action !== 'review') ? thread : null;
   const replyTo = replyIn ?? (answering === null ? null : threadStart(answering));
   // The words are kept for what they answer, so they can never be sent anywhere else.
   const replyKey = `reply:${card.key}:${replyTo ?? 'pull'}`;
@@ -1635,10 +1611,7 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, acting, attenti
   const content: PinnedRequest['item'] = own => {
     if (card.fyi) return own === undefined ? null : <EventBody event={own.event} {...own.drawing} />;
     if (draft !== null) return quote;
-    if (card.group === 'people') {
-      return item.action === 're_review' ? <SinceReview commits={row?.commitsSinceReview ?? []} threads={threads} viewer={viewer?.login} />
-        : item.action === 'review' ? null : quote;
-    }
+    if (card.group === 'people') return item.action === 'review' ? null : quote;
     if (item.action === 'rerun') return <FailedChecks checks={row?.failingChecks ?? []} onAsk={ask.quote} onLog={open} />;
     if (item.action === 'merge') return <>{own !== undefined && <EventBody event={own.event} {...own.drawing} />}<StoredMergeFacts target={item.target} checks={checks} /></>;
     if (item.action === 'mark_ready') return <DraftFacts target={item.target} now={now} />;
@@ -1671,12 +1644,7 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, acting, attenti
   };
   // The threads the request shows itself, on their code, which leave only a line on the rail.
   // A review request shows none: its newest thread stays there, where it can be answered.
-  const asksReview = item.action === 'review' || item.action === 're_review';
-  const shown = new Set((item.reason === 'asked' && card.group === 'work' ? asked : thread === null || asksReview ? [] : [thread]).map(each => each.remoteId));
-  // The commits since the user's review show in the request to review again.
-  const since = new Set(item.action === 're_review' ? row?.commitsSinceReview?.map(commit => commit.sha) : []);
-  const leaves = (event: PullEvent) => event.kind === 'group' && event.activities[0].eventType === 'committed'
-    && event.activities.every(({ payload }) => payload.commitSha !== null && since.has(payload.commitSha));
+  const shown = new Set((item.reason === 'asked' && card.group === 'work' ? asked : thread === null || item.action === 'review' ? [] : [thread]).map(each => each.remoteId));
   // Try again repeats the card's own action, never a thread's: that one still has its words and its button.
   const threadFailed = threads.some(each => ['reply', 'resolve'].some(part => onPart(card.key, subject)(`${part}:${threadStart(each)}`).phase === 'failed'));
   // A thread's Reply opens its desk at its end. The one the card's own answer is for needs no Reply of its own.
@@ -1691,14 +1659,42 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, acting, attenti
   };
   const field = card.fyi || editingReply || prepared !== null ? null
     : fixFirst ? `Anything ${number === null ? 'its' : `#${number}’s`} task should know? (optional)`
-      : step.reviews && !step.opensReview ? item.action === 're_review' ? 'Anything to check this time? (optional)' : 'What should the review look at? (optional)'
-        : item.action === 'start' && !step.opens ? 'Add to the brief (optional)' : null;
+      : item.action === 'start' && !step.opens ? 'Add to the brief (optional)' : null;
   const busy = acting !== undefined;
-  const buttons = (
-    <AnswerButtons acting={acting}
-      end={<Button variant="ghost" size="sm" type="button" className="upfront-button" title="Open it here" onClick={open}>
-        {number === null ? 'Open' : `Open #${number}`}<ArrowUpRight size={14} aria-hidden="true" />
-      </Button>}>
+  const opener = <Button variant="ghost" size="sm" type="button" className="upfront-button" title="Open it here" onClick={open}>
+    {number === null ? 'Open' : `Open #${number}`}<ArrowUpRight size={14} aria-hidden="true" />
+  </Button>;
+  const later = <QueueHold itemRef={item.ref} canPush={item.target.kind === 'PULL'} checks={checks} today={today} hold={held} />;
+  const dismiss = () => gotIt({ pending: 'Dismissing', done: 'Dismissed', icon: EyeOff, tone: 'muted' });
+  const more = <>
+    <MoreMenu options={[
+      ...read === undefined ? [] : [{ id: 'why', label: 'Why you see this', icon: <Sparkle size={14} aria-hidden="true" />, hint: `read ${eventTime(read.at)}`,
+        run: (anchor?: DOMRect) => setWhy(anchor ?? null) }],
+      ...review === undefined ? [] : [{ id: 'dismiss', label: 'Dismiss', icon: <EyeOff size={14} aria-hidden="true" />, hint: 'until they ask again', run: dismiss }],
+      { id: 'less', label: 'Not interested', icon: <CircleMinus size={14} aria-hidden="true" />, hint: 'out for a year', run: () => held(NOT_INTERESTED, async () => {
+        // First, or its result would come up as a card of its own for a moment.
+        if (review !== undefined) await dropReview(review);
+        today.mark(item.ref, 'LESS');
+      }) },
+    ]} />
+    {why !== null && history !== null && <RuleHistoryPanel history={history} anchor={why} onClose={() => setWhy(null)} />}
+  </>;
+  // Tells the author of a review not to wait for the user, whom GitHub then no longer asks.
+  const cannotReview = (body: string, posted: () => void) => {
+    if (repo === null || number === null || viewer === null) return;
+    const who = item.author ?? 'the author';
+    held({ pending: `Telling ${who}`, done: `Told ${who}`, icon: Send, tone: 'link' }, async () => {
+      await window.bridge.commentPr(repo, number, body, route);
+      posted();
+      try { await window.bridge.updatePrReviewer(repo, number, viewer.login, false, route); }
+      catch { throw new Stopped(`Your words are posted, but you are still one of the reviewers of ${key}. Dismiss this card if you are done with it.`); }
+      await window.bridge.gotItPick(item.ref).catch((): null => null);
+      if (review !== undefined) await dropReview(review);
+      today.reload();
+    }, { reply: body });
+  };
+  const buttons = review !== undefined ? <LateReview card={card.key} review={review} viewer={viewer?.login ?? null} acting={acting} later={later} more={more} end={opener} onTell={cannotReview} /> : (
+    <AnswerButtons acting={acting} end={opener}>
       {card.fyi ? (
         <Button size="sm" type="button" className="upfront-button is-primary" title="Nothing for you to do; it comes back if someone writes again" onClick={() => gotIt(GOT_IT)}>
           <Check size={14} aria-hidden="true" />Got it
@@ -1727,11 +1723,11 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, acting, attenti
           <Wrench size={14} aria-hidden="true" />Fix it
         </Button>
       )}
-      <QueueHold itemRef={item.ref} canPush={item.target.kind === 'PULL'} checks={checks} today={today} hold={held} />
+      {later}
       {/* Only an ask or the user's own pull request is read again, so only there can Dismiss or Done promise the card comes back. */}
       {card.fyi ? null : item.reason === 'asked' ? (
         <Button variant="ghost" size="sm" type="button" className="upfront-button" title="Nothing for you to do; it comes back if someone writes again"
-          onClick={() => gotIt({ pending: 'Dismissing', done: 'Dismissed', icon: EyeOff, tone: 'muted' })}>
+          onClick={dismiss}>
           <EyeOff size={14} aria-hidden="true" />Dismiss
         </Button>
       ) : card.group === 'work' && (
@@ -1740,16 +1736,10 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, acting, attenti
           <Check size={14} aria-hidden="true" />Done
         </Button>
       )}
-      <MoreMenu options={[
-        ...read === undefined ? [] : [{ id: 'why', label: 'Why you see this', icon: <Sparkle size={14} aria-hidden="true" />, hint: `read ${eventTime(read.at)}`,
-          run: (anchor?: DOMRect) => setWhy(anchor ?? null) }],
-        { id: 'less', label: 'Not interested', icon: <CircleMinus size={14} aria-hidden="true" />, hint: 'out for a year', run: () => held(NOT_INTERESTED, async () => today.mark(item.ref, 'LESS')) },
-      ]} />
-      {why !== null && history !== null && <RuleHistoryPanel history={history} anchor={why} onClose={() => setWhy(null)} />}
+      {more}
     </AnswerButtons>
   );
-  const asks = requestAsk(card.entry, { fyi: card.fyi, drafted: draft !== null, inThread: answering !== null && replyTo !== null, from: saidThere?.login,
-    commits: row?.commitsSinceReview?.length, step });
+  const asks = requestAsk(card.entry, { fyi: card.fyi, drafted: draft !== null, inThread: answering !== null && replyTo !== null, from: saidThere?.login });
   const pinned: PinnedRequest['item'] = own => {
     const Icon = kind.icon;
     const at = item.at ?? card.event?.at;
@@ -1759,6 +1749,7 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, acting, attenti
           ? <p className="slate-tl-text">{named(item.why || kind.label)}{at != null && <>{' '}<time className="slate-tl-time" dateTime={at}>{eventTime(at)}</time></>}</p>
           : <RequestLine {...own.drawing} event={own.event} />}
         {content(own)}
+        {review?.ready != null && review.ready > 0 && <p className="home-why">{plural(review.ready, 'comment')} {review.ready === 1 ? 'is' : 'are'} ready for you to check.</p>}
         <div ref={answer.ref} className="decision-answer">
           {ask.thread}
           <CoversLine decision={card.merged} />
@@ -1793,14 +1784,14 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, acting, attenti
         open={{ label: number === null ? 'Open it here' : `Open #${number}`, run: open }} side={ask.back}
         facts={<><ItemFacts target={item.target} text={key} author={item.author} viewer={viewer?.login} />{card.entry.chore && <ChoreMark action={item.action} />}</>}
         ask={{ icon: kind.icon, tone: kind.tone, text: happening }} needs={card.fyi || !read?.why ? undefined : read.why} people={people} />
-      {failed !== undefined && <FailTile why={failed} onRetry={threadFailed ? undefined : prepared?.run ?? (fixFirst ? fix : primary)} />}
+      {failed !== undefined && <FailTile why={failed} onRetry={threadFailed || review !== undefined ? undefined : prepared?.run ?? (fixFirst ? fix : primary)} />}
       <div className="upfront-pick__main">
         {about !== '' && about !== happening && <AiSummary>{named(about)}</AiSummary>}
         {item.target.kind === 'JIRA' && <TicketFolds item={item.ref} target={item.target} />}
         {ask.line}
         {card.event !== undefined
           ? <DecisionTimeline selected={card.event} events={eventsOf(card)} messages={ask.messages} talking={ask.active}
-            request={{ own: ownEvent, shown, leaves, item: pinned, open: deskThread !== null }} />
+            request={{ own: ownEvent, shown, item: pinned, open: deskThread !== null }} />
           : <ActivitySection pinned={pinned(undefined)} />}
       </div>
       {answer.jump(card.fyi ? undefined : { icon: kind.icon, text: asks })}

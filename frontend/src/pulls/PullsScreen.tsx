@@ -46,6 +46,7 @@ import AgentReviewTab, { type ReviewNavigationTarget } from './agent-review/Agen
 import { TaskReviewColumn } from './agent-review/TaskReviewSummary';
 import PullBrief from './PullBrief';
 import { takePullChanges } from './changesRequest';
+import { PullRunContext } from './pullRun';
 import type { AgentReviewDto, ReviewDraftDto, ReviewEvent } from './agent-review/contracts';
 import { draftCommentCommit, latestReviewDraft, mergeReviewFindings, pendingDraftCount, reviewWithDraft } from './agent-review/model';
 import { tabKeyTarget } from '../tabNavigation';
@@ -416,17 +417,26 @@ function PullsContent({
     if (codeUnsaved.current.files.length === 0 && codeUnsaved.current.drafts === 0) act();
     else setDiscardDrafts({ changes: codeUnsaved.current, act });
   }, []);
-  const closePane = useMemo(() => onClose === undefined ? undefined : () => withCodeDrafts(() => {
+  const leavePull = useCallback((act: () => void) => withCodeDrafts(() => {
     const pr = selectedPullRequest.current?.pr;
     if (pr !== undefined) void completeAttentionVisit(pullRequestAttentionKey(pr));
-    onClose();
-  }), [withCodeDrafts, onClose]);
+    act();
+  }), [withCodeDrafts]);
+  const closePane = useMemo(() => onClose === undefined ? undefined : () => leavePull(onClose), [leavePull, onClose]);
+  const run = useContext(PullRunContext);
+  useEffect(() => {
+    if (run === null) return;
+    const { leave } = run;
+    leave.current = leavePull;
+    return () => { leave.current = null; };
+  }, [run, leavePull]);
   const navigate = (route: string): void => withCodeDrafts(() => {
     onClose?.();
     window.location.hash = route;
   });
   const asPage = useContext(ZoomAsPage);
-  useLeavePage(closePane ?? withCodeDrafts);
+  // Back never leaves a run's page through here: it goes through the run's own history.
+  useLeavePage(closePane ?? withCodeDrafts, run === null);
   const [paneOpen, setPaneOpen] = useState(true);
   // A review's conversation folds away too; one of the two sides always shows.
   const [talkOpen, setTalkOpen] = useState(true);
@@ -1067,6 +1077,7 @@ function PullsContent({
     beside={beside} compact={scrolled || detailTab !== 'overview'} heading={detailTab === 'overview' ? heading : null}
     threads={privateThreadsChoice} refreshing={detailLoading} onRefresh={refresh} onDetailUpdate={updateSelectedDetail}
     act={<>
+      {run?.tools}
       <TaskButtons tasks={work.tasks} start={work.start} />
       {(reviewReady || !authoredByViewer) && submitReview}
       {detail !== null && <MergeButton key={detail.id} pr={selectedPr} detail={detail} onRefresh={refresh} onDetailUpdate={updateSelectedDetail} mergeVerdict={review?.mergeVerdict}
@@ -1316,6 +1327,8 @@ function PullsContent({
               defaultTreeOpen={zoomLayer}
               onPrivateThreads={setPrivateThreadsChoice}
               onHeading={beside ? undefined : setHeading}
+              lead={run?.lead({ pr: selectedPr, detail, review, viewer, onReviewChange: updateReview, onDetailUpdate: updateSelectedDetail, onNavigate: navigateToChanges,
+                onShowCommits: (first, last) => { changes.selectCommit(first, last); setDetailTab('files'); } })}
               pr={selectedPr}
               detail={detail}
               viewer={viewer}
@@ -1492,6 +1505,7 @@ export function ReviewDialog({
   onClose: () => void;
 }) {
   const bridge = usePullRequestBridge();
+  const run = useContext(PullRunContext);
   // The saved draft includes manual comments staged from any PR surface.
   const { draft: loadedDraft, error: draftError, refresh: refreshDraft } = useReviewDraft(detail);
   const draft = latestReviewDraft(review?.draft ?? null, loadedDraft);
@@ -1719,6 +1733,7 @@ export function ReviewDialog({
       void bridge.fetchPullRequestDetailByRef(detail.repo, detail.number)
         .then(reviewed => onReviewSubmitted(reviewed, event), () => {});
       onClose();
+      run?.onSubmitted(event);
     }
     catch (value) {
       failed(value);
@@ -1731,7 +1746,8 @@ export function ReviewDialog({
   };
 
   // A restored verdict must stay visible even when a long list of pending threads fills the sheet.
-  const submitLabel = event === 'APPROVE' ? 'Approve' : event === 'REQUEST_CHANGES' ? 'Request changes' : 'Post review';
+  const verdict = event === 'APPROVE' ? 'Approve' : event === 'REQUEST_CHANGES' ? 'Request changes' : 'Post review';
+  const submitLabel = run?.then === undefined ? verdict : `${verdict} and ${run.then}`;
   return (
     <PullActionSheet number={detail.number} busy={busy} initialFocus={bodyRef} onClose={close} footer={<>
         {(unconfirmed || status === 'restored' || status === 'moved' || status === 'posted') && <div className="pr-review-sheet__delivery">
@@ -1881,7 +1897,7 @@ function ReviewChoice({ checked, title, description, disabled = false, onChange 
 }
 
 function DetailBody({
-  tab, localReview, privateThreads, onPrivateThreads, onHeading, toolbarTarget, defaultTreeOpen,
+  tab, localReview, privateThreads, onPrivateThreads, onHeading, lead, toolbarTarget, defaultTreeOpen,
   pr,
   detail,
   viewer,
@@ -1913,6 +1929,7 @@ function DetailBody({
   privateThreads?: PrivateThreadSource;
   onPrivateThreads?: (choice: PrivateThreadsChoice | null) => void;
   onHeading?: ComponentProps<typeof PullOverview>['onHeading'];
+  lead?: ReactNode;
   pr: PullRequestDto;
   detail: PullRequestDetailDto;
   viewer: PullRequestViewer | null;
@@ -1972,6 +1989,7 @@ function DetailBody({
     source={privateThreads}
     onPrivateThreads={onPrivateThreads}
     onHeading={onHeading}
+    lead={lead}
     localReview={localReview}
     key={pr.id}
     pr={pr}

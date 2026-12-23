@@ -26,7 +26,8 @@ import { finishedHistory, minutesText } from '../assistant/AssistantRows';
 import { ruleRunHistory } from '../assistant/ResultCards';
 import { pickHistory } from './PickParts';
 import { areaFolder } from './today';
-import { INITIAL_WINDOW, deadlineNext, decideGroup, decideQueue, holdChoices, isFyi, nextWindow, passedAfter, passedBefore, pinnedHead, queueHistory, shownTab, steppedQueue, targetKey,
+import { holdChoices } from './QueueHold';
+import { INITIAL_WINDOW, deadlineNext, decideGroup, decideQueue, isFyi, nextWindow, passedAfter, passedBefore, pinnedHead, queueHistory, shownTab, steppedQueue, targetKey,
   liveCard, sourcesOf, todayHead, todayProgress, upFrontQueue, updateKey, type WindowState } from './UpFront';
 import { receiptEvent, timelineRows } from './DecisionTimeline';
 import { taskActivity, taskLog } from './taskActivity';

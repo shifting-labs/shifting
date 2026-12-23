@@ -99,17 +99,24 @@ const talkOf = (messages: readonly ReviewMessageDto[]): ThreadMessage[] => messa
  * A finished review's private comments in its Decide card, each the same finding card Summary and Changes draw, with its own private
  * talk and actions. Nothing here is posted until the user's review is.
  */
-export function PrivateComments({ review, findings, onReview, limit }: {
+export function PrivateComments({ review, findings, onReview, limit, title, viewer: reader, onNavigate }: {
   review: AgentReviewDto;
   /** The open findings the card shows, the most severe first. */
   findings: { id: string }[];
   onReview: (review: AgentReviewDto) => void;
   /** How many show until the user asks for the rest. */
   limit?: number;
+  /** On the pull request's own page: what the comments are there for. The first shows whole and the rest as a row each. */
+  title?: string;
+  /** Who reads them, off Home. */
+  viewer?: { login: string; avatarUrl?: string | null } | null;
+  /** Shows a comment's lines; by default the pull request opens over the page at them. */
+  onNavigate?: (finding: ReviewFindingDto) => void;
 }) {
-  const { viewer } = useAsk();
+  const asked = useAsk().viewer;
+  const viewer = reader ?? asked;
   const [all, setAll] = useState(false);
-  const { busy, actions, error } = useFindingActions({ review, onReviewChange: onReview, onNavigate: finding => openInChanges(review, finding) });
+  const { busy, actions, error } = useFindingActions({ review, onReviewChange: onReview, onNavigate: onNavigate ?? (finding => openInChanges(review, finding)) });
   const shown = findings.flatMap(each => review.findings.find(finding => finding.id === each.id) ?? []);
   const mine = shown.filter(finding => ['draft', 'inReviewText'].includes(findingPublication(review, finding).kind)).length;
   const hidden = all || limit === undefined ? 0 : Math.max(0, shown.length - limit);
@@ -117,13 +124,12 @@ export function PrivateComments({ review, findings, onReview, limit }: {
     <section className="private-comments" aria-label="Private comments">
       <div className="private-comments__head">
         <Lock size={16} aria-hidden="true" />
-        <span>Private comments</span>
-        <span className="private-comments__dim">{shown.length}</span>
+        {title === undefined ? <><span>Private comments</span><span className="private-comments__dim">{shown.length}</span></> : <span>{title}</span>}
         <span className="private-comments__note">Only you see them until you submit your review</span>
         <span className="private-comments__mine" title="How many go out when you submit your review"><Check size={12} aria-hidden="true" />{mine} in your review</span>
       </div>
-      {shown.slice(0, shown.length - hidden).map(finding => <ReviewFindingCard key={finding.id} review={review} finding={finding} viewerLogin={viewer?.login ?? ''}
-        viewerAvatarUrl={viewer?.avatarUrl ?? null} actions={actions} busy={busy} />)}
+      {shown.slice(0, shown.length - hidden).map((finding, index) => <ReviewFindingCard key={finding.id} review={review} finding={finding} viewerLogin={viewer?.login ?? ''}
+        viewerAvatarUrl={viewer?.avatarUrl ?? null} actions={actions} busy={busy} {...title !== undefined && { foldable: true, defaultOpen: index === 0 }} />)}
       {hidden > 0 && <button type="button" className="slate-tl-link private-comments__more" onClick={() => setAll(true)}>
         <ChevronDown aria-hidden="true" />{plural(hidden, 'more comment')}
       </button>}

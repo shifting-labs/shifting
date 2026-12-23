@@ -136,6 +136,20 @@ each read; nothing about it is stored. The Mac's Decide, the phone's Home and
 both alert paths read the same answer. Decide hides a request only while the one
 that leads is on screen, so a failed or late read shows more cards, never fewer.
 
+The Mac takes review requests out of that queue in the window
+(`frontend/src/reviews`), with the results of the user's reviewer on the same pull
+requests, and draws them as Home's line and as a run. The queue the backend serves
+is unchanged, so the phone lists each request on its own. An approval or a question
+an agent waits on stays in Decide, and so does a review the user started without
+being asked. The run is a route per pull request over the shared pull request page,
+which learns of it through `PullRunContext`; its list draws into the left column,
+and its results live only as long as the run. The one late request Decide asks
+about is kept per day on the Mac. A run asks for the next agent review through the
+same call as the user's **Review**, one at a time and only in a watched repository,
+and stops it once the user is done with that pull request. For one they set aside
+the read goes on, and `PullDecisions` counts its result from when the read began, so
+it waits with the pull request instead of bringing it back.
+
 Home groups live requests by workspace, repository and pull request number,
 or by task ID until the task has a pull request. Outside a workspace the
 account and stored pull request row scope the history. The local

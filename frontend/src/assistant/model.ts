@@ -14,6 +14,7 @@
 import type { AppPage } from '../AppSidebar';
 import type { RunningTask } from '../agents/runningTaskModel';
 import { pullRequestFromRoute, type ZoomedReference } from '../githubReference';
+import { reviewFromRoute } from '../reviews/route';
 import { issueAttentionKey } from '../home/attention';
 import { clockTime, dayText } from '../home/today';
 import { isoDay } from '../recent/model';
@@ -122,7 +123,7 @@ export function screenRef(layer: ZoomedReference | undefined, hash: string, work
       case 'task': return `task:${layer.taskId}`;
     }
   }
-  const pull = pullRequestFromRoute(hash);
+  const pull = pullRequestFromRoute(hash) ?? reviewFromRoute(hash);
   if (pull !== null) return `pr:${pull.repo.toLowerCase()}#${pull.number}`;
   const location = workspaceLocationFromRoute(hash);
   if (location === null) return null;

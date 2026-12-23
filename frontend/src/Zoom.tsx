@@ -39,9 +39,9 @@ export const PageInTab = createContext(false);
 /** The window's Back is about to leave the page a work-list row opened. A listener that prevents it runs the event's `detail` itself. */
 export const LEAVE_PAGE = 'shifting:leave-page';
 
-/** Asks before Back drops unsaved work; `leave` runs what it is given at once when there is none. */
-export function useLeavePage(leave: (act: () => void) => void): void {
-  const page = useContext(ZoomAsPage);
+/** Asks before Back drops unsaved work; `leave` runs what it is given at once when there is none. A page Back leaves some other way is not `active`. */
+export function useLeavePage(leave: (act: () => void) => void, active = true): void {
+  const page = useContext(ZoomAsPage) && active;
   const latest = useRef(leave);
   latest.current = leave;
   useEffect(() => {

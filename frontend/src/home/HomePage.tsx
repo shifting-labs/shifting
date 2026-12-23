@@ -39,7 +39,7 @@ function HomePage({
   assistantChat = false,
   notices = null,
 }: Props) {
-  const { profile, workspaceError, candidates, work, jira, attentionError, issueAttentionError } = useMyWork();
+  const { profile, workspaceError, candidates, work, jira, prs, attentionError, issueAttentionError } = useMyWork();
   const viewer = useMemo(() => profile === null ? null : { login: profile.login, avatarUrl: profile.avatarUrl }, [profile]);
   const today = useTodayAgenda();
   const { recap, rate } = useRecap(today.agenda);
@@ -81,7 +81,7 @@ function HomePage({
       <AskProvider enabled={assistantChat} viewer={viewer}>
       <div className="mw-home">
         {moment.node}
-        <UpFront notices={notices} today={today} recap={recap} rate={rate} work={work} attention={candidates} tabsHost={tabsSlot}
+        <UpFront notices={notices} today={today} recap={recap} rate={rate} work={work} attention={candidates} prs={prs} tabsHost={tabsSlot}
           onOpenUpdate={openUpdate} />
         <HomeComposer />
       </div>

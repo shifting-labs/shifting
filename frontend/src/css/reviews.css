@@ -1,0 +1,113 @@
+/*
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ */
+
+/* A review's state, as icons and counts, on Home and in the run's list. */
+.rv-mark { display: inline-flex; align-items: center; gap: var(--space-1); font-size: var(--font-size-sm); font-variant-numeric: tabular-nums; }
+.rv-mark svg { flex: none; }
+.rv-mark.is-good { color: var(--success-text); }
+
+/* Home's line on the reviews to do, right under the counts of the user's own work. */
+.mw-home__line + .rv-box { margin-top: var(--space-2); }
+.mw-home__line + .rv-box.is-folded { margin-top: var(--space-1); }
+.rv-line { flex-wrap: nowrap; }
+.rv-line svg { flex: none; }
+.mw-home__line > .rv-line__first { flex: 0 1 auto; min-width: 0; gap: var(--space-2); }
+.rv-line__first > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.rv-line__first b { font-weight: var(--font-weight-regular); }
+.rv-line__fold { display: inline-flex; flex: none; height: 32px; align-items: center; gap: var(--space-1); padding: 0 var(--space-2); border: 0; border-radius: var(--radius-md); background: none;
+  color: var(--muted-foreground); font: inherit; white-space: nowrap; cursor: pointer; }
+.rv-line__fold:hover { background: var(--muted); }
+:is(.rv-line__fold, .rv-row, .rv-yours__words):focus-visible { outline: 2px solid var(--ring); outline-offset: -1px; }
+
+/* The same line opened: every review, a row each. */
+.rv-box { overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-xl); background: var(--card); }
+.rv-box.is-folded { overflow: visible; border: 0; border-radius: 0; background: none; }
+.rv-box:not(.is-folded) > .rv-line { margin: 0; padding: var(--space-1) var(--space-2); }
+.rv-row { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto 28px; align-items: center; gap: var(--space-0-5) var(--space-3); padding: var(--card-pad-y) var(--space-4); border-top: 1px solid var(--border);
+  color: var(--muted-foreground); font-size: var(--ui-font-size); line-height: 20px; text-decoration: none; }
+.rv-row:hover { background: var(--fill); }
+.rv-row__title { overflow: hidden; color: var(--foreground); text-overflow: ellipsis; white-space: nowrap; }
+.rv-row__marks { display: inline-flex; gap: var(--space-2); }
+.rv-row__age { font-size: var(--font-size-sm); text-align: right; font-variant-numeric: tabular-nums; }
+.rv-row__more { display: flex; min-width: 0; grid-column: 2 / -1; align-items: center; gap: var(--space-1-5); overflow: hidden; font-size: 13px; white-space: nowrap; }
+.rv-row__more > * { flex: none; }
+.rv-row__more b { color: var(--foreground); font-weight: var(--font-weight-regular); }
+.rv-row__more i { font-style: normal; }
+.rv-row__more > .work-delta { font-size: 13px; }
+
+/* Where the answer to a late review posts, at the end of its buttons. */
+.rv-note { display: flex; margin: 0; align-items: center; gap: var(--space-2); color: var(--muted-foreground); font-size: var(--ui-font-size); line-height: 20px; text-wrap: pretty; }
+.rv-note svg { flex: none; }
+.assistant-actions .rv-note { font-size: var(--font-size-sm); }
+
+/* A run's list, in the left column's place. It wears the work list's rows, with whole titles. */
+.app-sidebar__run { display: flex; min-height: 0; flex: 1; flex-direction: column; }
+.rv-list { min-height: 0; flex: 1; }
+.rv-list > .slate-wnav-body { min-height: 0; flex: 1; }
+.rv-list h2.slate-wnav-ghead { box-sizing: border-box; margin: 0; cursor: default; }
+.rv-list h2.slate-wnav-ghead:hover { color: var(--muted-foreground); }
+.rv-item > .slate-witem-main { grid-template-columns: 16px minmax(0, 1fr) auto; }
+.rv-item > .slate-witem-main > svg { margin-top: 2px; }
+.rv-item[data-selected] > .slate-witem-main { background: color-mix(in oklab, var(--sidebar-foreground) 12%, var(--sidebar)); }
+.rv-item[data-sent] .rv-item__title { color: var(--muted-foreground); }
+.rv-item__title { display: -webkit-box; overflow: hidden; color: var(--sidebar-foreground); font-size: var(--ui-font-size); line-height: 20px; overflow-wrap: anywhere; -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2; }
+.rv-item .slate-witem-repo > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.rv-item__marks { display: inline-flex; height: 20px; align-items: center; gap: var(--space-2); color: var(--muted-foreground); }
+.rv-item__marks:empty { display: none; }
+
+/* Where the run is, before the page's own actions. */
+.rv-steps { display: inline-flex; flex: none; height: 28px; box-sizing: border-box; align-items: center; padding-left: var(--space-2-5); border: 1px solid var(--border); border-radius: var(--radius-md); }
+.rv-steps > span { margin-right: var(--space-1); font-size: 13px; line-height: 20px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+:root .work-head__tools .rv-steps [data-slot="button"][data-size="icon-sm"] { width: 26px; height: 26px; }
+:root .work-head__tools > .rv-later[data-slot="button"][data-variant="ghost"] { margin-right: var(--space-1); color: var(--foreground); }
+/* They take room in the page's row, so a narrow one gives up the repository, then Later's word, then what the page's details and shortcuts also have. */
+.work-head__where:has(~ .work-head__tools > .rv-steps) { overflow: hidden; }
+@container (max-width: 760px) { .work-head__where:has(~ .work-head__tools > .rv-steps) > .work-head__repo { display: none; } }
+@container (max-width: 680px) { .rv-later > span { display: none; } }
+@container (max-width: 540px) { .work-head__tools:has(> .rv-steps) > :is(.task-buttons, .star-button) { display: none; } }
+
+/* What a run shows first on a pull request, over its description. */
+.rv-lead { display: flex; min-width: 0; flex-direction: column; gap: var(--space-3); margin-bottom: var(--space-3); color: var(--foreground); font-size: var(--ui-font-size); line-height: 20px; }
+.rv-lead > .pr-ai-summary { margin: 0; }
+.rv-ask { display: flex; margin: 0; align-items: flex-start; gap: var(--space-2); }
+.rv-ask > svg { flex: none; margin-top: 2px; color: var(--warning-text); }
+.rv-banner { display: flex; min-height: 32px; align-items: center; gap: var(--space-2); padding: var(--card-pad-y) var(--space-2) var(--card-pad-y) var(--space-4); border: 1px solid var(--border);
+  border-radius: var(--radius-xl); background: var(--fill); }
+.rv-banner > span:first-child { min-width: 0; flex: 1; text-wrap: pretty; }
+.rv-banner__told { display: inline-flex; flex: none; align-items: center; gap: var(--space-1-5); padding-right: var(--space-2); color: var(--success-text); }
+.rv-card { overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-xl); background: var(--card); }
+.rv-card > header { display: flex; min-height: 40px; align-items: center; justify-content: space-between; gap: var(--space-3); padding: 0 var(--space-4); }
+.rv-card h2 { margin: 0; font-size: var(--ui-font-size); font-weight: var(--font-weight-medium); line-height: 20px; }
+.rv-card > header > span { color: var(--muted-foreground); font-size: 13px; }
+.rv-card > header .work-delta { font-size: 13px; }
+
+/* One of the user's own comments, and what became of it. */
+.rv-yours { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; column-gap: var(--space-3); align-items: start; padding: var(--card-pad-y) var(--space-4); border-top: 1px solid var(--border); }
+.rv-yours > svg { margin-top: 2px; color: var(--muted-foreground); }
+.rv-yours > svg.is-good { color: var(--success-text); }
+.rv-yours__words { display: block; min-width: 0; padding: 0; border: 0; border-radius: var(--radius-sm); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.rv-yours__words small { display: block; color: var(--muted-foreground); font-size: 13px; line-height: 20px; }
+.rv-yours code { color: var(--foreground); font-family: var(--font-mono); font-size: 12px; }
+.rv-yours__do { display: inline-flex; gap: var(--space-1); }
+:is(.rv-yours__thread, .rv-yours > .rv-note) { grid-column: 2 / -1; margin-top: var(--space-2); }
+
+/* What is new since the user's review: the commits, then the first changed lines. */
+.rv-card > .slate-tl-refs { margin: 0; padding: 0 var(--space-4) var(--card-pad-y); }
+.rv-new { margin: 0 var(--space-4) var(--space-3); overflow: hidden; border-radius: var(--radius-lg); background: var(--fill); }
+.rv-new > p { display: flex; margin: 0; align-items: center; gap: var(--space-1-5); padding: var(--space-1-5) var(--space-3); border-bottom: 1px solid var(--border); }
+.rv-new > p code { overflow: hidden; direction: rtl; font-family: var(--font-mono); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.rv-new > .pull-diff-code { width: 100%; }
+.rv-new__all { margin: 0 0 var(--card-pad-y) var(--space-2); }
+
+/* The run's end. */
+.rv-end { display: flex; max-width: 640px; box-sizing: border-box; flex-direction: column; align-items: flex-start; gap: var(--space-3); margin: var(--space-16) auto 0; padding: 0 var(--space-6); color: var(--foreground);
+  font-size: var(--ui-font-size); line-height: 20px; }
+.rv-end h1 { margin: 0; font-size: var(--font-size-h3); font-weight: var(--font-weight-semibold); line-height: 32px; letter-spacing: -0.02em; }
+.rv-end p { margin: calc(-1 * var(--space-2)) 0 0; color: var(--muted-foreground); }
+.rv-end > .rv-banner { width: 100%; box-sizing: border-box; }

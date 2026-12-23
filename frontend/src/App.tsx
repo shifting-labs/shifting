@@ -35,6 +35,7 @@ import HomePage from './home/HomePage';
 import WorkPage from './home/WorkPage';
 import { MyWorkWatch } from './home/useMyWork';
 import { showDecide } from './home/UpFront';
+import ReviewRun from './reviews/ReviewRun';
 import { SHOW_GROUP_PAGE } from './browserGroups';
 import TeamsPage from './teams/TeamsPage';
 import { GITHUB_ACCOUNT_CHANGED } from './teams/useTeams';
@@ -120,6 +121,7 @@ function pageFromRoute(hash: string): AppPage {
   if (settingsLocationFromRoute(hash) !== null) return 'settings';
   if (conversationFromRoute(hash) !== undefined) return 'assistant';
   if (CHAT_ROUTE.test(hash)) return 'chats';
+  if (/^#\/reviews(\/|$)/.test(hash)) return 'reviews';
   const match = /^#\/(home|work-items|recent|calendar|pulls|workspaces|teams|gmail)$/.exec(hash);
   return match ? match[1] as AppPage : 'home';
 }
@@ -290,6 +292,8 @@ function AppContent() {
   // The Assistant's bar with the caret or an answer, or a task pill's popover, is drawn above every page and layer, so their modals give way.
   const [askActive, setAskActive] = useState(false);
   const [pillsActive, setPillsActive] = useState(false);
+  // Where a run of reviews draws its list: the left column, while it shows.
+  const [runColumn, setRunColumn] = useState<HTMLElement | null>(null);
   const workspaceRef = useRef(workspace);
   const [navigation, setNavigation] = useState({ canGoBack: false, canGoForward: false });
   const [windowState, setWindowState] = useState<WindowState>({ fullScreen: false, focused: true });
@@ -968,7 +972,8 @@ function AppContent() {
   }), [backToApp, browserAction, browserTab?.private, browserTab?.spaceId, initialAgentTaskId, layers, navigatePage, navigateTo, openTaskComposer, pageLayer, placeFlags, status, taskSwitcher, toggleList, workspace]);
 
   const inWorkspace = page === 'workspaces' && workspace !== null;
-  const currentPlace: AppPage | null = appCovered ? null : page;
+  // A run of reviews goes through the pull requests' own page.
+  const currentPlace: AppPage | null = appCovered ? null : page === 'reviews' ? 'pulls' : page;
   const openPlace = (next: AppPage) => {
     if (appCovered) backToApp();
     // The place under a page may be the one picked, which navigates nowhere.
@@ -1025,6 +1030,12 @@ function AppContent() {
 
   const openWorkspace = (workspaceId: string) => {
     window.location.hash = workspaceRoute(workspaceId);
+  };
+
+  /** Leaves whatever is over the app, a web page included, for a route. */
+  const openRoute = (hash: string) => {
+    if (appCovered) backToApp();
+    openPage(hash);
   };
 
   const layersCovered = appCovered || askActive || pillsActive;
@@ -1122,6 +1133,7 @@ function AppContent() {
             onExit: () => { window.location.hash = '#/home'; },
           }}
           workspace={inWorkspace ? workspace : null}
+          run={page === 'reviews' ? setRunColumn : undefined}
           shown={workScreen}
           onOpenRecent={row => { if (appCovered) backToApp(); openRecentRow(row, true); }}
         /></div>}
@@ -1143,6 +1155,7 @@ function AppContent() {
           {page === 'teams' && <TeamsPage />}
           {page === 'chats' && <ChatsPage />}
           {page === 'assistant' && <AssistantPage notices={notices} chatEnabled={assistantAvailable} />}
+          {page === 'reviews' && <ReviewRun notices={notices} prepares={assistantEnabled && availability.review} column={runColumn} onOpen={openRoute} />}
           {page === 'pulls' && (
             <PullsScreen
               initialPr={initialPr}

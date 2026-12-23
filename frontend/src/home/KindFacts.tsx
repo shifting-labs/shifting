@@ -12,9 +12,9 @@
  * limitations under the License.
  */
 import { useEffect, useState } from 'react';
-import { Check, CircleCheck, FileText, ListChecks, LoaderCircle, MessageSquare, X } from 'lucide-react';
+import { Check, FileText, ListChecks, LoaderCircle, X } from 'lucide-react';
 import type { JiraIssueDetail } from '@shifting/jira/contracts';
-import { TimelineCommits, TimelineQuote } from '@shifting/ui/slate';
+import { TimelineQuote } from '@shifting/ui/slate';
 import { plural } from '@shifting/ui/displayText';
 import Avatar from '../Avatar';
 import { renderMarkdown } from '../agents/markdown';
@@ -55,28 +55,6 @@ export function CodeComment({ path, line, login, avatarUrl, text, repo, onAsk }:
       </div>
     </div>
   );
-}
-
-/** "Your comment is", "All 3 of your comments are" or "2 of your 3 comments are". */
-const ofMine = (count: number, of: number) => `${count < of ? `${count} of your ${of} comments` : of === 1 ? 'Your comment' : `All ${of} of your comments`} ${count === 1 ? 'is' : 'are'}`;
-
-/**
- * What happened since the user's review: the commits pushed, then what became of their own comments, a line each. Zeros are left out.
- */
-export function SinceReview({ commits, threads, viewer }: { commits: readonly { sha: string; message: string }[]; threads: readonly StoredThread[]; viewer: string | undefined }) {
-  const mine = threads.filter(thread => same(startedBy(thread), viewer));
-  const resolved = mine.filter(thread => thread.payload.resolved === true).length;
-  const answered = mine.filter(thread => thread.payload.resolved !== true && !same(thread.payload.comments.at(-1)?.actor, viewer)).length;
-  const waiting = mine.length - resolved - answered;
-  if (commits.length === 0 && mine.length === 0) return null;
-  return <>
-    {commits.length > 0 && <TimelineCommits commits={commits.map(commit => ({ sha: commit.sha, message: commit.message.split('\n')[0] }))} />}
-    {mine.length > 0 && <ul className="home-checklist">
-      {resolved > 0 && <li><CircleCheck size={14} className="is-good" aria-hidden="true" />{ofMine(resolved, mine.length)} marked resolved</li>}
-      {answered > 0 && <li><MessageSquare size={14} aria-hidden="true" />{ofMine(answered, mine.length)} answered but still open</li>}
-      {waiting > 0 && <li><MessageSquare size={14} aria-hidden="true" />{ofMine(waiting, mine.length)} still waiting for an answer</li>}
-    </ul>}
-  </>;
 }
 
 const CHECKS = { PASSING: { icon: Check, words: 'Checks pass' }, FAILING: { icon: X, words: 'Checks fail' }, PENDING: { icon: LoaderCircle, words: 'Checks are running' } } as const;

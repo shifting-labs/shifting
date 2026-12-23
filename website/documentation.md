@@ -157,7 +157,8 @@ Home puts what waits on you first, one card at a time. The tabs above the card
 are **Decide**, **Today**, **Updates**, and **Week**; the card
 keeps its size and place as you switch. The line under the tabs counts your
 own work, such as **3 need you** and **2 running**: click a count to open
-[My work](#my-work) on just that. With the Assistant on, its message box
+[My work](#my-work) on just that. The line under it is the reviews people asked
+you for. With the Assistant on, its message box
 is under the card, for asking about it, and the [Assistant's bar](#assistant) is
 at the top right of every app page, with your running tasks as pills beside it. A
 workspace holds a repository’s tasks, PRs, work items, commits, and memory.
@@ -191,10 +192,10 @@ workspace holds a repository’s tasks, PRs, work items, commits, and memory.
   leaves a line at its old place; click the line to go to it. The activity ends
   in the request itself, in a box with how long it has waited; the box's edge
   turns amber when you reach it. Its first line asks what to do, such as
-  **Should an agent review riley's pull request?** or **Merge this pull request
+  **riley still waits for your review. Do it now?** or **Merge this pull request
   now?**, and the buttons answer it. Under it are who
-  asked and the details: a review's words and its threads, with **Reply**; what
-  changed since your review; the checks that failed, with **Show the log**;
+  asked and the details: a review's words and its threads, with **Reply**; the
+  checks that failed, with **Show the log**;
   what a merge has; or a draft's checks and checklist. **⋯ → Why you see
   this** says when the Assistant read it, and with which rule. A Jira ticket
   shows when it is due and what it blocks, with **Description** and **Linked**
@@ -204,10 +205,8 @@ workspace holds a repository’s tasks, PRs, work items, commits, and memory.
   choose **Show the whole comment**. Everything shown is what Shifting stored;
   opening a row never asks GitHub or GitLab. A fact Shifting hasn't stored is
   left out. The answer ends the activity: a one-line
-  field, then the buttons, the main one first and **Open** last. **Review**,
-  **Re-review**, **Fix it** and **Start** take optional words in the field for
-  the agent they start, such as what the review should look at. On a review
-  request, **Review** or **Re-review** starts Shifting's review. On a question,
+  field, then the buttons, the main one first and **Open** last. **Fix it** and
+  **Start** take optional words in the field for the agent they start. On a question,
   click an answer or type your own, then **Send answer** or press **⌘↵**. An
   **FYI** asks nothing: **Got it** clears it until something new happens.
   A finished review's card ends in the review, with its first two private
@@ -219,7 +218,7 @@ workspace holds a repository’s tasks, PRs, work items, commits, and memory.
   To ask about a card, type in the box under it. See
   [Ask about a card](#ask-about-a-card).
   Every step waits five seconds before it runs. Its card stays, with its
-  buttons off, and says what it is doing, such as **Starting review**, beside
+  buttons off, and says what it is doing, such as **Sending reply**, beside
   **Undo** and the seconds left; it moves on once the step has run. Beside the
   tabs a ring empties while the step and its key, such as
   **Sending reply owner/repo#482**, count down. **Undo** there takes back the
@@ -241,11 +240,21 @@ workspace holds a repository’s tasks, PRs, work items, commits, and memory.
   **Later** brings an item back tomorrow or after your current calendar event,
   and a pull request also after the next push or once checks pass. When
   someone asked you for something, **Dismiss** clears it until something new
-  happens on it. A pull request you reviewed asks for another look once, not on
-  every push, and one you approved only when someone asks you again. **Not
+  happens on it. **Not
   interested**, behind **…**, keeps an item out for a year.
   A pull request, issue or ticket nobody has touched for 60 days doesn't come up
-  at all. The activity list in **Updates** skips items already in Decide.
+  at all. The activity list in **Updates** skips items already in Decide or in
+  the reviews line.
+- **Reviews to do**, the line under your work, counts the reviews people asked
+  you for by name, and names who has waited longest and for what. **3 more**
+  opens the others in place, each with how many of your comments were acted on or,
+  for a day after it read one, how many your reviewer has ready; **Hide** folds
+  them again. **Start reviewing**, or a row, takes you
+  [through them one after another](#go-through-your-reviews). These requests
+  take no cards in Decide. When someone has waited two days, the one waiting
+  longest comes back there, one a day: **Review now** opens it, **Later** sets it
+  aside, and **I can't review it** posts your words on the pull request and takes
+  you off its reviewers.
 - Each pull request shares one **Decide** card with its linked tasks. A task
   without a pull request has its own card. However many requests a pull request
   has, it asks you once:
@@ -288,7 +297,7 @@ workspace holds a repository’s tasks, PRs, work items, commits, and memory.
   [Plan the day with Today](#plan-the-day-with-today). **Updates → Finished**
   lists the picks you handled today and decisions from the last 24 hours.
 - **Updates** shows what moved on the items that involve you: review requests,
-  re-reviews, mentions, PRs you commented on, and open PRs whose description
+  commits pushed after your review, mentions, PRs you commented on, and open PRs whose description
   says they fix an issue you opened. What came since your last visit is first, and what asks something
   of you leads with what it asks, such as **Review requested**. The card's head
   counts what is new. The newest shows in full, with what was said and where;
@@ -1064,6 +1073,33 @@ To update **Reviewers** or **Assignees**, search and select each person (or
 reviewer team), then choose **Save changes** to apply the selection together.
 **Cancel** or closing the picker discards unsaved selections. Linking an issue
 adds a line such as **Closes #123** to the description.
+
+### Go through your reviews
+
+1. On Home, choose **Start reviewing**. The first pull request opens on its usual
+   page, and the list of reviews takes the work list's place.
+2. **Overview** starts with who asked you and since when. On a first look, the AI
+   summary and the comments your reviewer has ready follow, which only you see:
+   tick the ones to send. On a second look, you see what became of your own
+   comments, with **Resolve** and **Reply**, and only what is new since your
+   review. **Show in Changes** opens just those commits.
+3. Choose **Submit**. Its button says where you go from there, such as **Approve
+   and go to next**. After the last one, a page says what you did.
+
+**1 of 4** and its arrows in the header step through the list without submitting.
+**Later** sets one aside until tomorrow, the next push or passing checks, and its
+menu has **Dismiss** and **Not interested** too. **×** over the list goes back to
+Home.
+
+In a watched repository, your reviewer reads the pull request you are on, then the
+next one. You can start without waiting for it. It stops reading once you submit or
+dismiss that review; one you set aside is ready when it comes back.
+
+**Nobody asked**, folded under the list, holds pull requests that changed after
+your review and those that ask your team but not you. Each says why it is there.
+One you approved comes back only when someone asks you again.
+**Tell me next time** follows one, as its bell does, and its next commits then
+count as asking you.
 
 <a id="explore-locally"></a>
 
