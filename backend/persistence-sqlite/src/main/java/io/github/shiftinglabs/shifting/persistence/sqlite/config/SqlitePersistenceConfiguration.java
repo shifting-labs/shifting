@@ -31,6 +31,7 @@ import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Primary;
 import org.springframework.data.jpa.repository.config.EnableJpaRepositories;
+import org.springframework.data.repository.config.BootstrapMode;
 import org.springframework.jdbc.datasource.LazyConnectionDataSourceProxy;
 
 import javax.sql.DataSource;
@@ -38,7 +39,9 @@ import javax.sql.DataSource;
 @Configuration(proxyBeanMethods = false)
 @ComponentScan("io.github.shiftinglabs.shifting.persistence.sqlite")
 @EntityScan("io.github.shiftinglabs.shifting.persistence.sqlite")
-@EnableJpaRepositories("io.github.shiftinglabs.shifting.persistence.sqlite")
+// Spring otherwise parses every repository's queries one after another before the backend can answer, about half of its start. Each repository
+// now parses its own when something first uses it; TestSqliteRepositoryQueries checks them all.
+@EnableJpaRepositories(basePackages = "io.github.shiftinglabs.shifting.persistence.sqlite", bootstrapMode = BootstrapMode.LAZY)
 public class SqlitePersistenceConfiguration
 {
     /** Readers beside the one writer; each holds its own page cache. */

@@ -143,6 +143,12 @@ export function spawnBackend(): void {
     '-XX:GCTimeRatio=4',
     '-XX:ParallelGCThreads=4',
     '-XX:ConcGCThreads=1',
+    // The optimizing compiler waits for three times its usual number of calls. By default it works through thousands of methods that only the
+    // start keeps busy: about 9 s of processor time, and 50 to 120 MB it never gives back. What stays busy is still optimized.
+    '-XX:Tier4InvocationThreshold=15000',
+    '-XX:Tier4MinInvocationThreshold=1800',
+    '-XX:Tier4CompileThreshold=45000',
+    '-XX:Tier4BackEdgeThreshold=120000',
     `-Dshifting.launcher-pid=${process.pid}`,
   ];
   child = spawn(java, [...jvmArgs, '-jar', jar], {
