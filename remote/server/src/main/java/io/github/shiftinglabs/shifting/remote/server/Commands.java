@@ -13,7 +13,6 @@
  */
 package io.github.shiftinglabs.shifting.remote.server;
 
-import com.google.common.collect.ImmutableSet;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Invited;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.People;
@@ -22,7 +21,6 @@ import org.springframework.stereotype.Component;
 import java.io.PrintStream;
 import java.time.Instant;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 
 import static java.util.Objects.requireNonNull;
@@ -35,7 +33,6 @@ import static java.util.Objects.requireNonNull;
 @Component
 public class Commands
 {
-    public static final Set<String> NAMES = ImmutableSet.of("setup", "invite", "invites", "people", "remove", "suspend", "unsuspend");
     private static final String USAGE = "Usage: shifting-server [setup [email] | invite <email> | invites | people | remove <email or device id> | " +
             "suspend <email> | unsuspend <email>]";
 
@@ -132,7 +129,8 @@ public class Commands
                     return 2;
                 }
                 boolean back = devices.unsuspend(email.get());
-                out.println(back ? "Unsuspended " + email.get() + ": they can sign in, and their devices connect again" : "No " + email.get() + " here");
+                out.println(back ? "Unsuspended " + email.get() + ": they can sign in again. Their Macs connect once they choose Try again in Settings, " +
+                        "their iPhones when Shifting is next opened." : "No " + email.get() + " here");
                 return back ? 0 : 1;
             }
             default -> {
