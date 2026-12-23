@@ -25,13 +25,13 @@ public interface ArtifactJpaRepository
         extends JpaRepository<ArtifactEntity, String>
 {
     @Query("select a.value from ArtifactEntity a where a.workspaceId = :workspaceId")
-    List<Artifact> records(String workspaceId);
+    List<Stored<Artifact>> records(String workspaceId);
 
     @Query("select a.value from ArtifactEntity a where a.working = true")
-    List<Artifact> working();
+    List<Stored<Artifact>> working();
 
     @Query("select a.value from ArtifactEntity a where a.missed = true")
-    List<Artifact> missed();
+    List<Stored<Artifact>> missed();
 
     @Modifying
     @Query("delete from ArtifactEntity a where a.workspaceId = :workspaceId")

@@ -47,7 +47,7 @@ public interface CiAutofixRunJpaRepository
     Optional<CiAutofixRunEntity> findByActiveBranchSlot(String activeBranchSlot);
 
     @Query("SELECT workspace.hostingServer FROM WorkspaceEntity workspace WHERE workspace.id = :workspaceId")
-    Optional<HostingServer> findWorkspaceServer(@Param("workspaceId") String workspaceId);
+    Optional<Stored<HostingServer>> findWorkspaceServer(@Param("workspaceId") String workspaceId);
 
     List<CiAutofixRunEntity> findAllByOrderByUpdatedAtDesc(Pageable pageable);
 

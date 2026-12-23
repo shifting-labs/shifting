@@ -13,6 +13,8 @@
  */
 package io.github.shiftinglabs.shifting.app.config;
 
+import jakarta.servlet.MultipartConfigElement;
+import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -85,6 +87,23 @@ class TestBackendServerConfiguration
         }
     }
 
+    @Test
+    void takesAPictureWithTheLongestNameAFileCanHave()
+            throws Exception
+    {
+        String name = "图".repeat(251) + ".png";
+        try (ServletWebServerApplicationContext context = start(0); HttpClient client = HttpClient.newHttpClient()) {
+            HttpRequest request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + context.getWebServer().getPort() + "/ready"))
+                    .timeout(Duration.ofSeconds(5))
+                    .header("Content-Type", "multipart/form-data; boundary=part")
+                    .POST(HttpRequest.BodyPublishers.ofString("--part\r\nContent-Disposition: form-data; name=\"images\"; filename=\"" + name + "\"\r\n\r\nx\r\n--part--\r\n"))
+                    .build();
+            HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
+            assertThat(response.statusCode()).isEqualTo(200);
+            assertThat(response.body()).isEqualTo(name);
+        }
+    }
+
     private ServletWebServerApplicationContext start(int port)
     {
         SpringApplication application = new SpringApplication(BackendServerConfiguration.class, ServletWebServerFactoryAutoConfiguration.class, TestServletConfiguration.class);
@@ -121,7 +140,7 @@ class TestBackendServerConfiguration
         @Bean
         public ServletRegistrationBean<HttpServlet> readyServlet()
         {
-            return new ServletRegistrationBean<>(new HttpServlet()
+            ServletRegistrationBean<HttpServlet> servlet = new ServletRegistrationBean<>(new HttpServlet()
             {
                 @Override
                 protected void doGet(HttpServletRequest request, HttpServletResponse response)
@@ -129,7 +148,17 @@ class TestBackendServerConfiguration
                 {
                     response.getWriter().write("ready");
                 }
+
+                @Override
+                protected void doPost(HttpServletRequest request, HttpServletResponse response)
+                        throws IOException, ServletException
+                {
+                    response.setCharacterEncoding("UTF-8");
+                    response.getWriter().write(request.getPart("images").getSubmittedFileName());
+                }
             }, "/ready");
+            servlet.setMultipartConfig(new MultipartConfigElement(""));
+            return servlet;
         }
     }
 }

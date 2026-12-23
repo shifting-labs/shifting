@@ -27,6 +27,7 @@ import io.github.shiftinglabs.shifting.persistence.sqlite.entity.CiAutofixAttemp
 import io.github.shiftinglabs.shifting.persistence.sqlite.entity.CiAutofixRunEntity;
 import io.github.shiftinglabs.shifting.persistence.sqlite.repository.CiAutofixAttemptJpaRepository;
 import io.github.shiftinglabs.shifting.persistence.sqlite.repository.CiAutofixRunJpaRepository;
+import io.github.shiftinglabs.shifting.persistence.sqlite.repository.Stored;
 import org.springframework.dao.DataAccessException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.data.domain.PageRequest;
@@ -74,7 +75,7 @@ public class SqliteCiAutofixStore
             throw new CiAutofixConflictException("CI Autofix run already exists: " + run.id());
         }
         try {
-            Optional<HostingServer> server = runRepository.findWorkspaceServer(run.scope().workspaceId());
+            Optional<HostingServer> server = runRepository.findWorkspaceServer(run.scope().workspaceId()).map(Stored::value);
             String branch = run.scope().activeBranchSlot();
             if (run.status() != Status.FINISHED && findLegacyReservation(server, branch).isPresent()) {
                 throw new CiAutofixConflictException("CI Autofix already owns this repository branch");
@@ -129,7 +130,7 @@ public class SqliteCiAutofixStore
         requireNonNull(headRepositoryFullName, "headRepositoryFullName is null");
         requireNonNull(headRef, "headRef is null");
         return read("Cannot read CI Autofix branch reservation", () -> {
-            Optional<HostingServer> server = runRepository.findWorkspaceServer(workspaceId);
+            Optional<HostingServer> server = runRepository.findWorkspaceServer(workspaceId).map(Stored::value);
             String branch = headRepositoryFullName.toLowerCase(Locale.ROOT) + ":" + headRef;
             return server.flatMap(value -> runRepository.findByActiveBranchSlot(branchSlot(value, branch)))
                     .or(() -> findLegacyReservation(server, branch)).map(this::toProjection);
@@ -140,7 +141,7 @@ public class SqliteCiAutofixStore
     {
         // Existing reservations have only a path. Their workspace still identifies the server.
         return runRepository.findByActiveBranchSlot(branch).filter(run -> server.isEmpty()
-                || runRepository.findWorkspaceServer(run.getWorkspaceId()).map(server.orElseThrow()::equals).orElse(true));
+                || runRepository.findWorkspaceServer(run.getWorkspaceId()).map(Stored::value).map(server.orElseThrow()::equals).orElse(true));
     }
 
     private static String branchSlot(HostingServer server, String branch)

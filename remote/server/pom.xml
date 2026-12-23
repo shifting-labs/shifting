@@ -14,15 +14,6 @@
     <artifactId>remote-server</artifactId>
     <name>shifting-remote-server</name>
 
-    <properties>
-        <!-- Newer than the parent's: strangers reach this program, and these close the holes known in the parts it's made of. -->
-        <jackson-bom.version>2.21.7</jackson-bom.version>
-        <logback.version>1.5.34</logback.version>
-        <spring-data-bom.version>2025.0.12</spring-data-bom.version>
-        <spring-framework.version>6.2.19</spring-framework.version>
-        <tomcat.version>10.1.63</tomcat.version>
-    </properties>
-
     <dependencies>
         <dependency>
             <groupId>io.github.shifting-labs</groupId>

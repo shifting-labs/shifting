@@ -26,7 +26,7 @@ public interface ArtifactPageJpaRepository
         extends JpaRepository<ArtifactPageEntity, String>
 {
     @Query("select p.value from ArtifactPageEntity p where p.workspaceId = :workspaceId and p.artifactId = :artifactId order by p.ordinal")
-    List<ArtifactPage> pages(String workspaceId, String artifactId);
+    List<Stored<ArtifactPage>> pages(String workspaceId, String artifactId);
 
     @Query("select p.html from ArtifactPageEntity p where p.workspaceId = :workspaceId and p.artifactId = :artifactId and p.id = :id")
     Optional<String> html(String workspaceId, String artifactId, String id);

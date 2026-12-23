@@ -25,7 +25,7 @@ public interface ArtifactOfferJpaRepository
         extends JpaRepository<ArtifactOfferEntity, String>
 {
     @Query("select o.value from ArtifactOfferEntity o where o.workspaceId = :workspaceId and o.artifactId = :artifactId order by o.ordinal")
-    List<ArtifactOffer> offers(String workspaceId, String artifactId);
+    List<Stored<ArtifactOffer>> offers(String workspaceId, String artifactId);
 
     long countByArtifactId(String artifactId);
 

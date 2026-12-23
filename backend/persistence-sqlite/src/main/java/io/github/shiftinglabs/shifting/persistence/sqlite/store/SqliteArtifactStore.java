@@ -25,6 +25,7 @@ import io.github.shiftinglabs.shifting.persistence.sqlite.repository.ArtifactEve
 import io.github.shiftinglabs.shifting.persistence.sqlite.repository.ArtifactJpaRepository;
 import io.github.shiftinglabs.shifting.persistence.sqlite.repository.ArtifactOfferJpaRepository;
 import io.github.shiftinglabs.shifting.persistence.sqlite.repository.ArtifactPageJpaRepository;
+import io.github.shiftinglabs.shifting.persistence.sqlite.repository.Stored;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Transactional;
@@ -66,6 +67,7 @@ public class SqliteArtifactStore
     {
         // Sorted here: ISO-8601 text with varying fraction digits does not sort by time in SQL.
         return artifacts.records(workspaceId).stream()
+                .map(Stored::value)
                 .sorted(Comparator.comparing(Artifact::updatedAt).reversed())
                 .collect(toImmutableList());
     }
@@ -74,14 +76,14 @@ public class SqliteArtifactStore
     @Transactional(readOnly = true)
     public List<Artifact> working()
     {
-        return artifacts.working();
+        return values(artifacts.working());
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<Artifact> missed()
     {
-        return artifacts.missed();
+        return values(artifacts.missed());
     }
 
     @Override
@@ -118,7 +120,7 @@ public class SqliteArtifactStore
     @Transactional(readOnly = true)
     public List<ArtifactOffer> offers(String workspaceId, String artifactId)
     {
-        return offers.offers(workspaceId, artifactId);
+        return values(offers.offers(workspaceId, artifactId));
     }
 
     @Override
@@ -134,7 +136,7 @@ public class SqliteArtifactStore
     @Transactional(readOnly = true)
     public List<ArtifactPage> pages(String workspaceId, String artifactId)
     {
-        return pages.pages(workspaceId, artifactId);
+        return values(pages.pages(workspaceId, artifactId));
     }
 
     @Override
@@ -159,5 +161,10 @@ public class SqliteArtifactStore
         offers.deleteWorkspace(workspaceId);
         pages.deleteWorkspace(workspaceId);
         artifacts.deleteWorkspace(workspaceId);
+    }
+
+    private static <T> List<T> values(List<Stored<T>> rows)
+    {
+        return rows.stream().map(Stored::value).collect(toImmutableList());
     }
 }

@@ -34,6 +34,13 @@ public class BackendServerConfiguration
         return factory -> factory.setProtocol(FallbackHttp11NioProtocol.class.getName());
     }
 
+    /** An uploaded picture's part names its file, which macOS lets take 757 bytes; Tomcat allows a part 512 for all its headers. */
+    @Bean
+    public WebServerFactoryCustomizer<TomcatServletWebServerFactory> longFileNames()
+    {
+        return factory -> factory.addConnectorCustomizers(connector -> connector.setMaxPartHeaderSize(8 * 1024));
+    }
+
     @EventListener(ApplicationReadyEvent.class)
     public void announcePort(ApplicationReadyEvent event)
             throws IOException
