@@ -71,6 +71,7 @@ import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
@@ -122,6 +123,7 @@ final class PullRequestDiscoverySync
     private final PullRequestAttention attention;
     private final Clock clock;
     private final Function<PullRequestRead, HostingPullRequestSnapshot> readMetadata;
+    private final Supplier<List<PullRequest>> candidates;
 
     PullRequestDiscoverySync(
             HostingIntegrations integrations,
@@ -137,7 +139,8 @@ final class PullRequestDiscoverySync
             WorkspaceIssueService issues,
             PullRequestAttention attention,
             Clock clock,
-            Function<PullRequestRead, HostingPullRequestSnapshot> readMetadata)
+            Function<PullRequestRead, HostingPullRequestSnapshot> readMetadata,
+            Supplier<List<PullRequest>> candidates)
     {
         this.integrations = requireNonNull(integrations, "integrations is null");
         this.store = requireNonNull(store, "store is null");
@@ -153,6 +156,7 @@ final class PullRequestDiscoverySync
         this.attention = requireNonNull(attention, "attention is null");
         this.clock = requireNonNull(clock, "clock is null");
         this.readMetadata = requireNonNull(readMetadata, "readMetadata is null");
+        this.candidates = requireNonNull(candidates, "candidates is null");
     }
 
     /** Moves when a pull request gains or loses a summary stamp. The attention poll reads it every few seconds, so it builds nothing per pull request. */
@@ -715,7 +719,7 @@ final class PullRequestDiscoverySync
     /** The shared attention rows this session's account reads; only it can summarize them. */
     List<PullRequest> attentionCandidates(HostingReadSession session)
     {
-        List<PullRequest> rows = store.findAttentionCandidates();
+        List<PullRequest> rows = candidates.get();
         Map<Long, Set<Long>> readers = requests.readingAccounts(rows.stream().map(PullRequest::id).collect(toImmutableSet()));
         return rows.stream().filter(row -> readers.getOrDefault(row.id(), ImmutableSet.of()).contains(session.accountId())).collect(toImmutableList());
     }

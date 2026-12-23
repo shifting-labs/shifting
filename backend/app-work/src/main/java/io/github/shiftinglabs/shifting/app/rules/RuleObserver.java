@@ -216,7 +216,7 @@ public class RuleObserver
         runs.deleteBefore(now.minus(KEPT));
         List<AgentRuleView> saved = rules.list();
         reconcilePending(saved);
-        Supplier<List<PullRequest>> candidates = Suppliers.memoize(pullRequests::findAttentionCandidates);
+        Supplier<List<PullRequest>> candidates = Suppliers.memoize(reads::storedCandidates);
         Function<PullRequest, Optional<String>> viewers = viewers();
         Map<RuleDefinition.Event, List<Happened>> happened = new EnumMap<>(RuleDefinition.Event.class);
         Map<String, List<RuleRun>> records = saved.stream().collect(toImmutableMap(AgentRuleView::id, rule -> rules.record(rule.id())));

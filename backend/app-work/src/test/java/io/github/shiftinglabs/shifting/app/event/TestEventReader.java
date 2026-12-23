@@ -51,7 +51,6 @@ import io.github.shiftinglabs.shifting.core.store.AgendaStore;
 import io.github.shiftinglabs.shifting.core.store.AppSettingsStore;
 import io.github.shiftinglabs.shifting.core.store.EventReadStore;
 import io.github.shiftinglabs.shifting.core.store.PrDetailStore;
-import io.github.shiftinglabs.shifting.core.store.PullRequestStore;
 import io.github.shiftinglabs.shifting.core.store.WorkspaceStore;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -90,7 +89,6 @@ class TestEventReader
     private static final Instant T2 = NOW.minus(Duration.ofHours(4));
     private static final Instant T3 = NOW.minus(Duration.ofHours(3));
 
-    private final PullRequestStore rows = mock(PullRequestStore.class);
     private final PullRequestService pullRequests = mock(PullRequestService.class);
     private final PrDetailStore details = mock(PrDetailStore.class);
     private final EventReadStore reads = mock(EventReadStore.class);
@@ -104,7 +102,7 @@ class TestEventReader
     private final ModelSettingsService models = mock(ModelSettingsService.class);
     private final LaneAgents agents = mock(LaneAgents.class);
     private final TextOnlyHelper textOnly = mock(TextOnlyHelper.class);
-    private final EventReader reader = spy(new EventReader(rows, pullRequests, details, workspaces, hosting, issues, reads, agendas,
+    private final EventReader reader = spy(new EventReader(pullRequests, details, workspaces, hosting, issues, reads, agendas,
             new PickSettingsService(settings, new ObjectMapper(), Clock.fixed(NOW, ZoneOffset.UTC)), new AssistantSettings(settings, new ObjectMapper()), credentials,
             words, models, agents, textOnly, new ObjectMapper(), Clock.fixed(NOW, ZoneOffset.UTC)));
 
@@ -160,7 +158,7 @@ class TestEventReader
         PrRawDetail raw = mock(PrRawDetail.class, withSettings().mockMaker(MockMakers.INLINE));
         when(raw.body()).thenReturn("Deletes retry the way writes do.");
         when(detail.raw()).thenReturn(raw);
-        when(rows.findAttentionCandidates()).thenReturn(ImmutableList.of(asked));
+        when(pullRequests.storedCandidates()).thenReturn(ImmutableList.of(asked));
         when(details.find(1)).thenReturn(Optional.of(detail));
 
         // Neither the user's pull request, nor a mention, nor reviewed: the request alone brings it in, and sam's earlier comment stays out.
@@ -413,7 +411,7 @@ class TestEventReader
     {
         when(credentials.cachedLogin()).thenReturn(Optional.of("me"));
         ImmutableSet<Long> ids = ImmutableList.copyOf(open).stream().map(PullRequest::id).collect(ImmutableSet.toImmutableSet());
-        when(rows.findAttentionCandidates()).thenReturn(ImmutableList.copyOf(open));
+        when(pullRequests.storedCandidates()).thenReturn(ImmutableList.copyOf(open));
         when(pullRequests.findMentioned(any())).thenReturn(ids);
     }
 

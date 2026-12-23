@@ -138,7 +138,8 @@ public class PullRequestService
     private final StoredFacts<PrActivitySummary> latestActivities;
     private final StoredFacts<List<String>> failingCheckNames;
     private volatile SavedTimes savedTimes;
-    private volatile Candidates storedCandidates;
+    private final Object candidatesLock = new Object();
+    private Candidates storedCandidates;
     private volatile Listed listed;
 
     private final GitHubPullRequestReadClient gitHub;
@@ -213,7 +214,7 @@ public class PullRequestService
         this.clock = requireNonNull(clock, "clock is null");
         this.attention = new PullRequestAttention(viewStateStore);
         this.discovery = new PullRequestDiscoverySync(integrations, store, rows, viewStateStore, credentialService, connections, requests,
-                workspaceHosting, workspaces, syncSettings, issues, attention, clock, route -> refreshMetadata(route, false));
+                workspaceHosting, workspaces, syncSettings, issues, attention, clock, route -> refreshMetadata(route, false), this::storedCandidates);
         this.actions = new PullRequestActions(integrations, store, snapshots, details, viewStateStore,
                 recent, requests, this::getPullRequestDetail, this::findStoredId);
     }
@@ -297,16 +298,19 @@ public class PullRequestService
         return candidates.stream().map(row -> cachedApproval(row, states.get(row.id()), login)).collect(toImmutableList());
     }
 
-    /** The stored rows, kept until one of their tables is written: the list, Today, the recap and Decide each read thousands of them as Home opens. */
-    private List<PullRequest> storedCandidates()
+    /**
+     * The stored rows, kept until one of their tables is written: the list, Today, the recap, Decide, the rules and the sync each read thousands
+     * of them. A write sends several here at once, so one reads them and the others wait for it.
+     */
+    public List<PullRequest> storedCandidates()
     {
-        String version = writes.current(CANDIDATE_TABLES);
-        Candidates cached = storedCandidates;
-        if (cached == null || !cached.version().equals(version)) {
-            cached = new Candidates(version, store.findAttentionCandidates());
-            storedCandidates = cached;
+        synchronized (candidatesLock) {
+            String version = writes.current(CANDIDATE_TABLES);
+            if (storedCandidates == null || !storedCandidates.version().equals(version)) {
+                storedCandidates = new Candidates(version, store.findAttentionCandidates());
+            }
+            return storedCandidates.rows();
         }
-        return cached.rows();
     }
 
     private record Candidates(String version, List<PullRequest> rows) {}

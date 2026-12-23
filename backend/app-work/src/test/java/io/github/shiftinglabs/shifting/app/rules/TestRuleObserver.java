@@ -102,6 +102,7 @@ class TestRuleObserver
     private final InMemoryRuleRunStore runs = new InMemoryRuleRunStore();
     private final AgentRuleService rules = new AgentRuleService(new InMemoryAppSettingsStore(), runs, new ObjectMapper().findAndRegisterModules(), clock);
     private final PullRequestStore pullRequests = mock(PullRequestStore.class);
+    private final PullRequestService reads = mock(PullRequestService.class);
     private final PrDiffStore diffs = mock(PrDiffStore.class);
     private final WorkspaceStore workspaces = mock(WorkspaceStore.class);
     private final RepositoryIssueStore issues = mock(RepositoryIssueStore.class);
@@ -116,7 +117,7 @@ class TestRuleObserver
     private final AgentTaskStore tasks = mock(AgentTaskStore.class);
     private final AgentTurnStore turns = mock(AgentTurnStore.class);
     private final RuleObserver observer = new RuleObserver(rules, runs, work, pullRequests, diffs, workspaces, issues, issueTasks, jira, mock(JiraIssueTaskStore.class),
-            mock(BackportChainStore.class), credentials, clock, details, mock(PullRequestService.class), mock(RuleLineOwnership.class), hosting, growthNotes, areas, tasks,
+            mock(BackportChainStore.class), credentials, clock, details, reads, mock(RuleLineOwnership.class), hosting, growthNotes, areas, tasks,
             turns);
 
     @BeforeEach
@@ -708,7 +709,7 @@ class TestRuleObserver
 
     private void candidates(PullRequest... rows)
     {
-        when(pullRequests.findAttentionCandidates()).thenReturn(ImmutableList.copyOf(rows));
+        when(reads.storedCandidates()).thenReturn(ImmutableList.copyOf(rows));
     }
 
     private void storedIssues(RepositoryIssue... rows)

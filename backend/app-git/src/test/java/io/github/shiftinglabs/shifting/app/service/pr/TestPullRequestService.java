@@ -146,6 +146,7 @@ import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.OptionalLong;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -253,6 +254,7 @@ class TestPullRequestService
         lenient().doAnswer(invocation -> {
             long repositoryId = invocation.getArgument(1);
             invocation.<List<FetchedPullRequest>>getArgument(2).forEach(summary -> hostedRows.put(hostedKey(repositoryId, summary.number()), storedPullRequest(summary)));
+            writeVersion.written("pull_requests");
             return null;
         }).when(requests).saveSummaries(any(), anyLong(), anyList());
         lenient().when(store.saveHosted(anyLong(), any())).thenAnswer(invocation -> {
@@ -409,6 +411,37 @@ class TestPullRequestService
 
         writeVersion.written("pull_requests");
         assertThat(service.listAttentionCandidates()).containsExactly(open, merged);
+    }
+
+    @Test
+    void readersOfTheStoredRowsWaitForOneReadAfterAWrite()
+            throws Exception
+    {
+        PullRequest open = storedPullRequest(pullRequestNumber(91));
+        CountDownLatch entered = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        when(store.findAttentionCandidates()).thenAnswer(_ -> {
+            entered.countDown();
+            assertThat(release.await(5, TimeUnit.SECONDS)).isTrue();
+            return ImmutableList.of(open);
+        });
+        CompletableFuture<List<PullRequest>> first = CompletableFuture.supplyAsync(service::storedCandidates, Thread::startVirtualThread);
+        assertThat(entered.await(5, TimeUnit.SECONDS)).isTrue();
+        CompletableFuture<List<PullRequest>> second = new CompletableFuture<>();
+        Thread reader = Thread.ofVirtual().start(() -> second.complete(service.storedCandidates()));
+        try {
+            Instant deadline = Instant.now().plusSeconds(5);
+            while (reader.getState() != Thread.State.BLOCKED && Instant.now().isBefore(deadline)) {
+                LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(1));
+            }
+        }
+        finally {
+            release.countDown();
+        }
+
+        assertThat(first.get(5, TimeUnit.SECONDS)).containsExactly(open);
+        assertThat(second.get(5, TimeUnit.SECONDS)).containsExactly(open);
+        verify(store, times(1)).findAttentionCandidates();
     }
 
     @Test
@@ -1019,6 +1052,7 @@ class TestPullRequestService
         when(store.findAttentionCandidates()).thenAnswer(ignored -> ImmutableList.copyOf(candidates));
         doAnswer(ignored -> {
             candidates.set(0, merged);
+            writeVersion.written("pull_requests");
             return null;
         }).when(store).setMonitored(merged.id(), false);
         when(gitHub.searchPullRequests(eq("pat"), anyString(), eq(Optional.empty()), eq(100))).thenReturn(new DiscoveryPage(ImmutableList.of(), Optional.empty()));
@@ -1309,6 +1343,7 @@ class TestPullRequestService
         verify(summaries).fetchSummaries("pat", ImmutableList.of(PullRequestRef.of("owner", "repo", 91)), "me");
 
         candidates.set(1, storedPullRequest("merged", REVIEWED_AT.plusSeconds(60), REVIEWED_AT));
+        writeVersion.written("pull_requests");
         service.syncAttentionSummaries();
         verify(summaries).fetchSummaries("pat", ImmutableList.of(PullRequestRef.of("owner", "repo", 91), PullRequestRef.of("owner", "repo", 7)), "me");
         verify(summaries, never()).fetchSummaries(eq("pat"), ArgumentMatchers.argThat(refs -> refs.contains(PullRequestRef.of("owner", "repo", 92))), eq("me"));

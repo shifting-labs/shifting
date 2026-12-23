@@ -49,7 +49,6 @@ import io.github.shiftinglabs.shifting.core.domain.Workspace;
 import io.github.shiftinglabs.shifting.core.store.AgendaStore;
 import io.github.shiftinglabs.shifting.core.store.EventReadStore;
 import io.github.shiftinglabs.shifting.core.store.PrDetailStore;
-import io.github.shiftinglabs.shifting.core.store.PullRequestStore;
 import io.github.shiftinglabs.shifting.core.store.WorkspaceStore;
 import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
@@ -152,7 +151,6 @@ public class EventReader
 
             """ + ReviewReplyForm.RULES;
 
-    private final PullRequestStore pullRequestRows;
     private final PullRequestService pullRequests;
     private final PrDetailStore details;
     private final WorkspaceStore workspaces;
@@ -177,11 +175,10 @@ public class EventReader
     // the day floor the count.
     final Queue<Instant> calls = new ConcurrentLinkedQueue<>();
 
-    public EventReader(PullRequestStore pullRequestRows, PullRequestService pullRequests, PrDetailStore details, WorkspaceStore workspaces, WorkspaceHostingService hosting,
+    public EventReader(PullRequestService pullRequests, PrDetailStore details, WorkspaceStore workspaces, WorkspaceHostingService hosting,
             IssueDevelopmentService issues, EventReadStore reads, AgendaStore agendas, PickSettingsService picks, AssistantSettings assistant, CredentialService credentials,
             CommentWordsService words, ModelSettingsService models, LaneAgents agents, TextOnlyHelper textOnly, ObjectMapper mapper, Clock clock)
     {
-        this.pullRequestRows = requireNonNull(pullRequestRows, "pullRequestRows is null");
         this.pullRequests = requireNonNull(pullRequests, "pullRequests is null");
         this.details = requireNonNull(details, "details is null");
         this.workspaces = requireNonNull(workspaces, "workspaces is null");
@@ -294,7 +291,7 @@ public class EventReader
     List<Due> due(String viewer)
     {
         Optional<String> login = Optional.of(viewer);
-        List<PullRequest> open = pullRequestRows.findAttentionCandidates().stream()
+        List<PullRequest> open = pullRequests.storedCandidates().stream()
                 .filter(pr -> pr.mergedAt() == null && pr.closedAt() == null && (pr.state() == null || "open".equalsIgnoreCase(pr.state())))
                 .collect(toImmutableList());
         Set<Long> mentioned = pullRequests.findMentioned(open);
