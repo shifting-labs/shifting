@@ -12,6 +12,7 @@
  * limitations under the License.
  */
 import { useEffect, useId, useRef, type ReactNode } from 'react';
+import type { LucideIcon } from 'lucide-react';
 import { Chevron } from '../Chevron';
 import { useFold } from './foldState';
 
@@ -24,11 +25,13 @@ export function Folds({ children }: { children: ReactNode }) {
  * One long part of a card as a row: open, it shows the part in place and the card grows; Home scrolls, never the card. Each item keeps
  * which of its folds are open. A count of zero hides the row.
  */
-export function Fold({ item, name, label, count, hint, children }: {
+export function Fold({ item, name, label, icon: Icon, count, hint, children }: {
   /** What the card is about, so every card about it opens the same folds. */
   item: string;
   name: string;
   label: string;
+  /** Leads the row; its arrow then ends it. */
+  icon?: LucideIcon;
   count?: number;
   hint?: ReactNode;
   /** Drawn only while open, so a closed fold reads nothing. */
@@ -47,9 +50,10 @@ export function Fold({ item, name, label, count, hint, children }: {
   return (
     <div ref={box} className={`home-fold${open ? ' is-open' : ''}`}>
       <button type="button" className="home-fold__row" aria-expanded={open} aria-controls={id} onClick={() => { reveal.current = !open; setOpen(!open); }}>
-        <Chevron open={open} size={14} />
+        {Icon === undefined ? <Chevron open={open} size={14} /> : <Icon size={16} className="home-fold__icon" aria-hidden="true" />}
         <span className="home-fold__label">{label}{count !== undefined && <span className="home-fold__count">{count}</span>}</span>
         {hint !== undefined && hint !== null && hint !== '' && <span className="home-fold__hint">{hint}</span>}
+        {Icon !== undefined && <span className="home-fold__end-chevron"><Chevron open={open} size={14} /></span>}
       </button>
       {open && <div id={id} className="home-fold__body">{children()}</div>}
     </div>

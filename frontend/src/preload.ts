@@ -658,6 +658,7 @@ const bridge: Bridge = {
   clearRecent: invoke('recent:clear'),
 
   getAgendaToday: invoke('agenda:today'),
+  getPlan: invoke('agenda:plan'),
   markAgendaItem: invoke('agenda:mark'),
   gotItPick: invoke('agenda:got-it'),
   holdAgendaItem: invoke('agenda:hold'),

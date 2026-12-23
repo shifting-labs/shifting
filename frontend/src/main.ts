@@ -2245,6 +2245,7 @@ function registerIpc(): void {
   ipcMain.handle('agenda:today', sharedRead((workspaceId: unknown) =>
     backendJson(`${backendBase()}/api/agenda/today${typeof workspaceId === 'string' && workspaceId !== '' ? `?workspaceId=${encodeURIComponent(workspaceId)}` : ''}`,
       { headers: agentHeaders() })));
+  ipcMain.handle('agenda:plan', sharedRead(() => backendJson(`${backendBase()}/api/agenda/plan`, { headers: agentHeaders() })));
   ipcMain.handle('agenda:mark', (_event, ref: unknown, mark: unknown) =>
     backendJson(`${backendBase()}/api/agenda/today/marks`, jsonInit('PUT', { ref, mark: mark === 'DONE' || mark === 'TOMORROW' || mark === 'LESS' ? mark : null }, agentHeaders())));
   ipcMain.handle('agenda:start', (_event, ref: string, choice: unknown, update: boolean, words?: unknown) =>

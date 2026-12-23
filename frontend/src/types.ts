@@ -2194,6 +2194,17 @@ export type FinishDto = {
   story: { kind: 'opened' | 'round' | 'fixed' | 'merged'; at: string; round: number }[];
 };
 
+/** One longer piece of work beside today's picks: its pieces in order, what was finished last, today's picks in it by ref, and what comes next. */
+export type PlanGroupDto = {
+  key: string;
+  title: string;
+  /** `today` is a piece one of today's picks works on. */
+  parts: { name: string; done: string | null; today: boolean }[];
+  last: string | null;
+  picks: string[];
+  next: string | null;
+};
+
 /** Today's picks in the order they were first shown, which never changes. */
 export type AgendaDto = {
   day: string;
@@ -3491,6 +3502,8 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
 
   /** Today's agenda; with a workspace, only its items, without the summary and recap. */
   getAgendaToday: (workspaceId?: string) => Promise<AgendaDto>;
+  /** The longer work today's picks belong to, from what is stored. */
+  getPlan: () => Promise<PlanGroupDto[]>;
   /** An empty mark lets stored facts decide again. */
   markAgendaItem: (ref: string, mark: 'DONE' | 'TOMORROW' | 'LESS' | null) => Promise<AgendaDto>;
   /** Closes a pick as seen, with what its card stood for on its pull request, until something newer happens on it. */

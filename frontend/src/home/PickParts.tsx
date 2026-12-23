@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { AtSign, CircleDashed, CirclePause, Compass, Focus, type LucideIcon } from 'lucide-react';
+import { AtSign, CircleDashed, CirclePause, Compass, Focus, History, ListTodo, type LucideIcon } from 'lucide-react';
 import type { RuleHistory } from '../cards/RuleSource';
 import type { AgendaItemDto, EventReadDto, PickReason } from '../types';
 import { areaFolder } from './today';
@@ -23,6 +23,14 @@ export const REASONS: Record<PickReason, { label: string; icon: LucideIcon; phra
   focus: { label: 'Your focus', icon: Focus, phrase: 'Your areas', tip: 'In the area you work in most lately' },
   explore: { label: 'Explore', icon: Compass, phrase: 'Small, next door, once a day', tip: 'A small step into a neighboring area' },
 };
+
+/** Why a pick is here, in the two or three words its card tags it with. */
+export function reasonTag(item: AgendaItemDto, planned: boolean): { label: string; icon: LucideIcon } {
+  if (item.reason === 'unfinished' && planned) return { label: 'Next piece', icon: ListTodo };
+  if (item.reason === 'focus') return { label: 'Your area', icon: Focus };
+  if (item.reason === 'explore') return item.explore === 'faded' ? { label: 'Been a while', icon: History } : { label: 'New to you', icon: Compass };
+  return REASONS[item.reason];
+}
 
 const ANSWERS: Record<AgendaItemDto['status'], string> = {
   open: 'Not done yet', done: 'Done', tomorrow: 'Set aside until tomorrow', less: 'Less like this', fyi: 'Its newest activity asks nothing of you', seen: 'Got it',

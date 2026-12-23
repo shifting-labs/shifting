@@ -12,7 +12,6 @@
  * limitations under the License.
  */
 import type { ReactNode } from 'react';
-import { LabelChip } from '@shifting/ui/slate';
 import { CircleDot, GitMerge, GitPullRequest, GitPullRequestClosed, GitPullRequestDraft, Laptop, Square, type LucideIcon } from 'lucide-react';
 import { JiraIcon } from '@shifting/jira/renderer';
 import { pullRequestState, useStoredPullRequest } from '../pulls/PullRequestStateIcon';
@@ -94,29 +93,4 @@ export function ItemState({ target, withWord = true, pull }: { target: Target; w
   const state: State | null = target.kind === 'ISSUE' || target.kind === 'WORK' ? { word: 'Open', icon: CircleDot, tone: 'open' }
     : target.kind === 'JIRA' ? { word: 'Ticket', icon: Square, tone: 'todo' } : null;
   return <StateMark state={state} withWord={withWord} />;
-}
-
-/** Labels shown beside an item's key; more than this many fold into a count. */
-const SHOWN_LABELS = 3;
-
-/** A pull request's labels, from its stored row. */
-function PullLabels({ repo, number, target }: { repo: string; number: number; target: Target }) {
-  const labels = useStoredPullRequest(repo, number, target.workspaceId ?? undefined, target.accountId ?? undefined)?.labels ?? [];
-  return <>
-    {labels.slice(0, SHOWN_LABELS).map(label => <LabelChip key={label} size="sm" className="item-line__label">{label}</LabelChip>)}
-    {labels.length > SHOWN_LABELS && <span className="item-line__more" title={labels.slice(SHOWN_LABELS).join(', ')}>+{labels.length - SHOWN_LABELS}</span>}
-  </>;
-}
-
-/** A card's second line: what the item is and its state, where it lives (which opens it), and its labels. */
-export function ItemLine({ target, text, onOpen, children }: { target: Target; text: string; onOpen?: () => void; children?: ReactNode }) {
-  const key = <ItemKey target={target} text={text} />;
-  return (
-    <div className="item-line">
-      <ItemState target={target} />
-      {onOpen === undefined ? key : <button type="button" className="item-line__open" title={`${text} · Open it here`} onClick={onOpen}>{key}</button>}
-      {target.kind === 'PULL' && target.repo !== null && target.number !== null && <PullLabels repo={target.repo} number={target.number} target={target} />}
-      {children}
-    </div>
-  );
 }

@@ -19,24 +19,22 @@ import { createPortal } from 'react-dom';
 import {
   AlarmClock, ArrowRight, ArrowUpRight, AtSign, Bot, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleArrowRight, CircleCheck, CircleDot, CircleMinus,
   CirclePause, CircleX, Clock, Eye, EyeOff, FileDiff, FileSearch, FileText, GitMerge, GitPullRequest, GitPullRequestDraft, Info, Link, ListChecks, ListTodo, LoaderCircle,
-  MessageCircleQuestion, MessageSquareReply, MessagesSquare, PackageCheck, RotateCcw, Scale, Send, ShieldAlert, Sparkle, SquareKanban, Sun, TriangleAlert, Undo2, Wrench,
-  type LucideIcon,
-} from 'lucide-react';
+  MessageCircleQuestion, MessageSquareReply, MessagesSquare, PackageCheck, RotateCcw, Scale, Send, ShieldAlert, Sparkle, SquareKanban, TriangleAlert, Undo2, Wrench,
+  type LucideIcon } from 'lucide-react';
 import { useRunningTasks } from '../agents/RunningTasks';
 import type { RunningTask } from '../agents/runningTaskModel';
-import { AnswerButtons, ApprovalCard, DeadlineTimer, HoldStatus, NoticeCard, StatePill, useAnswer } from '../assistant/Cards';
+import { AnswerButtons, ApprovalCard, DeadlineTimer, NoticeCard, useAnswer } from '../assistant/Cards';
 import { ResultCard, type CardHost } from '../assistant/ResultCards';
 import { decisionOrder, waitingCards, type WaitingCard } from '../assistant/model';
 import { headMoved } from '../assistant/results';
 import { IconButton } from '../cards/Card';
-import { RuleHistoryPanel, RuleSource, type RuleHistory } from '../cards/RuleSource';
+import { RuleHistoryPanel, type RuleHistory } from '../cards/RuleSource';
 import { AssistantRows } from '../assistant/AssistantRows';
 import { useDigests } from '../assistant/useDigests';
 import { GrowthPage } from '../assistant/Growth';
 import { APPROVAL_NOTICE, noticeLabel, type AppNotice } from '../notices/contracts';
 import type {
-  AgendaItemDto, AgendaTargetDto, AssistantFinishedDto, EventReadDto, HomeDecisionDto, MedalKind, PullDecisionDto, PullRequestDto, RecapDto, SlackCardDto, WaitingDto,
-} from '../types';
+  AgendaItemDto, AgendaTargetDto, AssistantFinishedDto, EventReadDto, HomeDecisionDto, MedalKind, PullDecisionDto, PullRequestDto, RecapDto, SlackCardDto, WaitingDto } from '../types';
 import { pollVisible } from '../ide/pollVisible';
 import { useAsyncAction } from '../useAsyncAction';
 import { useNow } from '../useNow';
@@ -44,7 +42,7 @@ import { isOwnWork, type WorkItem } from './work';
 import type { AttentionItem } from './attention';
 import { useAsk, useCardAsk } from './askInCard';
 import { plainLine, renderMarkdown } from '../agents/markdown';
-import { answeredIn, requireThreadSeen, saysSomething, threadOfComment, threadOfWords, threadSeen, threadStart, useStoredActivity, type StoredThread } from './storedThreads';
+import { answeredIn, requireThreadSeen, threadOfComment, threadOfWords, threadSeen, threadStart, useStoredActivity, type StoredThread } from './storedThreads';
 import { AI_DRAFT, YOU, dropWords, keepWords, useCommentWords } from './commentWords';
 import { ReplyBox, caretAtEnd } from './ReplyBox';
 import { DeskSlot, ResolveThread, ThreadDesk, type DeskHow } from './ThreadDesk';
@@ -60,33 +58,29 @@ import { reviewRoute } from '../reviews/route';
 import { dropReview } from '../reviews/reads';
 import { useReminder, useReviews } from '../reviews/useReviews';
 import { BACK_MS, HOLD_MS, HoldContext, LINGER_MS, Stopped, actingOf, holdState, shownHolds, undoSeconds, useHolds, useKept, type Acting, type Held, type HoldScope, type HoldSubject, type HoldWords,
-  type Holding, type PartHold } from './hold';
+  type PartHold } from './hold';
 import WeekCard from './WeekCard';
-import DayLine from './DayLine';
 import UpdatesCard from './Updates';
 import { fixStep, preparedStep } from './ownSteps';
 import { requestAsk } from './requestAsk';
 import { CoversLine, OpenQuestion } from './PullCovers';
 import { usePullDecisions } from './usePullDecisions';
-import { PickNote, REASONS, pickHistory } from './PickParts';
+import { REASONS } from './PickParts';
 import PicksSheet from './PicksSheet';
 import { StartItemDialog } from '../agents/StartItemDialog';
-import { DayRecap } from './Recaps';
-import { ItemFacts, PullFacts, RefChips, StoredMergeFacts, noticeRefs, openRef, pickRefs, repoKey, type RefItem } from './RefChips';
-import { Fold } from './Folds';
-import { PullFolds } from './PullFolds';
+import { ItemFacts, RefChips, StoredMergeFacts, noticeRefs, openRef, pickRefs, type RefItem } from './RefChips';
 import { EventBody, PullParts, RequestLine, RequestThreads, type ThreadDesks } from './PullActivity';
 import type { PullEvent } from './pullTimeline';
-import { ItemKey, ItemLine, ItemState } from './ItemKey';
 import { dayText, pickKey } from './today';
 import { SlackDecideCard, slackKind, slackVerdict } from './SlackDecideCard';
 import { handoffBack, handoffChip, handoffLive } from './SlackHandoffTalk';
 import { useSlackCards } from './useSlackCards';
 import { CloseDecideCard, closeVerb, useReadyToClose } from './CloseDecideCard';
 import type { WorkItemDto } from '../workitems/contracts';
-import { openTarget, pullTask, usePickStep, workState } from './TodayList';
+import { openTarget, pullTask, usePickStep } from './TodayList';
 import { QueueHold } from './QueueHold';
 import { MoreMenu } from './MoreMenu';
+import { PICK_WORDS, Today, aboutItem, pickShort, todayProgress } from './TodayCard';
 import type { TodayAgenda } from './useTodayAgenda';
 import WorkLine from './WorkLine';
 import '../css/upfront.css';
@@ -716,7 +710,8 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
   const tomorrow = picks.filter(item => item.status === 'tomorrow').length;
   const progressTip = [`${handled} of today’s ${picks.length} picks handled`, done > 0 && `${done} done`, tomorrow > 0 && `${tomorrow} tomorrow`,
     running > 0 && `${running} running`].filter(Boolean).join(' · ');
-  const pickHolds = holds.filter(each => each.key.startsWith('pick:'));
+  // The pick an action just left.
+  const [leftPick] = shownHolds(holds.filter(each => each.key.startsWith('pick:')), now).sort((left, right) => (right.doneAt ?? right.at) - (left.doneAt ?? left.at));
   const date = agenda === null ? dayText(new Date().toISOString().slice(0, 10)) : dayText(agenda.day);
   const pick = (next: UpFrontTab) => {
     setState(current => ({ ...current, tab: next, back: null, settling: false }));
@@ -850,8 +845,8 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
             <BackBanner back={state.back} verdict={cardVerdict(queue[0])} now={now}
               onStay={() => pick('today')} onGo={() => setState(current => ({ ...current, back: null, tab: null }))} />
           )}
-          <Today today={today} picks={picks} tasks={tasks} holds={pickHolds} now={now} hold={hold} undo={undo} toggle={toggle} heldOf={heldOf} ran={ran} recap={recap} rate={rate} work={work}
-            date={date} quiet={count === 0} onWeek={() => pick('week')} onDecide={() => pick('decide')} onPlan={() => setSheet(true)} />
+          <Today today={today} picks={picks} tasks={tasks} now={now} hold={hold} undo={undo} heldOf={heldOf} ran={ran} recap={recap} rate={rate} work={work}
+            heldRow={leftPick === undefined ? null : <HeldRow key={leftPick.key} held={leftPick} onToggle={() => toggle(leftPick.key)} />} date={date} quiet={count === 0} onWeek={() => pick('week')} onDecide={() => pick('decide')} onPlan={() => setSheet(true)} />
         </>}
         {tab === 'updates' && failedUpdate && <FailTile why={failedOf(`${UPDATE_START}${failedUpdate.key}`) ?? 'Task could not start'}
           onRetry={() => setUpdate(failedUpdate)} />}
@@ -906,10 +901,6 @@ const holdSubject = (card: NoticeItem, refs: RefItem[]): HoldSubject => ({
   verdict: cardVerdict(card), by: cardBy(card.notice), refs, event: card.event,
   itemKey: refs.find(ref => ref.kind === 'pr')?.key ?? card.notice.repository.slice(card.notice.repository.lastIndexOf('/') + 1),
 });
-
-/** What a held action's card shows in place of its footer. */
-const holdingOf = (held: Held | null, now: number, label: string, onUndo: () => void): Holding | undefined =>
-  held === null ? undefined : { label, left: undoSeconds(held, now), onUndo };
 
 /** How much of an action's five seconds is left, as a ring that empties. */
 function HoldRing({ left }: { left: number }) {
@@ -1151,241 +1142,6 @@ const aboutOf = (read: EventReadDto | undefined): string => read?.intent || read
 
 /** Not interested on a queue card: unlike a pick's Less like this, it teaches nothing, since someone else may still wait on it. */
 const NOT_INTERESTED: HoldWords = { pending: 'Not interested', done: 'Not interested', icon: CircleMinus, tone: 'muted' };
-
-const PICK_WORDS: Record<'done' | 'tomorrow' | 'less', HoldWords> = {
-  done: { pending: 'Marking done', done: 'Done', icon: Check, tone: 'success' },
-  tomorrow: { pending: 'Setting aside', done: 'Tomorrow', icon: AlarmClock, tone: 'muted' },
-  less: { pending: 'Fewer like this', done: 'Less like this', icon: CircleMinus, tone: 'muted' },
-};
-
-/**
- * The pick Today shows as its card: the one whose action waits out its hold, else the one the user chose, else the first nothing works on.
- * A pick under way, such as its review, steps behind the next so the card is always something to do; it leads again once the work ends.
- */
-export function todayHead(open: AgendaItemDto[], held: (item: AgendaItemDto) => boolean, chosen: string | null,
-  busy: (item: AgendaItemDto) => boolean): AgendaItemDto | undefined {
-  return open.find(held) ?? open.find(item => item.ref === chosen) ?? open.find(item => !busy(item)) ?? open[0];
-}
-
-/**
- * The day's picks still open, and how many the user handled: every one answered, Tomorrow and Less like this too, and every open one an
- * agent runs, since starting it was the user's decision as well.
- */
-export function todayProgress(picks: AgendaItemDto[], ran: (key: string) => boolean, busy: (item: AgendaItemDto) => boolean):
-  { open: AgendaItemDto[]; handled: number; running: number } {
-  const open = picks.filter(item => item.status === 'open' && !ran(`pick:${item.ref}`));
-  const running = open.filter(busy).length;
-  return { open, handled: picks.length - open.length + running, running };
-}
-
-const TODAY: CardKind = { label: 'Today', icon: Sun };
-
-/** Today as one card: the head pick (held in place while its action waits out its hold), the day's line, the next picks as numbered rows, and
- * the day's wrap-up once nothing is left. */
-function Today({ today, picks, tasks, holds, now, hold, undo, toggle, heldOf, ran, recap, rate, work, date, quiet, onWeek, onDecide, onPlan }: {
-  today: TodayAgenda;
-  picks: AgendaItemDto[];
-  tasks: RunningTask[];
-  holds: Held[];
-  now: number;
-  hold: ReturnType<typeof useHolds>['hold'];
-  undo: (key: string) => void;
-  toggle: (key: string) => void;
-  heldOf: (key: string) => Held | null;
-  ran: (key: string) => boolean;
-  recap: RecapDto | null;
-  rate: (worth: boolean | null) => void;
-  work: WorkItem[];
-  date: string;
-  /** Nothing waits in Decide either. */
-  quiet: boolean;
-  onWeek: () => void;
-  onDecide: () => void;
-  /** Opens how picks are chosen. */
-  onPlan: () => void;
-}) {
-  const [headRef, setHeadRef] = useState<string | null>(null);
-  const busy = (item: AgendaItemDto) => pullTask(tasks, item.target)?.status === 'RUNNING';
-  const { open, running } = todayProgress(picks, ran, busy);
-  // A task waiting on the user keeps its pick in front.
-  const head = todayHead(open, item => heldOf(`pick:${item.ref}`) !== null, headRef, busy);
-  const ordered = head === undefined ? [] : [head, ...open.filter(item => item !== head)];
-  const [shown] = shownHolds(holds, now).sort((left, right) => (right.doneAt ?? right.at) - (left.doneAt ?? left.at));
-  // Open picks are numbered after every closed one.
-  const closed = picks.length - open.length;
-  const done = picks.filter(item => item.status === 'done').length;
-  const tomorrow = picks.filter(item => item.status === 'tomorrow').length;
-  const cardHead = (back?: ReactNode, rule?: ReactNode) => (
-    <CardHead kind={TODAY} lead={<span className="home-today__date">{date}</span>} meta={back ?? <>
-      {running > 0 && <span className="home-today__running"><span className="assistant-state__spin"><LoaderCircle size={14} aria-hidden="true" /></span>{running} running</span>}
-      <Button variant="ghost" size="sm" type="button" aria-haspopup="dialog" title="Choose how picks are selected, pinned or muted" onClick={onPlan}>Customize picks</Button>
-    </>}>
-      {rule}
-    </CardHead>
-  );
-  const heldRow = shown !== undefined && <HeldRow key={shown.key} held={shown} onToggle={() => toggle(shown.key)} />;
-  if (head !== undefined) {
-    const held = heldOf(`pick:${head.ref}`);
-    return (
-      <PickHead key={head.ref} item={head} number={closed + 1} today={today} hold={hold} cardHead={cardHead} heldRow={heldRow}
-        holding={holdingOf(held, now, `${held?.pending ?? ''} · ${head.title}`, () => undo(`pick:${head.ref}`))}
-        day={today.agenda?.calendar != null && <DayLine calendar={today.agenda.calendar} picks={open.length} now={new Date(now)} />}>
-        {ordered.length > 1 && (
-          <div className="home-today__rows" role="group" aria-label="Next today">
-            {ordered.slice(1).map((item, index) => {
-              const task = pullTask(tasks, item.target);
-              return <PickRow key={item.ref} item={item} number={closed + index + 2} state={task === undefined ? undefined : workState(task)} onHead={() => setHeadRef(item.ref)} />;
-            })}
-          </div>
-        )}
-        <DoneFold date={date} picks={picks.filter(item => item.status === 'done')} />
-      </PickHead>
-    );
-  }
-  return (
-    <article className="home-today" aria-label="Today">
-      {cardHead()}
-      <div className="home-today__body">
-        {heldRow}
-        {picks.length === 0 ? (
-          <div className="upfront-quiet">
-            <span className="upfront-quiet__title">No picks for today</span>
-            {quiet ? <Button variant="outline" size="sm" type="button" onClick={onWeek}>See this week</Button>
-              : <Button size="sm" type="button" onClick={onDecide}>View pending decisions</Button>}
-          </div>
-        ) : shown === undefined && <>
-          <div className="upfront-caught" role="status">
-            <span className="upfront-caught__tile" aria-hidden="true"><Check size={14} /></span>
-            <span className="upfront-caught__title">All caught up</span>
-            <span className="upfront-caught__facts">{[done > 0 ? `${done} finished` : '', tomorrow > 0 ? `${tomorrow} tomorrow` : ''].filter(Boolean).join(' · ')}</span>
-          </div>
-          {recap?.day != null && <DayRecap day={recap.day} today={today} work={work} onRate={rate} onOpen={openTarget} stories={recap.stories} />}
-        </>}
-      </div>
-    </article>
-  );
-}
-
-const pickTitle = (item: AgendaItemDto) => item.title;
-
-/** A pick's key without its owner, "repo#34", as rows show it; a key with no number stays whole. */
-const pickShort = (item: AgendaItemDto, key: string): string => item.target.repo !== null && item.target.number !== null ? repoKey(item.target.repo, item.target.number) : key;
-
-/** What the composer's About tag says of an item: its number, or its whole key when it has none. */
-const aboutItem = (item: AgendaItemDto, key: string) => item.target.number === null ? key : `#${item.target.number}`;
-
-/** Today's finished picks, folded at the card's end. */
-function DoneFold({ date, picks }: { date: string; picks: AgendaItemDto[] }) {
-  return (
-    <Fold item={`today:${date}`} name="done" label="Done" count={picks.length}>
-      {() => <ul className="home-today__done-list">{picks.map(item => (
-        <li key={item.ref}><Check size={14} aria-hidden="true" /><ItemKey target={item.target} text={pickKey(item.target, 'global', item.where)} /><span>{item.title}</span></li>
-      ))}</ul>}
-    </Fold>
-  );
-}
-
-/**
- * The pick at the head of Today, as the card: the day's line, then the pick with its number, state and key, why now, and its long parts
- * folded; then its step, held five seconds like every action here, and the rest of the day under it.
- */
-function PickHead({ item, number, today, hold, holding, cardHead, heldRow, day, children }: {
-  item: AgendaItemDto;
-  /** Its place in the day, counting what is done. */
-  number: number;
-  today: TodayAgenda;
-  hold: ReturnType<typeof useHolds>['hold'];
-  /** The pick's action while it waits out its hold, in place of the footer. */
-  holding?: Holding;
-  /** The card's header, with Back while the user asks, and the pick's rule. */
-  cardHead: (back?: ReactNode, rule?: ReactNode) => ReactNode;
-  /** The pick an action just left, with its Undo. */
-  heldRow: ReactNode;
-  /** The day's line. */
-  day: ReactNode;
-  /** The next picks, and what is done. */
-  children: ReactNode;
-}) {
-  const key = pickKey(item.target, 'global', item.where);
-  const step = usePickStep(item, key, openTarget, today.start, today.agenda?.generatedAt);
-  // A read that needs the user says why in place of the pick's own line.
-  const read = today.agenda?.reads[item.ref];
-  const running = step.rerunning ? 'Its checks are rerunning.' : item.running ?? null;
-  const why = read?.why ?? item.why;
-  const refs = pickRefs(item, key);
-  const subject = { verdict: pickTitle(item), itemKey: pickShort(item, key), by: [REASONS[item.reason].label, item.size === null ? null : `size ${item.size}`, key].filter(Boolean).join(' · '), refs };
-  const held = (words: HoldWords, run: () => Promise<void>) => hold(`pick:${item.ref}`, words, subject, run);
-  const { viewer } = useAsk();
-  const ask = useCardAsk({ id: `pick:${item.ref}`, itemRef: item.ref, visible: `pick:${item.ref}`,
-    agents: cardAgents(item.ref, item.author != null && item.author.toLowerCase() === viewer?.login.toLowerCase()), about: aboutItem(item, key) });
-  const primary = () => {
-    if (step.opens) { step.run(); return; }
-    // A started review keeps its pick: it waits behind the next one while the review runs, then leads again to open what it found.
-    step.begin(run => held({ pending: step.reviews ? 'Starting review' : step.reruns ? 'Rerunning checks' : 'Starting', done: step.reviews ? 'Review started' : step.reruns ? 'Checks rerun' : 'Started',
-      icon: step.icon, tone: 'link', returns: step.reviews }, run));
-  };
-  const state = step.working ? <StatePill text={step.state} spinning /> : running !== null && <span title={running}><StatePill text="Running" tone="accent" spinning /></span>;
-  const pull = item.target.kind === 'PULL';
-  const { activity } = useStoredActivity(item.target, pull, undefined);
-  return (
-    <article className={`home-today${ask.active ? ' is-asking' : ''}`} aria-label="Today">
-      {step.dialog}
-      {cardHead(ask.active ? ask.back : undefined, <RuleSource history={pickHistory(item, read)} />)}
-      {heldRow}
-      {!ask.active && day}
-      {step.refusal !== null && <FailTile why={step.refusal} onRetry={primary} />}
-      <div className="home-today__pick" role="group" aria-label={item.title}>
-        <div className="home-today__lead">
-          <span className="home-today__lead-number">{number}</span>
-          <ItemLine target={item.target} text={key} onOpen={() => openTarget(item.target)} />
-        </div>
-        <h2 className="home-today__title"><button type="button" className="pick-open" title={`${key} · Open it here`} onClick={() => openTarget(item.target)}>{item.title}</button></h2>
-        {pull && <PullFacts target={item.target} comments={activity.filter(saysSomething).length} />}
-        {why !== '' && <p className="home-today__why">{why}</p>}
-        {(state !== false || item.note != null) && <div className="home-today__state">{state}{item.note != null && <PickNote note={item.note} />}</div>}
-      </div>
-      {ask.active ? <div className="home-today__talk">{ask.thread}</div> : <>
-        {pull ? <PullFolds item={item.ref} target={item.target} talk={ask.talk} />
-          : <>{item.target.kind === 'JIRA' && <TicketFolds item={item.ref} target={item.target} />}{ask.line}</>}
-      </>}
-      {holding !== undefined ? <HoldStatus {...holding} /> : (
-        <footer className="home-today__foot">
-          <Button size="sm" type="button" disabled={step.starting || step.rerunning} title={step.title} onClick={primary}>{step.label}</Button>
-          <Button variant="ghost" size="sm" type="button" title="Set aside until tomorrow" onClick={() => held(PICK_WORDS.tomorrow, async () => today.mark(item.ref, 'TOMORROW'))}>
-            Tomorrow
-          </Button>
-          <span className="upfront__spacer" />
-          <MoreMenu options={[
-            { id: 'done', label: 'Done', icon: <Check size={14} aria-hidden="true" />, hint: 'leaves today',
-              run: () => held(PICK_WORDS.done, async () => today.mark(item.ref, 'DONE')) },
-            { id: 'less', label: 'Less like this', icon: <CircleMinus size={14} aria-hidden="true" />, hint: 'fewer like it',
-              run: () => held(PICK_WORDS.less, async () => today.mark(item.ref, 'LESS')) },
-          ]} />
-          {!step.opens && (
-            <Button variant="ghost" size="sm" type="button" title={`Open ${key}`} onClick={() => openTarget(item.target)}>Open<ArrowUpRight size={14} aria-hidden="true" /></Button>
-          )}
-        </footer>
-      )}
-      {!ask.active && <div className="home-today__body">{children}</div>}
-    </article>
-  );
-}
-
-/** An open pick after the head, as a numbered row with why it is here, or what works on it; a click makes it the head. */
-function PickRow({ item, number, state, onHead }: { item: AgendaItemDto; number: number; state?: string; onHead: () => void }) {
-  const key = pickKey(item.target, 'global', item.where);
-  return (
-    <button type="button" className="home-today__row" title={`${item.title} · ${key}`} onClick={onHead}>
-      <span className="home-today__number">{number}</span>
-      <ItemState target={item.target} withWord={false} />
-      <span className="home-today__said">
-        <span className="home-today__row-title"><ItemKey target={item.target} text={key} />{item.title}</span>
-        {item.why !== '' && <span className="home-today__row-why">{item.why}</span>}
-      </span>
-      {state !== undefined && <StatePill text={state} spinning />}
-    </button>
-  );
-}
 
 /**
  * An agenda item's kind: what a person waits for, an issue or ticket assigned to the user, or the step the user's own pull request needs;

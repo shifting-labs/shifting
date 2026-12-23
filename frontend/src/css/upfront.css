@@ -99,7 +99,8 @@
 .upfront__body.is-decide > .is-sheet > :is(.assistant-actions, .upfront-pick__foot) { margin-bottom: 0; padding: 0; }
 /* Every card's buttons, here and on Today, Updates and Week, stay in sight while the rest of a long card is still below the window. */
 .upfront__body > .is-sheet > :is(.assistant-actions, .upfront-pick__foot),
-.upfront__body > :is(.home-today, .home-updates, .home-week) > footer {
+.upfront__body .home-today__foot,
+.upfront__body > :is(.home-updates, .home-week) > footer {
   position: sticky;
   container-type: scroll-state;
   bottom: var(--home-composer, 0px);
@@ -112,16 +113,16 @@
   box-shadow: 0 var(--space-5) 0 4px var(--card), 0 0 0 4px var(--card);
 }
 /*
- * On Today the picks follow the buttons, and that band would cover the first of them, so there it shows only while the buttons stick. They
- * stop as high above the composer as everywhere else.
+ * In a narrow window Today's plan follows the buttons, and that band would cover its first line, so there it shows only while the buttons
+ * stick. They stop as high above the composer as everywhere else.
  */
-.upfront__body > .home-today > footer:not(:last-child) {
+.upfront__body .home-today__foot {
   bottom: calc(var(--home-composer, 0px) + var(--card-pad-y));
   margin-bottom: 0;
   padding-bottom: 0;
   box-shadow: 0 0 0 4px var(--card);
 }
-.upfront__body > .home-today > footer:not(:last-child)::after {
+.upfront__body .home-today__foot::after {
   position: absolute;
   top: 100%;
   right: calc(-1 * var(--space-1));
@@ -131,7 +132,8 @@
 }
 @container scroll-state(stuck: bottom) {
   .upfront__body > .is-sheet > :is(.assistant-actions, .upfront-pick__foot)::before,
-  .upfront__body > :is(.home-today, .home-updates, .home-week) > footer::before {
+  .upfront__body .home-today__foot::before,
+  .upfront__body > :is(.home-updates, .home-week) > footer::before {
     content: '';
     position: absolute;
     inset: calc(-1 * var(--space-5)) calc(-1 * var(--space-1)) auto;
@@ -139,7 +141,7 @@
     background: linear-gradient(transparent, var(--card));
     pointer-events: none;
   }
-  .upfront__body > .home-today > footer:not(:last-child)::after { content: ''; }
+  .upfront__body .home-today__foot::after { content: ''; }
 }
 /*
  * Its conversation takes the middle's place. What its buttons send, post or allow stays above it, cut down to that, and a fold the user
@@ -299,9 +301,6 @@
 .hold-status__undo:hover { border-color: var(--muted-foreground); background: var(--fill); }
 .hold-status__undo:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
 .upfront :is(.card-acting, .hold-status) > .hold-status__undo { order: -1; }
-.home-today > .hold-status { min-height: var(--control-height); margin: 0; padding: var(--space-0-5) 0; overflow: visible; border: 0; }
-.home-today .hold-status__note { display: none; }
-.home-today .hold-status__bar { bottom: calc(-1 * var(--space-1)); }
 .hold-status__bar { position: absolute; right: 0; bottom: 0; left: 0; height: 2px; }
 .hold-status__bar > span { display: block; width: 100%; height: 2px; background: var(--info); transform-origin: left center; animation: upfront-drain 5000ms linear forwards; }
 
@@ -663,7 +662,7 @@
  * actions follow.
  */
 :is(.assistant-card, .upfront-pick).is-sheet { overflow: visible; border: 0; background: transparent; }
-.is-sheet .sheet__title, .home-today__title {
+.is-sheet .sheet__title {
   margin: 0;
   font-size: var(--font-size-title);
   font-weight: var(--font-weight-semibold);

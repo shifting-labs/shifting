@@ -245,9 +245,9 @@
 }
 
 /* Each is as tall as what it holds, a conversation too. Home scrolls as one page with actions in view (upfront.css). */
-.upfront__body:is(.is-today, .is-updates, .is-week) { overflow: clip; padding: var(--card-pad-y) var(--space-6); }
-.upfront__body > :is(.home-today, .home-updates, .home-week),
-.upfront__body > * > :is(.home-today__body, .home-today__talk, .home-updates__body, .home-updates__talk, .home-week__body, .home-week__talk) {
+.upfront__body:is(.is-updates, .is-week) { overflow: clip; padding: var(--card-pad-y) var(--space-6); }
+.upfront__body > :is(.home-updates, .home-week),
+.upfront__body > * > :is(.home-updates__body, .home-updates__talk, .home-week__body, .home-week__talk) {
   flex: 1 1 auto;
 }
 
@@ -331,46 +331,6 @@
 .home-week__why { color: var(--muted-foreground); overflow-wrap: anywhere; text-wrap: pretty; }
 .home-week__foot { display: flex; min-width: 0; flex: none; flex-wrap: wrap; align-items: center; gap: var(--space-1); }
 
-/* Today (UpFront.tsx): the head pick's title and why, the day's line, then the next picks as numbered rows. */
-.home-today { display: flex; min-height: 0; flex: 1 1 0; flex-direction: column; gap: var(--space-4); font-size: var(--ui-font-size); line-height: 20px; }
-.home-today__date { min-width: 0; overflow: hidden; color: var(--muted-foreground); text-overflow: ellipsis; white-space: nowrap; }
-.home-today__running { display: inline-flex; flex: none; align-items: center; gap: var(--space-1-5); color: var(--muted-foreground); font-size: var(--font-size-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.home-today__pick { display: flex; min-width: 0; flex: none; flex-direction: column; gap: var(--space-1); }
-.home-today__title > .pick-open { width: auto; max-width: 100%; }
-.home-today__title > .pick-open:hover { text-decoration: underline; text-underline-offset: 4px; }
-.home-today__why { margin: 0; color: var(--muted-foreground); overflow-wrap: anywhere; text-wrap: pretty; }
-.home-today__state { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding-top: var(--space-1); }
-.home-today__body, .home-today__talk { display: flex; min-height: 0; flex: 1 1 0; flex-direction: column; gap: var(--space-4); overflow-x: hidden; overflow-y: auto; }
-.home-today__body > * { flex: none; }
-.home-today__body > .upfront-quiet { gap: var(--space-3); margin: auto; padding: var(--space-4) 0 var(--space-6); }
-.home-today__rows { display: flex; min-width: 0; flex-direction: column; }
-.home-today__row { display: flex; min-width: 0; align-items: center; gap: var(--space-2); padding: var(--space-2) 0; border: 0; border-radius: var(--control-radius); background: none; color: var(--foreground);
-  font: inherit; text-align: left; cursor: pointer; transition: background-color 0.15s; }
-.home-today__row:hover { background: var(--fill); }
-.home-today__row:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
-.home-today__row > :not(.home-today__said) { flex: none; }
-.home-today__number, .home-today__lead-number { width: 20px; flex: none; color: var(--muted-foreground); font-size: var(--font-size-sm); font-variant-numeric: tabular-nums; text-align: center; }
-.home-today__said { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: var(--space-0-5); }
-.home-today__said > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.home-today__row-why { color: var(--muted-foreground); font-size: var(--font-size-sm); line-height: 16px; }
-.home-today__foot { display: flex; min-width: 0; flex: none; flex-wrap: wrap; align-items: center; gap: var(--space-1); }
-
-/* Today's line (DayLine.tsx): gone by, busy, and each pick in the free time it fills, as wide as its time; when each starts under it. */
-.day-line { display: flex; min-width: 0; flex: none; flex-direction: column; gap: var(--space-2); font-size: var(--ui-font-size); line-height: 20px; }
-.day-line__now { color: var(--muted-foreground); }
-.day-line__row { display: flex; min-width: 0; gap: var(--space-0-5); }
-.day-line__part { display: flex; min-width: 0; flex-basis: 0; flex-shrink: 1; flex-direction: column; gap: var(--space-1-5); }
-.day-line__bar { display: flex; height: 44px; min-width: 0; box-sizing: border-box; align-items: center; justify-content: space-between; gap: var(--space-1-5); padding: 0 var(--space-3); overflow: hidden;
-  border-radius: var(--radius-md); }
-.day-line__part.is-past > .day-line__bar { border: 1px solid var(--border); }
-.day-line__part.is-busy > .day-line__bar { justify-content: center; background: var(--muted); color: var(--muted-foreground); }
-.day-line__part.is-pick > .day-line__bar { border: 1px solid var(--muted-foreground); }
-.day-line__part.is-pick.is-now > .day-line__bar { border-color: transparent; background: var(--primary); color: var(--primary-foreground); }
-.day-line__part.is-free > .day-line__bar { border: 1px dashed var(--border); }
-.day-line__pick, .day-line__at { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
-.day-line__tag, .day-line__at { font-size: var(--font-size-sm); line-height: 16px; }
-.day-line__at { overflow: hidden; color: var(--muted-foreground); white-space: nowrap; }
-
 /*
  * A card's long parts, a row each under what it says first. A row opens its part in place and the card grows: Home scrolls as one page,
  * never the card. The rows sit on one rule, so they read as the card's table of contents.
@@ -395,6 +355,11 @@
 }
 :is(.home-fold__row, .home-fold__end):hover { background: var(--fill); color: var(--foreground); }
 :is(.home-fold__row, .home-fold__end):focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+/* The words start where the fold's name does. */
+.home-fold__description > .markdown-body { padding: 0; }
+.home-fold__icon { flex: none; color: var(--muted-foreground); }
+/* A row an icon leads ends in its arrow. */
+.home-fold__end-chevron { display: grid; flex: none; margin-left: auto; color: var(--muted-foreground); }
 .home-fold__label { display: inline-flex; flex: none; gap: var(--space-1-5); }
 .home-fold__count { font-variant-numeric: tabular-nums; }
 .home-fold__hint { min-width: 0; overflow: hidden; color: var(--muted-foreground); font-size: var(--font-size-sm); font-weight: var(--font-weight-regular); line-height: 16px; text-overflow: ellipsis; white-space: nowrap; }
@@ -406,12 +371,6 @@
 .home-fold__end > .chev { transform: rotate(-90deg); }
 .home-fold__note { margin: 0; color: var(--muted-foreground); }
 .home-fold__description { display: flex; min-width: 0; flex-direction: column; gap: var(--space-2); }
-/* The description is a page of its own, so it takes the card's whole width rather than the fold's indent. */
-.home-fold__body:has(> .home-fold__description) { padding: var(--space-1) var(--space-2) 0; }
-.home-fold__description > .pr-card { width: 100%; box-shadow: none; }
-.home-fold__sections { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); font-size: var(--font-size-sm); line-height: 16px; }
-.home-fold__sections > button { padding: 0; border: 0; background: transparent; color: var(--brand-text); font: inherit; cursor: pointer; }
-.home-fold__sections > button:hover { text-decoration: underline; }
 .home-fold__talk { display: flex; min-width: 0; flex-direction: column; gap: var(--space-2); }
 
 /* The changed files, a line each: the path wraps rather than scroll sideways. */
@@ -429,7 +388,6 @@
 .home-facts > span.is-add > svg { color: var(--success-text); }
 .home-facts > span.is-del > svg { color: var(--destructive); }
 .home-facts__words { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.home-facts__branch > code { min-width: 0; overflow: hidden; font-size: var(--font-size-sm); text-overflow: ellipsis; white-space: nowrap; }
 
 /* Home's composer stays at the window's bottom while a long card goes under it, and the card's buttons stop just above it. Its ground
    starts under the box's round corners, so the card shows right up to the box and nothing shows below it. */
@@ -440,12 +398,6 @@
  * Where an item lives and what it is. The provider's mark and the key sit together, muted, so they never compete with the state: a small
  * tinted badge with its word on a card, the icon alone in a row.
  */
-.item-line { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: var(--space-1-5) var(--space-2); }
-.item-line__open { display: inline-flex; min-width: 0; max-width: 100%; padding: 0; border: 0; border-radius: var(--radius-sm); background: transparent; cursor: pointer; }
-.item-line__open:hover .item-key__text { color: var(--foreground); text-decoration: underline; text-underline-offset: 3px; }
-.item-line__open:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
-.item-line__label { font-weight: 400; }
-.item-line__more { color: var(--muted-foreground); font-size: var(--font-size-sm); line-height: 16px; }
 .item-key { display: inline-flex; min-width: 0; align-items: center; gap: var(--space-1); color: var(--muted-foreground); font-family: var(--font-mono); font-size: var(--font-size-sm); line-height: 16px;
   white-space: nowrap; }
 .item-key__mark { flex: none; }
@@ -502,13 +454,3 @@
 .home-linked code { color: var(--muted-foreground); font-size: var(--font-size-sm); }
 
 .home-caught > p { margin: 0; color: var(--muted-foreground); }
-
-/* Today's lead pick keeps the same number column as the rest of the day. */
-.home-today__lead { display: flex; min-width: 0; align-items: center; gap: var(--space-2); padding-bottom: var(--space-1); }
-.home-today__lead > .item-line { min-width: 0; flex: 1; }
-.home-today__row-title > .item-key { margin-right: var(--space-2); vertical-align: baseline; }
-.home-today__body > .home-fold { margin: 0 calc(-1 * var(--space-2)); }
-.home-today__done-list { display: flex; flex-direction: column; gap: var(--space-1-5); margin: 0; padding: 0; list-style: none; }
-.home-today__done-list > li { display: flex; min-width: 0; align-items: center; gap: var(--space-2); color: var(--muted-foreground); }
-.home-today__done-list > li > svg { flex: none; color: var(--success-text); }
-.home-today__done-list > li > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

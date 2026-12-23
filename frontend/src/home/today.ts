@@ -136,6 +136,19 @@ export function calendarFact(calendar: AgendaCalendarDto | null): { text: string
   return { text: `${calendar.busyHours} h`, title, dim: false };
 }
 
+/** What the calendar says of now: busy until this event ends, or free until the next one starts; nothing without a calendar or after hours. */
+export function freeText(calendar: AgendaCalendarDto | null, now: number): string | null {
+  if (calendar?.state !== 'used' || calendar.allDay) return null;
+  const clock = clockTime(now);
+  const current = calendar.busy.find(block => block.from <= clock && clock < block.to);
+  if (current !== undefined) return `Busy until ${current.to}`;
+  const next = calendar.busy.map(block => block.from).filter(from => from > clock).toSorted()[0];
+  return next !== undefined ? `Free until ${next}` : clock < WORK_ENDS ? 'Free for the rest of the day' : null;
+}
+
+/** When a working day ends. */
+const WORK_ENDS = '18:00';
+
 /** A local 24-hour time, as the header and done rows show it. */
 export function clockTime(value: string | number): string {
   const date = new Date(value);

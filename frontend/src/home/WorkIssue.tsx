@@ -27,7 +27,7 @@ import { CLOSED_STATUS, IssueStatus, statusCloses, storedStatus } from '../works
 import { detailIsBehind, issueActivities, IssueEvents, loadWorkspaceIssueDetail, previewedIssue } from '../workspaces/WorkspaceIssuesScreen';
 import { issueAttentionKey } from './attention';
 import { Fold, Folds } from './Folds';
-import { Scoped } from './PullFolds';
+import { Scoped } from './pullFiles';
 import { recordAttentionAction } from './useAttentionVisit';
 import { AboutText, EVENTS_SHOWN } from './WorkPull';
 import { Said, WorkReply } from './WorkReply';

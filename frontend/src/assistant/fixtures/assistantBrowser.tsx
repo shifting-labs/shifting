@@ -2234,7 +2234,8 @@ async function namesTheRuleBehindEachCard(): Promise<void> {
     await settle();
     await settle();
     const pick = element<HTMLElement>('.home-today', picks.host, 'Today shows its head pick');
-    assert(element<HTMLButtonElement>('.rule-source', pick, 'The pick names its rule').textContent === 'Today’s picks · Suggest', `A pick names Today’s picks: ${pick.textContent}`);
+    const rule = element<HTMLButtonElement>('.rule-source', pick, 'The pick says why it is here');
+    assert(rule.title === 'What Today’s picks did here' && rule.textContent !== '', `Its reason opens what Today’s picks did: ${rule.title} ${rule.textContent}`);
   }
   finally { picks.dispose(); }
 }
@@ -3886,7 +3887,7 @@ async function keepsTheCardFrameInPlace(): Promise<void> {
         assert(frame().scrollHeight <= frame().clientHeight + 1 && card.bottom <= bottom && (foot === undefined || foot.bottom <= bottom),
           `${tab} fits the frame with its buttons: ${Math.round(card.bottom)} ${Math.round(foot?.bottom ?? 0)} ${Math.round(bottom)}`);
         assert(pastFrame() === '', `Nothing on ${tab} runs past the frame: ${pastFrame()}`);
-        const body = element<HTMLElement>(`.home-${tab}__body`, view.host, `${tab} has its middle`);
+        const body = element<HTMLElement>(tab === 'today' ? '.home-today__pick' : `.home-${tab}__body`, view.host, `${tab} has its middle`);
         assert(body.scrollHeight <= body.clientHeight + 1, `${tab} shows all it holds: ${body.scrollHeight}/${body.clientHeight}`);
         assert(spare() <= 24, `${tab} ends where its content does: ${spare()}px left under it`);
       }
@@ -4102,12 +4103,12 @@ async function sendsThePickedAnswerAfterItsUndo(): Promise<void> {
     const title = pick.querySelector('.home-today__title')?.textContent ?? '';
     buttonIn(pick, 'Tomorrow')?.click();
     await settle();
-    assert(pick.querySelector('.hold-status__label')?.textContent === `Setting aside · ${title}` && pick.querySelector('.home-today__foot') === null
+    assert(pick.querySelector('.hold-status__label')?.textContent === `Setting aside · ${title}` && pick.querySelector('.home-today__foot [aria-label="More"]') === null
       && view.marks.length === 0, `The pick holds in place, saying what it sets aside: ${pick.textContent}`);
     buttonIn(element<HTMLElement>('.hold-status', pick, 'The pick says it is held'), 'Undo 5s')?.click();
     await settle();
-    assert(pick.querySelector('.hold-status') === null && pick.querySelector('.home-today__foot') !== null && view.marks.length === 0,
-      'Undo brings the pick’s footer back and marks nothing');
+    assert(pick.querySelector('.hold-status') === null && pick.querySelector('.home-today__foot [aria-label="More"]') !== null && view.marks.length === 0,
+      'Undo brings the pick’s buttons back and marks nothing');
     element<HTMLButtonElement>('.home-today__foot [aria-label="More"]', pick, 'Done and Less like this wait behind the pick’s “…”').click();
     await settle();
     const more = [...document.querySelectorAll<HTMLButtonElement>('.atn-menu__item')];
@@ -4142,19 +4143,23 @@ async function sendsThePickedAnswerAfterItsUndo(): Promise<void> {
     await settle();
     element<HTMLButtonElement>('.upfront__tab.is-today', aside.host, 'The window has a Today tab').click();
     await settle();
-    const line = element<HTMLElement>('.home-today__row', aside.host, 'The reviewed pick waits as a row');
+    const line = element<HTMLElement>('.home-plan__step:not(.is-on)', aside.host, 'The reviewed pick waits beside the card');
     assert(element<HTMLElement>('.home-today__pick', aside.host, 'Today shows a card').getAttribute('aria-label') === AGENDA.items[0].title
-      && line.textContent?.startsWith('3') === true && line.textContent.includes(AGENDA.items[1].title) && line.textContent.endsWith('Reviewing'),
+      && line.textContent === `${AGENDA.items[1].title}Reviewing` && line.querySelector('.is-spinning') !== null,
       `The next pick leads while the review runs: ${aside.host.textContent}`);
     const tab = element<HTMLButtonElement>('.upfront__tab.is-today', aside.host, 'The Today tab counts what is handled');
-    const running = element<HTMLElement>('.home-today__running', aside.host, 'Today names the running picks');
     assert(tab.title === '2 of today’s 3 picks handled · 1 tomorrow · 1 running' && tab.querySelector('.upfront__tab-count')?.textContent === '2/3'
-      && running.textContent === '1 running' && running.querySelector('.assistant-state__spin') !== null, `Tomorrow and a running review count as handled: ${tab.title}`);
-    // The band under the buttons, which hides what passes under them while they stick, never covers the first row at rest.
-    const foot = element<HTMLElement>('.home-today > footer', aside.host, 'The pick has its buttons');
-    const row = line.getBoundingClientRect();
-    const atRow = document.elementFromPoint(row.left + 40, row.top + 4);
-    assert(line.contains(atRow) && getComputedStyle(foot, '::after').content === 'none', `The first row shows whole under the buttons: ${atRow?.className}`);
+      && aside.host.querySelector('.home-today__count')?.textContent === '2 of 3 handled', `Tomorrow and a running review count as handled: ${tab.title}`);
+    // In a narrow window the plan follows the buttons. The band under them, which hides what passes under them while they stick, never covers
+    // its first line at rest.
+    aside.host.style.maxWidth = '560px';
+    await settle();
+    const foot = element<HTMLElement>('.home-today__foot', aside.host, 'The pick has its buttons');
+    const plan = element<HTMLElement>('.home-plan__head', aside.host, 'The plan follows');
+    const row = plan.getBoundingClientRect();
+    const atRow = document.elementFromPoint(row.left + 12, row.top + 2);
+    assert(row.top >= foot.getBoundingClientRect().bottom && plan.contains(atRow) && getComputedStyle(foot, '::after').content === 'none',
+      `The plan's first line shows whole under the buttons: ${atRow?.className}`);
     // A short window, with the composer out of the way: the buttons stick to its bottom.
     const composer = element<HTMLElement>('.assistant-home', aside.host, 'Home has its composer');
     composer.style.display = 'none';
@@ -4570,7 +4575,7 @@ function storedQueue(): { fixture: Parameters<typeof upFrontFixture>[0] & { wait
 /**
  * Each kind of queue card shows its own facts, all of them stored. Reading a pull request's detail would mark it viewed, and could ask
  * GitHub, so going through every card reads none. A review request counts its commits and comments and says how its checks went, with
- * no fold for the comments themselves, and so does a pull request at the head of Today.
+ * no fold for the comments themselves. A pull request at the head of Today reads the same stored facts.
  */
 async function fillsItsCardsFromStoredFacts(): Promise<void> {
   const { fixture, reads } = storedQueue();
@@ -4584,8 +4589,6 @@ async function fillsItsCardsFromStoredFacts(): Promise<void> {
   ];
   window.bridge = { ...base, ...reads, findStoredActivity: async () => comments,
     fetchPullRequestDetailByRef: never('fetchPullRequestDetailByRef'), refreshPullRequestDetailByRef: never('refreshPullRequestDetailByRef') } as unknown as Bridge;
-  const facts = (card: HTMLElement) => [...card.querySelectorAll('.home-facts > [role="listitem"]')].map(each => each.getAttribute('title') ?? each.textContent).join(' | ');
-  const counted = '14 files changed | 612 lines added, 88 removed | 2 commits | Checks pass | 1 comment';
   const commentsFold = (card: HTMLElement) => [...card.querySelectorAll('.home-fold__row')].some(row => row.textContent?.startsWith('Comments'));
   let view = upFrontFixture(fixture);
   const seen = new Map<string, string>();
@@ -4630,8 +4633,9 @@ async function fillsItsCardsFromStoredFacts(): Promise<void> {
     await settle();
     element<HTMLButtonElement>('.upfront__tab.is-today', view.host, 'The window has a Today tab').click();
     const head = () => element<HTMLElement>('.home-today', view.host, 'Today shows its head pick');
-    await until(() => head().textContent?.includes('Files14') === true && facts(head()).includes('1 comment'), `Today's facts arrive: ${facts(head())}`);
-    assert(facts(head()) === counted && !commentsFold(head()), `Today's pick counts them the same, with no Comments fold: ${facts(head())}`);
+    const folds = () => [...head().querySelectorAll('.home-fold__row')].map(row => row.textContent).join(' | ');
+    await until(() => folds().includes('Description5 words') && folds().includes('Activityriley commented'), `Today's pick folds its long parts, and says the newest event: ${folds()}`);
+    assert(line(head()).includes('+612 −88') && line(head()).includes('Checks pass') && !commentsFold(head()), `Its facts line reads as Decide's: ${line(head())}`);
   }
   finally { view.dispose(); window.bridge = base; }
 }

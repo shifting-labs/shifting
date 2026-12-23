@@ -20,6 +20,8 @@ import io.github.shiftinglabs.shifting.app.agenda.AgendaSettings;
 import io.github.shiftinglabs.shifting.app.agenda.AgendaView;
 import io.github.shiftinglabs.shifting.app.agenda.ItemTaskStarter;
 import io.github.shiftinglabs.shifting.app.agenda.Lessons;
+import io.github.shiftinglabs.shifting.app.agenda.PlanGroup;
+import io.github.shiftinglabs.shifting.app.agenda.Plans;
 import io.github.shiftinglabs.shifting.app.agenda.QueueFixes;
 import io.github.shiftinglabs.shifting.app.home.PullDecisions;
 import io.github.shiftinglabs.shifting.core.domain.AgendaDay;
@@ -56,8 +58,9 @@ public class AgendaController
     private final Lessons lessons;
     private final QueueFixes fixes;
     private final PullDecisions pulls;
+    private final Plans plans;
 
-    public AgendaController(AgendaService agenda, AgendaRecaps recaps, AgendaSettings settings, Lessons lessons, QueueFixes fixes, PullDecisions pulls)
+    public AgendaController(AgendaService agenda, AgendaRecaps recaps, AgendaSettings settings, Lessons lessons, QueueFixes fixes, PullDecisions pulls, Plans plans)
     {
         this.agenda = requireNonNull(agenda, "agenda is null");
         this.recaps = requireNonNull(recaps, "recaps is null");
@@ -65,12 +68,20 @@ public class AgendaController
         this.lessons = requireNonNull(lessons, "lessons is null");
         this.fixes = requireNonNull(fixes, "fixes is null");
         this.pulls = requireNonNull(pulls, "pulls is null");
+        this.plans = requireNonNull(plans, "plans is null");
     }
 
     @GetMapping("/agenda/today")
     public AgendaView today(@RequestParam Optional<String> workspaceId)
     {
         return agenda.today(workspaceId.filter(value -> !value.isBlank()));
+    }
+
+    /** The longer work today's picks belong to, beside them on Home. */
+    @GetMapping("/agenda/plan")
+    public List<PlanGroup> plan()
+    {
+        return plans.groups();
     }
 
     @PutMapping("/agenda/today/marks")

@@ -26,7 +26,7 @@ import type { AgendaTargetDto, PullRequestDetailDto, PullRequestDto } from '../t
 import UserAvatar, { PersonLogin, ReadsAsYou } from '../UserAvatar';
 import { useAsk } from './askInCard';
 import { eventTime } from './HomeCard';
-import { Files, Scoped } from './PullFolds';
+import { Files, Scoped } from './pullFiles';
 import type { MovedThread, PullEvent } from './pullTimeline';
 import { useStoredBrief, type StoredThread } from './storedThreads';
 import type { DeskHow } from './ThreadDesk';
@@ -156,9 +156,12 @@ function Opened({ event, link, ...drawing }: { event: PullEvent; link?: ReactNod
   );
 }
 
-/** One event of the pull request on a card's rail, as its page draws it: its line, its comments and threads, and a line for each thread that shows elsewhere. */
-export function PullEventItem({ event, link, ...drawing }: { event: PullEvent; link?: ReactNode } & PullDrawing) {
-  if (event.kind === 'opened') return <Opened event={event} link={link} {...drawing} />;
+/**
+ * One event of the pull request on a card's rail, as its page draws it: its line, its comments and threads, and a line for each thread that shows
+ * elsewhere. `plain` leaves the description and files out of the event that opened it, for a card that shows them itself.
+ */
+export function PullEventItem({ event, link, plain = false, ...drawing }: { event: PullEvent; link?: ReactNode; plain?: boolean } & PullDrawing) {
+  if (event.kind === 'opened' && !plain) return <Opened event={event} link={link} {...drawing} />;
   if (event.kind === 'group' && !hasLine(event.activities)) {
     const here = withoutMoved(event);
     return (

@@ -1,0 +1,110 @@
+/*
+ * Today (home/TodayCard.tsx): the pick on the left, the longer work it belongs to on the right. The card is as tall as what it holds; Home
+ * scrolls as one page with the pick's buttons in view (upfront.css).
+ */
+.upfront__body.is-today { gap: 0; padding: 0; overflow: clip; }
+.upfront__body.is-today > .upfront-back { margin: var(--space-2) var(--space-2) 0; }
+.home-today { font-size: var(--ui-font-size); line-height: 20px; }
+.home-today > .home-head { padding: var(--space-1-5) var(--space-2) var(--space-1-5) var(--space-4); border-bottom: 1px solid var(--border); }
+.home-today__date { min-width: 0; overflow: hidden; color: var(--muted-foreground); text-overflow: ellipsis; white-space: nowrap; }
+.home-today__count, .home-today__free { display: inline-flex; flex: none; align-items: center; gap: var(--space-1-5); color: var(--muted-foreground); font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.home-today__count { margin-left: var(--space-1); }
+.home-today__free { margin-right: var(--space-2); }
+.home-today__pips { display: inline-flex; gap: 3px; }
+.home-today__pips > i { width: 12px; height: 4px; border-radius: 2px; background: var(--border); }
+.home-today__pips > .is-on { background: var(--foreground); }
+
+.home-today__split { display: grid; grid-template-columns: minmax(0, 1fr) 288px; }
+.home-today__split.is-alone { grid-template-columns: minmax(0, 1fr); }
+.home-today__pick { display: flex; min-width: 0; flex-direction: column; gap: var(--space-4); padding: var(--space-3) var(--space-4); }
+.home-today__pick > .upfront-quiet { gap: var(--space-3); margin: auto; padding: var(--space-4) 0 var(--space-6); }
+.home-today :is(h2, h3, p, ul, ol) { margin: 0; }
+.home-today :is(.home-today__files, .home-plan ul) { padding: 0; list-style: none; }
+.home-today h3 { font-size: var(--ui-font-size); font-weight: var(--font-weight-medium); line-height: 20px; }
+
+.home-today__top { display: flex; min-width: 0; flex-direction: column; gap: var(--space-1); }
+.home-today__title { font-size: var(--font-size-xl); font-weight: var(--font-weight-medium); line-height: 26px; overflow-wrap: anywhere; text-wrap: balance; }
+.home-today__title > .pick-open { width: auto; max-width: 100%; }
+.home-today__title > .pick-open:hover { text-decoration: underline; text-underline-offset: 4px; }
+.home-today__facts { padding-left: 0; }
+/* A piece of local work is named in words, not by a key. */
+.home-today__facts .item-key__text { font-family: inherit; font-size: inherit; }
+.home-today__state { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding-top: var(--space-1); }
+.home-today__label { display: flex; min-width: 0; align-items: center; gap: var(--space-1-5); min-height: 20px; }
+.home-today__label > span { margin-left: auto; color: var(--muted-foreground); font-size: 13px; font-variant-numeric: tabular-nums; }
+.home-today__label > .rule-source { margin: 0 calc(-1 * var(--space-1)) 0 auto; font-size: 13px; line-height: 20px; }
+.home-today__ai { flex: none; color: var(--brand-text); }
+.home-today__why { margin-top: var(--space-1); overflow-wrap: anywhere; text-wrap: pretty; }
+.home-today__talk { display: flex; min-width: 0; flex-direction: column; gap: var(--space-4); }
+
+/* The change itself, under a line: what it does, its files, then its long parts, which need no line of their own. */
+.home-today__work { display: flex; min-width: 0; flex-direction: column; gap: var(--space-2); padding-top: var(--space-3); border-top: 1px solid var(--border); }
+.home-today__work > .markdown-body { padding: 0; }
+.home-today__work > .markdown-body > :first-child { margin-top: 0; }
+.home-today__work > .markdown-body > :last-child { margin-bottom: 0; }
+.home-today__work > .home-folds { padding-top: 0; border-top: 0; }
+.home-today__work > .home-folds + .home-folds { margin-top: calc(-1 * var(--space-2)); }
+.home-today__work > .home-fold__more { margin-left: var(--space-3); }
+.home-today__files { display: flex; min-width: 0; flex-direction: column; }
+.home-today__files > li { display: grid; min-height: 28px; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; gap: var(--space-2); }
+.home-today__files svg { color: var(--muted-foreground); }
+.home-today__no { color: var(--muted-foreground); font-size: 13px; font-variant-numeric: tabular-nums; text-align: center; }
+.home-today__files code { overflow: hidden; font-family: var(--font-mono); font-size: 13px; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
+.home-today__size { display: inline-flex; gap: var(--space-1); font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.home-today__size > .is-add { color: var(--success-text); }
+.home-today__size > .is-del { color: var(--destructive); }
+.home-today__foot { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: var(--space-1); }
+.home-today__foot > .hold-status { width: 100%; min-height: var(--control-height); margin: 0; padding: var(--space-0-5) 0; overflow: visible; border: 0; }
+.home-today .hold-status__note { display: none; }
+.home-today .hold-status__bar { bottom: calc(-1 * var(--space-1)); }
+
+/* The plan: each longer piece of work, what is behind it, today's picks, and what comes next. */
+.home-plan { display: flex; min-width: 0; flex-direction: column; gap: var(--space-3); padding: var(--space-2); border-left: 1px solid var(--border); }
+.home-plan section { display: flex; min-width: 0; flex-direction: column; }
+.home-plan__head { display: flex; min-width: 0; flex-direction: column; gap: var(--space-1-5); padding: var(--space-1-5) var(--space-2); overflow-wrap: anywhere; text-wrap: pretty; }
+.home-plan__head.is-quiet { color: var(--muted-foreground); }
+.home-plan__bar { display: inline-flex; min-width: 0; max-width: calc(100% + 12px); align-items: center; align-self: flex-start; gap: var(--space-2); margin: calc(-1 * var(--space-0-5)) calc(-1 * var(--space-1-5)); padding: var(--space-0-5) var(--space-1-5);
+  border: 0; border-radius: var(--radius-sm); background: none; color: var(--muted-foreground); font: inherit; font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; cursor: pointer; }
+.home-plan__bar:hover { background: var(--fill); color: var(--foreground); }
+.home-plan__bar[aria-expanded="true"] > svg { transform: rotate(180deg); }
+/* Many pieces share the line, so each gets narrower. */
+.home-plan__segs { display: inline-flex; min-width: 0; flex: 0 1 auto; gap: 2px; }
+:is(.home-plan__segs, .home-plan__parts > li) > i { width: 10px; min-width: 1px; height: 10px; box-sizing: border-box; flex: 0 1 10px; border-radius: 3px; background: var(--muted); box-shadow: inset 0 0 0 1px var(--border); }
+.home-plan i.is-known-1 { background: var(--heatmap-2); box-shadow: none; }
+.home-plan i.is-known-2 { background: var(--heatmap-3); box-shadow: none; }
+.home-plan i.is-known-3 { background: var(--heatmap-4); box-shadow: none; }
+.home-plan i.is-today { background: var(--card); box-shadow: inset 0 0 0 2px var(--foreground); }
+.home-plan__parts > li { display: flex; min-width: 0; min-height: 26px; align-items: center; gap: var(--space-2); }
+.home-plan__parts > li > i { flex: none; }
+.home-plan__parts > li > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home-plan__parts > .is-ahead > span, .home-plan small { color: var(--muted-foreground); }
+.home-plan small { font-size: 13px; white-space: nowrap; }
+.home-plan__parts small { margin-left: auto; }
+
+.home-plan__step { display: grid; width: 100%; box-sizing: border-box; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: start; gap: var(--space-2); padding: 5px var(--space-2); border: 0; border-radius: var(--radius-md);
+  background: none; color: var(--muted-foreground); font: inherit; text-align: left; overflow-wrap: anywhere; }
+button.home-plan__step { cursor: pointer; }
+button.home-plan__step:hover { background: var(--fill); }
+.home-plan__step.is-now { color: var(--foreground); }
+/* Mixed over the card, which in dark is lighter than the page. */
+.home-plan__step.is-on, .home-plan__step.is-on:hover { background: color-mix(in oklab, var(--foreground) 9%, transparent); }
+.home-plan__step.is-on > small { color: var(--foreground); }
+.home-plan :is(.home-plan__bar, .home-plan__step):focus-visible { outline: 2px solid var(--ring); outline-offset: -1px; }
+.home-plan__node { display: grid; width: 18px; height: 18px; box-sizing: border-box; place-items: center; margin-top: 1px; border-radius: 50%; }
+.home-plan__node > svg { width: 11px; height: 11px; stroke-width: 2.5; }
+.is-past > .home-plan__node { background: var(--muted); color: var(--foreground); }
+.is-next > .home-plan__node { border: 1px dashed var(--muted-foreground); }
+.is-now > .home-plan__node { border: 1.5px solid var(--foreground); }
+.is-on > .home-plan__node { border: 0; background: var(--foreground); color: var(--background); }
+.home-plan__node.is-spinning > svg { animation: sh-spin 1.6s linear infinite; }
+
+/* In a narrow window the plan follows the pick. */
+@container upfront (width < 620px) {
+  .home-today__split { grid-template-columns: minmax(0, 1fr); }
+  .home-plan { border-top: 1px solid var(--border); border-left: 0; }
+  .home-today__free { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-plan__node.is-spinning > svg { animation: none; }
+}

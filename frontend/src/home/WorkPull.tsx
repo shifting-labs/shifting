@@ -34,7 +34,7 @@ import type { PullRequestDetailDto, PullRequestDto, PullRequestTaskLink } from '
 import { Fold, Folds } from './Folds';
 import { pullEvents } from './pullTimeline';
 import { PullEventItem, PullParts } from './PullActivity';
-import { Files, Scoped } from './PullFolds';
+import { Files, Scoped } from './pullFiles';
 import { openTarget } from './TodayList';
 import { pullRouteOf, pullTarget, type RowStep } from './workSteps';
 import { repoName, type WorkPr } from './work';

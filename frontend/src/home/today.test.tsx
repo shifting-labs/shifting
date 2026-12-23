@@ -16,8 +16,12 @@ import { describe, expect, it } from 'vitest';
 import type { AgendaCalendarDto, AgendaDto, AgendaItemDto, AgendaTargetDto, FinishDto } from '../types';
 import { AgentHomeView } from '../agents/AgentHome';
 import { stretchOf } from './DoneCard';
+import { lastSaid } from './PullFolds';
+import { ownNames, sortFiles } from './pullFiles';
+import { pullEvents } from './pullTimeline';
+import { pr, timelineActivity } from '../pulls/fixtures/pullRequest';
 import TodayList from './TodayList';
-import { areaFolder, areaNames, attentionKey, calendarFact, doneText, pickKey, showsToday, todayKeys, waitedText, whereText, withoutSnoozed } from './today';
+import { areaFolder, areaNames, attentionKey, calendarFact, doneText, freeText, pickKey, showsToday, todayKeys, waitedText, whereText, withoutSnoozed } from './today';
 import type { Handled } from './attention';
 import type { TodayAgenda } from './useTodayAgenda';
 
@@ -308,5 +312,38 @@ describe('finishes', () => {
     const html = render(agenda({ items: [...run, item('next', 'open')] }));
     expect(html).toContain('3 done');
     expect(html).toContain('Next #31377');
+  });
+});
+
+describe('Today’s card', () => {
+  it('says from the calendar how long the user is free or busy', () => {
+    const at = (clock: string) => new Date(`2026-10-16T${clock}:00`).getTime();
+    const day = (extra: Partial<AgendaCalendarDto> = {}): AgendaCalendarDto => ({ state: 'used', busyHours: 2, allDay: false, free: [],
+      busy: [{ from: '14:30', to: '15:30' }, { from: '11:00', to: '12:00' }], ...extra });
+    expect(freeText(day(), at('09:40'))).toBe('Free until 11:00');
+    expect(freeText(day(), at('11:00'))).toBe('Busy until 12:00');
+    expect(freeText(day(), at('15:30'))).toBe('Free for the rest of the day');
+    expect(freeText(day(), at('19:00'))).toBeNull();
+    expect(freeText(day({ allDay: true }), at('09:40'))).toBeNull();
+    expect(freeText(null, at('09:40'))).toBeNull();
+  });
+
+  it('puts the largest change first and the tests last, and names a file by its folder only where two share a name', () => {
+    const file = (filename: string, additions: number) => ({ filename, status: 'modified', additions, deletions: 0, patch: null });
+    const sorted = sortFiles([file('src/a/index.ts', 2), file('src/a/index.test.ts', 40), file('src/b/index.ts', 9), file('src/b/Page.tsx', 5)]);
+    const names = ownNames(sorted.main.map(each => each.filename));
+    expect(sorted.main.map(each => names(each.filename))).toEqual(['b/index.ts', 'Page.tsx', 'a/index.ts']);
+    expect(sorted.tests.map(each => each.filename)).toEqual(['src/a/index.test.ts']);
+    // A change to tests alone is about them.
+    expect(sortFiles([file('src/a/index.test.ts', 40)])).toMatchObject({ count: 1, main: [{ filename: 'src/a/index.test.ts' }], tests: [] });
+  });
+
+  it('says the newest thing someone did on the pull request, and whether it still waits for a review', () => {
+    const now = new Date().toISOString();
+    const pull = pr({ author: 'leo-brandt', createdAt: now });
+    const said = (...activity: ReturnType<typeof timelineActivity>[]) => lastSaid(pullEvents({ pull, activity }), pull);
+    expect(said()).toMatch(/^leo-brandt opened it .+\. Nobody has reviewed it yet$/);
+    expect(said(timelineActivity({ actor: 'kenji-mori', eventType: 'reviewed', timestamp: now, remoteId: 1 }, { state: 'APPROVED' }))).toMatch(/^kenji-mori approved it [^.]+$/);
+    expect(lastSaid([], null)).toBeNull();
   });
 });

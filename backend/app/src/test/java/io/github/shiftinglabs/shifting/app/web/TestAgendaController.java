@@ -17,6 +17,7 @@ import io.github.shiftinglabs.shifting.app.agenda.AgendaRecaps;
 import io.github.shiftinglabs.shifting.app.agenda.AgendaService;
 import io.github.shiftinglabs.shifting.app.agenda.AgendaSettings;
 import io.github.shiftinglabs.shifting.app.agenda.Lessons;
+import io.github.shiftinglabs.shifting.app.agenda.Plans;
 import io.github.shiftinglabs.shifting.app.agenda.QueueFixes;
 import io.github.shiftinglabs.shifting.app.home.PullDecisions;
 import org.junit.jupiter.api.Test;
@@ -41,7 +42,7 @@ class TestAgendaController
     private final QueueFixes fixes = mock(QueueFixes.class);
     private final PullDecisions pulls = mock(PullDecisions.class);
     private final MockMvc http = standaloneSetup(new AgendaController(mock(AgendaService.class), mock(AgendaRecaps.class), mock(AgendaSettings.class), mock(Lessons.class), fixes,
-            pulls))
+            pulls, mock(Plans.class)))
             .setControllerAdvice(new GlobalExceptionHandler())
             .setMessageConverters(new MappingJackson2HttpMessageConverter(Jackson2ObjectMapperBuilder.json().build()))
             .build();

@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowUpRight, Workflow } from 'lucide-react';
 import { anchorPanel } from '../ReferenceCard';
@@ -55,13 +55,13 @@ export function RuleHistoryPanel({ history, anchor, onClose }: { history: RuleHi
   );
 }
 
-/** The rule behind a card, named small; a click opens what the rule did, and where to switch it off. */
-export function RuleSource({ history }: { history: RuleHistory }) {
+/** The rule behind a card, named small or by `children`; a click opens what the rule did, and where to switch it off. */
+export function RuleSource({ history, children }: { history: RuleHistory; children?: ReactNode }) {
   const [anchor, setAnchor] = useState<DOMRect | null>(null);
   return <>
     <button type="button" className="rule-source" aria-haspopup="dialog" aria-expanded={anchor !== null}
       title={`What ${history.rule} did here`} onClick={event => { event.stopPropagation(); setAnchor(anchor === null ? event.currentTarget.getBoundingClientRect() : null); }}>
-      <Workflow size={12} aria-hidden="true" /><span className="rule-source__name">{nameOf(history)}</span>
+      {children ?? <><Workflow size={12} aria-hidden="true" /><span className="rule-source__name">{nameOf(history)}</span></>}
     </button>
     {anchor !== null && <RuleHistoryPanel history={history} anchor={anchor} onClose={() => setAnchor(null)} />}
   </>;
