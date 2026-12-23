@@ -517,6 +517,39 @@ class TestAutoMergeService
     }
 
     @Test
+    void anAccountWithoutWriteAccessNeverTriesTheMergeAndSaysWhy()
+    {
+        withoutWriteAccess();
+
+        service.advance(task);
+        clock.advance(Duration.ofHours(2));
+        service.advance(task);
+
+        assertThat(summary()).isEqualTo(new AutoMergeService.AutoMergeSummary("WAITING", Optional.empty(),
+                Optional.of("Your account can't merge into " + REPO + ", so someone with write access has to")));
+        verify(pullRequests, never()).mergePullRequest(eq(taskRoute), anyLong(), anyString(), anyString());
+
+        cache(HEAD, false, "clean");
+        service.advance(task);
+        assertThat(summary().mergeAt()).contains(clock.instant().plus(Duration.ofHours(1)));
+    }
+
+    @Test
+    void aMergeRefusedForMissingAccessSaysSoInsteadOfNotFound()
+    {
+        when(settings.preferences()).thenReturn(new AppPreferences(7, 14, AppTheme.SYSTEM, 30, 0, 2));
+        when(pullRequests.mergePullRequest(taskRoute, 12L, "default", HEAD)).thenThrow(new ResponseStatusException(HttpStatus.NOT_FOUND, "Not Found"));
+        service.advance(task);
+        assertThat(summary().message()).contains("Not Found");
+
+        withoutWriteAccess();
+        service.advance(task);
+
+        assertThat(summary().message()).contains("Your account can't merge into " + REPO + ", so someone with write access has to");
+        verify(pullRequests, times(1)).mergePullRequest(eq(taskRoute), anyLong(), anyString(), anyString());
+    }
+
+    @Test
     void aMergeTheProviderRefusedWaitsForANewHead()
     {
         when(settings.preferences()).thenReturn(new AppPreferences(7, 14, AppTheme.SYSTEM, 30, 0, 2));
@@ -657,8 +690,15 @@ class TestAutoMergeService
     {
         PrRawDetail raw = new PrRawDetail(null, null, "open", "me", null, null, null, null, "Body", ImmutableList.of(), null, ImmutableList.of(), null, draft, true,
                 mergeableState, 0, 0, 0, 0, ImmutableList.of(), head, "branch", "main", "b".repeat(40));
-        StoredPrDetail detail = new StoredPrDetail(raw, ImmutableList.of(), ImmutableList.copyOf(timeline), ImmutableList.of(), ImmutableList.of(), false);
+        StoredPrDetail detail = new StoredPrDetail(raw, ImmutableList.of(), ImmutableList.copyOf(timeline), ImmutableList.of(), ImmutableList.of(), true);
         when(pullRequests.findStoredDetail(taskRoute)).thenReturn(Optional.of(detail));
+    }
+
+    private void withoutWriteAccess()
+    {
+        StoredPrDetail detail = pullRequests.findStoredDetail(taskRoute).orElseThrow();
+        when(pullRequests.findStoredDetail(taskRoute)).thenReturn(Optional.of(new StoredPrDetail(detail.raw(), detail.reviews(), detail.timeline(), detail.checkRuns(),
+                detail.unavailableSections(), false)));
     }
 
     private static AgentTask task()

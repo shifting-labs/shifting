@@ -1936,7 +1936,8 @@ done and red when one needs you. Click it to see how each step stands:
   says they are ready to check, and a second counts down the last five minutes.
   Choose **Post now** or **Don’t post** on the card to end the wait.
 - **Auto-merge:** merges after the delay in **Settings → Agents → Workflow**,
-  once GitHub allows it and no review thread is open.
+  once GitHub allows it and no review thread is open. Where your account can't
+  merge, the task says so and doesn't try.
 
 To have every task reviewed before it publishes, turn on **Reviewer** under
 **Workflow** in a repository's **Model overrides**. Once a task's work is

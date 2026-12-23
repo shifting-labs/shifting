@@ -175,8 +175,8 @@ public class AutoMergeService
                     .ifPresent(reason -> store.save(queued.orElseThrow().ended(AutoMerge.Outcome.FAILED, reason)));
             return;
         }
-        // A failed merge waits for a new head rather than trying the same one again.
-        if (saved.flatMap(AutoMerge::outcome).isPresent() && saved.orElseThrow().headSha().equals(head)) {
+        // A failed merge waits for a new head rather than trying the same one again; without the right to merge it says that instead.
+        if (saved.flatMap(AutoMerge::outcome).isPresent() && saved.orElseThrow().headSha().equals(head) && detail.orElseThrow().viewerCanWrite()) {
             return;
         }
         AutoMerge current = saved.filter(merge -> merge.headSha().equals(head) && merge.outcome().isEmpty())
@@ -289,6 +289,9 @@ public class AutoMergeService
         if (task.developmentDeliveryPending() || latest.filter(turn -> turn.state() == TurnState.COMPLETED && turn.cancellationRequestedAt().isEmpty()
                 && turn.developmentResult().filter(DevelopmentResultReport::readyForDelivery).isPresent()).isEmpty()) {
             return Optional.of("Waiting for the task to deliver its latest request");
+        }
+        if (!detail.viewerCanWrite()) {
+            return Optional.of("Your account can't merge into " + pr.repo() + ", so someone with write access has to");
         }
         if (detail.unavailableSections().contains(StoredPrDetail.REVIEW_THREADS)) {
             return Optional.of("Waiting for review threads to refresh");
