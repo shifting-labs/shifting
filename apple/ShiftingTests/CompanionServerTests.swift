@@ -103,6 +103,13 @@ func eventually(_ condition: () -> Bool) async throws {
   #expect(met)
 }
 
+/// An account as an iPhone hears of it: with the note by which its Mac lets it in, without which it wouldn't stay.
+func account(of phone: DeviceIdentity, from mac: DeviceIdentity, github: GitHubUser? = nil) throws -> ServerAccount {
+  let now = Int64(Date.now.timeIntervalSince1970 * 1000)
+  let note = try ServerMember(macID: mac.id, phoneID: phone.id, phoneName: "Test iPhone", phonePublicKey: phone.publicIdentity.publicKey, issuedAt: now, expiresAt: now + 86_400_000).signed(by: mac)
+  return ServerAccount(email: "jane@example.com", github: github, admin: false, rootID: mac.id, waiting: [], devices: [], entries: [note], removed: [])
+}
+
 @MainActor
 struct CompanionServerTests {
   @Test func aRequestGoesThroughTheMacsServerAndFallsBackAtOnceWhenTheMacSleeps() async throws {
@@ -254,8 +261,8 @@ struct CompanionServerTests {
     let phone = DeviceIdentity()
     let now = Int64(Date.now.timeIntervalSince1970 * 1000)
     var addresses: [UUID: ServerAddress] = [:]
-    let grants = try ["cloud.example.com", "shifting.example.com"].map { host in
-      let mac = DeviceIdentity()
+    let macs = [DeviceIdentity(), DeviceIdentity()]
+    let grants = try zip(["cloud.example.com", "shifting.example.com"], macs).map { host, mac in
       addresses[mac.id] = ServerAddress(macID: mac.id, host: host, pin: nil, issuedAt: now, expiresAt: now + 86_400_000)
       return try PairingGrant(grantID: UUID(), claimID: UUID(), macID: mac.id, accountScope: String(repeating: "a", count: 64), macName: "Test Mac",
                               macPublicKey: mac.publicIdentity.publicKey, phoneID: phone.id, phoneName: "Test iPhone",
@@ -284,8 +291,7 @@ struct CompanionServerTests {
 
     // One that welcomes this iPhone without chat has none, so chat moves to the other.
     let quiet = try #require(made.withLock { $0["shifting.example.com"] })
-    try welcome("cloud.example.com", features: []).deliver(.account(ServerAccount(email: "jane@example.com", admin: false, rootID: phone.id, waiting: [],
-                                                                                  devices: [], entries: [], removed: [])))
+    try welcome("cloud.example.com", features: []).deliver(.account(account(of: phone, from: macs[0])))
     try await eventually { companion.chatHost == "shifting.example.com" && made.withLock { $0["shifting.example.com"] } !== quiet }
     let talks = try welcome("shifting.example.com", features: ["chat"])
     let line = ChatAction.catchUp([]).line

@@ -574,13 +574,13 @@ struct ChatsTests {
     for github in [nil, jane] {
       let told = OSAllocatedUnfairLock(initialState: false)
       withObservationTracking { _ = (chats.isUnnamed, chats.me) } onChange: { told.withLock { $0 = true } }
-      try servers.all[0].deliver(.account(ServerAccount(email: "jane@example.com", github: github, admin: false, rootID: macID.id, waiting: [], devices: [], entries: [], removed: [])))
+      try servers.all[0].deliver(.account(account(of: phone, from: macID, github: github)))
       try await eventually { told.withLock(\.self) }
       #expect(chats.me == github && chats.isUnnamed == (github == nil) && !chats.hasNoChat)
     }
     // The same server without chat, as it says when it welcomes this iPhone again.
     try welcome(servers.all[0], features: [])
-    try servers.all[0].deliver(.account(ServerAccount(email: "jane@example.com", admin: false, rootID: macID.id, waiting: [], devices: [], entries: [], removed: [])))
+    try servers.all[0].deliver(.account(account(of: phone, from: macID)))
     try await eventually { chats.hasNoChat }
   }
 
