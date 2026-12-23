@@ -14,7 +14,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, it } from 'vitest';
-import { applyChat, checkedChatAction, NO_CHAT, receivedChat, type ChatEvent, type ChatMessage, type ChatState } from './chat';
+import { applyChat, checkedChatAction, NO_CHAT, receivedChat, type ChatEvent, type ChatMessage, type ChatPeople, type ChatState } from './chat';
 
 const TALK = '3f2504e0-4f89-41d3-9a0c-0305e82c3310';
 const JANE = { id: 1002, login: 'jane-example' };
@@ -31,8 +31,9 @@ const numbers = (state: ChatState) => state.conversations[TALK].messages.map(eac
 /** Caught up with messages 11 to 60, of a longer conversation. */
 const started = apply(NO_CHAT, { kind: 'link', link: 'connected' }, { kind: 'run' }, talk(), page(run(11, 60), true), { kind: 'caughtUp' });
 
+const folder = path.resolve(__dirname, '../../../../remote/protocol/examples/chat');
+
 it('reads every example of the protocol, and sends only what the server takes', () => {
-  const folder = path.resolve(__dirname, '../../../../remote/protocol/examples/chat');
   const fromServer = ['found', 'state', 'conversation', 'messages', 'caughtUp', 'group', 'gone', 'linked', 'looked', 'pins', 'searched'];
   const names = readdirSync(folder).map(name => name.replace('.json', ''));
   expect(names).toEqual(expect.arrayContaining([...fromServer, 'send', 'catchUp']));
@@ -59,6 +60,42 @@ it('reads every example of the protocol, and sends only what the server takes', 
     { kind: 'join', code: 'short' }, { kind: 'search', query: ' ', page: 0 }, { kind: 'search', query: 'a'.repeat(101), page: 0 }, { kind: 'search', query: 'wait', page: -1 }, { kind: 'posted', id: id(1), url: 'https://example.com/example/harbor/pull/482#discussion_r1' }]) {
     expect(checkedChatAction(refused), JSON.stringify(refused)).toBeNull();
   }
+});
+
+it('leaves out what it can’t read, and nothing that came with it', () => {
+  const lists = { state: ['friends', 'incoming', 'outgoing', 'blocked'], messages: ['messages'], pins: ['pins'], searched: ['hits'] };
+  for (const [name, keys] of Object.entries(lists)) {
+    const { frame } = JSON.parse(readFileSync(path.join(folder, `${name}.json`), 'utf8')) as { frame: Record<string, unknown[]> };
+    const read = receivedChat(frame);
+    for (const key of keys) {
+      expect(receivedChat({ ...frame, [key]: [{ id: 'one' }, ...frame[key]] }), key).toEqual(name === 'messages' ? { ...read, skipped: 1 } : read);
+      expect(receivedChat({ ...frame, [key]: { 0: frame[key][0] } }), key).toBeNull();
+    }
+  }
+  // To an admin a report counts as long as one who made it can be read.
+  const { frame: state } = JSON.parse(readFileSync(path.join(folder, 'state.json'), 'utf8')) as { frame: { reports: NonNullable<ChatPeople['reports']> } };
+  const [first, ...rest] = state.reports.waiting;
+  const odd = { id: 'one' } as never;
+  expect(receivedChat({ ...state, reports: { waiting: [odd, { ...first, by: [odd] }, { ...first, by: [odd, ...first.by] }, ...rest], done: [odd, ...state.reports.done] } })).toEqual(receivedChat(state));
+  // A no-break space isn't blank to every server.
+  const request = (note: string) => ({ id: id(1), person: { github: SAM, shared: 0 }, note, askedAt: 1 });
+  const { frame } = JSON.parse(readFileSync(path.join(folder, 'state.json'), 'utf8')) as { frame: object };
+  expect(receivedChat({ ...frame, incoming: [request('\u00a0'), request('Hello')] })).toMatchObject({ incoming: [request('Hello')] });
+  expect(receivedChat({ kind: 'messages', conversation: TALK, gap: false, messages: [message(1, 1, { text: '\u00a0' })] })).toMatchObject({ messages: [{ number: 1 }] });
+});
+
+it('still asks for older messages where it can’t read one of a full page', () => {
+  const full = (from: number, more: object) => {
+    const messages = run(from, from + 49).map(each => each.number === from + 9 ? { ...each, event: 'called' } : each);
+    return receivedChat({ kind: 'messages', conversation: TALK, gap: false, messages, ...more }) as ChatEvent;
+  };
+  expect(apply(started, full(61, { gap: true })).conversations[TALK]).toMatchObject({ whole: false });
+  const far = apply(started, page(run(111, 160), true));
+  const older = apply(far, full(61, { before: 111 }));
+  expect(numbers(older)).toHaveLength(99);
+  expect(older.conversations[TALK].whole).toBe(false);
+  const open = apply(far, { kind: 'loading', conversation: TALK, thread: id(120) }, full(61, { before: 111, thread: id(120) }));
+  expect(open.conversations[TALK].threads[id(120)].whole).toBe(false);
 });
 
 it('keeps messages in order, each as its latest change left it', () => {

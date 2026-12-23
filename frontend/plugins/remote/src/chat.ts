@@ -175,8 +175,8 @@ export type ChatFrame =
   | { kind: 'found'; query: string; people: ChatMatch[] }
   | ({ kind: 'state' } & ChatPeople)
   | ({ kind: 'conversation' } & ConversationFrame)
-  /** A `thread` names whose older messages these are; news of a thread comes with the topic's. */
-  | { kind: 'messages'; conversation: string; thread?: string; messages: ChatMessage[]; gap: boolean; /** The older page asked for with it. */ before?: number }
+  /** A `thread` names whose older messages these are; news of a thread comes with the topic's. `skipped` is how many more came that this version can't read. */
+  | { kind: 'messages'; conversation: string; thread?: string; messages: ChatMessage[]; gap: boolean; /** The older page asked for with it. */ before?: number; skipped?: number }
   /** All of them, the last pinned first. */
   | { kind: 'pins'; conversation: string; pins: ChatPin[] }
   | ({ kind: 'searched' } & ChatSearched)
@@ -362,11 +362,13 @@ function put(state: ChatState, conversation: ChatConversation): ChatState {
  * changes whose news never came or is still on its way. News of a message older than the first held is left out, since the ones between
  * aren't held; its page comes as it stands then.
  */
-function received(held: ChatConversation, { thread, messages: all, gap, before }: Extract<ChatFrame, { kind: 'messages' }>, catching: boolean): ChatConversation {
+function received(held: ChatConversation, { thread, messages: all, gap, before, skipped = 0 }: Extract<ChatFrame, { kind: 'messages' }>, catching: boolean): ChatConversation {
+  // A page that isn't full is the first one there is.
+  const starts = (page: ChatMessage[]) => page.length + skipped < CHAT_PAGE;
   if (before !== undefined) {
-    if (thread === undefined) return paged(held, { messages: all, whole: all.length < CHAT_PAGE, end: before });
+    if (thread === undefined) return paged(held, { messages: all, whole: starts(all), end: before });
     const asked = held.threads[thread];
-    return asked === undefined ? held : { ...held, threads: { ...held.threads, [thread]: { messages: merged(asked.messages, all), whole: all.length < CHAT_PAGE, loading: false } } };
+    return asked === undefined ? held : { ...held, threads: { ...held.threads, [thread]: { messages: merged(asked.messages, all), whole: starts(all), loading: false } } };
   }
   const latest = Math.max(held.heard, ...all.map(message => message.change));
   const heard = { ...held, heard: latest, change: catching ? held.change : latest, latest: Math.max(held.latest, ...all.map(message => message.number)), pins: held.pins.flatMap(pin => {
@@ -374,7 +376,7 @@ function received(held: ChatConversation, { thread, messages: all, gap, before }
     return now === undefined ? [pin] : now.deleted ? [] : [{ ...pin, message: now }];
   }), threads: gap ? {} : threaded(held.threads, all) };
   const messages = all.filter(message => message.thread === undefined);
-  if (gap) return { ...heard, messages: merged(held.messages.filter(message => message.number >= (messages[0]?.number ?? 0)), messages), whole: messages.length < CHAT_PAGE, past: null };
+  if (gap) return { ...heard, messages: merged(held.messages.filter(message => message.number >= (messages[0]?.number ?? 0)), messages), whole: starts(messages), past: null };
   const { past } = held;
   return { ...heard, messages: merged(held.messages, messages.filter(message => message.number >= startOf(held))),
     past: past && { ...past, messages: merged(past.messages, messages.filter(message => message.number >= startOf(past) && message.number < past.end)) } };
@@ -424,9 +426,21 @@ const whole = (least: number): Check => value => kept(value, Number.isSafeIntege
 const atMost = (most: number): Check => value => kept(whole(1)(value), (value as number) <= most);
 const flag: Check = value => kept(value, typeof value === 'boolean');
 const uuid: Check = value => (pattern(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i)(value) as string).toLowerCase();
-/** Words a person wrote: not blank, and no control characters but line breaks and tabs. */
-const words = (most: number): Check => value => kept(value, typeof value === 'string' && value.length <= most && value.trim() !== '' && !/[^\P{Cc}\n\t]|\p{Cs}/u.test(value));
+/** No control characters but line breaks and tabs. */
+const text = (most: number): Check => value => kept(value, typeof value === 'string' && value.length <= most && !/[^\P{Cc}\n\t]|\p{Cs}/u.test(value));
+/** Words a person wrote: text that isn't blank. */
+const words = (most: number): Check => value => kept(text(most)(value), (value as string).trim() !== '');
 const list = (check: Check, most = Infinity): Check => value => (kept(value, Array.isArray(value) && value.length <= most) as unknown[]).map(check);
+/** What a check gives, or null where it refuses. */
+const passed = (check: Check, value: unknown): unknown => {
+  try { return check(value); }
+  catch (failure) {
+    if (failure instanceof Refused) return null;
+    throw failure;
+  }
+};
+/** A list of things that stand alone: one this version can't read is left out, and never costs the others that came with it. */
+const readable = (check: Check): Check => value => (list(each => passed(check, each))(value) as unknown[]).filter(each => each !== null);
 const maybe = (check: Check): Check => value => value === undefined ? undefined : check(value);
 const fields = (shape: Record<string, Check>, strict = false): Check => value => {
   const given = kept(value, typeof value === 'object' && value !== null && !Array.isArray(value)) as Record<string, unknown>;
@@ -484,27 +498,33 @@ const ACTIONS: Record<ChatAction['kind'], Record<string, Check>> = {
 
 const user = fields({ id: whole(1), login: pattern(/^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/) });
 const someone = { github: user, shared: whole(0) };
-const message = fields({ id: uuid, number: whole(1), change: whole(1), from: user,
-  text: value => value === '' ? value : words(MOST_TEXT)(value), offensive: maybe(flag), replyTo: maybe(uuid), thread: maybe(uuid),
+// Blank text is fine here: what counts as blank is up to the server, and older messages are asked for from the first one read.
+const message = fields({ id: uuid, number: whole(1), change: whole(1), from: user, text: text(MOST_TEXT), offensive: maybe(flag), replyTo: maybe(uuid), thread: maybe(uuid),
   replies: maybe(fields({ count: whole(1), lastNumber: whole(1), lastAt: whole(0), people: list(user) })), reaches: list(whole(1)), posted: maybe(comment),
   event: maybe(oneOf('joined', 'added', 'left', 'removed', 'renamed', 'pinned')), sentAt: whole(0), editedAt: maybe(whole(0)), deleted: flag,
   reactions: list(fields({ emoji, people: list(user) })) });
-const requests = list(fields({ id: uuid, person: fields(someone), note: maybe(words(MOST_NOTE)), askedAt: whole(0), offensive: maybe(flag) }));
+const listed = readable(fields(someone));
+const requests = readable(fields({ id: uuid, person: fields(someone), note: maybe(words(MOST_NOTE)), askedAt: whole(0), offensive: maybe(flag) }));
+// A report always has someone behind it.
+const reporters: Check = value => {
+  const read = readable(fields({ github: user, reason, note: maybe(text(MOST_NOTE)), at: whole(0) }))(value) as unknown[];
+  return kept(read, read.length > 0);
+};
 const reports = fields({
-  waiting: list(fields({ id: uuid, about: user, joinedAt: whole(0), groups: whole(0), suspended: flag,
+  waiting: readable(fields({ id: uuid, about: user, joinedAt: whole(0), groups: whole(0), suspended: flag,
     subject: oneOf('message', 'deleted', 'request', 'person'), where: maybe(fields({ group: name, topic: name })),
-    said: list(fields({ from: user, text: words(MOST_TEXT), sentAt: whole(0) })), by: list(fields({ github: user, reason, note: maybe(words(MOST_NOTE)), at: whole(0) })) })),
-  done: list(fields({ id: uuid, about: user, verdict: oneOf('delete', 'suspend', 'dismiss'), by: user, at: whole(0), suspended: flag })),
+    said: list(fields({ from: user, text: text(MOST_TEXT), sentAt: whole(0) })), by: reporters })),
+  done: readable(fields({ id: uuid, about: user, verdict: oneOf('delete', 'suspend', 'dismiss'), by: user, at: whole(0), suspended: flag })),
 });
 const FRAMES: Record<ChatFrame['kind'], Record<string, Check>> = {
   found: { query: pattern(CHAT_QUERY), people: list(fields({ ...someone, askable: flag })) },
-  state: { privacy: fields(privacy), notifications: fields(notifications), friends: list(fields(someone)), incoming: requests, outgoing: requests, blocked: list(fields(someone)),
-    admins: maybe(list(whole(1))), contact: maybe(pattern(/^[^@\s]+@[^@\s]+$/)), reported: maybe(list(fields({ message: uuid, standing: oneOf('waiting', 'left', 'suspended') }))), reports: maybe(reports) },
+  state: { privacy: fields(privacy), notifications: fields(notifications), friends: listed, incoming: requests, outgoing: requests, blocked: listed,
+    admins: maybe(list(whole(1))), contact: maybe(pattern(/^[^@\s]+@[^@\s]+$/)), reported: maybe(readable(fields({ message: uuid, standing: oneOf('waiting', 'left', 'suspended') }))), reports: maybe(reports) },
   conversation: { id: uuid, status: oneOf('open', 'request', 'waiting', 'hidden'), members: list(fields({ github: user, read: maybe(whole(0)) })),
     topic: maybe(fields({ ...group, name, last: whole(0) })), unread: whole(0), mentions: whole(0), muted: flag, pinned: flag },
-  messages: { ...conversation, thread: maybe(uuid), gap: flag, before: maybe(whole(1)), messages: list(message) },
-  pins: { ...conversation, pins: list(fields({ message, by: user, at: whole(0) })) },
-  searched: { query: words(MOST_SEARCH), in: maybe(uuid), page: whole(0), hits: list(fields({ ...conversation, message, under: maybe(whole(1)) })), more: flag },
+  messages: { ...conversation, thread: maybe(uuid), gap: flag, before: maybe(whole(1)), messages: readable(message) },
+  pins: { ...conversation, pins: readable(fields({ message, by: user, at: whole(0) })) },
+  searched: { query: words(MOST_SEARCH), in: maybe(uuid), page: whole(0), hits: readable(fields({ ...conversation, message, under: maybe(whole(1)) })), more: flag },
   caughtUp: {},
   group: { id: uuid, name, general: uuid, people: list(fields({ github: user, admin: flag })), muted: flag, pinned: flag, link: maybe(fields({ from: user, expiresAt: whole(0), uses: maybe(whole(1)) })) },
   gone: group,
@@ -514,12 +534,7 @@ const FRAMES: Record<ChatFrame['kind'], Record<string, Check>> = {
 
 function checked<T>(shapes: Record<string, Record<string, Check>>, value: unknown, strict: boolean): T | null {
   const kind = (value as { kind?: unknown } | null)?.kind;
-  if (typeof kind !== 'string' || !Object.hasOwn(shapes, kind)) return null;
-  try { return fields({ kind: oneOf(kind), ...shapes[kind] }, strict)(value) as T; }
-  catch (failure) {
-    if (failure instanceof Refused) return null;
-    throw failure;
-  }
+  return typeof kind !== 'string' || !Object.hasOwn(shapes, kind) ? null : passed(fields({ kind: oneOf(kind), ...shapes[kind] }, strict), value) as T | null;
 }
 
 /** One thing the window asks for, or null when the server would turn it away. */
@@ -531,5 +546,8 @@ export function checkedChatAction(value: unknown): ChatAction | null {
 
 /** One frame the server says, or null for one this version doesn't read. */
 export function receivedChat(value: unknown): ChatFrame | null {
-  return checked<ChatFrame>(FRAMES, value, false);
+  const frame = checked<ChatFrame>(FRAMES, value, false);
+  if (frame?.kind !== 'messages') return frame;
+  const skipped = (value as typeof frame).messages.length - frame.messages.length;
+  return skipped === 0 ? frame : { ...frame, skipped };
 }
