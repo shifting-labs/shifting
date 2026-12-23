@@ -1324,8 +1324,9 @@ the page.
 
 A page you haven't looked at for an hour sleeps: it frees its memory and shows
 faded in the column. Picking it loads it again where you left it, with its back
-history. A page playing sound, a site you allow to send notifications, and a page
-you typed in stay awake. Change the time, or turn sleeping off, under
+history. When your Mac is short on memory, pages sleep after ten minutes. A page
+playing sound, a site you allow to send notifications, and a page you typed in
+stay awake. Change the time, or turn sleeping off, under
 **Settings → Browser → Sleep unused pages**.
 
 Open pages come back after a restart. By default, Shifting closes unpinned

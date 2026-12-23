@@ -56,7 +56,7 @@ import { conversationAddress, fillSlackBox, SlackGroupReader, type ReadingPlan }
 import { BrowserTabs, browserPreferences, limitBrowserPermissions, pictureLine, refusePageCalls, registerBrowserTabIpc, textLine, titleBySite, turnOnPasskeys, userActivation } from './browserTabs';
 import { openInOtherBrowser, openOutside, otherBrowsers } from './otherBrowsers';
 import { registerFocusBreakBackground } from './focusBreakBackground';
-import { registerResourceIpc } from './resources/ipc';
+import { registerResourceIpc, shortOnMemory } from './resources/ipc';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { notificationBody, notificationTitle, notificationVersion, parsePrNotificationState, pendingPrNotifications, type PrNotificationState } from './prNotifications';
@@ -463,7 +463,7 @@ const appUpdater = new AppUpdater(() => mainWindow, async () => {
 const artifactView = new ArtifactView(() => mainWindow,
   target => backendJson(workspaceUrl(target.workspaceId, `/artifacts/${encodeURIComponent(target.artifactId)}/pages/${encodeURIComponent(target.pageId)}`))
     .then(parseArtifactPage), () => appNotices.raise());
-const browserTabs = new BrowserTabs(() => mainWindow, () => path.join(app.getPath('userData'), 'browser-tabs.json'), () => appNotices.raise());
+const browserTabs = new BrowserTabs(() => mainWindow, () => path.join(app.getPath('userData'), 'browser-tabs.json'), () => appNotices.raise(), shortOnMemory);
 // Slack pages are read here; what they hold goes to the backend, which decides what reaches Home.
 const slackGroup = new SlackGroupReader({
   plan: () => backendJson<ReadingPlan>(`${backendBase()}/api/slack/group/reading`),

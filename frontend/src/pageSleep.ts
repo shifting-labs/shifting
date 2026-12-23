@@ -15,6 +15,8 @@
 /** How long a web page may stay out of view before it sleeps, in minutes; shared by main and the renderer. */
 export const SLEEP_MINUTES = [30, 60, 240];
 export const DEFAULT_SLEEP_MINUTES = 60;
+/** With the Mac short on memory, pages sleep this soon whichever time is picked; Never still means never. */
+export const SHORT_MEMORY_SLEEP_MINUTES = 10;
 
 /** null never sleeps. */
 export function sleepLabel(minutes: number | null): string {

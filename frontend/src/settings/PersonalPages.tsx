@@ -26,7 +26,7 @@ import { HistoryDataCard } from './HistoryDataCard';
 import { LidClosedCard } from './LidClosedCard';
 import { PasswordsCard, PasswordsPage } from './PasswordsPages';
 import { ZOOM_STEPS, zoomLabel } from '../zoomSteps';
-import { SLEEP_MINUTES, sleepLabel } from '../pageSleep';
+import { SHORT_MEMORY_SLEEP_MINUTES, SLEEP_MINUTES, sleepLabel } from '../pageSleep';
 import { Segmented, SelectPill, SettingsCard, SettingsRow, TimePill, Toggle } from './primitives';
 import { isClientWindow } from '../clientWindow';
 import { PartsCard, WorkPlaceCard } from './WorkPlaceCard';
@@ -244,7 +244,7 @@ export function BrowserPage() {
             }} />
         </SettingsRow>}
         {sleep !== undefined && <SettingsRow title="Sleep unused pages"
-          subtitle="Sleeping pages free up memory and reload where you left off.">
+          subtitle={`Sleeping pages free up memory and reload where you left off. When your Mac is short on memory, they sleep after ${SHORT_MEMORY_SLEEP_MINUTES} minutes.`}>
           <SelectPill ariaLabel="Sleep unused pages" value={String(sleep)} label={sleepLabel(sleep)}
             options={[...SLEEP_MINUTES, null].map(minutes => ({ value: String(minutes), label: sleepLabel(minutes) }))}
             onSelect={value => {

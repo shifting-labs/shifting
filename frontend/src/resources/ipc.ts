@@ -81,6 +81,12 @@ async function readArgs(pids: number[]): Promise<Map<number, string>> {
   return args;
 }
 
+/** Whether macOS itself says memory is short, as Activity Monitor's pressure graph shows in yellow or red. */
+export async function shortOnMemory(): Promise<boolean> {
+  const { pressure } = parseSysctl(await run('/usr/sbin/sysctl', ['kern.memorystatus_vm_pressure_level'], 5_000));
+  return pressure === 'warning' || pressure === 'critical';
+}
+
 async function readNow(host: ResourceHost, detailTaskId: string | null): Promise<ResourceNow> {
   const { rows, roots } = await readTable(host);
   const args = await readArgs(detailTaskId ? commandPids(rows, roots, detailTaskId) : []);

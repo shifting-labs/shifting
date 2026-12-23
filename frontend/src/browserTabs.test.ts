@@ -844,6 +844,31 @@ it('keeps a page awake while it plays sound, may notify, was typed in or has a s
   expect([1, 3].map(index => view(index).webContents.destroyed)).toEqual([true, true]);
 });
 
+it('sleeps pages sooner while the Mac is short on memory, and asks only when one could', async () => {
+  vi.useFakeTimers();
+  try {
+    let short = false;
+    const asked = vi.fn(async () => short);
+    tabs = new BrowserTabs(() => window, () => file, undefined, asked);
+    const first = electron.views.length;
+    open('https://example.com/one');
+    open('https://example.com/front');
+    await vi.advanceTimersByTimeAsync(9 * 60_000);
+    expect(asked).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(3 * 60_000);
+    expect(asked).toHaveBeenCalled();
+    expect(view(first).webContents.destroyed).toBe(false);
+    tabs.setSleepAfter(null);
+    short = true;
+    await vi.advanceTimersByTimeAsync(2 * 60_000);
+    expect(view(first).webContents.destroyed).toBe(false);
+    tabs.setSleepAfter(240);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect([view(first).webContents.destroyed, view(first + 1).webContents.destroyed]).toEqual([true, false]);
+  }
+  finally { vi.useRealTimers(); }
+});
+
 it('keeps the sleep choice and refuses other times', () => {
   expect(tabs.sleepAfter()).toBe(60);
   tabs.setSleepAfter(null);

@@ -33,7 +33,7 @@ import { LinkStatus } from './linkStatus';
 import { openInOtherBrowser, otherBrowsers } from './otherBrowsers';
 import { contextMenuEntries, type MenuEntry } from './pageContextMenu';
 import { markdownLink } from './markdownLink';
-import { DEFAULT_SLEEP_MINUTES, SLEEP_MINUTES } from './pageSleep';
+import { DEFAULT_SLEEP_MINUTES, SHORT_MEMORY_SLEEP_MINUTES, SLEEP_MINUTES } from './pageSleep';
 import { PrivateJsonFile, writePrivateJson } from './privateFile';
 import { RecentWebPages, safeToKeep, type HistoryRange } from './recentWebPages';
 import { signInAddress, withoutSecrets } from './webPageRules';
@@ -523,13 +523,14 @@ export class BrowserTabs {
   /** Hears of each page Shifting reads as its page process starts. */
   private liveWatcher: LivePageWatcher | null = null;
 
-  constructor(private readonly window: () => BrowserWindow | null, private readonly storagePath: () => string, private readonly onPresent: () => void = () => {}) {
+  constructor(private readonly window: () => BrowserWindow | null, private readonly storagePath: () => string, private readonly onPresent: () => void = () => {},
+    private readonly shortOnMemory: () => Promise<boolean> = async () => false) {
     asker = {
       check: (contents, permission, origin) => this.permitted(contents, permission, origin),
       request: (contents, permission, origin) => this.requestPermission(contents, permission, origin),
       pickPasskey: (contents, details, callback) => this.pickPasskey(contents, details, callback),
     };
-    this.sleepCheck = setInterval(() => this.sleepUnused(), SLEEP_CHECK_MS).unref();
+    this.sleepCheck = setInterval(() => void this.checkUnused(), SLEEP_CHECK_MS).unref();
   }
 
   /** Shifting reads the Slack pages: each one's contents go to the reader as they are made. */
@@ -573,14 +574,26 @@ export class BrowserTabs {
     this.pageSettings.write({ ...this.pageSettings.read(), closeUnusedPages: enabled });
   }
 
+  /** The Mac is asked about its memory only while a page could sleep sooner for it. */
+  private async checkUnused(): Promise<void> {
+    const now = Date.now();
+    const soon = this.sleepAfter() !== null && [...this.tabs.values()].some(tab => this.unused(tab, now, SHORT_MEMORY_SLEEP_MINUTES));
+    this.sleepUnused(now, soon && await this.shortOnMemory().catch(() => false));
+  }
+
+  private unused(tab: Tab, now: number, minutes: number): boolean {
+    return tab.state.id !== this.activeTabId && now - tab.usedAt >= minutes * 60_000 && this.maySleep(tab);
+  }
+
   /** Closing still runs when sleep is off, and includes pages that already freed their process. */
-  sleepUnused(now = Date.now()): void {
+  sleepUnused(now = Date.now(), shortOnMemory = false): void {
     const closed = this.closeExpired(now);
     if (closed) this.saveQuietly();
-    const minutes = this.sleepAfter();
+    const picked = this.sleepAfter();
+    const minutes = picked !== null && shortOnMemory ? Math.min(picked, SHORT_MEMORY_SLEEP_MINUTES) : picked;
     let slept = false;
     for (const tab of this.tabs.values()) {
-      if (minutes === null || tab.state.id === this.activeTabId || now - tab.usedAt < minutes * 60_000 || !this.maySleep(tab)) continue;
+      if (minutes === null || !this.unused(tab, now, minutes)) continue;
       this.sleep(tab);
       slept = true;
     }
