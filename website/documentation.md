@@ -165,7 +165,8 @@ workspace holds a repository’s tasks, PRs, work items, commits, and memory.
 
 - **Decide** shows what waits on you, one card at a time: people and the issues
   or Jira tickets assigned to you first, then the agents' cards, then your own
-  pull requests, then **FYI** lines that ask nothing and send no alert. Beside the tabs is where the open card stands, such
+  pull requests, then results from the agents that ask nothing of you. Beside the
+  tabs is where the open card stands, such
   as **1 of 3**, with arrows to the previous and next card. The next card shows
   behind the open one; click it to go there. When a card has a deadline, the
   one that runs out first comes next. A card about a pull request, an issue, a
@@ -207,8 +208,8 @@ workspace holds a repository’s tasks, PRs, work items, commits, and memory.
   left out. The answer ends the activity: a one-line
   field, then the buttons, the main one first and **Open** last. **Fix it** and
   **Start** take optional words in the field for the agent they start. On a question,
-  click an answer or type your own, then **Send answer** or press **⌘↵**. An
-  **FYI** asks nothing: **Got it** clears it until something new happens.
+  click an answer or type your own, then **Send answer** or press **⌘↵**. A
+  result that asks nothing has **Mark read**, which clears it.
   A finished review's card ends in the review, with its first two private
   comments and the rest behind **more comments**. Words in **Add a note to
   your review** become your review's words: **Submit review** opens the review
@@ -293,9 +294,24 @@ workspace holds a repository’s tasks, PRs, work items, commits, and memory.
   marked **Drafted** until you change it, and nothing is posted until you send
   it. See
   [Reply in a review thread](#reply-in-a-review-thread).
+- The **Assistant** line under the card says what the Assistant handled in the
+  last 24 hours: what it did for you, and what it read that needed nothing from
+  you, such as a thank-you, a bot's report, or a task that finished with nothing
+  left for you. Click the line for a row each, with the reason. When nothing
+  waits on you, the list is already open. Click a row to see what was said or
+  done; its question mark asks the Assistant about it. **Earlier this week** has
+  the days before.
+  The bell, **Tell me next time**, tells you each time that task finishes, or
+  about new activity on that pull request. For a task, the Assistant remembers it
+  for 30 days and tells you about similar tasks in the same repository too. Such
+  a finish has a card in **Decide**: **Got it** clears it, and **Stop telling
+  me** turns this off for its task.
+  What a rule did by itself has **Ask me next time** instead. It puts the rule
+  back on **Watch**, so the next one comes to you.
 - **Today** suggests what to work on. See
   [Plan the day with Today](#plan-the-day-with-today). **Updates → Finished**
-  lists the picks you handled today and decisions from the last 24 hours.
+  lists the picks you handled today, your decisions from the last 24 hours, and
+  what the Assistant handled.
 - **Updates** shows what moved on the items that involve you: review requests,
   commits pushed after your review, mentions, PRs you commented on, and open PRs whose description
   says they fix an issue you opened. What came since your last visit is first, and what asks something
@@ -834,8 +850,10 @@ A finished task reaches you only when it matters:
   says why it stopped. The Assistant reads the pull request's state itself, so
   a finish that only leaves a check, or an update that didn't publish while the
   pull request waits on reviewers, stays quiet.
-- Anything else stays quiet and moves to **Done today**. To hear about every
-  finish, turn off **Quiet finishes** in **Settings → Agents → Rules**.
+- Anything else stays quiet. The **Assistant** line on
+  [Home](#home-and-workspaces) lists it with the reason, and its bell tells you
+  the next time. To hear about every finish, turn off **Quiet finishes** in
+  **Settings → Agents → Rules**.
 
 Each card that reaches you suggests up to three messages to send the task next,
 the recommended one first; click one, or write your own.
@@ -2177,11 +2195,12 @@ rule did and your answer so far, with a link to **Rules**. On a request in
 **Decide**, choose **⋯ → Why you see this** to see the same. A card no rule
 touched, such as your own pull request there, names none.
 
-**Finished**, a fold in Home's **Updates**, lists what the Assistant did on its own in the
-last day under **The Assistant**: the cards Decide for me answered, and the work
-rules did or prepared. Each row names its rule. Open a row to see why, and
-choose **Wrong** on an answer Decide for me gave so it asks you about that kind
-next time.
+The **Assistant** line on [Home](#home-and-workspaces) lists what the Assistant
+did on its own: the cards Decide for me answered, and the work rules did or
+prepared. Open a row to see what happened and which rule it acted on. Choose
+**Wrong** on an answer Decide for me gave so it asks you about that kind next
+time, or **Ask me next time** on what a rule did to put the rule back on
+**Watch**.
 
 1. Choose **Rules** in the Assistant's composer or in the options of Home's, or
    open **Settings → Agents → Rules**. Choose **Add a rule** under **What the
