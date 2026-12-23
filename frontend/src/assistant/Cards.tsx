@@ -892,6 +892,8 @@ export function approvalLines(approval: Pick<AgentPendingApprovalDto, 'approvalK
   catch {
     // Not a tool's input: Codex's own lines, the command first, then what it asked for.
   }
+  // Shifting's own tools: the words are what gets sent, so the card shows them whole, whatever a line in them looks like.
+  if (approval.approvalKind === 'TOOL') return { runs: null, why: null, needs };
   const lines = approval.detail.split('\n');
   const tagged = (tag: string) => lines.find(line => line.startsWith(tag))?.slice(tag.length).trim() || null;
   const network = tagged('Network approval:');

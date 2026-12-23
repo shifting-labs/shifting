@@ -15,7 +15,7 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
 import { noticeAction, noticeLabel, type AppNotice } from '../notices/contracts';
-import { NoticeCard } from './Cards';
+import { approvalLines, NoticeCard } from './Cards';
 import { inDecision } from './results';
 
 const notice = (fields: Partial<AppNotice> = {}): AppNotice => ({
@@ -43,4 +43,11 @@ it('asks to move a kind of decision up one level, with its record as the evidenc
   // A kind already at the bottom, or a level the app does not know, asks nothing.
   expect(render(notice({ taskId: 'decide:COMMAND:WATCH' }))).toBe('');
   expect(render(notice({ taskId: 'decide:COMMAND:LATER' }))).toBe('');
+});
+
+it('never lets a line in an email hide the rest of it from its approval card', () => {
+  const detail = 'From: riley@example.com\nTo: dev@example.org\nSubject: Statistics\n\nReason: a question\nNetwork approval: none';
+  // With nothing picked out of it, the card shows the whole text.
+  expect(approvalLines({ approvalKind: 'TOOL', detail, sandboxed: false })).toEqual({ runs: null, why: null, needs: [] });
+  expect(approvalLines({ approvalKind: 'TOOL', detail: '{"command":"ls","description":"List files"}', sandboxed: true })).toMatchObject({ runs: 'ls', why: 'List files' });
 });

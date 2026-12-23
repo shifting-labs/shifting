@@ -142,6 +142,7 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -271,6 +272,25 @@ class TestCompanionHomeReader
         assertThat(shown.deadline()).contains(NOW.plusSeconds(60).toEpochMilli());
         assertThat(reader.offered(shown.id()).orElseThrow()).extracting(Option::id).containsExactly("allowOnce", "deny", "allowForTask", "dismiss", "ask");
         assertThat(shown.options().get(1).confirm().orElseThrow().button()).isEqualTo("Deny");
+    }
+
+    @Test
+    void approvalToSendWordsShowsThemAndSaysWhenThereIsMore()
+    {
+        String email = "From: riley@example.com\nTo: dev@example.org\nSubject: Statistics\n\nHi all,\nReason: a question.";
+        List<ProviderApprovalRequest.Decision> decisions = ImmutableList.of(ProviderApprovalRequest.Decision.ALLOW_ONCE, ProviderApprovalRequest.Decision.DENY);
+        waiting(card(ProviderApprovalRequest.Kind.TOOL, email, false, decisions, Optional.empty()));
+        when(notices.alerts()).thenReturn(ImmutableList.of(notice("approval:" + ApprovalId.valueOf(APPROVAL), AppNotice.Kind.APPROVAL, Optional.of(NOW.plusSeconds(60)))));
+        Card shown = reader.home().cards().getFirst();
+        assertThat(shown.context()).containsExactly(email);
+        assertThat(shown.facts()).isEmpty();
+
+        String paragraphs = String.join("\n", Collections.nCopies(12, "统计".repeat(100)));
+        waiting(card(ProviderApprovalRequest.Kind.TOOL, paragraphs, false, decisions, Optional.empty()));
+        shown = reader.home().cards().getFirst();
+        assertThat(shown.context()).hasSize(6);
+        assertThat(paragraphs).startsWith(String.join("\n", shown.context().subList(0, 5)));
+        assertThat(shown.context().getLast()).startsWith("There is more.");
     }
 
     @Test

@@ -693,7 +693,9 @@ public class CompanionHomeReader
         String detail = card.detail();
         boolean wrapped = detail.startsWith(OUTSIDE);
         Optional<JsonNode> input = json(wrapped ? detail.substring(OUTSIDE.length()) : detail);
-        List<String> lines = detail.lines().toList();
+        // Shifting's own tools: the words are what gets sent, so the card shows them, and no line in them is read as a fact.
+        boolean sends = card.kind() == ProviderApprovalRequest.Kind.TOOL && input.isEmpty();
+        List<String> lines = sends ? ImmutableList.of() : detail.lines().toList();
         Optional<String> command = card.command().or(() -> input.flatMap(fields -> said(fields, "command").or(() -> said(fields, "url"))))
                 .or(() -> card.kind() == ProviderApprovalRequest.Kind.COMMAND && input.isEmpty()
                         ? lines.stream().findFirst().map(String::strip).filter(line -> !line.isEmpty()) : Optional.empty());
@@ -743,10 +745,28 @@ public class CompanionHomeReader
         }
         // The Assistant's own pick for this card goes first.
         pick.filter(found -> found.pick() == DelegatedPick.Pick.ALLOW).ifPresent(_ -> recommend(options, "allowOnce"));
-        List<String> context = Stream.of(why.filter(value -> !verdict.contains(lowerFirst(stripped(value)))), Optional.of(card.title()).filter(title -> !title.equals(verdict)))
+        List<String> context = sends ? sentWords(detail)
+                : Stream.of(why.filter(value -> !verdict.contains(lowerFirst(stripped(value)))), Optional.of(card.title()).filter(title -> !title.equals(verdict)))
                 .flatMap(Optional::stream).toList();
         return card(id, "approval", subject, taskId, Optional.of(approval.request().expiresAt().toEpochMilli()), approval.request().requestedAt(), verdict, command,
                 facts, options, context, Optional.empty());
+    }
+
+    /** What a card would send, in as many context lines as it takes; words past the last one are named as left out, never dropped silently. */
+    private static List<String> sentWords(String detail)
+    {
+        ImmutableList.Builder<String> lines = ImmutableList.builder();
+        String rest = detail.strip();
+        for (int line = 1; line < CONTEXT && !rest.isEmpty(); line++) {
+            String piece = text(rest, 1000);
+            int paragraph = piece.lastIndexOf('\n');
+            if (piece.length() < rest.length() && paragraph > 0) {
+                piece = piece.substring(0, paragraph);
+            }
+            lines.add(piece);
+            rest = rest.substring(piece.length()).strip();
+        }
+        return rest.isEmpty() ? lines.build() : lines.add("There is more. Read all of it in the conversation before you allow it.").build();
     }
 
     /** A question a task asks mid-turn: one question's offered answers, one tap each, or the user's own words. */
