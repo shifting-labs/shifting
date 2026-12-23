@@ -2824,6 +2824,57 @@ class TestAgentReviewService
         verify(fixture.turns, never()).synchronizeWorktree(any(), anyLong(), any());
     }
 
+    @ParameterizedTest
+    @EnumSource(value = TurnState.class, names = {"INTERRUPTED", "COMPLETED"})
+    void aRestartGivesAnUnfinishedInvestigationAnotherSecondReader(TurnState state)
+    {
+        // Either the investigation was cut off, or it had ended and waited for the leads.
+        boolean cutOff = state == TurnState.INTERRUPTED;
+        String reviewId = fixture.service.start(WORKSPACE, REPO, NUMBER, ImmutableList.of(), Optional.empty()).review().id();
+        ReviewRun run = fixture.store.listRuns(reviewId).getLast();
+        ReviewRun checked = run
+                .withCheck(new ReviewCandidateCheck("1", ReviewCandidateCheck.Outcome.LEFT, "Only a run shows it", ImmutableList.of(), Optional.empty(), Optional.empty()), NOW)
+                .withCheck(new ReviewCandidateCheck("L1", ReviewCandidateCheck.Outcome.LEFT, "Only a run shows it", ImmutableList.of(), Optional.empty(), Optional.empty()), NOW);
+        fixture.store.updateRun(cutOff ? checked : sealInvestigation(checked.withInvestigation(investigation(), NOW)));
+        when(fixture.turns.get(TURN_ONE)).thenReturn(AgentTurn.accepted(TURN_ONE, TASK_ID, run.currentStep().orElseThrow().key(run.id()), SETTINGS, NOW)
+                .markDeliveryStarted(NOW).running(new ProviderTurnRef("provider-turn"), Optional.empty())
+                .finish(state, AgentMetrics.empty(), cutOff ? Optional.of("Stopped") : Optional.empty(), NOW));
+        when(fixture.sweeps.lost(reviewId, run.id())).thenReturn(true);
+        doAnswer(invocation -> {
+            when(fixture.sweeps.lost(reviewId, run.id())).thenReturn(false);
+            when(fixture.sweeps.pending(reviewId, run.id())).thenReturn(true);
+            return null;
+        }).when(fixture.sweeps).start(any(AgentReview.class), any(ReviewRun.class), any(AgentTask.class), any(Runnable.class));
+
+        fixture.service.reconcile(reviewId);
+        fixture.service.reconcile(reviewId);
+
+        verify(fixture.sweeps, times(2)).start(any(AgentReview.class), argThat(started -> started.id().equals(run.id())), any(AgentTask.class), any(Runnable.class));
+        ReviewRun reading = fixture.store.findRun(run.id()).orElseThrow();
+        assertThat(reading.currentStep().map(ReviewStep::kind)).contains(ReviewStep.Kind.INVESTIGATE);
+        // The new leads are numbered from one again, so a lost lead's verdict would land on one of them.
+        assertThat(reading.checks()).extracting(ReviewCandidateCheck::candidate).containsExactly("1");
+        verify(fixture.turns, times(cutOff ? 2 : 1)).start(any(StartAgentTurnCommand.class));
+    }
+
+    @Test
+    void aPausedInvestigationGetsAnotherSecondReaderOnlyOnResume()
+    {
+        String reviewId = fixture.service.start(WORKSPACE, REPO, NUMBER, ImmutableList.of(), Optional.empty()).review().id();
+        ReviewRun run = fixture.store.listRuns(reviewId).getLast();
+        fixture.store.updateRun(sealInvestigation(run.withInvestigation(investigation(), NOW)));
+        when(fixture.turns.get(TURN_ONE)).thenReturn(settledTurn(TURN_ONE, TurnState.COMPLETED, Optional.empty()));
+        fixture.service.stop(reviewId);
+        when(fixture.sweeps.lost(reviewId, run.id())).thenReturn(true);
+
+        fixture.service.reconcile(reviewId);
+        verify(fixture.sweeps, times(1)).start(any(AgentReview.class), any(ReviewRun.class), any(AgentTask.class), any(Runnable.class));
+
+        fixture.service.resume(reviewId);
+        verify(fixture.sweeps, times(2)).start(any(AgentReview.class), any(ReviewRun.class), any(AgentTask.class), any(Runnable.class));
+        assertThat(fixture.store.findRun(run.id()).orElseThrow().currentStep().map(ReviewStep::kind)).contains(ReviewStep.Kind.INVESTIGATE);
+    }
+
     @Test
     void automaticContinuationPreservesAnAlreadySealedValidation()
     {
@@ -2862,12 +2913,14 @@ class TestAgentReviewService
         }
         when(fixture.turns.get(TURN_ONE)).thenReturn(turn.finish(TurnState.FAILED, AgentMetrics.empty(), Optional.of(blocker),
                 blocker.equals("authentication") ? Optional.of(AgentTurnFailureKind.AUTHENTICATION_REQUIRED) : Optional.empty(), NOW));
+        when(fixture.sweeps.lost(reviewId, run.id())).thenReturn(true);
 
         fixture.service.reconcile(reviewId);
         fixture.service.reconcile(reviewId);
 
         assertThat(fixture.store.findRun(run.id()).orElseThrow().state()).isEqualTo(ReviewRun.State.FAILED);
         verify(fixture.turns, times(1)).start(any(StartAgentTurnCommand.class));
+        verify(fixture.sweeps, times(1)).start(any(AgentReview.class), any(ReviewRun.class), any(AgentTask.class), any(Runnable.class));
     }
 
     @Test

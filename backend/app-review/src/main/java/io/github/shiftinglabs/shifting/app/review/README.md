@@ -124,8 +124,10 @@ calls, two paths for one job, and work done twice. That needs a search beyond th
 changed files, so the scope also names `git grep` over the frozen source.
 
 The read is not durable state. A failed, timed-out, unparsable or cancelled read
-contributes nothing and the run continues; after a restart no read is running
-and validation starts without leads. Stopping or ending the review cancels it.
+contributes nothing and the run continues. A restart loses a running read and
+the leads of a finished one, so a run that still investigates then starts another
+read, and validation waits for it. The checker's verdicts on the lost leads go
+with them. Stopping or ending the review cancels the read.
 Its provider usage is not added to the review task's totals. Every run starts a
 fresh reader with no conversation history, so a later round gets a new read of
 the whole change even though the review conversation carries earlier rounds.

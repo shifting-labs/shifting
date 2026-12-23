@@ -56,8 +56,8 @@ import static java.util.Objects.requireNonNull;
 /**
  * A review run's second reader: one disposable read-only session on the review's working copy that lists possible
  * comments the investigation would miss. It reads only captured context and cannot edit or report findings, and what it returns is unverified,
- * so its leads only ever enter a run as candidates that validation must settle. A read is not durable: after a
- * restart none is running, and the run goes on without one.
+ * so its leads only ever enter a run as candidates that validation must settle. A read is not durable: a restart
+ * ends it, and a run still investigating then starts another.
  */
 @Component
 public class ReviewSweep
@@ -178,6 +178,13 @@ public class ReviewSweep
     {
         Flight flight = flights.get(reviewId);
         return flight != null && flight.runId.equals(runId) && !flight.leads.isDone();
+    }
+
+    /** Whether the run has no reader that this process started: every run starts one, so a restart ended it. */
+    public boolean lost(String reviewId, String runId)
+    {
+        Flight flight = flights.get(reviewId);
+        return flight == null || !flight.runId.equals(runId);
     }
 
     /** The run's leads once its read has ended, left in place for the seal to take; none while it reads, or when the run had no reader. */

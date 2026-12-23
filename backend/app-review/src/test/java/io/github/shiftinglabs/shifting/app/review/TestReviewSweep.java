@@ -219,6 +219,24 @@ class TestReviewSweep
     }
 
     @Test
+    void aRunHasLostItsReadOnlyWhenThisProcessStartedNone()
+    {
+        List<Runnable> queued = new ArrayList<>();
+        ReviewSweep sweep = new ReviewSweep(pullRequests, memories, helperTokens, queued::add, (task, prompt, context, started) -> {
+            throw new IllegalStateException("Provider unavailable");
+        });
+        assertThat(sweep.lost("review", "run")).isTrue();
+
+        sweep.start(review(Optional.of(new AgentReview.Replay("replay", 7, false, NOW))), run(), task(), settled::incrementAndGet);
+        assertThat(sweep.lost("review", "run")).isFalse();
+        assertThat(sweep.lost("review", "other-run")).isTrue();
+
+        // A failed read counts as the run's read, or it would be tried again and again.
+        queued.getFirst().run();
+        assertThat(sweep.lost("review", "run")).isFalse();
+    }
+
+    @Test
     void cancellingBeforeTheReaderStartsSkipsItsTurn()
     {
         List<Runnable> queued = new ArrayList<>();

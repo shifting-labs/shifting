@@ -893,8 +893,27 @@ public class AgentReviewService
                 .filter(review -> review.pullRequestId().equals(OptionalLong.of(pullRequestId)));
     }
 
-    /** Applies only the current assignment's accepted turn after its runtime has stopped. */
+    /** Settles the current assignment's turn. A run that goes on investigating after a restart ended its second reader gets another. */
     private AgentReview settle(AgentReview review, ReviewRun run, AgentTask task)
+    {
+        AgentReview settled = settleTurn(review, run, task);
+        if (!settled.followUpPaused()) {
+            store.findRun(run.id()).filter(this::lostSecondReader).ifPresent(current -> {
+                // Leads are named by position until the seal, so a verdict on a lost one would land on a new one.
+                List<ReviewCandidateCheck> checks = current.checks().stream().filter(check -> !check.onLead()).collect(toImmutableList());
+                startSecondReader(settled, store.updateRun(current.withChecks(checks, Instant.now(clock))), task);
+            });
+        }
+        return settled;
+    }
+
+    private boolean lostSecondReader(ReviewRun run)
+    {
+        return run.currentStep().filter(step -> step.kind() == ReviewStep.Kind.INVESTIGATE).isPresent() && sweeps.lost(run.reviewId(), run.id());
+    }
+
+    /** Applies only the current assignment's accepted turn after its runtime has stopped. */
+    private AgentReview settleTurn(AgentReview review, ReviewRun run, AgentTask task)
     {
         // A released version could leave a run that only explained the change still running. Nothing continues it, and left active it
         // would start a turn and block every later run; the review itself is not paused by it.
@@ -950,7 +969,7 @@ public class AgentReviewService
         ReviewStep step = run.currentStep().orElseThrow();
         return switch (action) {
             case VALIDATE, COLLECT_EVIDENCE -> {
-                if (action == VALIDATE && sweeps.pending(review.id(), run.id())) {
+                if (action == VALIDATE && (sweeps.pending(review.id(), run.id()) || lostSecondReader(run))) {
                     // Validation must see the second reader's leads. Its end reconciles this review again.
                     yield review;
                 }
@@ -1319,8 +1338,13 @@ public class AgentReviewService
         }
         // If this write fails after turn acceptance, reconciliation reattaches that same request.
         attachTurn(store.findRun(run.id()).orElseThrow(), turn);
-        // The second reader reads beside the investigation. Validation waits for it, and its end reconciles this review.
-        sweeps.start(review, run, tasks.get(TaskId.valueOf(review.taskId())), () -> {
+        startSecondReader(review, run, tasks.get(TaskId.valueOf(review.taskId())));
+    }
+
+    /** The second reader reads beside the investigation. Validation waits for it, and its end reconciles this review. */
+    private void startSecondReader(AgentReview review, ReviewRun run, AgentTask task)
+    {
+        sweeps.start(review, run, task, () -> {
             reconcile(review.id());
             checkCandidates(review.id());
         });
