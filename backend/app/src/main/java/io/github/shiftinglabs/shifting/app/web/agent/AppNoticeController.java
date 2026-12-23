@@ -13,6 +13,7 @@
  */
 package io.github.shiftinglabs.shifting.app.web.agent;
 
+import com.google.common.collect.ImmutableSet;
 import io.github.shiftinglabs.shifting.app.config.WriteVersion;
 import io.github.shiftinglabs.shifting.app.discussion.ReviewFixService;
 import io.github.shiftinglabs.shifting.app.home.PullDecisions;
@@ -28,12 +29,17 @@ import org.springframework.web.context.request.WebRequest;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import static java.util.Objects.requireNonNull;
 
 @RestController
 public class AppNoticeController
 {
+    // Syncs, visits and running agents write these all day. A busy table missing here only costs rebuilds, but one that a notice shows must stay out.
+    private static final Set<String> NEVER_SHOWN = ImmutableSet.of("activity", "agent_event_outbox", "app_settings", "attention_mark", "pr_detail",
+            "pr_metadata_snapshots", "pr_view_state", "recent_touch", "task_screen_time");
+
     private final HomeNotices notices;
     private final PullDecisions pulls;
     private final WriteVersion writes;
@@ -55,9 +61,10 @@ public class AppNoticeController
     public List<AppNotice> current(WebRequest request)
     {
         // Polled every five seconds; a rebuild reads every recent task's turns.
-        // A rule moving up or down and a cleared notice are saved in app settings, which the write version leaves out, and held review
-        // replies reach their countdown by time alone.
-        if (request.checkNotModified(writes.current() + "-" + next.revision() + "-" + rules.revision() + "-" + reviewFixes.revision() + "-" + notices.version())) {
+        // A rule moving up or down and a cleared notice are saved in app settings, which is not counted here, and held review replies reach
+        // their countdown by time alone.
+        String version = writes.currentWithout(NEVER_SHOWN) + "-" + next.revision() + "-" + rules.revision() + "-" + reviewFixes.revision() + "-" + notices.version();
+        if (request.checkNotModified(version)) {
             return null;
         }
         return pulls.quiet(notices.listed());

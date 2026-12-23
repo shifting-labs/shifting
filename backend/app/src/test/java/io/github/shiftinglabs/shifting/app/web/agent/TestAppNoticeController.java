@@ -63,7 +63,14 @@ class TestAppNoticeController
         String etag = mvc.perform(get("/agent/notices")).andExpect(status().isOk()).andExpect(content().json("[]"))
                 .andReturn().getResponse().getHeader("ETag");
         mvc.perform(get("/agent/notices").header("If-None-Match", etag)).andExpect(status().isNotModified());
-        writes.written();
+        // A running agent's log and the pull request sync write all day, and no notice shows them.
+        writes.written("agent_event_outbox");
+        writes.written("pr_detail");
+        mvc.perform(get("/agent/notices").header("If-None-Match", etag)).andExpect(status().isNotModified());
+        // A card the Assistant read, or a turn that looks stuck, is known only in memory.
+        when(notices.unsaved()).thenReturn(1);
+        etag = mvc.perform(get("/agent/notices").header("If-None-Match", etag)).andExpect(status().isOk()).andReturn().getResponse().getHeader("ETag");
+        writes.written("agent_turn");
         String written = mvc.perform(get("/agent/notices").header("If-None-Match", etag)).andExpect(status().isOk())
                 .andReturn().getResponse().getHeader("ETag");
         when(next.revision()).thenReturn(1L);
@@ -85,6 +92,6 @@ class TestAppNoticeController
         mvc.perform(post("/agent/notices/cleared").contentType(MediaType.APPLICATION_JSON).content("{\"id\":\"failed:1\",\"whole\":true}")).andExpect(status().isOk());
         verify(pulls).dismissRest("failed:1", "failed:1");
 
-        verify(notices, times(8)).alerts();
+        verify(notices, times(9)).alerts();
     }
 }

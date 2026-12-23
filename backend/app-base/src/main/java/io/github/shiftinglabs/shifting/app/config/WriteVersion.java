@@ -19,14 +19,15 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 
 import java.util.Collection;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
- * Changes after every committed transaction that wrote to the database, so a read built only from stored rows can answer "not
- * modified" until something writes again; each table also keeps its own version. Read a version before reading the rows: a
- * write that lands in between then makes the next request rebuild.
+ * Each table's version changes after every committed transaction that wrote to it, so a read built only from stored rows can answer "not
+ * modified" until one of its tables is written again. Read a version before reading the rows: a write that lands in between then makes the
+ * next request rebuild.
  */
 @Component
 public class WriteVersion
@@ -36,23 +37,8 @@ public class WriteVersion
 
     // A restarted backend counts from zero again; the boot part keeps its versions from matching the old process's.
     private final String boot = UUID.randomUUID().toString();
-    private final AtomicLong writes = new AtomicLong();
     private final Map<String, AtomicLong> tables = new ConcurrentHashMap<>();
-    private final TransactionSynchronization committed = new TransactionSynchronization()
-    {
-        @Override
-        public void afterCommit()
-        {
-            writes.incrementAndGet();
-        }
-    };
     private final Map<String, TransactionSynchronization> tableCommits = new ConcurrentHashMap<>();
-
-    /** Marks the current transaction as one that writes; the version moves once it commits. */
-    public void written()
-    {
-        register(committed, writes);
-    }
 
     /** Marks the current transaction as one that writes {@code table}; that table's version moves once it commits. */
     public void written(String table)
@@ -68,11 +54,6 @@ public class WriteVersion
         }), counter);
     }
 
-    public String current()
-    {
-        return boot + "-" + writes.get();
-    }
-
     public String current(String table)
     {
         return boot + "-" + counter(table).get();
@@ -84,6 +65,12 @@ public class WriteVersion
         StringBuilder version = new StringBuilder(boot);
         tables.forEach(table -> version.append('-').append(counter(table).get()));
         return version.append('-').append(counter(UNNAMED).get()).toString();
+    }
+
+    /** Moves with a write to any table but {@code ignored}, for a read of so many tables that it can only name the busy ones it never shows. */
+    public String currentWithout(Set<String> ignored)
+    {
+        return boot + "-" + tables.entrySet().stream().filter(table -> !ignored.contains(table.getKey())).mapToLong(table -> table.getValue().get()).sum();
     }
 
     private AtomicLong counter(String table)

@@ -616,9 +616,15 @@ class TestAppNoticeService
         approval(active, ImmutableList.of("push_task_branch"), "Push bbbbbbbbbbbb");
         ApprovalId card = approvals.listPending().getFirst().request().id();
 
+        // No write tells a poll that a card is held or back, or that a turn looks stuck.
+        int before = service.unsaved();
         service.hold(card);
+        assertThat(service.unsaved()).isNotEqualTo(before);
         assertThat(service.current()).noneMatch(notice -> notice.kind() == AppNotice.Kind.APPROVAL);
         service.release(card);
+        assertThat(service.unsaved()).isEqualTo(before);
+        when(watchdog.stuck()).thenReturn(ImmutableMap.of(active.id(), new TaskWatchdog.Stuck("Quiet 12 min", NOW)));
+        assertThat(service.unsaved()).isNotEqualTo(before);
         assertThat(service.current()).singleElement().extracting(AppNotice::kind).isEqualTo(AppNotice.Kind.APPROVAL);
     }
 

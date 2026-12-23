@@ -452,7 +452,6 @@ class TestPullRequestService
         // A running agent writes its event log and turns many times a minute.
         writeVersion.written("agent_event_outbox");
         writeVersion.written("agent_turn");
-        writeVersion.written();
         assertThat(service.attentionVersion()).isEqualTo(unchanged);
         writeVersion.written("pr_view_state");
         String viewed = service.attentionVersion();

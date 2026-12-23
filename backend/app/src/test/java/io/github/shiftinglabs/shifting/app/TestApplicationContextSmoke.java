@@ -14,6 +14,7 @@
 package io.github.shiftinglabs.shifting.app;
 
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableSet;
 import io.github.shiftinglabs.shifting.app.agent.runtime.AgentServingGate;
 import io.github.shiftinglabs.shifting.app.config.WriteVersion;
 import jakarta.persistence.EntityManager;
@@ -24,6 +25,8 @@ import org.springframework.test.context.TestExecutionListeners;
 import org.springframework.test.context.support.DependencyInjectionTestExecutionListener;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -44,6 +47,8 @@ import static org.assertj.core.api.Assertions.assertThat;
         mergeMode = TestExecutionListeners.MergeMode.REPLACE_DEFAULTS)
 class TestApplicationContextSmoke
 {
+    private static final Set<String> SETTINGS = ImmutableSet.of("app_settings");
+
     @Autowired
     private AgentServingGate agentServingGate;
 
@@ -66,22 +71,22 @@ class TestApplicationContextSmoke
     void writeVersionChangesOnlyAfterACommittedWrite()
     {
         TransactionTemplate transaction = new TransactionTemplate(transactionManager);
-        String before = writeVersion.current();
+        String before = writeVersion.currentWithout(SETTINGS);
 
         transaction.executeWithoutResult(ignored -> entityManager.createNativeQuery("SELECT COUNT(*) FROM app_settings").getSingleResult());
-        assertThat(writeVersion.current()).isEqualTo(before);
+        assertThat(writeVersion.currentWithout(SETTINGS)).isEqualTo(before);
         transaction.executeWithoutResult(status -> {
             entityManager.createNativeQuery("DELETE FROM pull_requests WHERE 1 = 0").executeUpdate();
             status.setRollbackOnly();
         });
-        assertThat(writeVersion.current()).isEqualTo(before);
-        // Sync checkpoints feed no versioned read.
+        assertThat(writeVersion.currentWithout(SETTINGS)).isEqualTo(before);
+        // A reader names the busy tables it never shows.
         transaction.executeWithoutResult(ignored -> entityManager.createNativeQuery("DELETE FROM app_settings WHERE 1 = 0").executeUpdate());
-        assertThat(writeVersion.current()).isEqualTo(before);
+        assertThat(writeVersion.currentWithout(SETTINGS)).isEqualTo(before);
         String timeline = writeVersion.current("pr_timeline");
         String pullRequests = writeVersion.current("pull_requests");
         transaction.executeWithoutResult(ignored -> entityManager.createNativeQuery("DELETE FROM pull_requests WHERE 1 = 0").executeUpdate());
-        assertThat(writeVersion.current()).isNotEqualTo(before);
+        assertThat(writeVersion.currentWithout(SETTINGS)).isNotEqualTo(before);
         // Each table keeps its own version as well.
         assertThat(writeVersion.current("pull_requests")).isNotEqualTo(pullRequests);
         assertThat(writeVersion.current("pr_timeline")).isEqualTo(timeline);

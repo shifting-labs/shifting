@@ -116,6 +116,12 @@ public class TaskWatchdog
         }
     }
 
+    /** The turns that looked stuck at the last check. */
+    public Map<TurnId, Stuck> stuck()
+    {
+        return stuck;
+    }
+
     /** Whether the turn looked stuck at the last check. */
     public Optional<Stuck> stuck(TurnId turnId)
     {

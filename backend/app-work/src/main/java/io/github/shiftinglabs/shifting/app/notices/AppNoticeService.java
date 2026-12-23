@@ -78,6 +78,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -211,6 +212,12 @@ public class AppNoticeService
     public void releaseQuestion(TurnId asked)
     {
         questionsReading.remove(asked);
+    }
+
+    /** Changes with what no write to the database tells: the cards and questions being read for the user, and the turns that look stuck. */
+    public int unsaved()
+    {
+        return Objects.hash(reading, questionsReading, watchdog.stuck());
     }
 
     /**

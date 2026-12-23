@@ -121,17 +121,10 @@ class TestWorkspaceIssueDevelopmentController
         when(development.attentionWithoutBodies("workspace"))
                 .thenReturn(new RepositoryIssuePage(1, RepoRef.of("owner", "repo"), ImmutableList.of(), 0, 100, 0, false, Optional.empty()));
         String etag = mvc.perform(get("/api/workspaces/workspace/issues/attention")).andExpect(status().isOk()).andReturn().getResponse().getHeader(HttpHeaders.ETAG);
-        write("agent_turn");
-        write("pull_requests");
+        writes.written("agent_turn");
+        writes.written("pull_requests");
         mvc.perform(get("/api/workspaces/workspace/issues/attention").header(HttpHeaders.IF_NONE_MATCH, etag)).andExpect(status().isNotModified());
-        write("issue_task");
+        writes.written("issue_task");
         mvc.perform(get("/api/workspaces/workspace/issues/attention").header(HttpHeaders.IF_NONE_MATCH, etag)).andExpect(status().isOk());
-    }
-
-    /** What the statement inspector records for one write. */
-    private void write(String table)
-    {
-        writes.written();
-        writes.written(table);
     }
 }

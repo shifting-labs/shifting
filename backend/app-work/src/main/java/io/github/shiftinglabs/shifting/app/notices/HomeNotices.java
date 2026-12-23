@@ -88,11 +88,11 @@ public class HomeNotices
         return listed(notices.alerts(), cleared(), clock.instant());
     }
 
-    /** Changes with every clear, and as listed notices age past a day. */
+    /** Changes with every clear, with what the notices hold only in memory, and as listed notices age past a day. */
     public String version()
     {
         // ponytail: a finished notice may outstay its day by up to ten minutes; a shorter step rebuilds the list more often.
-        return revision.get() + "-" + clock.millis() / AGING.toMillis();
+        return revision.get() + "-" + notices.unsaved() + "-" + clock.millis() / AGING.toMillis();
     }
 
     /** Ids cleared from Home: notices, and the phone's cards that no notice carries. */
