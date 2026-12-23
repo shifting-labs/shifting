@@ -88,9 +88,10 @@ record SignInPage(Optional<Look> look, String title, String text, String action)
             .button svg { width: 16px; height: 16px }
             .outline { padding: 5px 12px; border: 1px solid var(--outline); background: var(--raised); box-shadow: 0 1px 2px rgb(0 0 0 / .05); color: inherit }
             .outline:hover { background: var(--tile) }
-            :is(.button, input, summary):focus-visible { outline: 2px solid var(--text); outline-offset: 2px }
+            :is(a, .button, input, summary):focus-visible { outline: 2px solid var(--text); outline-offset: 2px }
             small, .kept, details, .wrong { color: var(--quiet); font-size: 12px; line-height: 18px }
             small { margin-top: 4px }
+            small a { color: inherit; text-underline-offset: 3px }
             .code { font-family: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 500; white-space: nowrap }
             .kept { display: flex; gap: 8px; margin-top: 8px }
             .kept svg { width: 14px; height: 14px; margin-top: 2px; color: var(--good) }
@@ -212,9 +213,10 @@ record SignInPage(Optional<Look> look, String title, String text, String action)
 
     /**
      * New here or not, a person picks whom to sign in with, for the device whose key has this hash. {@code inviteCode} is the one their
-     * browser kept, while it makes an account; {@code takesCodes} where a new account needs one.
+     * browser kept, while it makes an account; {@code takesCodes} where a new account needs one; {@code privacy} is the page that says
+     * what this server keeps, or empty. It opens beside this one, so the sign-in goes on.
      */
-    static SignInPage choose(String server, String keyHash, Map<String, SignInProvider> providers, boolean takesCodes, Optional<String> inviteCode)
+    static SignInPage choose(String server, String keyHash, Map<String, SignInProvider> providers, boolean takesCodes, Optional<String> inviteCode, String privacy)
     {
         String ready = inviteCode
                 .map(code -> "<div class=\"kept\">%s<span>Your invite code is ready: <span class=\"code\">%s</span></span></div>\n".formatted(CHECK, escaped(code)))
@@ -226,9 +228,10 @@ record SignInPage(Optional<Look> look, String title, String text, String action)
         String makes = (providers.size() > 1 ? "Either one" : "Signing in") + " makes your account";
         // People chat where they need a code to come in, by the username GitHub gives them.
         String chat = takesCodes && providers.containsKey("github") ? "With GitHub, friends can find you by your GitHub username in Chat. " : "";
+        String keeps = privacy.isEmpty() ? "" : "<br><a href=\"%s\" target=\"_blank\">What we keep about you</a>".formatted(escaped(privacy));
         return new SignInPage(Optional.empty(), "Sign in to " + server,
                 inviteCode.isPresent() ? makes + "." : "New here? " + makes + (takesCodes ? ", with an invite code." : "."),
-                ready + buttons + "<small>" + chat + "Shifting never sees your password.</small>\n");
+                ready + buttons + "<small>" + chat + "Shifting never sees your password." + keeps + "</small>\n");
     }
 
     /** Hands Shifting this link by itself; the button does so again. */

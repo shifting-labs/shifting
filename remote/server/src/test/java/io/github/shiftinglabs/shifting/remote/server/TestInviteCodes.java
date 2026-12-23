@@ -69,6 +69,7 @@ import static org.assertj.core.api.Assertions.assertThat;
         "shifting.server.behind-proxy=true",
         "shifting.server.signup=code",
         "shifting.server.download=https://example.com/Shifting.dmg",
+        "shifting.server.privacy=https://example.com/privacy.html",
         "shifting.server.google-client-id=google-client",
         "shifting.server.google-client-secret=secret",
         "shifting.server.github-client-id=github-client",
@@ -275,7 +276,8 @@ class TestInviteCodes
         // The sign-in page then says the code is ready, for as long as it makes an account.
         String choose = "/sign-in?key=" + Devices.keyHash(new TestDevice().keys.getPublic().getEncoded());
         Optional<String> kept = Optional.of("invite=" + code);
-        assertThat(get(choose, kept).body()).contains("Your invite code is ready:", ">" + code + "<", "<p>Either one makes your account.</p>", "by your GitHub username in Chat");
+        assertThat(get(choose, kept).body()).contains("Your invite code is ready:", ">" + code + "<", "<p>Either one makes your account.</p>", "by your GitHub username in Chat",
+                "<a href=\"https://example.com/privacy.html\" target=\"_blank\">What we keep about you</a>");
         assertThat(get(choose, Optional.empty()).body()).contains("New here? Either one makes your account, with an invite code.").doesNotContain("is ready");
         // One pasted into Shifting comes with the page's address, and stays in the browser from there.
         HttpResponse<String> pasted = get(choose + "&invite=" + code, Optional.empty());

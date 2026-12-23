@@ -723,7 +723,8 @@ class TestOpenSignUp
         TestDevice mac = new TestDevice();
         HttpResponse<String> choice = get(page(mac));
         assertThat(choice.statusCode()).isEqualTo(200);
-        assertThat(choice.body()).contains("<title>Sign in to test.example</title>", "New here? Either one makes your account.").doesNotContain("class=\"tile");
+        assertThat(choice.body()).contains("<title>Sign in to test.example</title>", "New here? Either one makes your account.")
+                .doesNotContain("class=\"tile", "What we keep about you");
         assertThat(get(page(mac) + "&with=elsewhere").body()).isEqualTo(choice.body());
         assertThat(get("/sign-in/elsewhere?state=unknown&code=4/0Ab").statusCode()).isEqualTo(404);
         assertThat(get("/invite/ABCD-EFGH-JKLM-NPQR").statusCode()).isEqualTo(404);

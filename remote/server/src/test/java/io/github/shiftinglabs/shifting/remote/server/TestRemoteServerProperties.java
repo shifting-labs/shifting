@@ -42,7 +42,7 @@ class TestRemoteServerProperties
     private static RemoteServerProperties signUp(Signup signup, String googleId, String googleSecret, String githubId, String githubSecret)
     {
         Duration second = Duration.ofSeconds(1);
-        return new RemoteServerProperties("test.example", "admin@example.com", false, second, second, second, "", "", "", signup, "https://example.com/", 500, 3000, 120,
+        return new RemoteServerProperties("test.example", "admin@example.com", false, second, second, second, "", "", "", signup, "https://example.com/", "", 500, 3000, 120,
                 googleId, googleSecret, githubId, githubSecret);
     }
 }

@@ -140,7 +140,7 @@ public class SignInController
         if (provider.isEmpty()) {
             Optional<String> ready = inviteCode(pasted).or(() -> kept).filter(code -> takesCodes()).flatMap(devices::inviteCode)
                     .filter(code -> code.getUsedAt().isEmpty()).map(InviteCodeEntity::getCode);
-            SignInPage choose = SignInPage.choose(properties.host(), keyHash, providers, takesCodes(), ready);
+            SignInPage choose = SignInPage.choose(properties.host(), keyHash, providers, takesCodes(), ready, properties.privacy());
             return ready.map(code -> keeping(code, choose)).orElseGet(() -> page(HttpStatus.OK, choose));
         }
         if (!limits.maySignIn(address(request))) {
