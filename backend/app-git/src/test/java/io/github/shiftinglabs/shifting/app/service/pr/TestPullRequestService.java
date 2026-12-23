@@ -336,6 +336,24 @@ class TestPullRequestService
     }
 
     @Test
+    void attentionListKeepsItsVersionUntilARowChanges()
+    {
+        PullRequest open = storedPullRequest(pullRequestNumber(91));
+        when(store.findAttentionCandidates()).thenReturn(ImmutableList.of(open), ImmutableList.of(open), ImmutableList.of(storedPullRequest("merged", REVIEWED_AT, REVIEWED_AT)));
+
+        AttentionList first = service.attentionList();
+        assertThat(service.attentionList()).isSameAs(first);
+        writeVersion.written("pull_requests");
+        assertThat(service.attentionList()).isEqualTo(first);
+        verify(store, times(2)).findAttentionCandidates();
+
+        writeVersion.written("pull_requests");
+        AttentionList merged = service.attentionList();
+        assertThat(merged.rows()).extracting(row -> row.pullRequest().state()).containsExactly("merged");
+        assertThat(merged.version()).isNotEqualTo(first.version());
+    }
+
+    @Test
     void attentionVersionChangesWithInMemoryInputsTheStoreCannotSee()
     {
         when(credentialService.cachedLogin()).thenReturn(Optional.of("me"));

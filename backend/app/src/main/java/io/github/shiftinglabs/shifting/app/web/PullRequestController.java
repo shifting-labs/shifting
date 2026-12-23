@@ -14,6 +14,7 @@
 package io.github.shiftinglabs.shifting.app.web;
 
 import com.google.common.collect.ImmutableMap;
+import io.github.shiftinglabs.shifting.app.service.pr.AttentionList;
 import io.github.shiftinglabs.shifting.app.service.pr.AttentionPullRequest;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestBrief;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestRead;
@@ -70,11 +71,12 @@ public class PullRequestController
     @GetMapping("/prs/attention")
     public List<AttentionPullRequest> attention(WebRequest request, @RequestParam Optional<String> workspaceId)
     {
-        // Electron polls this every few seconds, and most polls find nothing new: answer those without rebuilding every row.
-        if (workspaceId.isEmpty() && request.checkNotModified(pullRequests.attentionVersion())) {
-            return null;
+        if (workspaceId.isPresent()) {
+            return pullRequests.attention(workspaceId);
         }
-        return pullRequests.attention(workspaceId);
+        // Electron polls this every few seconds, and most polls find nothing new: answer those without any rows.
+        AttentionList list = pullRequests.attentionList();
+        return request.checkNotModified(list.version()) ? null : list.rows();
     }
 
     @GetMapping("/prs/stored")

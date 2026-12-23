@@ -269,7 +269,7 @@ async function pollPrNotifications(): Promise<void> {
     if (generation !== prNotificationGeneration || prMonitorMutations > 0) return;
     if (read.changed) {
       const next = attentionUpdate(read.value, sentAttention);
-      // A write that changed no row moves the etag alone, and the page's rows stay current.
+      // A restarted backend moves the etag alone, and the page's rows stay current.
       polledAttention = { etag: read.etag, rowsEtag: next.update === null ? polledAttention?.rowsEtag ?? read.etag : read.etag, prs: read.value };
       sentAttention = next.sent;
       if (next.update !== null) mainWindow?.webContents.send('prs:attention-updated', { ...next.update, etag: read.etag });

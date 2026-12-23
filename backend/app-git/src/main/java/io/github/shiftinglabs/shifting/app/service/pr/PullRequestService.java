@@ -139,6 +139,7 @@ public class PullRequestService
     private final StoredFacts<List<String>> failingCheckNames;
     private volatile SavedTimes savedTimes;
     private volatile Candidates storedCandidates;
+    private volatile Listed listed;
 
     private final GitHubPullRequestReadClient gitHub;
     private final PullRequestActions actions;
@@ -224,10 +225,28 @@ public class PullRequestService
     }
 
     /**
+     * The Needs attention list for the desktop, which asks every few seconds. Its version changes only when a row does: most writes change
+     * none, and comparing the rows is megabytes of work there.
+     */
+    public AttentionList attentionList()
+    {
+        String version = attentionVersion();
+        Listed last = listed;
+        if (last == null || !last.version().equals(version)) {
+            List<AttentionPullRequest> rows = attention(Optional.empty());
+            last = new Listed(version, new AttentionList(last != null && last.list().rows().equals(rows) ? last.list().version() : version, rows));
+            listed = last;
+        }
+        return last.list();
+    }
+
+    private record Listed(String version, AttentionList list) {}
+
+    /**
      * Changes whenever the attention list may change: after a stored write, or when the login, the inbox mentions and comments, or the pull
      * requests awaiting a summary change in memory. Read it before the list.
      */
-    public String attentionVersion()
+    String attentionVersion()
     {
         Optional<String> login = credentialService.cachedLogin();
         Set<PullRequestRef> mentions = discovery.polled(PullRequestDiscovery::mentions);

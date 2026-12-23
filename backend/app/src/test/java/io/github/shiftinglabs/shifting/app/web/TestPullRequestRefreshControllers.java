@@ -21,6 +21,7 @@ import io.github.shiftinglabs.shifting.app.agent.RepositorySignIn;
 import io.github.shiftinglabs.shifting.app.config.WriteVersion;
 import io.github.shiftinglabs.shifting.app.review.ReviewRound;
 import io.github.shiftinglabs.shifting.app.service.hosting.HostingReadSession;
+import io.github.shiftinglabs.shifting.app.service.pr.AttentionList;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestBrief;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestRead;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestRefreshService;
@@ -75,11 +76,11 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.ignoreStubs;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
@@ -232,20 +233,20 @@ class TestPullRequestRefreshControllers
         verify(pullRequests).findCommented(candidates);
         verify(pullRequests).findFixedIssues(candidates);
         verify(pullRequests).findReads(ImmutableList.of(candidates.get(1)));
-        verify(pullRequests).attentionVersion();
+        verify(pullRequests).attentionList();
         verify(pullRequests).attentionRoutes(candidates);
         verifyNoMoreInteractions(ignoreStubs(pullRequests));
         verifyNoInteractions(refresh);
     }
 
     @Test
-    void answersAnUnchangedAttentionListWithoutRebuildingIt()
+    void answersAnUnchangedAttentionListWithoutItsRows()
             throws Exception
     {
         PullRequestService pullRequests = pullRequests();
         PullRequestRefreshService refresh = mock(PullRequestRefreshService.class);
-        when(pullRequests.attentionVersion()).thenReturn("boot-7-42");
-        when(pullRequests.listAttentionCandidates()).thenReturn(ImmutableList.of());
+        AttentionList unchanged = new AttentionList("boot-7-42", ImmutableList.of());
+        doReturn(unchanged, unchanged, new AttentionList("boot-8-42", ImmutableList.of())).when(pullRequests).attentionList();
         var mvc = routed(new PullRequestController(pullRequests, refresh)).build();
 
         mvc.perform(get("/prs/attention"))
@@ -255,12 +256,9 @@ class TestPullRequestRefreshControllers
         mvc.perform(get("/prs/attention").header("If-None-Match", "\"boot-7-42\""))
                 .andExpect(status().isNotModified())
                 .andExpect(content().string(""));
-        when(pullRequests.attentionVersion()).thenReturn("boot-8-42");
         mvc.perform(get("/prs/attention").header("If-None-Match", "\"boot-7-42\""))
                 .andExpect(status().isOk())
                 .andExpect(header().string("ETag", "\"boot-8-42\""));
-
-        verify(pullRequests, times(2)).listAttentionCandidates();
     }
 
     @Test
@@ -282,7 +280,6 @@ class TestPullRequestRefreshControllers
     {
         PullRequestService pullRequests = pullRequests();
         List<PullRequest> candidates = ImmutableList.of(attentionPullRequest(1), attentionPullRequest(2), attentionPullRequest(3));
-        when(pullRequests.attentionVersion()).thenReturn("boot-7-42");
         when(pullRequests.listAttentionCandidates()).thenReturn(candidates);
         when(pullRequests.attentionRoutes(candidates)).thenReturn(ImmutableMap.of(1L, PullRequestRoute.of(null, null), 2L, PullRequestRoute.of("gitlab-workspace", null),
                 3L, PullRequestRoute.account(11)));
@@ -802,6 +799,7 @@ class TestPullRequestRefreshControllers
         when(service.prepareRead(any(PullRequestRoute.class), anyString(), anyInt())).thenAnswer(call -> read(call.getArgument(1), call.getArgument(2)));
         // The rows are built from the cached reads stubbed in each test.
         when(service.attention(any())).thenCallRealMethod();
+        when(service.attentionList()).thenAnswer(_ -> new AttentionList("boot-7-42", service.attention(Optional.empty())));
         return service;
     }
 
