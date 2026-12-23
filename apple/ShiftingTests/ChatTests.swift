@@ -467,9 +467,9 @@ struct ChatsTests {
     #expect(!chats.isOn && chats.opening == nil && !chats.isSample)
   }
 
-  private func welcome(_ server: ScriptedServer) throws {
+  private func welcome(_ server: ScriptedServer, features: [String] = ["chat"]) throws {
     try server.deliver(.challenge(nonce: Data(repeating: 7, count: 32)))
-    try server.deliver(.welcome(protocolVersion: 1, features: ["chat"], run: UUID(), keys: [], peers: [], admin: false))
+    try server.deliver(.welcome(protocolVersion: 1, features: features, run: UUID(), keys: [], peers: [], admin: false))
   }
 
   private func asked(_ server: ScriptedServer) -> [String] {
@@ -524,7 +524,9 @@ struct ChatsTests {
       try await eventually { told.withLock(\.self) }
       #expect(chats.me == github && chats.isUnnamed == (github == nil) && !chats.hasNoChat)
     }
-    try servers.all[0].deliver(.account(ServerAccount(email: "jane@example.com", admin: false, rootID: macID.id, waiting: [], devices: [], entries: [], removed: [], mostDevices: 10)))
+    // The same server without chat, as it says when it welcomes this iPhone again.
+    try welcome(servers.all[0], features: [])
+    try servers.all[0].deliver(.account(ServerAccount(email: "jane@example.com", admin: false, rootID: macID.id, waiting: [], devices: [], entries: [], removed: [])))
     try await eventually { chats.hasNoChat }
   }
 

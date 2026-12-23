@@ -631,6 +631,11 @@ public final class ServerLink: @unchecked Sendable {
     }
   }
 
+  /// The server has chat, whether this device asked for it or not, as its last welcome said.
+  public var hasChat: Bool {
+    queue.sync { chatSpoken }
+  }
+
   /// Where chat stands, with at most `bytes` of what arrived; `more` says some still waits.
   public func drainChat(bytes budget: Int) -> (chat: HelperChat, more: Bool) {
     queue.sync {

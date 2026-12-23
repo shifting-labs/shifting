@@ -282,10 +282,10 @@ struct CompanionServerTests {
     #expect(companion.chatHost == "cloud.example.com")
     try await eventually { made.withLock { $0.count } == 2 }
 
-    // One that says how many devices an account can have is open to anyone, so chat moves to the other.
+    // One that welcomes this iPhone without chat has none, so chat moves to the other.
     let quiet = try #require(made.withLock { $0["shifting.example.com"] })
     try welcome("cloud.example.com", features: []).deliver(.account(ServerAccount(email: "jane@example.com", admin: false, rootID: phone.id, waiting: [],
-                                                                                  devices: [], entries: [], removed: [], mostDevices: 10)))
+                                                                                  devices: [], entries: [], removed: [])))
     try await eventually { companion.chatHost == "shifting.example.com" && made.withLock { $0["shifting.example.com"] } !== quiet }
     let talks = try welcome("shifting.example.com", features: ["chat"])
     let line = ChatAction.catchUp([]).line

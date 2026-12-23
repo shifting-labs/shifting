@@ -581,6 +581,8 @@ public struct HelperServerStatus: Encodable, Equatable, Sendable {
   public var invited: HelperServerInvite?
   /// Chat is on.
   public var chat = false
+  /// Once connected: the server has chat.
+  public var hasChat: Bool?
 
   public init(host: String, fingerprint: String?, email: String, name: String, joining: String?) {
     self.host = host

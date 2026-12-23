@@ -57,8 +57,8 @@ final class CompanionServer {
   /// closed.
   // ponytail: one server's chat; a choice once someone's Macs use two that have it.
   private(set) var chatServer: String?
-  /// The servers without chat, where anyone may sign up, as each said when this iPhone was last there.
-  @ObservationIgnored private var chatless: Set<String> = []
+  /// The servers without chat, as each said when this iPhone was last there.
+  private var chatless: Set<String> = []
   @ObservationIgnored private var chat = false
   /// Where chat stands, with what its server said since the last time.
   @ObservationIgnored var onChat: ((HelperChat) -> Void)?
@@ -97,6 +97,11 @@ final class CompanionServer {
   /// Sends one chat frame; false while chat isn't connected.
   func send(chat line: String) -> Bool {
     chatServer.flatMap { links[$0] }?.send(chat: line) ?? false
+  }
+
+  /// None of the servers has chat.
+  var hasNoChat: Bool {
+    chatServer.map(chatless.contains) ?? false
   }
 
   var chatHost: String? {
@@ -351,8 +356,8 @@ final class CompanionServer {
     if connected[key] == true {
       tellFollows(Set(macServers.filter { $0.value == key }.keys))
     }
-    if let account = links[key]?.currentAccount {
-      if chatless.contains(key) != (account.mostDevices != nil) {
+    if let link = links[key], let account = link.currentAccount {
+      if chatless.contains(key) == link.hasChat {
         chatless.formSymmetricDifference([key])
         pickChatServer()
         placeChat()
