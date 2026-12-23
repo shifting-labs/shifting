@@ -12,28 +12,26 @@
  * limitations under the License.
  */
 import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Loader, Maximize2, Sparkle, X } from 'lucide-react';
+import { Loader, Maximize2, X } from 'lucide-react';
 import { Button } from '@shifting/ui/slate';
 import { relativeTime } from '@shifting/ui/relativeTime';
-import Avatar from '../Avatar';
-import { renderMarkdown } from '../agents/markdown';
 import { ApprovalCard, NoticeCard } from '../assistant/Cards';
 import { SmallCard, focusAnswer, useShownBeside } from '../assistant/SmallCard';
 import { useDigests } from '../assistant/useDigests';
-import { errorMessage } from '../errorMessage';
 import { zoomReference } from '../githubReference';
 import { APPROVAL_NOTICE, type AppNotice } from '../notices/contracts';
 import { closedIssues } from '../pulls/PullDetails';
 import type { AgendaTargetDto, PullRequestDetailDto } from '../types';
 import { LayerCovered } from '../Zoom';
-import { AI_DRAFT, YOU, dropWords, keepWords, pickedWording, useCommentWords } from './commentWords';
 import { pullAsks, type PullAsk } from './pullAsks';
-import { ReplyBox, caretAtEnd } from './ReplyBox';
+import { caretAtEnd } from './ReplyBox';
 import { requireThreadSeen, threadSeen } from './storedThreads';
 import { openTarget } from './TodayList';
 import type { TodayAgenda } from './useTodayAgenda';
+import WorkIssue from './WorkIssue';
 import { PullMark, RowMark } from './WorkRows';
 import WorkPull, { StepButton } from './WorkPull';
+import { Said, WorkReply } from './WorkReply';
 import { pullRouteOf, pullTarget, type RowStep } from './workSteps';
 import { pullPlace, repoName, type WorkPr, type WorkRow } from './work';
 
@@ -63,16 +61,18 @@ export default function WorkPanel({ row, step, fix, today, viewer, answering, ti
   const doing = step === null || row.action === 'reply' || row.action === 'answer' || stuck ? null : <StepButton step={step} />;
   // A pull request that names its row heads the details itself, with all of it under the title.
   const named = shown !== null && byPull;
+  const issue = !byPull && item.source === 'issue' ? item.target : null;
   const asks = item.decision !== null && <AgentAsks notice={item.decision} />;
   const running = item.running !== null && item.decision === null && (
     <Section title={<><span className="slate-spin"><Loader aria-hidden="true" /></span>{item.running.agent}</>}><div className="slate-shimmer">{item.running.text}</div></Section>
   );
+  const next = doing !== null && <div className="mw-panel__step">{doing}</div>;
   const work = <>
     {step?.error != null && <p className="mw-error" role="alert">{step.error}</p>}
     {shown !== null && <WorkPull key={`${shown.repo}#${shown.number}`} pr={shown} title={named ? row.title : null} viewer={viewer} step={stuck && step?.reads !== true ? step : null} fix={fix}
-      running={named && <>{running}{doing !== null && <div className="mw-panel__step">{doing}</div>}</>} agentAsks={ownTicket === null && asks} links={body => linkLines(row, others, closedIssues(body))}
+      running={named && <>{running}{next}</>} agentAsks={ownTicket === null && asks} links={body => linkLines(row, others, closedIssues(body))}
       asked={(detail, onSent) => <Asked pr={shown} detail={detail} viewer={viewer} today={today} answering={row.action === 'reply' ? answering : 0} onSent={onSent} />} />}
-    {!named && <Linked row={row} others={others} title={ownTicket === null ? 'Linked' : 'Work on it'} />}
+    {!named && issue === null && <Linked row={row} others={others} title={ownTicket === null ? 'Linked' : 'Work on it'} />}
   </>;
   return (
     <aside className="mw-panel" aria-label="Details">
@@ -87,7 +87,9 @@ export default function WorkPanel({ row, step, fix, today, viewer, answering, ti
         {(ownTicket !== null || shown === null) && asks}
         {!named && running}
         {ownTicket !== null ? ownTicket({ action: doing, answering: shown === null ? answering : 0, children: work })
-          : <>{!named && doing !== null && <div className="mw-panel__step">{doing}</div>}{work}</>}
+          : issue !== null && issue.repo !== null && issue.number !== null ? <WorkIssue repo={issue.repo} number={issue.number} workspaceId={issue.workspaceId} version={item.updatedAt} viewer={viewer}
+            start={row.action === 'start' && doing} links={linkLines(row, others, [])} listed={item.prs.map(each => `${each.repo}#${each.number}`)} onSent={today.reload}>{row.action !== 'start' && next}{work}</WorkIssue>
+            : <>{!named && next}{work}</>}
       </div>
     </aside>
   );
@@ -132,60 +134,34 @@ function Asks({ pr, head, asks, viewer, today, answering, onSent }: {
 }) {
   const [picked, setPicked] = useState<string | null>(null);
   const [whole, setWhole] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   const ask = asks.find(each => each.key === picked) ?? asks[0];
   const target = pullTarget(pr);
-  // The words are kept for what they answer, so they can never be sent anywhere else.
-  const key = `reply:my-work:${pr.repo}#${pr.number}:${ask.comment ?? 'pull'}`;
-  const words = useCommentWords(key, { by: YOU, text: '' }, null);
-  const text = words.versions[words.at].text.trim();
   useEffect(() => { if (answering > 0) caretAtEnd(box); }, [answering]);
   const waits = today.agenda?.waiting?.find(({ item }) => item.target.number === pr.number && item.target.repo?.toLowerCase() === pr.repo.toLowerCase());
   const prepared = waits === undefined ? undefined : today.agenda?.reads[waits.item.ref]?.actions.find(action => action.kind === 'REPLY' && action.text !== null && (action.thread ?? null) === ask.comment);
-  const send = async () => {
-    if (text === '' || busy) return;
-    setBusy(true);
-    setError(null);
+  const post = async (text: string) => {
     const route = pullRouteOf(pr);
-    try {
-      if (ask.thread !== null && ask.comment !== null) await requireThreadSeen(target, ask.comment, threadSeen(ask.thread, head));
-      const detail = ask.comment === null ? await window.bridge.commentPr(pr.repo, pr.number, text, route)
-        : await window.bridge.replyToReviewComment(pr.repo, pr.number, ask.comment, text, route);
-      dropWords(key);
-      setPicked(null);
-      onSent(detail);
-      window.dispatchEvent(new Event('shifting:pr-attention-updated'));
-      today.reload();
-    }
-    catch (cause) { setError(errorMessage(cause)); }
-    finally { setBusy(false); }
+    if (ask.thread !== null && ask.comment !== null) await requireThreadSeen(target, ask.comment, threadSeen(ask.thread, head));
+    const detail = ask.comment === null ? await window.bridge.commentPr(pr.repo, pr.number, text, route)
+      : await window.bridge.replyToReviewComment(pr.repo, pr.number, ask.comment, text, route);
+    setPicked(null);
+    onSent(detail);
+    window.dispatchEvent(new Event('shifting:pr-attention-updated'));
+    today.reload();
   };
   const shown = whole ? asks : asks.slice(0, SHOWN_ASKS);
   return (
     <Section title="Asked of you" count={asks.length > 1 ? asks.length : undefined}>
       {shown.map(each => (
-        <article key={each.key} className={`mw-ask${asks.length > 1 && each.key === ask.key ? ' is-on' : ''}`}>
-          <Avatar login={each.who} avatarUrl={each.avatarUrl} size={24} />
-          <div>
-            <div className="mw-ask__head"><span>{each.who}</span><time dateTime={each.at ?? undefined}>{relativeTime(each.at, { suffix: false })}</time>
-              {each.path !== null && <code title={each.path}>{each.path.slice(each.path.lastIndexOf('/') + 1)}{each.line === null ? '' : `:${each.line}`}</code>}
-              {asks.length > 1 && <Button variant="ghost" size="sm" type="button" aria-pressed={each.key === ask.key} onClick={() => { setPicked(each.key); caretAtEnd(box); }}>Reply</Button>}
-            </div>
-            <div className="mw-ask__text">{renderMarkdown(each.text, pr.repo)}</div>
-          </div>
-        </article>
+        <Said key={each.key} who={each.who} avatarUrl={each.avatarUrl} at={each.at} text={each.text} repo={pr.repo} on={asks.length > 1 && each.key === ask.key}>
+          {each.path !== null && <code title={each.path}>{each.path.slice(each.path.lastIndexOf('/') + 1)}{each.line === null ? '' : `:${each.line}`}</code>}
+          {asks.length > 1 && <Button variant="ghost" size="sm" type="button" aria-pressed={each.key === ask.key} onClick={() => { setPicked(each.key); caretAtEnd(box); }}>Reply</Button>}
+        </Said>
       ))}
       {shown.length < asks.length && <Button variant="ghost" size="sm" type="button" onClick={() => setWhole(true)}>Show {asks.length - shown.length} more</Button>}
-      <ReplyBox label={`Reply to ${ask.who}`} placeholder={asks.length > 1 ? `Reply to ${ask.who}` : 'Reply'} target={target} words={words} busy={busy} inputRef={box}
-        onWords={next => keepWords(key, next)} onSubmit={() => { void send(); }}>
-        {viewer !== null && <span className="mw-posts mw-cut">Posts on {pr.row?.htmlUrl?.includes('github.com') === false ? 'the pull request' : 'GitHub'} as {viewer}</span>}
-        {prepared?.text != null && <Button variant="ghost" size="sm" type="button" disabled={busy} title="Puts the reply Shifting drafted in the box. Nothing is posted."
-          onClick={() => { keepWords(key, pickedWording(words, { by: AI_DRAFT, text: prepared.text ?? '' }, null)); caretAtEnd(box); }}><Sparkle aria-hidden="true" />Draft reply</Button>}
-        <Button size="sm" type="button" disabled={text === '' || busy} aria-busy={busy || undefined} onClick={() => { void send(); }}>{busy ? 'Sending…' : 'Reply'}</Button>
-      </ReplyBox>
-      {error !== null && <p className="mw-error" role="alert">{error}</p>}
+      <WorkReply id={`reply:my-work:${pr.repo}#${pr.number}:${ask.comment ?? 'pull'}`} label={`Reply to ${ask.who}`} placeholder={asks.length > 1 ? `Reply to ${ask.who}` : 'Reply'} submit="Reply"
+        target={target} place={pr.row?.htmlUrl?.includes('github.com') === false ? 'the pull request' : 'GitHub'} viewer={viewer} draft={prepared?.text ?? null} inputRef={box} post={post} />
     </Section>
   );
 }

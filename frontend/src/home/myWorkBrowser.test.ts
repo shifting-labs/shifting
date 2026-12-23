@@ -34,7 +34,7 @@ it('groups My work by status, acts with Undo, replies in place and moves Jira ti
         await mkdir(screenshots, { recursive: true });
         window.webContents.debugger.attach('1.3');
         const only = process.env.SHIFTING_MY_WORK_ONLY;
-        for (const [name, show] of [['my-work', 'showPreview()'], ...['conflicts', 'checks', 'open'].map(which => ['stuck-' + which, 'showStuck("' + which + '")']), ['jira', 'showJira("list")'], ['jira-out', 'showJira("out")'], ['jira-start', 'showJira("start")'],
+        for (const [name, show] of [['my-work', 'showPreview()'], ...['conflicts', 'checks', 'open'].map(which => ['stuck-' + which, 'showStuck("' + which + '")']), ...['top', 'end', 'pull'].map(which => ['issue-' + which, 'showIssue("' + which + '")']), ['jira', 'showJira("list")'], ['jira-out', 'showJira("out")'], ['jira-start', 'showJira("start")'],
           ...['details', 'corner', 'both', 'answers', 'sent', 'approval', 'finished', 'working'].map(which => ['ask-' + which, 'showAsk("' + which + '")'])].filter(([name]) => !only || name.startsWith(only))) {
           await window.webContents.executeJavaScript('MyWorkTests.' + show);
           for (const theme of ['light', 'dark']) {
@@ -47,6 +47,6 @@ it('groups My work by status, acts with Undo, replies in place and moves Jira ti
       }
     `,
   });
-  expect(results).toHaveLength(19);
+  expect(results).toHaveLength(23);
   expect(results.filter(result => result.error !== undefined)).toEqual([]);
 }, deadline(SCREENSHOTS ? 70_000 : 30_000));

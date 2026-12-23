@@ -114,7 +114,10 @@ function Work({ github }: { github: boolean }) {
   const dated = within.days !== null || within.from !== '' || within.to !== '';
   const rows = all.filter(row => (needle === '' || needle.split(/\s+/).every(word => words(row).includes(word)))
     && (within.repo === '' || row.item.repos.includes(within.repo)) && (!dated || changedWithin(row.at, within)));
-  const open = all.find(row => row.key === selected) ?? null;
+  // An issue closed in its details leaves the list with the next read; they stay until something else is picked.
+  const last = useRef<WorkRow | null>(null);
+  const open = all.find(row => row.key === selected) ?? (last.current?.key === selected && last.current.item.source === 'issue' ? last.current : null);
+  last.current = open;
   const looking = needle !== '' || within.repo !== '' || dated;
   const unread = (github ? attentionError ?? issueAttentionError : null) ?? jira.error;
 

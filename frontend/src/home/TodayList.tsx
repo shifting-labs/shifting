@@ -24,7 +24,7 @@ import { StoryButton, storyOf } from '../artifacts/StoryButton';
 import { ActionRow, ContextDrawer, StatePill, SubjectIcon, type Tone } from '../assistant/Cards';
 import { IconButton } from '../cards/Card';
 import { RuleSource } from '../cards/RuleSource';
-import { zoomReference } from '../githubReference';
+import { openGitHubReference, zoomReference } from '../githubReference';
 import { errorMessage } from '../errorMessage';
 import type { AgentReviewDto } from '../pulls/agent-review/contracts';
 import { reviewRunning, reviewStatus } from '../pulls/agent-review/model';
@@ -110,6 +110,11 @@ export function openTarget(target: AgendaTargetDto): void {
       zoomReference({ kind: 'pull', repo, number, workspaceId: workspaceId ?? undefined, ...(target.accountId === null || target.accountId === undefined ? {} : { accountId: target.accountId }) });
     }
     else if (workspaceId !== null) zoomReference({ kind: 'issue', repo, number, workspaceId });
+    else {
+      // Only GitHub names an issue of a repository nobody watches here.
+      const [owner, name] = repo.split('/');
+      void openGitHubReference({ kind: 'issue', owner, repo: name, number, href: `https://github.com/${repo}/issues/${number}` });
+    }
     return;
   }
   if (kind === 'JIRA' && id !== null && target.connectionId !== null && target.cloudId !== null) {

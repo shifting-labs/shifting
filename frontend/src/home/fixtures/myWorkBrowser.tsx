@@ -26,7 +26,8 @@ import { SmallCards } from '../../assistant/SmallCard';
 import TaskPills from '../../assistant/TaskPills';
 import type { AppNotice } from '../../notices/contracts';
 import { pr, prDetail, timelineActivity, timelineComment } from '../../pulls/fixtures/pullRequest';
-import type { AgentTaskDto, Bridge, PullRequestDetailDto, PullRequestDto, UserProfileDto, WorkspaceDto } from '../../types';
+import type { AgentTaskDto, AuthoredIssueDto, Bridge, IssueStandingDto, IssueStatusDto, PullRequestDetailDto, PullRequestDto, UserProfileDto, WorkspaceDto, WorkspaceIssueDetailDto, WorkspaceIssueTimelineEventDto } from '../../types';
+import type { Issue } from '../../workspaces/IssueRow';
 import { resetFolds } from '../foldState';
 import { HOLD_MS, forgetKept } from '../hold';
 import WorkPage from '../WorkPage';
@@ -889,6 +890,205 @@ async function readsAgainWhatTheListKnowsBetter(): Promise<void> {
   finally { view.dispose(); }
 }
 
+const STEPS: IssueStatusDto[] = [{ name: 'Todo', category: 'planned' }, { name: 'In progress', category: 'started' }, { name: 'Done', category: 'completed' }];
+const issueOf = (number: number, extra: Partial<Issue> = {}): Issue => ({
+  id: number, epicId: `ISSUE:github.com:${number}`, number, title: 'Too many open connections with many catalogs', author: 'lee', authorAvatarUrl: '', htmlUrl: `https://github.com/owner/repository/issues/${number}`,
+  body: 'With 40 catalogs the server keeps about 4,000 sockets open and the proxy starts to refuse new ones. A shared client with a limit for each catalog would be enough for us.\n\nSteps:\n\n1. Add 40 catalogs.\n2. Run one query on each.\n3. Count the open sockets.',
+  labels: ['bug', 'client'], assignees: ['morgan'], commentCount: 2, createdAt: ago(61 * 24 * 60), updatedAt: ago(number), status: 'In progress', ...extra,
+});
+const wrote = (actor: string, body: string, minutes: number, remoteId: number, bot = false): WorkspaceIssueTimelineEventDto => {
+  const { eventType, ...event } = timelineActivity({ actor, eventType: 'commented', remoteId, timestamp: ago(minutes), body }, { actorBot: bot });
+  return { ...event, event: eventType };
+};
+
+/** Issues as the workspace stores them: a closed one is no longer stored, and is read from its server. */
+function installIssues({ issues = [issueOf(12)], refreshedAt = ago(1), rows = [], tasks = [], bridge = {} }: { issues?: Issue[]; refreshedAt?: string; rows?: PullRequestDto[]; tasks?: AgentTaskDto[]; bridge?: Partial<Bridge> } = {}) {
+  const calls: { operation: string; args: unknown[] }[] = [];
+  const held = { issues, all: issues };
+  const standing: IssueStandingDto = { status: STEPS[1], choices: STEPS, milestone: null, parent: null, children: [],
+    pullRequests: [{ repository: 'owner/repository', number: 33, title: 'Reuse one HTTP client for every catalog', url: 'https://github.com/owner/repository/pull/33', state: 'open' }] };
+  let stored: WorkspaceIssueDetailDto = { repositoryId: 1, issueNumber: 12, currentType: null, availableTypes: [], refreshedAt, standing, timeline: [
+    wrote('morgan', 'I will look at it this week.', 9 * 24 * 60, 1), wrote('lee', 'Is a limit for each catalog still planned? We would use it right away.', 120, 2), wrote('stale', 'This issue has been quiet.', 60, 3, true)] };
+  const record = (operation: string, args: unknown[]) => { calls.push({ operation, args }); };
+  const patch = (number: number, next: Partial<Issue>) => { held.issues = held.issues.map(each => each.number === number ? { ...each, ...next } : each); };
+  const seen = installBridge(rows, { tasks, detail: WHOLE, bridge: {
+    fetchWorkspaceIssueAttention: async () => ({ etag: null, snapshot: { repositoryId: 1, repository: { owner: 'owner', repo: 'repository' }, issues: held.issues, page: 0, pageSize: 50, totalIssues: held.issues.length, hasMore: false, syncedAt: null } }),
+    fetchWorkspaceIssue: async (_workspace, number) => held.issues.find(each => each.number === number) ?? null,
+    fetchWorkspaceIssuePreview: async (...args) => {
+      record('preview', args);
+      const found = held.all.find(each => each.number === args[1]) ?? issueOf(args[1]);
+      return { ...found, state: 'closed', pullRequest: false };
+    },
+    fetchWorkspaceIssueDetail: async () => stored,
+    refreshWorkspaceIssueDetail: async (...args) => { record('refresh', args); stored = { ...stored, refreshedAt: ago(0) }; return stored; },
+    getWorkspaceMetadata: async () => ({ repositoryId: 1, repository: { owner: 'owner', repo: 'repository' }, contributors: [], labels: [{ name: 'bug', color: 'd73a4a' }, { name: 'client', color: '1f6feb' }], topics: [], contributorsSyncedAt: null, labelsTopicsSyncedAt: null }),
+    fetchRepoUsers: async () => ['kim', 'morgan'].map(login => ({ login, avatarUrl: null, bot: false })),
+    fetchRepoLabels: async () => ['bug', 'client', 'performance'].map(name => ({ name, color: '1f6feb' })),
+    commentWorkspaceIssue: async (...args) => {
+      record('comment', args);
+      const created = wrote('morgan', args[2], 0, 50);
+      stored = { ...stored, timeline: [...stored.timeline, created] };
+      return created;
+    },
+    updateWorkspaceIssueStatus: async (...args) => {
+      record('status', args);
+      const status = STEPS.find(each => each.name === args[2]) ?? STEPS[0];
+      const next = { ...standing, status };
+      stored = { ...stored, standing: next };
+      if (status.category === 'completed') held.issues = held.issues.filter(each => each.number !== args[1]);
+      else if (held.issues.some(each => each.number === args[1])) patch(args[1], { status: status.name });
+      else held.issues = [...held.issues, { ...issueOf(args[1]), status: status.name }];
+      return next;
+    },
+    updateWorkspaceIssueMetadata: async (...args) => { record('metadata', args); patch(args[1], { assignees: args[2], labels: args[3] }); return { assignees: args[2], labels: args[3] }; },
+    fetchPrConflicts: async () => ({ baseRef: 'main', files: CONFLICTS }),
+    findPullRequestTask: async () => ({ workspaceId: 'workspace-1', taskId: 'dev' }),
+    getAgentTask: async () => ({ state: 'OPEN', checkoutRemovedAt: null, developmentContinuationUnfinished: false, mutationClaim: null, version: 3 }),
+    openInAppBrowser: async (...args) => { record('browser', args); },
+    ...bridge,
+  } as Partial<Bridge> });
+  return { calls, seen };
+}
+
+async function readsAndAnswersAnIssue(): Promise<void> {
+  const { calls } = installIssues();
+  const view = await mount();
+  const { host } = view;
+  try {
+    assert(act(view.row(12)).textContent === 'Start task', 'An issue without a task offers to start one');
+    element<HTMLButtonElement>('.mw-row__hit', view.row(12)).click();
+    await until(() => host.querySelector('.mw-panel [aria-label="Newest comment"] .mw-ask') !== null, 'Its details show what was said last');
+    const facts = element<HTMLElement>('.mw-facts', host);
+    assert(facts.querySelector('.status-menu__button')?.textContent === 'In progress' && button('Start task', facts) !== undefined && facts.textContent?.includes('Opened 2 months ago') === true, `Where it stands is first, with its next step: ${facts.textContent}`);
+    assert(part(host, 'About').textContent?.includes('about 4,000 sockets open') === true && button('Show all', part(host, 'About')) !== undefined, 'It says what it is about, the rest behind a link');
+    const newest = part(host, 'Newest comment');
+    assert(newest.querySelector('.mw-ask__head > span')?.textContent === 'lee' && !newest.textContent?.includes('has been quiet'), 'A person’s words come before a bot’s');
+    assert(part(host, 'Linked').textContent?.includes('Reuse one HTTP client') === true && part(host, 'Labels').textContent?.includes('client') === true && part(host, 'Assignees').textContent?.includes('morgan') === true, 'What it is tied to and who it is for follow');
+    assert(calls.length === 0, `All of it was stored: ${JSON.stringify(calls)}`);
+
+    const box = element<HTMLTextAreaElement>('textarea[aria-label="Reply to lee"]', newest, 'The box names who it answers');
+    assert(button('Comment', newest).disabled, 'Nothing is sent without words');
+    changeInput(box, 'Yes, it is in the next release.');
+    await settle();
+    button('Comment', newest).click();
+    await until(() => part(host, 'Newest comment').querySelector('.mw-ask__head > span')?.textContent === 'morgan', 'The comment shows as the newest');
+    assert(made(calls, 'comment') === '[["workspace-1",12,"Yes, it is in the next release."]]', `It is posted once: ${made(calls, 'comment')}`);
+    assert(part(host, 'Newest comment').querySelector<HTMLTextAreaElement>('textarea')?.value === '', 'Words that were sent leave the box');
+
+    button('Activity', host).click();
+    await until(() => host.querySelectorAll('.mw-panel .issue-comment').length === 4, 'What happened opens in place');
+    const body = element<HTMLElement>('.mw-panel__body', host);
+    host.style.right = 'auto';
+    for (const width of [1200, 900, 480]) {
+      host.style.width = `${width}px`;
+      await settle();
+      assert(body.scrollWidth <= body.clientWidth, `Nothing runs past the edge at ${width}px: ${body.scrollWidth}/${body.clientWidth}`);
+    }
+    assert(view.opens() === 0, 'None of it left My work');
+  }
+  finally { view.dispose(); }
+}
+
+async function changesAnIssueInTheDetails(): Promise<void> {
+  let refuse = false;
+  const { calls } = installIssues();
+  const save = window.bridge.updateWorkspaceIssueMetadata;
+  window.bridge.updateWorkspaceIssueMetadata = async (...args) => { if (refuse) throw new Error('You cannot change this issue.'); return save(...args); };
+  const view = await mount();
+  const { host } = view;
+  const listed = () => [...host.querySelectorAll('.mw-row__ref')].some(each => each.textContent === 'repository #12');
+  const pick = async (list: string, name: string) => {
+    await until(() => host.querySelector(`.mw-panel [aria-label="${list}"]:enabled`) !== null, 'One change is saved at a time');
+    button(list, host).click();
+    await until(() => host.querySelector('.pr-people-picker [role="option"]') !== null, `${list} offers choices`);
+    [...host.querySelectorAll<HTMLButtonElement>('.pr-people-picker [role="option"]')].find(each => each.getAttribute('aria-label') === name || each.textContent?.includes(name))?.click();
+  };
+  const status = async (from: string, to: string) => {
+    await until(() => host.querySelector(`.mw-panel [aria-label="Status: ${from}"]:enabled`) !== null, `It is ${from}`);
+    button(`Status: ${from}`, host).click();
+    await settle();
+    [...host.querySelectorAll<HTMLButtonElement>('.status-menu__list [role="menuitemradio"]')].find(each => each.textContent === to)?.click();
+    await until(() => host.querySelector(`.mw-panel [aria-label="Status: ${to}"]`) !== null, `It becomes ${to}`);
+  };
+  try {
+    element<HTMLButtonElement>('.mw-row__hit', view.row(12)).click();
+    await pick('Add labels', 'performance');
+    await until(() => part(host, 'Labels').textContent?.includes('performance') === true, 'A label is added');
+    await pick('Add assignees', 'kim');
+    await until(() => part(host, 'Assignees').textContent?.includes('kim') === true, 'Someone else is assigned');
+    assert(made(calls, 'metadata') === '[["workspace-1",12,["morgan"],["bug","client","performance"]],["workspace-1",12,["morgan","kim"],["bug","client","performance"]]]', `Each keeps the others: ${made(calls, 'metadata')}`);
+    refuse = true;
+    await pick('Add labels', 'bug');
+    await until(() => host.querySelector('.mw-panel .mw-error')?.textContent === 'Could not update the issue. You cannot change this issue.', 'A refused change says why');
+    assert(part(host, 'Labels').textContent?.includes('bug') === true, 'It leaves the labels as they were');
+
+    await status('In progress', 'Todo');
+    assert(listed(), 'Another step keeps it in the list');
+    await status('Todo', 'Done');
+    await until(() => !listed(), 'A closed issue leaves the list');
+    await settle();
+    assert(host.querySelector('.mw-panel h2')?.textContent === 'Too many open connections with many catalogs', 'Its details stay, so the click can be taken back');
+    assert(![...host.querySelectorAll('.mw-panel button')].some(each => each.textContent === 'Start task'), 'Nothing starts on a closed issue');
+    await status('Done', 'In progress');
+    await until(listed, 'Opened again, it is back in the list');
+    assert(made(calls, 'status') === '[["workspace-1",12,"Todo",null],["workspace-1",12,"Done",null],["workspace-1",12,"In progress",null]]', `Each change is sent once: ${made(calls, 'status')}`);
+    element<HTMLButtonElement>('[aria-label="Close the details"]', host).click();
+    await settle();
+    assert(host.querySelector('.mw-panel') === null, 'They still close');
+  }
+  finally { view.dispose(); }
+}
+
+/** The list hears of a change before the stored events do, and an issue of a repository nobody watches is stored nowhere. */
+async function readsWhatIsNotStored(): Promise<void> {
+  const authored: AuthoredIssueDto = { repo: 'other/library', number: 5, title: 'Name the limit in the error', htmlUrl: 'https://github.com/other/library/issues/5', labels: [], assignees: [], commentCount: 0, createdAt: ago(900), updatedAt: ago(300) };
+  const { calls } = installIssues({ refreshedAt: ago(600), bridge: {
+    fetchAuthoredIssues: async () => [authored],
+    fetchGitHubIssuePreview: async (...args) => {
+      calls.push({ operation: 'read', args });
+      return { ...issueOf(5, { title: authored.title, htmlUrl: authored.htmlUrl, labels: ['good first issue'], body: 'The error should say which limit was hit.' }), state: 'open', pullRequest: false };
+    },
+  } });
+  const view = await mount();
+  const { host } = view;
+  try {
+    element<HTMLButtonElement>('.mw-row__hit', view.row(12)).click();
+    await until(() => calls.some(call => call.operation === 'refresh'), 'Older events are read again');
+    await settle();
+    assert(made(calls, 'refresh') === '[["workspace-1",12]]', `Once: ${made(calls, 'refresh')}`);
+
+    const other = [...host.querySelectorAll<HTMLElement>('.mw-row')].find(each => each.querySelector('.mw-row__ref')?.textContent === 'library #5');
+    assert(other !== undefined, 'An issue opened elsewhere is listed');
+    element<HTMLButtonElement>('.mw-row__hit', other).click();
+    await until(() => host.querySelector('.mw-panel [aria-label="About"]')?.textContent?.includes('which limit was hit') === true, 'Its details are read from GitHub');
+    assert(made(calls, 'read') === '[["other","library",5]]', `By its repository: ${made(calls, 'read')}`);
+    assert(host.querySelector('.mw-panel textarea, .mw-panel [aria-label="Add labels"], .mw-panel [aria-label="Assignees"], .mw-panel .status-menu') === null, 'It can only be read, and says nothing it does not know');
+    button('Open', element('.mw-panel__bar', host)).click();
+    await until(() => made(calls, 'browser') === '[["https://github.com/other/library/issues/5"]]', `Open leads to its page: ${made(calls, 'browser')}`);
+  }
+  finally { view.dispose(); }
+}
+
+const SHARING = () => ({ ...previewTask('workspace-1', 'dev'), title: 'Share the HTTP client', issueSource: { issueId: 12, number: 12 }, pullRequest: { number: 33, title: 'Reuse one HTTP client for every catalog', state: 'open', draft: false } }) as unknown as AgentTaskDto;
+
+/** An issue's own tab lists it by its name; its pull request, and what stops that, are in its details. */
+async function showsThePullAnIssueWaitsOn(): Promise<void> {
+  installIssues({ rows: [STUCK()[0]], tasks: [SHARING()] });
+  const view = await mount();
+  const { host } = view;
+  try {
+    button('Issues', host).click();
+    await until(() => host.querySelector('.mw-row') !== null, 'The issue is listed');
+    element<HTMLButtonElement>('.mw-row__hit', view.row(12)).click();
+    await until(() => host.querySelectorAll('.mw-stuck .merge-box__file').length === 2 && host.querySelector('.mw-panel [aria-label="Newest comment"]') !== null, 'What stops its pull request shows with the issue');
+    assert(element('.mw-stuck', host).getBoundingClientRect().top < part(host, 'About').getBoundingClientRect().top, 'What needs the user is first');
+    assert(host.querySelectorAll('.mw-panel h2').length === 1 && element('.mw-panel h2', host).textContent?.startsWith('Too many') === true, 'The issue is what it is about');
+    const linked = part(host, 'Linked').textContent ?? '';
+    assert(!linked.includes('Reuse one HTTP client') && linked.includes('Share the HTTP client'), `The pull request above is not listed again: ${linked}`);
+  }
+  finally { view.dispose(); }
+}
+
 /** With the work list open, or a web page beside the app, a title still reads and nothing runs past the edge. */
 async function fitsANarrowWindow(): Promise<void> {
   const long = 'Push down aggregations over nested columns when every partition has statistics for the projected fields';
@@ -1085,6 +1285,10 @@ export function run() {
     ['says what stops a pull request, with its fix', saysWhatStopsAPull],
     ['changes a pull request in the details', changesAPullInTheDetails],
     ['reads again what the list knows better', readsAgainWhatTheListKnowsBetter],
+    ['reads and answers an issue', readsAndAnswersAnIssue],
+    ['changes an issue in the details', changesAnIssueInTheDetails],
+    ['reads an issue that is not stored', readsWhatIsNotStored],
+    ['shows the pull request an issue waits on', showsThePullAnIssueWaitsOn],
     ['fits a narrow window', fitsANarrowWindow],
     ['moves tickets from the list', movesTicketsFromTheList],
     ['reads and answers a ticket', readsAndAnswersATicket],
@@ -1136,6 +1340,7 @@ export async function showStuck(which: 'conflicts' | 'checks' | 'open'): Promise
   document.body.innerHTML = '';
   const hide = showPage();
   installStuck();
+  localStorage.removeItem('shifting.home-folds');
   resetFolds();
   const view = await mount();
   asking = () => { view.dispose(); hide(); };
@@ -1146,6 +1351,28 @@ export async function showStuck(which: 'conflicts' | 'checks' | 'open'): Promise
   if (which === 'open') {
     view.host.querySelectorAll<HTMLButtonElement>('.mw-panel .home-fold__row').forEach(each => each.click());
     await settle();
+    const body = element<HTMLElement>('.mw-panel__body', view.host);
+    body.scrollTop = body.scrollHeight;
+  }
+  await settle();
+}
+
+/** An issue beside the list: at its top, at its end with its activity open, or with a pull request that is stuck. */
+export async function showIssue(which: 'top' | 'end' | 'pull'): Promise<void> {
+  asking?.();
+  document.body.innerHTML = '';
+  const hide = showPage();
+  installIssues({ issues: [issueOf(12), issueOf(14, { title: 'Say which limit was hit', status: 'Todo' })], ...which === 'pull' ? { rows: [STUCK()[0]], tasks: [SHARING()] } : {} });
+  localStorage.removeItem('shifting.home-folds');
+  resetFolds();
+  const view = await mount();
+  asking = () => { view.dispose(); hide(); };
+  if (which === 'pull') { button('Issues', view.host).click(); await settle(); }
+  element<HTMLButtonElement>('.mw-row__hit', view.row(12)).click();
+  await until(() => view.host.querySelector('.mw-panel [aria-label="Newest comment"] .mw-ask') !== null, 'The details show');
+  if (which === 'end') {
+    button('Activity', view.host).click();
+    await until(() => view.host.querySelector('.mw-panel .issue-comment') !== null, 'What happened shows');
     const body = element<HTMLElement>('.mw-panel__body', view.host);
     body.scrollTop = body.scrollHeight;
   }

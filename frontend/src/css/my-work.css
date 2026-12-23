@@ -154,6 +154,7 @@
 .pull-details .mw-line.is-link { display: grid; grid-template-columns: 16px minmax(0, 1fr); align-items: start; padding-block: var(--space-1-5); }
 .pull-details .mw-line.is-link > .mw-mark { margin-top: 2px; }
 .pull-details .mw-line.is-link > .mw-line__end { grid-column: 2; margin: 0; line-height: 16px; }
+.pull-details.is-inline .mw-ask { padding-top: 0; }
 .mw-panel .home-folds { margin: var(--space-3) 0 0; }
 .mw-panel .home-folds > .home-fold { margin-inline: calc(-1 * var(--space-2)); }
 .mw-panel .home-fold__body { padding-left: var(--space-2); }

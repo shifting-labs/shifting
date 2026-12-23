@@ -250,11 +250,16 @@ function Checks({ pull, detail, fixes, fix, target, onRefresh }: { pull: PullReq
 
 const ABOUT_LINES = 4;
 
+/** What it is about in its first lines, with the rest behind a link. */
+export function AboutText({ children }: { children: ReactNode }) {
+  return <TimelineQuote className="mw-about" lines={ABOUT_LINES} boxed={false} more="Show all">{children}</TimelineQuote>;
+}
+
 function About({ pull, detail, onDetailUpdate }: { pull: PullRequestDto; detail: PullRequestDetailDto; onDetailUpdate: PullDetailUpdater }) {
   const { body, text, editor, edit, error } = usePullDescription(pull, detail, onDetailUpdate);
   return <DetailSection title="About" tools={edit !== undefined && !editor && <DetailTool label="Edit description" icon={Pencil} onClick={edit} />}>
     {editor || (body.trim() === '' ? <DetailNone>No description</DetailNone>
-      : <TimelineQuote className="mw-about" lines={ABOUT_LINES} boxed={false} more="Show all">{text}</TimelineQuote>)}
+      : <AboutText>{text}</AboutText>)}
     {error}
   </DetailSection>;
 }
@@ -271,7 +276,7 @@ function reviewSays({ login, state }: PullRequestDetailDto['reviewers'][number],
 }
 
 /** How many events show before the earlier ones are asked for. */
-const EVENTS_SHOWN = 8;
+export const EVENTS_SHOWN = 8;
 
 /** What happened on it, as its page draws it; its opening and its description are above. */
 function Activity({ pr, pull, detail, viewer, onUpdate }: { pr: WorkPr; pull: PullRequestDto; detail: PullRequestDetailDto; viewer: string | null; onUpdate: PullDetailUpdater }) {

@@ -73,7 +73,7 @@ function useIssueWork(workspaceId: string, repository: string, issue: Issue) {
 }
 
 /** Who and what an issue is for, each with its picker. One picker is open at a time, and a click in it saves. */
-function useIssueMetadata({ issue, repository, workspaceId, readOnly, metadata, onChange }: {
+export function useIssueMetadata({ issue, repository, workspaceId, readOnly, metadata, onChange }: {
   issue: Issue;
   repository: string;
   workspaceId: string;
@@ -267,18 +267,23 @@ function WorkItemPicker({ tied, workspaceId, busy, onPick }: { tied: ReturnType<
 
 const CLOSING = { draft: 'closes this issue', open: 'closes this issue', merged: 'closed this issue', closed: 'closed, not merged' } as const;
 
-/** The pull requests that close the issue when they merge, then those its tracked work names. */
-function LinkedPullRequests({ issue, repository, workspaceId, standing, own, onLinked }: {
+/** The pull requests that close the issue when they merge, then those its tracked work names. `children` are links of another kind under the same `title`. */
+export function LinkedPullRequests({ issue, repository, workspaceId, standing, own, onLinked, title = 'Linked pull requests', listed = [], children }: {
   issue: Issue;
   repository: string;
   workspaceId: string;
   standing: IssueStandingDto | null;
   own: UnifiedWorkItem | null;
   onLinked: () => void;
+  title?: string;
+  /** The pull requests that show already, as "owner/repo#number". */
+  listed?: readonly string[];
+  children?: ReactNode;
 }) {
   const bridge = usePullRequestBridge();
   const [adding, setAdding] = useState(false);
-  const closing = standing?.pullRequests ?? [];
+  const elsewhere = new Set(listed.map(key => key.toLowerCase()));
+  const closing = (standing?.pullRequests ?? []).filter(pull => !elsewhere.has(`${pull.repository}#${pull.number}`.toLowerCase()));
   const named = (own?.work?.links ?? []).filter(link => link.kind === 'PULL_REQUEST' && !closing.some(pull => `${pull.repository}#${pull.number}`.toLowerCase() === link.key.toLowerCase()));
   const open = (repo: string, number: number) => zoomReference({ kind: 'pull', repo, number, ...repo.toLowerCase() === repository.toLowerCase() ? { workspaceId } : {} });
   const link = async (number: number) => {
@@ -287,7 +292,8 @@ function LinkedPullRequests({ issue, repository, workspaceId, standing, own, onL
     setAdding(false);
     onLinked();
   };
-  return <DetailSection title="Linked pull requests" tools={<DetailTool label="Link a pull request" icon={Plus} aria-expanded={adding} onClick={() => setAdding(value => !value)} />}>
+  return <DetailSection title={title} tools={<DetailTool label="Link a pull request" icon={Plus} aria-expanded={adding} onClick={() => setAdding(value => !value)} />}>
+    {children}
     {closing.map(pull => <button key={pull.url} type="button" className="pull-details__row is-tall" title={pull.title} onClick={() => open(pull.repository, pull.number)}>
       <PullRequestStateIcon pullRequest={{ state: pull.state === 'draft' ? 'open' : pull.state, draft: pull.state === 'draft' }} size={16} className="pull-details__state" />
       <span className="pull-details__name">{pull.title}<small>{repositoryName(pull.repository)} #{pull.number} · {CLOSING[pull.state]}</small></span>
@@ -300,7 +306,7 @@ function LinkedPullRequests({ issue, repository, workspaceId, standing, own, onL
         <span className="pull-details__name">{item.title}<small>{repositoryName(repo)} #{number} · {item.status}</small></span>
       </button>;
     })}
-    {closing.length + named.length === 0 && !adding && <DetailNone />}
+    {closing.length + named.length === 0 && !children && !adding && <DetailNone />}
     {adding && <NumberForm label="Pull request number" placeholder="Pull request number, such as 123" title={`Adds “Closes #${issue.number}” to its description`} onLink={link} onClose={() => setAdding(false)} />}
   </DetailSection>;
 }

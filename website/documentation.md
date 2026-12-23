@@ -348,6 +348,11 @@ you. **⌘M** opens it.
 - You can change a pull request there too: its title, its description, its
   status, who reviews it, its labels, its assignees and the issues it closes.
   **Files** and **Activity** open at the end.
+- An issue shows what it is about and its newest comment, with a box to answer
+  on GitHub. Change its status, its labels and its assignees there, link the
+  pull request that closes it, or press **Start task**. An issue you close
+  leaves the list, and its details stay so you can open it again. An issue of a
+  repository you do not watch can only be read; **Open** shows it on GitHub.
 - When an agent waits on you, its question is there too, in an amber box: what
   it asks and why, with **You asked** and **Its answer** to open. When it
   proposes one step, **Go ahead** agrees to it. Otherwise pick an answer, or type

@@ -39,6 +39,7 @@ import { relativeTime } from '@shifting/ui/relativeTime';
 import { issueCard } from '../starred/StarButton';
 import type {
   Bridge,
+  GitHubIssuePreviewDto,
   IssueDevelopmentTaskDto,
   IssueStandingDto,
   PullReactionDto,
@@ -81,6 +82,12 @@ export async function loadWorkspaceIssueDetail(
 /** Whether a stored detail is older than its issue, or was stored before it held where the issue stands. */
 export function detailIsBehind(detail: Pick<WorkspaceIssueDetailDto, 'refreshedAt' | 'standing'>, updatedAt: string | undefined): boolean {
   return detail.standing === null || (updatedAt !== undefined && detail.refreshedAt !== null && Date.parse(detail.refreshedAt) < Date.parse(updatedAt));
+}
+
+/** An issue read from its server alone: nothing stores it, so it has no row of its own and its key is negative. */
+export function previewedIssue(preview: GitHubIssuePreviewDto, number: number, commentCount = 0): Issue & { state: string } {
+  if (preview.pullRequest) throw new Error('This reference is a pull request, not an issue.');
+  return { ...preview, id: -number, number, epicId: '', assignees: [], commentCount, createdAt: '' };
 }
 
 export default function WorkspaceIssuesScreen({ workspaceId, repository, initialIssueNumber, onViewTask, onChanged, synced = 0, onClose, openOnWork = false }: {
@@ -130,11 +137,7 @@ export default function WorkspaceIssuesScreen({ workspaceId, repository, initial
 
   const readPreview = useCallback(async (number: number): Promise<Issue & { state: string }> => {
     const preview = await window.bridge.fetchWorkspaceIssuePreview(workspaceId, number);
-    if (preview.pullRequest) throw new Error('This reference is a pull request, not an issue.');
-    const commentCount = loadHandled()[issueAttentionKey(repository, number, workspaceId)]?.snoozedItem?.commentCount ?? 0;
-    // The read-only preview has no cache-row identity; its negative key stays in this component.
-    return { ...preview, id: -number, number, epicId: '',
-      assignees: [], commentCount, createdAt: '' };
+    return previewedIssue(preview, number, loadHandled()[issueAttentionKey(repository, number, workspaceId)]?.snoozedItem?.commentCount);
   }, [repository, workspaceId]);
 
   const refreshPreview = async (number: number) => {
@@ -563,6 +566,29 @@ export function IssueStartDialog({ workspaceId, repository, number, title, onCan
     }} />;
 }
 
+/** What happened to an issue, as a pull request's activity holds it: without comments since deleted, each label in its color. */
+export function issueActivities(timeline: readonly WorkspaceIssueTimelineEventDto[], metadata: RepositoryMetadataDto | null) {
+  const colors = Object.fromEntries((metadata?.labels ?? []).map(label => [label.name, label.color]));
+  return timeline.filter(({ event }) => event !== 'comment_deleted').map(({ event, actor, payload, ...rest }) => (
+    { ...rest, actor: actor ?? 'github', eventType: event, payload: { ...payload, labelColor: payload.labelColor ?? colors[payload.label ?? ''] ?? null } }));
+}
+
+/** An issue's events, oldest first: its comments as cards, the rest as lines on a rail. */
+export function IssueEvents({ groups, issue, repository, onQuote }: {
+  groups: ReturnType<typeof groupTimelineActivities>;
+  issue: Pick<Issue, 'number' | 'htmlUrl'>;
+  repository: string;
+  onQuote?: (body: string) => void;
+}) {
+  return onRails(groups.map((group, index) => {
+    const [event] = group;
+    const key = event.remoteId ?? `${event.eventType}-${index}`;
+    return event.eventType === 'commented'
+      ? { line: false, node: <IssueComment key={key} event={event} fallbackUrl={issue.htmlUrl} repository={repository} onQuote={onQuote} /> }
+      : { line: true, node: <ActivityLine key={key} issue activities={group} headRef={null} pr={{ repo: repository, number: issue.number }} /> };
+  }));
+}
+
 /** An issue's page: its description, what happened to it, and the box that answers. */
 export function IssueOverview({ issue, readOnly = false, metadata, timeline, participants, repository, workspaceId, heading = null, timelineLoading, onClose, onComment }: {
   issue: Issue;
@@ -580,9 +606,6 @@ export function IssueOverview({ issue, readOnly = false, metadata, timeline, par
 }) {
   const [quotedReply, setQuotedReply] = useState<QuoteRequest>();
   const viewer = useViewer(!readOnly, { workspaceId, repository });
-  const colors = Object.fromEntries((metadata?.labels ?? []).map(label => [label.name, label.color]));
-  const activities = timeline.filter(({ event }) => event !== 'comment_deleted').map(({ event, actor, payload, ...rest }) => (
-    { ...rest, actor: actor ?? 'github', eventType: event, payload: { ...payload, labelColor: payload.labelColor ?? colors[payload.label ?? ''] ?? null } }));
   const candidates: MentionCandidate[] = participants.map(({ login, avatarUrl }) => ({ login, avatarUrl }));
   const description = issue.body || 'No description provided.';
   const quote = (body: string) => setQuotedReply(current => ({ id: (current?.id ?? 0) + 1, body }));
@@ -597,13 +620,7 @@ export function IssueOverview({ issue, readOnly = false, metadata, timeline, par
               actions={{ link: issue.htmlUrl, markdown: description, onQuote: () => quote(description) }} />
             <Prose className="px-4 py-(--card-pad-y)"><MarkdownBody body={description} repository={repository} /></Prose>
           </article>
-          {onRails(groupTimelineActivities(activities).map((group, index) => {
-            const [event] = group;
-            const key = event.remoteId ?? `${event.eventType}-${index}`;
-            return event.eventType === 'commented'
-              ? { line: false, node: <IssueComment key={key} event={event} fallbackUrl={issue.htmlUrl} repository={repository} onQuote={quote} /> }
-              : { line: true, node: <ActivityLine key={key} issue activities={group} headRef={null} pr={{ repo: repository, number: issue.number }} /> };
-          }))}
+          <IssueEvents groups={groupTimelineActivities(issueActivities(timeline, metadata))} issue={issue} repository={repository} onQuote={quote} />
           {timelineLoading && (timeline.length === 0
             // A first read has no activity to append to, so the pane shows the shape it is about to fill.
             ? <SkeletonTimeline label="Loading activity…" />
@@ -621,7 +638,7 @@ function IssueComment({ event, fallbackUrl, repository, onQuote }: {
   event: Pick<WorkspaceIssueTimelineEventDto, 'actor' | 'timestamp' | 'body' | 'payload'>;
   fallbackUrl: string;
   repository: string;
-  onQuote: (body: string) => void;
+  onQuote?: (body: string) => void;
 }) {
   const actor = event.actor ?? 'github';
   const body = event.body || 'No comment provided.';
@@ -631,7 +648,7 @@ function IssueComment({ event, fallbackUrl, repository, onQuote }: {
         timestamp={event.timestamp} actions={{
           link: event.payload.htmlUrl ?? fallbackUrl,
           markdown: body,
-          onQuote: () => onQuote(body),
+          onQuote: onQuote && (() => onQuote(body)),
         }} />
       <Prose className="px-4 py-(--card-pad-y)"><MarkdownBody body={body} repository={repository} /></Prose>
       <ReactionCounts reactions={event.payload.reactions} />
