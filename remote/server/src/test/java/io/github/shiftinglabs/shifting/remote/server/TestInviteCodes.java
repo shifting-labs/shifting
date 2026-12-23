@@ -170,14 +170,16 @@ class TestInviteCodes
     }
 
     @Test
-    void someoneWhoseEmailChangesIsStillWhoTheyWere()
+    void someoneWhoseEmailOrNameChangesIsStillWhoTheyWere()
             throws Exception
     {
         google.onGitHub.set(new GitHubUser(1002, "jane-example"));
         TestDevice jane = joined("github", JANE, links(1).getFirst());
         String accountId = accounts.findByEmail(JANE).orElseThrow().getId();
 
-        // Their next Mac takes no invite code, and asks the first one.
+        // Their next Mac takes no invite code, and asks the first one. Their old name on GitHub may be someone else's by now.
+        GitHubUser renamed = new GitHubUser(1002, "jane-renamed");
+        google.onGitHub.set(renamed);
         TestDevice next = new TestDevice();
         String code = signIn(next, "github", "Jane@New.example", Optional.empty()).orElseThrow();
         Invitation invitation = (Invitation) new TestDevice().connect(port).check(code);
@@ -187,6 +189,7 @@ class TestInviteCodes
         assertThat(((Request) next.next()).devices()).hasValueSatisfying(devices -> assertThat(devices).hasSize(1));
         assertThat(jane.account(account -> !account.waiting().isEmpty()).email()).isEqualTo("jane@new.example");
         assertThat(accounts.findByEmail("jane@new.example").orElseThrow().getId()).isEqualTo(accountId);
+        assertThat(accounts.findById(accountId).orElseThrow().getGitHub()).hasValue(renamed);
 
         // A Mac that still waits goes along when the email changes once more, and so does the invite code they used.
         assertThat(signIn(new TestDevice(), "github", "jane@newer.example", Optional.empty())).isPresent();

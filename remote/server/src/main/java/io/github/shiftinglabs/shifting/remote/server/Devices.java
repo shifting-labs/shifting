@@ -268,7 +268,8 @@ public class Devices
      * A code for someone who just signed in on this server's page, for the device whose key hash opened it: it works once, within
      * {@link #SIGN_IN_LIFETIME}, and only with that key, so another app that catches it can't use it. With it the device makes the
      * person's account, or asks to join it once it has devices. No code for a suspended account, or for a new one once sign-up is full
-     * or, where it takes one, without an invite code. When their email changed at Google or GitHub, their account's does here.
+     * or, where it takes one, without an invite code. When their email changed at Google or GitHub, or their name on GitHub, their
+     * account's does here.
      */
     @Transactional
     public SignInAnswer signIn(SignedIn person, String keyHash, Optional<String> inviteCode)
@@ -283,7 +284,11 @@ public class Devices
         if (account.filter(AccountEntity::isSuspended).isPresent()) {
             return NoCode.SUSPENDED;
         }
-        account.ifPresent(found -> changeEmail(found, normalized(person.email())));
+        account.ifPresent(found -> {
+            // First, as the account is saved and let go with its email.
+            person.github().filter(user -> found.getGitHub().filter(known -> known.id() == user.id()).isPresent()).ifPresent(found::github);
+            changeEmail(found, normalized(person.email()));
+        });
         String code = code();
         signIns.put(hash(code), new SignIn(person, keyHash, inviteCode, clock.millis() + SIGN_IN_LIFETIME));
         return new Code(code);
