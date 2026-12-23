@@ -39,11 +39,12 @@ and what it keeps about people. Shifting's pages describe Shifting alone and
 only link there; whatever is true only of the service belongs in `cloud/`. The
 folder brings its own styles, fonts and pictures and loads nothing from
 outside, so it can be served anywhere by itself, and its links to Shifting's
-pages are whole addresses. A part people can't use yet says "Work in
-progress", and a promise names what it covers: what runs on our computers, we
-can read. Its layout is `cloud.css`, with `style.css`'s colors, type and
-accent, labels in capitals, and the iPhone screenshot in a phone frame. Until
-the service opens, its sign-up button is off and it shows no price.
+pages are whole addresses. The site also answers at `cloud.html`, which only
+leads into the folder. A part people can't use yet says "Work in progress",
+and a promise names what it covers: what runs on our computers, we can read.
+Its layout is `cloud.css`, with `style.css`'s colors, type and accent, labels
+in capitals, and the iPhone screenshot in a phone frame. Until the service
+opens, its sign-up button is off and it shows no price.
 
 ## Publish with GitHub Pages
 
