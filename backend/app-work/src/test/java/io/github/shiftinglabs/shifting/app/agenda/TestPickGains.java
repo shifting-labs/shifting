@@ -18,6 +18,7 @@ import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import io.github.shiftinglabs.shifting.app.activity.AreaProfiles;
 import io.github.shiftinglabs.shifting.app.activity.Growth;
+import io.github.shiftinglabs.shifting.app.service.pr.PullRequestService;
 import io.github.shiftinglabs.shifting.core.domain.AgendaItem;
 import io.github.shiftinglabs.shifting.core.domain.AgendaTarget;
 import io.github.shiftinglabs.shifting.core.domain.PrReviewState;
@@ -47,17 +48,18 @@ class TestPickGains
     private static final Instant NOW = AgendaFixtures.NOW;
 
     private final PullRequestStore rows = mock(PullRequestStore.class);
+    private final PullRequestService catalog = mock(PullRequestService.class);
     private final PrDetailStore details = mock(PrDetailStore.class);
     private final AreaProfiles profiles = mock(AreaProfiles.class);
     private final AimProgress progress = mock(AimProgress.class);
     private final Growth growth = mock(Growth.class);
-    private final PickGains gains = new PickGains(rows, details, profiles, progress, growth, Clock.fixed(NOW, ZoneId.systemDefault()));
+    private final PickGains gains = new PickGains(rows, catalog, details, profiles, progress, growth, Clock.fixed(NOW, ZoneId.systemDefault()));
 
     @BeforeEach
     void setUp()
     {
         when(rows.findById(41)).thenReturn(Optional.of(AgendaFixtures.pullRequest(41, "owner/repo", 41)));
-        when(rows.findAttentionCandidates()).thenReturn(ImmutableList.of(AgendaFixtures.pullRequest(41, "owner/repo", 41)));
+        when(catalog.listAttentionCandidates()).thenReturn(ImmutableList.of(AgendaFixtures.pullRequest(41, "owner/repo", 41)));
         when(details.find(41)).thenReturn(Optional.empty());
         when(growth.reviewed(any())).thenReturn(ImmutableMap.of());
         when(progress.ownFiles("owner/repo")).thenReturn(ImmutableSet.of("planner/SortOrder.java", "planner/TestSortOrder.java"));

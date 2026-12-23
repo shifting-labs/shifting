@@ -209,6 +209,9 @@ class TestPlans
                 gain(Gain.Kind.SHIPPED, "owner/repo#1", "Push filters down", 9, 4)));
         writes.written("gain");
         assertThat(plans.plan().groups().getFirst().parts()).filteredOn(PlanGroup.Part::fresh).extracting(PlanGroup.Part::name).containsExactly("Sort order");
+        // A rename across the area teaches none of its parts.
+        files("owner/repo#41", "planner/SortOrder.java", "planner/Filter.java", "planner/join/Order.java", "planner/LimitRule.java");
+        assertThat(plans.plan().picks().get("pr:owner/repo#41").gains()).extracting(PickGain::kind).containsExactly(PickGain.Kind.PERSON);
         // A change in a part the user knows a little adds practice, not a part.
         files("owner/repo#41", "planner/join/Order.java");
         assertThat(plans.plan().picks().get("pr:owner/repo#41").gains()).first().extracting(PickGain::text).isEqualTo("More practice in Join order, a part you know a little");

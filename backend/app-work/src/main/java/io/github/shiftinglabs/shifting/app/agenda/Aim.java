@@ -18,8 +18,10 @@ import com.google.common.collect.ImmutableList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.regex.Pattern;
 
 import static com.google.common.base.Preconditions.checkArgument;
+import static com.google.common.collect.ImmutableList.toImmutableList;
 import static io.github.shiftinglabs.shifting.core.domain.Checks.checkText;
 
 /**
@@ -35,6 +37,7 @@ public record Aim(String area, String sentence, List<Part> parts)
     static final int PARTS = 12;
     static final int NAME_CHARACTERS = 40;
     private static final int SENTENCE_CHARACTERS = 120;
+    private static final Pattern PUNCTUATION = Pattern.compile("[^\\p{L}\\p{N}/]");
 
     public Aim
     {
@@ -86,7 +89,13 @@ public record Aim(String area, String sentence, List<Part> parts)
 
         boolean covers(List<String> files)
         {
-            return paths.stream().map(Aim::plain).filter(text -> !text.isEmpty()).anyMatch(text -> files.stream().anyMatch(file -> plain(file).contains(text)));
+            return coversPlain(files.stream().map(Aim::plain).collect(toImmutableList()));
+        }
+
+        /** The same for files already made {@link Aim#plain}, for a caller that asks many parts about them. */
+        boolean coversPlain(List<String> files)
+        {
+            return paths.stream().map(Aim::plain).filter(text -> !text.isEmpty()).anyMatch(text -> files.stream().anyMatch(file -> file.contains(text)));
         }
 
         /** Whether a title says the part's name in full words. */
@@ -104,6 +113,6 @@ public record Aim(String area, String sentence, List<Part> parts)
     /** A path or a name as parts compare it, so "Sort order" finds SortOrder.java and sort-order/. */
     static String plain(String text)
     {
-        return text.toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{N}/]", "");
+        return PUNCTUATION.matcher(text.toLowerCase(Locale.ROOT)).replaceAll("");
     }
 }

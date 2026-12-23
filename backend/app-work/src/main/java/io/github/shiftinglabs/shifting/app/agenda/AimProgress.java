@@ -36,6 +36,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.stream.IntStream;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
@@ -52,7 +53,8 @@ class AimProgress
     static final Set<Activity.Verb> REVIEWS = ImmutableSet.of(Activity.Verb.REVIEWED, Activity.Verb.APPROVED, Activity.Verb.CHANGES_REQUESTED);
     private static final int KNOWN_WELL = 10;
     private static final int KNOWN_BETTER = 5;
-    private static final List<String> SOURCES = ImmutableList.of("activity", "gain");
+    private static final int SWEEP = 4;
+    private static final List<String> SOURCES = ImmutableList.of("activity", "gain", "pr_diff");
 
     private final GainStore gains;
     private final ActivityStore activities;
@@ -72,8 +74,8 @@ class AimProgress
 
     private record Cached(String version, List<Change> changes) {}
 
-    /** One change of the user's, or one they reviewed, and the effort behind it. */
-    private record Change(String subject, String title, String repository, Instant at, boolean merged, int effort)
+    /** One change of the user's, or one they reviewed, the effort behind it, and its files, none while they were never read. */
+    private record Change(String subject, String title, String repository, Instant at, boolean merged, int effort, List<String> files)
     {
         boolean on(Set<String> list)
         {
@@ -94,7 +96,7 @@ class AimProgress
 
     /**
      * @param parts one for each of the aim's parts, in their order
-     * @param last the newest change of the user's in the area
+     * @param last the newest change of the user's in a part, else in the area
      */
     record Progress(List<Known> parts, Optional<String> last) {}
 
@@ -105,26 +107,33 @@ class AimProgress
      */
     Progress of(Aim aim, Set<String> today)
     {
-        Map<Change, List<String>> here = new LinkedHashMap<>();
+        Map<Change, List<Aim.Part>> here = new LinkedHashMap<>();
         for (Change change : changes()) {
             if (change.repository().equalsIgnoreCase(aim.repository())) {
-                List<String> files = profiles.changedFiles(change.subject()).stream().filter(aim::holds).collect(toImmutableList());
+                List<String> files = change.files().stream().filter(aim::holds).map(Aim::plain).collect(toImmutableList());
                 if (!files.isEmpty()) {
-                    here.put(change, files);
+                    here.put(change, about(aim, part -> part.coversPlain(files)));
                 }
             }
         }
         return new Progress(aim.parts().stream().map(part -> known(part, here, today)).collect(toImmutableList()),
                 here.keySet().stream().filter(change -> !change.on(today))
-                        .max(Comparator.comparing(Change::at)).map(Change::title));
+                        .max(Comparator.comparing((Change change) -> !here.get(change).isEmpty()).thenComparing(Change::at)).map(Change::title));
     }
 
     /** The parts a pull request changes, by its files in the area, or by its title while its changes were never read. */
     List<Aim.Part> touches(Aim aim, String subject, String title)
     {
         List<String> files = profiles.changedFiles(subject);
-        List<String> here = files.stream().filter(aim::holds).collect(toImmutableList());
-        return aim.parts().stream().filter(part -> files.isEmpty() ? part.namedIn(title) : part.covers(here)).collect(toImmutableList());
+        List<String> here = files.stream().filter(aim::holds).map(Aim::plain).collect(toImmutableList());
+        return about(aim, part -> files.isEmpty() ? part.namedIn(title) : part.coversPlain(here));
+    }
+
+    /** The parts a change is about. One that reaches most of a longer list, such as a rename across the area, teaches none of them. */
+    private static List<Aim.Part> about(Aim aim, Predicate<Aim.Part> touches)
+    {
+        List<Aim.Part> touched = aim.parts().stream().filter(touches).collect(toImmutableList());
+        return touched.size() >= SWEEP && touched.size() * 2 > aim.parts().size() ? ImmutableList.of() : touched;
     }
 
     /**
@@ -150,7 +159,7 @@ class AimProgress
     Set<String> ownFiles(String repository)
     {
         return changes().stream().filter(change -> change.merged() && change.repository().equalsIgnoreCase(repository))
-                .flatMap(change -> profiles.changedFiles(change.subject()).stream())
+                .flatMap(change -> change.files().stream())
                 .collect(toImmutableSet());
     }
 
@@ -159,9 +168,9 @@ class AimProgress
         return pull.repo().orElseThrow() + "#" + pull.number().orElseThrow();
     }
 
-    private static Known known(Aim.Part part, Map<Change, List<String>> changes, Set<String> today)
+    private static Known known(Aim.Part part, Map<Change, List<Aim.Part>> changes, Set<String> today)
     {
-        List<Change> touched = changes.entrySet().stream().filter(entry -> part.covers(entry.getValue())).map(Map.Entry::getKey).collect(toImmutableList());
+        List<Change> touched = changes.entrySet().stream().filter(entry -> entry.getValue().contains(part)).map(Map.Entry::getKey).collect(toImmutableList());
         if (touched.isEmpty()) {
             return Known.NONE;
         }
@@ -183,11 +192,12 @@ class AimProgress
         gains.all().stream().map(GainRecord::gain)
                 .filter(gain -> gain.kind() == Gain.Kind.SHIPPED || gain.kind() == Gain.Kind.UNBLOCKED)
                 .forEach(gain -> gain.repository().ifPresent(repository -> changes.put(gain.subject(),
-                        new Change(gain.subject(), gain.title(), repository, gain.at(), gain.kind() == Gain.Kind.SHIPPED, gain.effort()))));
+                        new Change(gain.subject(), gain.title(), repository, gain.at(), gain.kind() == Gain.Kind.SHIPPED, gain.effort(),
+                                profiles.changedFiles(gain.subject())))));
         activities.since(clock.instant().minus(ActivityCollector.KEPT)).stream()
                 .filter(activity -> REVIEWS.contains(activity.verb()))
-                .forEach(activity -> activity.repository().ifPresent(repository -> changes.putIfAbsent(activity.subject(),
-                        new Change(activity.subject(), activity.title(), repository, activity.at(), false, 1))));
+                .forEach(activity -> activity.repository().ifPresent(repository -> changes.computeIfAbsent(activity.subject(),
+                        subject -> new Change(subject, activity.title(), repository, activity.at(), false, 1, profiles.changedFiles(subject)))));
         List<Change> found = ImmutableList.copyOf(changes.values());
         cached = Optional.of(new Cached(version, found));
         return found;

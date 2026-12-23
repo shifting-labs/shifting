@@ -26,7 +26,7 @@
 .home-today__title { font-size: var(--font-size-xl); font-weight: var(--font-weight-medium); line-height: 26px; overflow-wrap: anywhere; text-wrap: balance; }
 .home-today__title > .pick-open { width: auto; max-width: 100%; }
 .home-today__title > .pick-open:hover { text-decoration: underline; text-underline-offset: 4px; }
-.home-today__facts { padding-left: 0; }
+.decision-card__facts.home-today__facts { padding-left: 0; }
 /* A piece of local work is named in words, not by a key. */
 .home-today__facts .item-key__text { font-family: inherit; font-size: inherit; }
 .home-today__state { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding-top: var(--space-1); }

@@ -489,7 +489,8 @@ own pull requests' next steps wait in **Decide** instead.
   of the area's files. Remove parts, or add your own by a word from their
   files. You can have three aims. Today favors changes there, and the plan
   shows which parts you know: a part is darker the more you merged or reviewed
-  in it. Only changes whose files Shifting has read count. Click an aim to
+  in it. Only changes whose files Shifting has read count, and one
+  that touches most of the parts, such as a rename, counts for none. Click an aim to
   change or remove it.
 - **Aims and picks** also shows the rules, and **Points** with what each fact
   adds; a pick shows from 30 points. Mute an area there, take back a "less like

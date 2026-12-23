@@ -16,6 +16,7 @@ package io.github.shiftinglabs.shifting.app.agenda;
 import com.google.common.collect.ImmutableList;
 import io.github.shiftinglabs.shifting.app.activity.AreaProfiles;
 import io.github.shiftinglabs.shifting.app.activity.Growth;
+import io.github.shiftinglabs.shifting.app.service.pr.PullRequestService;
 import io.github.shiftinglabs.shifting.core.domain.AgendaItem;
 import io.github.shiftinglabs.shifting.core.domain.AgendaTarget;
 import io.github.shiftinglabs.shifting.core.domain.PrTimelineEvent;
@@ -43,15 +44,17 @@ import static java.util.Objects.requireNonNull;
 class PickGains
 {
     private final PullRequestStore pullRequests;
+    private final PullRequestService catalog;
     private final PrDetailStore details;
     private final AreaProfiles profiles;
     private final AimProgress progress;
     private final Growth growth;
     private final Clock clock;
 
-    PickGains(PullRequestStore pullRequests, PrDetailStore details, AreaProfiles profiles, AimProgress progress, Growth growth, Clock clock)
+    PickGains(PullRequestStore pullRequests, PullRequestService catalog, PrDetailStore details, AreaProfiles profiles, AimProgress progress, Growth growth, Clock clock)
     {
         this.pullRequests = requireNonNull(pullRequests, "pullRequests is null");
+        this.catalog = requireNonNull(catalog, "catalog is null");
         this.details = requireNonNull(details, "details is null");
         this.profiles = requireNonNull(profiles, "profiles is null");
         this.progress = requireNonNull(progress, "progress is null");
@@ -108,7 +111,7 @@ class PickGains
     {
         Instant since = clock.instant().minus(Growth.RECENT);
         return !growth.reviewed(clock.instant()).containsKey(pull.author().toLowerCase(Locale.ROOT))
-                && pullRequests.findAttentionCandidates().stream()
+                && catalog.listAttentionCandidates().stream()
                         .noneMatch(other -> other.author().equalsIgnoreCase(pull.author()) && other.reviewedAt() != null && other.reviewedAt().isAfter(since));
     }
 }

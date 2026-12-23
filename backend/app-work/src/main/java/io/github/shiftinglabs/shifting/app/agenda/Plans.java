@@ -60,6 +60,7 @@ public class Plans
     private static final int GROUPS = 4;
     private static final int OFFERS = 5;
     private static final int GAINS = 3;
+    private static final int WAITING = 20;
 
     private final AgendaStore days;
     private final AgendaReader reader;
@@ -227,10 +228,12 @@ public class Plans
                 })
                 .sorted(Comparator.comparingInt(PlanGroup.Part::level).reversed().thenComparing(part -> !part.today()))
                 .collect(toImmutableList());
-        // The best open change there comes next; with none, the first part the user has not touched.
-        Optional<String> next = agenda.waiting().stream()
+        // The best open change there comes next, one about a part first; with none, the first part the user has not touched.
+        List<AgendaItem> waiting = agenda.waiting().stream()
                 .filter(change -> change.target().kind() == AgendaTarget.Kind.PULL && aim.holds(change.area()) && !today.contains(change.ref()))
-                .findFirst().map(AgendaItem::title)
+                .limit(WAITING).collect(toImmutableList());
+        Optional<String> next = waiting.stream().filter(change -> !this.progress.touches(aim, AimProgress.subject(change.target()), change.title()).isEmpty()).findFirst()
+                .or(() -> waiting.stream().findFirst()).map(AgendaItem::title)
                 .or(() -> parts.stream().filter(part -> part.level() == 0 && !part.today()).findFirst().map(PlanGroup.Part::name));
         PlanGroup plan = new PlanGroup("aim:" + aim.area(), aim.sentence(), true, parts, progress.last(), here.stream().map(AgendaItem::ref).collect(toImmutableList()), next);
         Map<String, List<PickGain>> gains = touched.entrySet().stream()
