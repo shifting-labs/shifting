@@ -134,6 +134,12 @@ public class ServerSocket
     static final int MAX_WAITING_TEXT = 4 * 1024;
     /** Documents a waiting device may pass on in all: three for each comparison with a device of the account, and it takes part in 30. */
     static final int MAX_WAITING_EXCHANGES = 100;
+    /** Connections open at once that haven't said which device they are. After a restart everyone's come together, each done in far less than a second. */
+    static final int MOST_STRANGERS = 500;
+    /** Characters of unfinished messages one account's devices may have here together: two of the longest. */
+    static final int MOST_UNFINISHED = 2 * MAX_FRAME_BYTES;
+    /** The same for everyone's: at two bytes each in a buffer half empty, at most half the memory. */
+    private static final long MOST_UNFINISHED_IN_ALL = Runtime.getRuntime().maxMemory() / 8;
     private static final int DELIVERIES = 10_000;
     /** Characters that may wait to go out to one device, besides its envelopes, which wait in its mailbox; past them it isn't reading. */
     private static final int MOST_UNSENT = 8 * 1024 * 1024;
@@ -251,10 +257,13 @@ public class ServerSocket
         private volatile boolean closing;
         /** The position of the last envelope it was sent, or -1 until it may have any; touched only in {@link #outgoing}. */
         private long mailed = -1;
-        /** The pieces of a message still coming in. */
-        private StringBuilder gathered = new StringBuilder();
+        /** The pieces of a message still coming in, and since when; 0 with none. */
+        private volatile StringBuilder gathered = new StringBuilder();
+        private volatile long gatheringSince;
         /** Documents it passed on while waiting. */
         private final AtomicInteger exchanges = new AtomicInteger();
+        /** Phones whose pairing this Mac said ended: a note for one after that is from a new pairing. */
+        private final Set<UUID> unpaired = Sets.newConcurrentHashSet();
         /** Its hello listed chat, so it hears its person's chat. */
         private volatile boolean chat;
         /** Its account, for an admin's device the people, and its person's chat, as it last heard them, so it hears only changes. */
@@ -271,16 +280,19 @@ public class ServerSocket
         }
     }
 
+    /** Whether a connection from this address may open. Asked before it does: an open one costs memory until its other side has answered the close. */
+    boolean mayOpen(Optional<String> address)
+    {
+        return connections.values().stream().filter(connection -> connection.device == null && connection.askingFor == null).count() < MOST_STRANGERS &&
+                limits.mayConnect(address);
+    }
+
     @Override
     public void onOpen(Session session, EndpointConfig config)
     {
         byte[] nonce = new byte[32];
         random.nextBytes(nonce);
         Connection connection = new Connection(session, nonce, clock.millis(), Optional.ofNullable((String) session.getUserProperties().get(ADDRESS)));
-        if (!limits.mayConnect(connection.address)) {
-            close(connection, CloseReason.CloseCodes.TRY_AGAIN_LATER);
-            return;
-        }
         connections.put(session.getId(), connection);
         // In pieces: whole, each connection would hold memory for the longest message all the time.
         session.addMessageHandler(String.class, (MessageHandler.Partial<String>) (piece, last) -> gather(connection, piece, last));
@@ -295,7 +307,12 @@ public class ServerSocket
         if (connection == null) {
             return;
         }
+        int unfinished = connection.gathered.length();
+        connection.gathered = new StringBuilder();
         if (connection.device != null) {
+            if (unfinished > 0) {
+                limits.sent(connection.device, unfinished);
+            }
             UUID id = connection.device.id();
             synchronized (presenceLock) {
                 // A replaced connection changes nothing, and a Mac that said it was going to sleep stays asleep.
@@ -309,22 +326,51 @@ public class ServerSocket
         }
     }
 
-    /** Puts a message together from its pieces; one longer than any the connection may send closes it. */
+    /** Puts a message together from its pieces. One longer than any the connection may send closes it, as does a long one there's no room for now. */
     private void gather(Connection connection, String piece, boolean last)
     {
         if (connection.closing) {
             return;
         }
-        if (connection.gathered.length() + piece.length() > (connection.device == null ? MAX_HELLO_BYTES : MAX_FRAME_BYTES)) {
+        int length = connection.gathered.length() + piece.length();
+        if (length > (connection.device == null ? MAX_HELLO_BYTES : MAX_FRAME_BYTES)) {
             close(connection, CloseReason.CloseCodes.TOO_BIG);
             return;
+        }
+        if (length > MAX_HELLO_BYTES && !roomFor(connection, piece.length())) {
+            close(connection, CloseReason.CloseCodes.TRY_AGAIN_LATER);
+            return;
+        }
+        if (last && connection.gathered.isEmpty()) {
+            receive(connection, piece);
+            return;
+        }
+        if (connection.gathered.isEmpty()) {
+            connection.gatheringSince = clock.millis();
         }
         connection.gathered.append(piece);
         if (last) {
             String text = connection.gathered.toString();
             connection.gathered = new StringBuilder();
+            connection.gatheringSince = 0;
             receive(connection, text);
         }
+    }
+
+    /** Whether so much more of an unfinished message fits: each waits whole in memory, so an account has its share, and everyone's have theirs. */
+    private boolean roomFor(Connection connection, int more)
+    {
+        String account = connection.device.accountId();
+        long ofAccount = more;
+        long inAll = more;
+        for (Connection other : admitted.values()) {
+            int unfinished = other.gathered.length();
+            inAll += unfinished;
+            if (other.device.accountId().equals(account)) {
+                ofAccount += unfinished;
+            }
+        }
+        return ofAccount <= MOST_UNFINISHED && inAll <= MOST_UNFINISHED_IN_ALL;
     }
 
     private void receive(Connection connection, String text)
@@ -352,8 +398,9 @@ public class ServerSocket
     }
 
     /**
-     * Closes connections that never said hello in time or went silent, and pings the rest. Then the devices of each account that
-     * changed hear so, however often it changed; after a command changed anything, and every {@link #FULL_PASS}, everyone's do.
+     * Closes connections that never said hello in time, went silent or never finish a message, and pings the rest. Then the devices of
+     * each account that changed hear so, however often it changed; after a command changed anything, and every {@link #FULL_PASS},
+     * everyone's do.
      */
     @Scheduled(fixedDelayString = "${shifting.server.tick:250}")
     public void tick()
@@ -368,7 +415,8 @@ public class ServerSocket
                     close(connection, CloseCode.BAD_HELLO);
                 }
             }
-            else if (now - connection.seenAt > properties.silenceLimit().toMillis()) {
+            else if (now - connection.seenAt > properties.silenceLimit().toMillis() ||
+                    connection.gatheringSince != 0 && now - connection.gatheringSince > properties.silenceLimit().toMillis()) {
                 close(connection, CloseReason.CloseCodes.GOING_AWAY);
             }
             else if (now - connection.pingedAt >= properties.pingInterval().toMillis()) {
@@ -381,7 +429,7 @@ public class ServerSocket
             version = current;
             passedAt = now;
             changed.clear();
-            asking.values().forEach(this::settle);
+            asking.values().forEach(connection -> orClose(connection, () -> settle(connection)));
             refresh(device -> true);
         }
         Set<String> accounts = ImmutableSet.copyOf(changed);
@@ -618,8 +666,8 @@ public class ServerSocket
         }
         Admitted sender = connection.device;
         switch (frame) {
-            case Member member when sender.role() == Role.MAC -> member(sender, member);
-            case Revoke revoke when sender.role() == Role.MAC -> revoke(sender, revoke);
+            case Member member when sender.role() == Role.MAC -> member(connection, sender, member);
+            case Revoke revoke when sender.role() == Role.MAC -> revoke(connection, sender, revoke);
             case Decide decide -> decide(sender, decide);
             case Manage manage when sender.admin() -> manage(connection, sender, manage);
             case InviteCodes codes when sender.admin() -> inviteCodes(sender, codes);
@@ -643,7 +691,7 @@ public class ServerSocket
         }
     }
 
-    private void member(Admitted mac, Member member)
+    private void member(Connection connection, Admitted mac, Member member)
     {
         ServerMember note;
         try {
@@ -655,14 +703,17 @@ public class ServerSocket
         if (!note.macId().equals(mac.id()) || note.expiresAt() <= clock.millis()) {
             throw new Refused(CloseCode.BAD_FRAME);
         }
-        // A note for a phone someone removed from the Mac's account is dropped; the Mac hears of the removal with its account.
-        if (devices.saveMember(note, member.signed())) {
+        // A note for a phone removed from the Mac's account is dropped; the Mac hears of the removal with its account.
+        if (devices.saveMember(note, member.signed(), connection.unpaired.contains(note.phoneId()))) {
             changed.add(mac.accountId());
         }
     }
 
-    private void revoke(Admitted mac, Revoke revoke)
+    private void revoke(Connection connection, Admitted mac, Revoke revoke)
     {
+        if (connection.unpaired.size() < Devices.MOST_REMOVED) {
+            connection.unpaired.add(revoke.phoneId());
+        }
         devices.revoke(mac.id(), revoke.phoneId());
         changed.add(mac.accountId());
     }
@@ -978,8 +1029,20 @@ public class ServerSocket
         Supplier<People> people = memoize(devices::people);
         for (Connection connection : admitted.values()) {
             if (concerned.test(connection.device)) {
-                refresh(connection, id -> accounts.computeIfAbsent(id, devices::account), people);
+                orClose(connection, () -> refresh(connection, id -> accounts.computeIfAbsent(id, devices::account), people));
             }
+        }
+    }
+
+    /** One account's trouble is never the others': a connection this fails for is closed, as its device may not be let in any more, and the rest get theirs. */
+    private static void orClose(Connection connection, Runnable step)
+    {
+        try {
+            step.run();
+        }
+        catch (RuntimeException failed) {
+            log.warn("{} couldn't hear its changes, so it's cut off: {}", connection.device == null ? connection.askingFor : connection.device.id(), failed.toString());
+            close(connection, CloseReason.CloseCodes.TRY_AGAIN_LATER);
         }
     }
 

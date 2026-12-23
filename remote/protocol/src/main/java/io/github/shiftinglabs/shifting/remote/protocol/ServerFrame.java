@@ -262,8 +262,8 @@ public sealed interface ServerFrame
     /**
      * Server to each device of an account, on connecting and whenever it changes: the account's email, who an admin said it is on
      * GitHub, and whether it's an admin's, its first device, the devices asking to join it, its devices, the signed entries that let
-     * them in, approvals and the notes that let phones in, the devices removed from it this past week, so a phone's Mac forgets
-     * one someone else removed, and where anyone may sign up, how many devices it can have at most.
+     * them in, approvals and the notes that let phones in, the devices removed from it and when, in the same order, and where anyone
+     * may sign up, how many devices it can have at most. A Mac ends its pairing with a removed phone, unless that's newer.
      */
     @JsonInclude(JsonInclude.Include.NON_ABSENT)
     record Account(
@@ -275,6 +275,7 @@ public sealed interface ServerFrame
             List<Device> devices,
             List<SignedPayload> entries,
             List<UUID> removed,
+            List<Long> removedAt,
             OptionalInt mostDevices)
             implements ServerFrame
     {
@@ -287,8 +288,10 @@ public sealed interface ServerFrame
             devices = ImmutableList.copyOf(devices);
             entries = ImmutableList.copyOf(entries);
             removed = ImmutableList.copyOf(removed);
+            removedAt = ImmutableList.copyOf(removedAt);
             requireNonNull(mostDevices, "mostDevices is null");
             checkArgument(waiting.size() <= 16 && devices.size() <= 64 && entries.size() <= 128 && removed.size() <= 64, "Too many devices");
+            checkArgument(removedAt.size() == removed.size(), "Each removed device has its time");
         }
 
         /** A device asking to join, the key it asked with, and the address it asked from. */

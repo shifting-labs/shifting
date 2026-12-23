@@ -112,6 +112,8 @@ public class Devices
     static final long INVITES_KEPT = 30 * 24 * 3_600_000L;
     static final int MOST_WAITING = 20;
     static final int MOST_WAITING_FOR_ONE = 5;
+    /** Removed devices kept for one account, the newest: each of its devices hears them all. */
+    static final int MOST_REMOVED = 64;
     static final int ASKS_PER_ADDRESS_HOUR = 5;
     /** A phone's push token lasts this long after it last sent it, so a phone that's gone stops getting pushes. */
     static final long PUSH_TOKEN_KEPT = 7 * 24 * 3_600_000L;
@@ -411,6 +413,9 @@ public class Devices
         if (known.isPresent()) {
             return Arrays.equals(known.get().getPublicKey(), publicKey) ? admitted(deviceId) : Optional.empty();
         }
+        if (isKnown(deviceId)) {
+            return Optional.empty();
+        }
         long now = clock.millis();
         String hash = hash(code);
         Optional<SetupCodeEntity> setup = setupCodes.findById(hash);
@@ -463,9 +468,9 @@ public class Devices
     /**
      * A person's next device asking to join the account with this email: its waiting request, the one it has or a new one, or how
      * its last one was answered unless it asks again. It waits whether or not that account exists, so asking reveals nothing. Empty
-     * when it asks with another key than its request's, or too often: 20 waiting at most, 5 for one account, 5 an hour from one address.
-     * Where people sign in, a new request instead uses up the code of a sign-in with that email, so no stranger's device shows on
-     * a person's screens; it's empty without one.
+     * when it asks with another key than its request's, or too often: 5 waiting for one account at most, 20 in all, 5 an hour from one
+     * address. Where people sign in, a new request instead of the last two uses up the code of a sign-in with that email, so no
+     * stranger's device shows on a person's screens; it's empty without one.
      */
     @Transactional
     public Optional<Request> ask(UUID deviceId, byte[] publicKey, String email, String name, Account.Device.Kind kind, boolean again, Optional<String> address,
@@ -484,6 +489,9 @@ public class Devices
         }
         Optional<SignIn> signIn = code.flatMap(given -> signIn(hash(given), now))
                 .filter(found -> found.isFor(publicKey) && accountEmail(found.person()).equals(normalized(email)));
+        if (joins.countByEmailAndStateAndExpiresAtGreaterThan(normalized(email), Request.State.WAITING, now) >= MOST_WAITING_FOR_ONE) {
+            return Optional.empty();
+        }
         if (properties.peopleSignIn()) {
             if (signIn.isEmpty()) {
                 return Optional.empty();
@@ -491,7 +499,6 @@ public class Devices
             signIns.invalidate(hash(code.orElseThrow()));
         }
         else if (joins.countByStateAndExpiresAtGreaterThan(Request.State.WAITING, now) >= MOST_WAITING ||
-                joins.countByEmailAndStateAndExpiresAtGreaterThan(normalized(email), Request.State.WAITING, now) >= MOST_WAITING_FOR_ONE ||
                 address.map(value -> joins.countByAddressAndAskedAtGreaterThan(value, now - 3_600_000) >= ASKS_PER_ADDRESS_HOUR).orElse(false)) {
             return Optional.empty();
         }
@@ -525,7 +532,7 @@ public class Devices
     {
         Optional<AccountEntity> account = accounts.findById(approver.accountId());
         Optional<JoinRequestEntity> waiting = waiting(deviceId).filter(join -> account.map(found -> found.getEmail().equals(join.getEmail())).orElse(false));
-        if (waiting.isEmpty() || isFull(account.get(), clock.millis())) {
+        if (waiting.isEmpty() || isKnown(deviceId) || isFull(account.get(), clock.millis())) {
             return false;
         }
         AccountEntry entry;
@@ -567,7 +574,7 @@ public class Devices
     {
         Optional<JoinRequestEntity> waiting = waiting(deviceId);
         Optional<AccountEntity> account = waiting.flatMap(this::signedInto);
-        if (account.isEmpty()) {
+        if (account.isEmpty() || isKnown(deviceId)) {
             return Optional.empty();
         }
         JoinRequestEntity join = waiting.get();
@@ -610,7 +617,7 @@ public class Devices
 
     /**
      * Takes a device off the server with every note naming it. A removed Mac hears so when it comes back, and a removed phone's
-     * Macs hear it too, so they stop letting it in. False when there was none.
+     * Macs hear it too, so they end their pairings with it. False when there was none.
      */
     @Transactional
     public boolean remove(UUID deviceId)
@@ -618,17 +625,22 @@ public class Devices
         long now = clock.millis();
         Optional<MacEntity> mac = macs.findById(deviceId.toString());
         if (mac.isPresent()) {
-            email(mac.get().getAccountId()).ifPresent(email -> joins.save(JoinRequestEntity.removed(mac.get(), email, now)));
+            email(mac.get().getAccountId()).ifPresent(email -> keepRemoved(JoinRequestEntity.removed(mac.get(), email, now)));
             entries.deleteById(deviceId.toString());
         }
         else {
-            members.findByPhoneIdAndExpiresAtGreaterThan(deviceId.toString(), now).stream()
-                    .max(Comparator.comparingLong(MemberEntity::getExpiresAt))
-                    .ifPresent(note -> macs.findById(note.getMacId()).flatMap(noting -> email(noting.getAccountId()))
-                            .ifPresent(email -> joins.save(JoinRequestEntity.removed(deviceId, note.getPhonePublicKey(), email, note.getPhoneName(),
-                                    Account.Device.Kind.PHONE, now))));
+            latestNote(deviceId).ifPresent(note -> macs.findById(note.getMacId()).flatMap(noting -> email(noting.getAccountId()))
+                    .ifPresent(email -> keepRemoved(JoinRequestEntity.removed(deviceId, note.getPhonePublicKey(), email, note.getPhoneName(),
+                            Account.Device.Kind.PHONE, now))));
         }
         return forget(deviceId);
+    }
+
+    private void keepRemoved(JoinRequestEntity removed)
+    {
+        joins.save(removed);
+        List<JoinRequestEntity> kept = joins.findByEmailAndStateOrderByAskedAt(removed.getEmail(), Request.State.REMOVED);
+        joins.deleteAll(kept.subList(0, Math.max(0, kept.size() - MOST_REMOVED)));
     }
 
     /** A device stops asking, or leaves its account by itself, leaving nothing behind. */
@@ -650,9 +662,7 @@ public class Devices
         }
         long now = clock.millis();
         List<MemberEntity> notes = notes(account.get(), now);
-        ImmutableList.Builder<UUID> removed = ImmutableList.builder();
-        joins.findByEmailAndStateAndExpiresAtGreaterThanOrderByAskedAt(account.get().getEmail(), Request.State.REMOVED, now - ANSWERS_KEPT)
-                .forEach(join -> removed.add(UUID.fromString(join.getDeviceId())));
+        List<JoinRequestEntity> removed = joins.findByEmailAndStateOrderByAskedAt(account.get().getEmail(), Request.State.REMOVED);
         return Optional.of(new Account(
                 account.get().getEmail(),
                 account.get().getGitHub(),
@@ -668,7 +678,8 @@ public class Devices
                                 entries.findByAccountId(accountId).stream().map(AccountEntryEntity::signed),
                                 notes.stream().map(MemberEntity::signed))
                         .collect(toImmutableList()),
-                removed.build(),
+                removed.stream().map(JoinRequestEntity::getDeviceId).map(UUID::fromString).collect(toImmutableList()),
+                removed.stream().map(JoinRequestEntity::getAskedAt).collect(toImmutableList()),
                 properties.peopleSignIn() ? OptionalInt.of(MOST_DEVICES) : OptionalInt.empty()));
     }
 
@@ -813,7 +824,7 @@ public class Devices
         return account.isPresent();
     }
 
-    /** Forgets requests a week past their expiry, invites a month past theirs, push tokens no phone renewed, and activities past their time. */
+    /** Forgets requests and removed computers after a week, invites after a month, push tokens no phone renewed, and activities past their time. */
     @Transactional
     public void tidy()
     {
@@ -856,6 +867,15 @@ public class Devices
                 .map(account -> new Admitted(deviceId, Role.PHONE, pairingKey(note.getPhonePublicKey()), account.getId(), account.isAdmin())));
     }
 
+    /**
+     * Whether a device here has this ID already. Nobody else gets in by it, or takes the device into an account of theirs: IDs are no
+     * secret, as whoever had a device of someone's once knows their others'.
+     */
+    private boolean isKnown(UUID deviceId)
+    {
+        return accountOf(deviceId).isPresent();
+    }
+
     /** The account a Mac, host or phone belongs to. */
     private Optional<String> accountOf(UUID deviceId)
     {
@@ -887,22 +907,26 @@ public class Devices
     }
 
     /**
-     * A Mac's note for a phone, unless that phone was removed from the Mac's account this past week, or it's new to an account with
-     * all the devices it may have. False when it's refused.
+     * A Mac's note for a phone, unless that ID is a computer's or another account's phone's, the phone was removed from the Mac's
+     * account and not paired again since, or it's new to an account with all the devices it may have. False when it's refused.
      */
     @Transactional
-    public boolean saveMember(ServerMember note, SignedPayload signed)
+    public boolean saveMember(ServerMember note, SignedPayload signed, boolean pairedAgain)
     {
         Optional<AccountEntity> account = macs.findById(note.macId().toString()).flatMap(mac -> accounts.findById(mac.getAccountId()));
         if (account.isEmpty()) {
             return false;
         }
-        boolean removed = joins.findById(note.phoneId().toString())
-                .filter(join -> join.getState() == Request.State.REMOVED && join.getEmail().equals(account.get().getEmail()))
-                .isPresent();
-        if (removed || latestNote(note.phoneId()).isEmpty() && isFull(account.get(), clock.millis())) {
+        Optional<String> known = accountOf(note.phoneId());
+        if (macs.existsById(note.phoneId().toString()) || known.filter(id -> !id.equals(account.get().getId())).isPresent()) {
             return false;
         }
+        Optional<JoinRequestEntity> removed = joins.findById(note.phoneId().toString())
+                .filter(join -> join.getState() == Request.State.REMOVED && join.getEmail().equals(account.get().getEmail()));
+        if (removed.isPresent() && !pairedAgain || known.isEmpty() && isFull(account.get(), clock.millis())) {
+            return false;
+        }
+        removed.ifPresent(joins::delete);
         members.save(new MemberEntity(note, signed));
         return true;
     }

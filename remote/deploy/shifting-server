@@ -11,4 +11,5 @@ if [ "$SHIFTING_SERVER_TLS" = self ]; then
     -dname "CN=${SHIFTING_SERVER_HOST:-shifting}" -keystore "$data/tls.p12" -storetype PKCS12 -storepass shifting -keypass shifting >/dev/null 2>&1
   export SERVER_SSL_KEY_STORE="$data/tls.p12" SERVER_SSL_KEY_STORE_PASSWORD=shifting SERVER_SSL_KEY_STORE_TYPE=PKCS12
 fi
-exec java --enable-native-access=ALL-UNNAMED -jar /app/shifting-server.jar "$@"
+# Out of memory it ends, so it's started again: going on, it could stay up and answer nobody.
+exec java -XX:+ExitOnOutOfMemoryError --enable-native-access=ALL-UNNAMED -jar /app/shifting-server.jar "$@"

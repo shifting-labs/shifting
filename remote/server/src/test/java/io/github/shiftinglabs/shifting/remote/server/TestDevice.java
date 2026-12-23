@@ -42,6 +42,8 @@ import io.github.shiftinglabs.shifting.support.JsonContracts;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.WebSocket;
+import java.net.http.WebSocketHandshakeException;
+import java.nio.ByteBuffer;
 import java.security.KeyPair;
 import java.security.KeyPairGenerator;
 import java.security.Signature;
@@ -54,12 +56,15 @@ import java.util.UUID;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Predicate;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.Objects.requireNonNull;
+import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * A test Mac or phone: a P-256 pairing key, a WebSocket to the server, and every frame it gets, in order, with presence and
@@ -88,6 +93,7 @@ final class TestDevice
     final List<String> texts = Collections.synchronizedList(new ArrayList<>());
     private final CompletableFuture<Integer> closed = new CompletableFuture<>();
     private final StringBuilder partial = new StringBuilder();
+    private final Semaphore pings = new Semaphore(0);
     private volatile boolean reading = true;
     private WebSocket socket;
     private byte[] nonce;
@@ -99,7 +105,14 @@ final class TestDevice
     TestDevice()
             throws Exception
     {
-        this(UUID.randomUUID(), keyPair(), keyPair());
+        this(UUID.randomUUID());
+    }
+
+    /** One that chose its ID. */
+    TestDevice(UUID id)
+            throws Exception
+    {
+        this(id, keyPair(), keyPair());
     }
 
     private TestDevice(UUID id, KeyPair keys, KeyPair sealing)
@@ -143,15 +156,20 @@ final class TestDevice
         return this;
     }
 
-    /** A connection the server turns away before its challenge: the code it closes with. */
+    /** A connection the server turns away before it opens: the status it answers with. */
     int refused(int port, String address)
             throws Exception
     {
-        socket = CLIENT.newWebSocketBuilder()
-                .header("X-Forwarded-For", address)
-                .buildAsync(URI.create("ws://localhost:" + port + "/v1/connect"), this)
-                .get(5, TimeUnit.SECONDS);
-        return closeCode();
+        try {
+            CLIENT.newWebSocketBuilder()
+                    .header("X-Forwarded-For", address)
+                    .buildAsync(URI.create("ws://localhost:" + port + "/v1/connect"), this)
+                    .get(5, TimeUnit.SECONDS);
+            throw new AssertionError("It opened");
+        }
+        catch (ExecutionException failed) {
+            return ((WebSocketHandshakeException) failed.getCause()).getResponse().statusCode();
+        }
     }
 
     /** Takes nothing more from its network, as when its app hangs; it may still send. */
@@ -300,6 +318,19 @@ final class TestDevice
         socket.sendText(text, true).get(5, TimeUnit.SECONDS);
     }
 
+    /** The start of a message, or more of it, which never ends. */
+    void sendPiece(String text)
+    {
+        var _ = socket.sendText(text, false);
+    }
+
+    /** Answers the server's next ping; it's still there. */
+    void pinged()
+            throws InterruptedException
+    {
+        assertThat(pings.tryAcquire(5, TimeUnit.SECONDS)).isTrue();
+    }
+
     ServerFrame next()
             throws InterruptedException
     {
@@ -402,6 +433,11 @@ final class TestDevice
         return closed.get(5, TimeUnit.SECONDS);
     }
 
+    CompletableFuture<Integer> closing()
+    {
+        return closed;
+    }
+
     SignedPayload sign(String purpose, byte[] payload)
             throws Exception
     {
@@ -444,6 +480,14 @@ final class TestDevice
         if (reading) {
             webSocket.request(1);
         }
+        return null;
+    }
+
+    @Override
+    public CompletionStage<?> onPing(WebSocket webSocket, ByteBuffer message)
+    {
+        pings.release();
+        webSocket.request(1);
         return null;
     }
 

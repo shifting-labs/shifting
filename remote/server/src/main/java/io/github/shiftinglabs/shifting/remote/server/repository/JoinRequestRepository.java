@@ -26,6 +26,8 @@ public interface JoinRequestRepository
 {
     List<JoinRequestEntity> findByEmailAndStateAndExpiresAtGreaterThanOrderByAskedAt(String email, Request.State state, long now);
 
+    List<JoinRequestEntity> findByEmailAndStateOrderByAskedAt(String email, Request.State state);
+
     long countByEmailAndStateAndExpiresAtGreaterThan(String email, Request.State state, long now);
 
     long countByStateAndExpiresAtGreaterThan(Request.State state, long now);
@@ -34,8 +36,9 @@ public interface JoinRequestRepository
 
     void deleteByEmail(String email);
 
+    /** But for a removed phone's, which keeps it out until it's paired again. */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query("DELETE FROM JoinRequestEntity j WHERE j.expiresAt < :before")
+    @Query("DELETE FROM JoinRequestEntity j WHERE j.expiresAt < :before AND NOT (j.state = REMOVED AND j.kind = PHONE)")
     int deleteExpiredBefore(long before);
 
     /** Someone's email changed. */

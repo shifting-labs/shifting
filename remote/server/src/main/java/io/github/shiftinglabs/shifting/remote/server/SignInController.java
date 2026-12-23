@@ -73,6 +73,9 @@ public class SignInController
     private static final String INVITE_COOKIE = "invite";
     private static final ImmutableSet<String> LOOPBACK = ImmutableSet.of("localhost", "127.0.0.1", "::1");
     private static final MediaType HTML = MediaType.parseMediaType("text/html;charset=UTF-8");
+    /** What a page may load: its own style and script, which are in it, and nothing from anywhere. */
+    private static final String ONLY_ITSELF = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; form-action 'self'; "
+            + "base-uri 'none'; frame-ancestors 'none'";
 
     private final RemoteServerProperties properties;
     private final Devices devices;
@@ -257,10 +260,14 @@ public class SignInController
         return answer(status).body(page.html());
     }
 
-    /** Passed on as it is: a proxy such as Cloudflare's would otherwise hide the email in it, and add a script of its own. */
+    /**
+     * Passed on as it is: a proxy such as Cloudflare's would otherwise hide the email in it, and add a script of its own. No other site
+     * can show the page inside its own, and the page loads and sends nothing elsewhere.
+     */
     private static ResponseEntity.BodyBuilder answer(HttpStatus status)
     {
-        return ResponseEntity.status(status).contentType(HTML).cacheControl(CacheControl.noStore().noTransform()).header("Referrer-Policy", "no-referrer");
+        return ResponseEntity.status(status).contentType(HTML).cacheControl(CacheControl.noStore().noTransform()).header("Referrer-Policy", "no-referrer")
+                .header("Content-Security-Policy", ONLY_ITSELF).header("X-Content-Type-Options", "nosniff");
     }
 
     /** 32 random bytes in base64url: a state, or a PKCE verifier. */

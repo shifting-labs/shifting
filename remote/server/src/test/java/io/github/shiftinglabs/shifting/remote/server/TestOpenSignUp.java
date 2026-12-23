@@ -512,7 +512,7 @@ class TestOpenSignUp
             new TestDevice().connect(port, "2001:db8:1:2::" + Integer.toHexString(index)).close();
         }
         // One customer has the whole /64, and the next one has its own.
-        assertThat(new TestDevice().refused(port, "2001:db8:1:2:3::1")).isEqualTo(1013);
+        assertThat(new TestDevice().refused(port, "2001:db8:1:2:3::1")).isEqualTo(429);
         new TestDevice().connect(port, "2001:db8:1:3::1");
         clock.advance(Duration.ofMinutes(1));
         new TestDevice().connect(port, "2001:db8:1:2::1");
@@ -683,6 +683,21 @@ class TestOpenSignUp
 
         // Jane's next Mac still gets a code, to ask her devices with.
         assertThat(signIn(new TestDevice(), JANE)).isNotEmpty();
+    }
+
+    @Test
+    void aPageStandsAloneAndNoneReadsAFile()
+            throws Exception
+    {
+        assertThat(get(page(new TestDevice())).headers().map())
+                .containsEntry("content-security-policy", ImmutableList.of("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; "
+                        + "form-action 'self'; base-uri 'none'; frame-ancestors 'none'"))
+                .containsEntry("x-content-type-options", ImmutableList.of("nosniff"));
+
+        // A server that reads files would stumble over this one, which has no parts; this one only finds no such page.
+        HttpRequest file = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/no-such-page")).header("Content-Type", "multipart/form-data")
+                .POST(HttpRequest.BodyPublishers.ofString("a file")).build();
+        assertThat(TestDevice.CLIENT.send(file, HttpResponse.BodyHandlers.discarding()).statusCode()).isEqualTo(404);
     }
 
     @Test

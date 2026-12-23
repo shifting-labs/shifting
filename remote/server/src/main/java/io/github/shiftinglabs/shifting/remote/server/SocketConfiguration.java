@@ -14,8 +14,12 @@
 package io.github.shiftinglabs.shifting.remote.server;
 
 import com.google.common.collect.ImmutableList;
+import jakarta.servlet.Filter;
 import jakarta.servlet.ServletContext;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.websocket.DeploymentException;
+import jakarta.websocket.Extension;
 import jakarta.websocket.HandshakeResponse;
 import jakarta.websocket.server.HandshakeRequest;
 import jakarta.websocket.server.ServerContainer;
@@ -25,13 +29,20 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.web.context.ServletContextAware;
 
+import java.util.Collections;
+import java.util.List;
+import java.util.Optional;
+
 import static com.google.common.base.Preconditions.checkState;
 import static java.util.Objects.requireNonNull;
+import static org.springframework.http.HttpStatus.TOO_MANY_REQUESTS;
 
 /**
  * Devices connect at {@code /v1/connect}, a standard Jakarta WebSocket endpoint on the embedded Tomcat, added once the server is up.
@@ -44,6 +55,9 @@ public class SocketConfiguration
         implements ServletContextAware, SmartInitializingSingleton
 {
     private static final Logger log = LoggerFactory.getLogger(SocketConfiguration.class);
+    private static final String PATH = "/v1/connect";
+    /** How long Tomcat waits for the other side's answer to a close, in milliseconds, before it ends the connection by itself. */
+    private static final String CLOSE_TIMEOUT = "org.apache.tomcat.websocket.SESSION_CLOSE_TIMEOUT";
 
     private final ServerSocket socket;
     private final RemoteServerProperties properties;
@@ -67,6 +81,27 @@ public class SocketConfiguration
         }
     }
 
+    /** Before the endpoint's own filter, so a connection past the limits never opens. */
+    @Bean
+    public FilterRegistrationBean<Filter> connecting()
+    {
+        FilterRegistrationBean<Filter> filter = new FilterRegistrationBean<>((request, response, chain) -> {
+            if (socket.mayOpen(address(Collections.list(((HttpServletRequest) request).getHeaders("X-Forwarded-For"))))) {
+                chain.doFilter(request, response);
+            }
+            else {
+                ((HttpServletResponse) response).setStatus(TOO_MANY_REQUESTS.value());
+            }
+        });
+        filter.addUrlPatterns(PATH);
+        return filter;
+    }
+
+    private Optional<String> address(List<String> forwarded)
+    {
+        return properties.behindProxy() ? Limits.forwarded(forwarded) : Optional.empty();
+    }
+
     @Override
     public void setServletContext(ServletContext servletContext)
     {
@@ -78,26 +113,33 @@ public class SocketConfiguration
     {
         ServerContainer container = (ServerContainer) servletContext.getAttribute(ServerContainer.class.getName());
         checkState(container != null, "The web server has no WebSocket container");
-        try {
-            container.addEndpoint(ServerEndpointConfig.Builder.create(ServerSocket.class, "/v1/connect")
-                    .configurator(new ServerEndpointConfig.Configurator()
+        ServerEndpointConfig endpoint = ServerEndpointConfig.Builder.create(ServerSocket.class, PATH)
+                .configurator(new ServerEndpointConfig.Configurator()
+                {
+                    @Override
+                    public <T> T getEndpointInstance(Class<T> type)
                     {
-                        @Override
-                        public <T> T getEndpointInstance(Class<T> type)
-                        {
-                            return type.cast(socket);
-                        }
+                        return type.cast(socket);
+                    }
 
-                        @Override
-                        public void modifyHandshake(ServerEndpointConfig config, HandshakeRequest request, HandshakeResponse response)
-                        {
-                            if (properties.behindProxy()) {
-                                Limits.forwarded(request.getHeaders().getOrDefault("X-Forwarded-For", ImmutableList.of()))
-                                        .ifPresent(address -> config.getUserProperties().put(ServerSocket.ADDRESS, address));
-                            }
-                        }
-                    })
-                    .build());
+                    /** None: a kilobyte compressed can be a megabyte to read, and each connection's compressor takes more memory than the rest of it. */
+                    @Override
+                    public List<Extension> getNegotiatedExtensions(List<Extension> installed, List<Extension> requested)
+                    {
+                        return ImmutableList.of();
+                    }
+
+                    @Override
+                    public void modifyHandshake(ServerEndpointConfig config, HandshakeRequest request, HandshakeResponse response)
+                    {
+                        address(request.getHeaders().getOrDefault("X-Forwarded-For", ImmutableList.of()))
+                                .ifPresent(address -> config.getUserProperties().put(ServerSocket.ADDRESS, address));
+                    }
+                })
+                .build();
+        endpoint.getUserProperties().put(CLOSE_TIMEOUT, 5_000L);
+        try {
+            container.addEndpoint(endpoint);
         }
         catch (DeploymentException failed) {
             throw new IllegalStateException("The connect endpoint could not be added", failed);

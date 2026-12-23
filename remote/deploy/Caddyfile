@@ -1,4 +1,20 @@
+{
+	# Nobody has a reason to be slow here: one computer that holds a few hundred unfinished forms open would keep everyone else out.
+	servers {
+		timeouts {
+			read_header 10s
+			read_body 10s
+		}
+	}
+}
 # Let's Encrypt certificate for the server's domain; WebSocket connections pass through as they are.
 {$SHIFTING_SERVER_HOST} {
-	reverse_proxy server:8080
+	# The largest thing anyone sends is an invite code, in a form. It goes on to the server only once all of it is here.
+	request_body {
+		max_size 16KB
+	}
+	header Strict-Transport-Security max-age=31536000
+	reverse_proxy server:8080 {
+		request_buffers 16KB
+	}
 }
