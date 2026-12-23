@@ -343,9 +343,13 @@ public class ManagedWorkspaceGit
 
     private Set<String> fetchConfiguredRemotes(Workspace workspace, Path repository, Map<String, String> environment)
     {
-        fetch(repository, "origin", environment);
         if (workspace.upstreamRepositoryId().isPresent()) {
-            fetch(repository, "upstream", environment);
+            // A new task waits for this, so both answer at once; Git's own message names the one that failed.
+            requireGitSuccess(git.run(repository, NETWORK_TIMEOUT, environment, ImmutableList.of("fetch", "--multiple", "--jobs=2", "--prune", "origin", "upstream")),
+                    "fetch origin and upstream");
+        }
+        else {
+            fetch(repository, "origin", environment);
         }
         ImmutableSet.Builder<String> failed = ImmutableSet.builder();
         // Extra remote sources are best-effort: a later-broken user remote must

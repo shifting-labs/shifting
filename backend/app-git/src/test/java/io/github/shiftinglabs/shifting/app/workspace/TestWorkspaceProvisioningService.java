@@ -304,6 +304,24 @@ class TestWorkspaceProvisioningService
     }
 
     @Test
+    void aForkFetchesBothItsRemotesAtOnceAndFailsWithEither()
+            throws IOException
+    {
+        Remote origin = remote("origin");
+        Remote upstream = remote("upstream");
+        Path commandLog = temporary.resolve("git-commands.log");
+        InMemoryWorkspaceStore store = new InMemoryWorkspaceStore();
+        Workspace workspace = store.create(workspace("fork-at-once", true));
+        assertThat(service(store, routedGit(ImmutableMap.of(ORIGIN_URL, origin.bare(), UPSTREAM_URL, upstream.bare()), commandLog))
+                .synchronizeCode(workspace.id()).successful()).isTrue();
+
+        assertThat(Files.readAllLines(commandLog)).filteredOn(command -> command.contains(" fetch ")).singleElement()
+                .satisfies(command -> assertThat(command).endsWith("fetch --multiple --jobs=2 --prune origin upstream"));
+        assertThat(service(store, routedGit(ImmutableMap.of(ORIGIN_URL, origin.bare(), UPSTREAM_URL, temporary.resolve("missing.git")), commandLog))
+                .synchronizeCode(workspace.id()).successful()).isFalse();
+    }
+
+    @Test
     void repoLineReplacesHandAddedRemotesAndABrokenOneDoesNotFailTheWorkspace()
             throws IOException
     {
