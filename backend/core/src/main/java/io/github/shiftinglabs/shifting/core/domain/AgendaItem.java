@@ -63,7 +63,9 @@ public record AgendaItem(
         /** By someone whose changes the user often reviews. */
         AUTHOR,
         /** An area the user worked in before, not lately. */
-        FADED
+        FADED,
+        /** A part of one of the user's aims they have not touched yet, or an aim they have not worked on lately. */
+        AIM
     }
 
     public enum Action

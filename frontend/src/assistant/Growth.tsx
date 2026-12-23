@@ -374,6 +374,7 @@ function growNext(item: AgendaItemDto): { name: string; note: string; tip: strin
     case 'proposed': return { name: 'Grow next', note: at('suggested from your work'), tip: 'An area suggested from your recent work, where a small item waits' };
     case 'author': return { name: 'Grow next', note: at('by someone you often review'), tip: 'A small item by someone whose changes you often review' };
     case 'faded': return { name: 'Grow next', note: at('an area you worked in'), tip: 'An area you worked in before, where a small item waits' };
+    case 'aim': return { name: 'Grow next', note: at('one of your aims'), tip: 'A small item toward one of your aims' };
     default: return { name: 'Grow next', note: at('a neighboring area'), tip: 'A neighboring area where a small item waits' };
   }
 }

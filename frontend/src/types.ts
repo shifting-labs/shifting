@@ -2160,7 +2160,7 @@ export type AgendaItemDto = {
    * What links an explore pick to the user's work: an area the day's summary proposed, an area next to theirs, someone whose changes they
    * often review, or an area they left.
    */
-  explore: 'proposed' | 'sibling' | 'author' | 'faded' | null;
+  explore: 'proposed' | 'sibling' | 'author' | 'faded' | 'aim' | null;
   /** fyi: its newest activity asks nothing of the user; seen: the user's Got it, until something newer happens. */
   status: 'open' | 'done' | 'tomorrow' | 'less' | 'fyi' | 'seen';
   /** Whether the user marked it, rather than a stored fact closing it. */

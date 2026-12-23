@@ -88,6 +88,17 @@ public record Aim(String area, String sentence, List<Part> parts)
         {
             return paths.stream().map(Aim::plain).filter(text -> !text.isEmpty()).anyMatch(text -> files.stream().anyMatch(file -> plain(file).contains(text)));
         }
+
+        /** Whether a title says the part's name in full words. */
+        boolean namedIn(String title)
+        {
+            return words(title).contains(words(name));
+        }
+
+        private static String words(String text)
+        {
+            return " " + text.toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]+", " ").strip() + " ";
+        }
     }
 
     /** A path or a name as parts compare it, so "Sort order" finds SortOrder.java and sort-order/. */

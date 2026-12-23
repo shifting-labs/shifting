@@ -62,6 +62,7 @@ class TestPicks
 
     private final Map<String, RefInfo> refs = new LinkedHashMap<>();
     private final Map<String, String> areas = new LinkedHashMap<>();
+    private final Map<String, String> firstSteps = new LinkedHashMap<>();
 
     @Test
     void unfinishedWorkComesFirstThenFocusWithinTheCaps()
@@ -133,7 +134,7 @@ class TestPicks
         AreaProfile cold = new AreaProfile(Optional.empty(), ImmutableList.of(withActions(PROFILE.areas().getFirst(), 9)), ImmutableMap.of());
 
         List<Picks.Candidate> candidates = Picks.candidates(snapshot,
-                new Picks.Context(cold, areas, ImmutableMap.of(), ImmutableMap.of(), PickSettings.DEFAULT, SINCE, NOW, 24, ImmutableList.of()));
+                new Picks.Context(cold, areas, ImmutableMap.of(), ImmutableMap.of(), PickSettings.DEFAULT, ImmutableMap.of(), SINCE, NOW, 24, ImmutableList.of()));
 
         // Outside the user's one area, plugin/metastore has two open changes and plugin/catalog one: half of 20 + 20, and of 20 + 10.
         assertThat(candidates).filteredOn(candidate -> candidate.item().ref().equals("pr:owner/repo#105")).singleElement().satisfies(candidate -> {
@@ -164,7 +165,7 @@ class TestPicks
         // The day's naming proposed docs/site, with its reason.
         AreaProfile profile = new AreaProfile(Optional.empty(), PROFILE.areas(), ImmutableMap.of("owner/repo:docs/site", "Documents the storage settings you work on"));
         List<Picks.Candidate> candidates = Picks.candidates(snapshot,
-                new Picks.Context(profile, areas, growth, ImmutableMap.of("riley", 3, "sam", 2), PickSettings.DEFAULT, SINCE, NOW, 24, ImmutableList.of()));
+                new Picks.Context(profile, areas, growth, ImmutableMap.of("riley", 3, "sam", 2), PickSettings.DEFAULT, ImmutableMap.of(), SINCE, NOW, 24, ImmutableList.of()));
 
         // sam's two reviewed changes are not often, and core/parser was left too long ago.
         assertThat(candidates).filteredOn(candidate -> candidate.item().reason() == Reason.EXPLORE)
@@ -173,6 +174,40 @@ class TestPicks
                         tuple("pr:owner/repo#201", AgendaItem.Explore.AUTHOR, "30 lines by riley, whose changes you often review"),
                         tuple("pr:owner/repo#202", AgendaItem.Explore.FADED, "core/planner was your focus 5 weeks ago"),
                         tuple("pr:owner/repo#204", AgendaItem.Explore.PROPOSED, "Documents the storage settings you work on"));
+    }
+
+    @Test
+    void aSmallFirstStepInAnAimIsTheDaysExplorePick()
+    {
+        PickSettings aiming = new PickSettings(ImmutableList.of(new Aim(CATALOG, "Know the catalog", ImmutableList.of()), new Aim("owner/repo:docs/site", "Write good guides",
+                ImmutableList.of())), ImmutableList.of(), true, ImmutableList.of(), Optional.empty(), ImmutableList.of(), ImmutableList.of(), ImmutableList.of());
+        AgendaSnapshot base = day();
+        List<Other> others = ImmutableList.<Other>builder().addAll(base.others()).add(other(110, "noa", 30, CATALOG), other(111, "ola", 300, CATALOG),
+                other(112, "pia", 20, "owner/repo:docs/site")).build();
+        AgendaSnapshot snapshot = new AgendaSnapshot(base.overview(), base.changes(), base.mine(), base.tasks(), base.asks(), base.epics(), base.history(), others, refs);
+        firstSteps.put("pr:owner/repo#110", "Views");
+        firstSteps.put("pr:owner/repo#111", "Views");
+
+        List<Picks.Candidate> candidates = Picks.candidates(snapshot, context(aiming, ImmutableList.of()));
+
+        // Only the small change is a first step for a day; the large one stays a focus pick, and an aim outside the user's areas links its small change.
+        assertThat(candidates).filteredOn(candidate -> candidate.item().explore().filter(AgendaItem.Explore.AIM::equals).isPresent())
+                .extracting(candidate -> candidate.item().ref(), candidate -> candidate.item().why())
+                .containsExactlyInAnyOrder(
+                        tuple("pr:owner/repo#110", "30 lines in Views, a part of your aim that is new to you"),
+                        tuple("pr:owner/repo#112", "20 lines in docs/site, one of your aims"));
+        List<AgendaItem> list = Picks.fill(ImmutableList.of(), ImmutableSet.of(), ImmutableSet.of(), candidates, new Picks.Slots(5, true));
+        assertThat(list).extracting(AgendaItem::ref).doesNotHaveDuplicates();
+        assertThat(list).filteredOn(item -> item.reason() == Reason.EXPLORE).singleElement().satisfies(item -> assertThat(item.ref()).isEqualTo("pr:owner/repo#110"));
+        assertThat(Picks.best(candidates)).extracting(AgendaItem::ref).startsWith("pr:owner/repo#110");
+        // An area whose explore picks were left twice rests from first steps too.
+        AgendaItem left = list.stream().filter(item -> item.reason() == Reason.EXPLORE).findFirst().orElseThrow();
+        AgendaItem another = candidates.stream().map(Picks.Candidate::item).filter(item -> item.ref().equals("pr:owner/repo#111")).findFirst().orElseThrow();
+        AgendaItem second = new AgendaItem(another.ref(), Reason.EXPLORE, another.action(), another.title(), "", another.at(), another.workspaceId(), another.target(),
+                another.where(), another.area(), another.size(), another.author(), Optional.empty(), Optional.empty());
+        List<AgendaDay> leftTwice = ImmutableList.of(earlierDay(left, NOW.minus(Duration.ofDays(1))), earlierDay(second, NOW.minus(Duration.ofDays(2))));
+        assertThat(Picks.candidates(snapshot, context(aiming, leftTwice)))
+                .extracting(candidate -> candidate.item().ref() + candidate.item().reason()).doesNotContain("pr:owner/repo#110EXPLORE");
     }
 
     @Test
@@ -543,7 +578,7 @@ class TestPicks
 
     private Picks.Context context(PickSettings settings, List<AgendaDay> earlier, Map<String, AreaGrowth> growth, Map<String, Integer> reviewed)
     {
-        return new Picks.Context(PROFILE, areas, growth, reviewed, settings, SINCE, NOW, 24, earlier);
+        return new Picks.Context(PROFILE, areas, growth, reviewed, settings, firstSteps, SINCE, NOW, 24, earlier);
     }
 
     private static AreaGrowth grown(String area, AreaGrowth.Level level, Instant last)

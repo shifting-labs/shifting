@@ -100,6 +100,7 @@ public class AgendaService
     private final AgendaSettings settings;
     private final PickSettingsService picks;
     private final AimParts aimParts;
+    private final AimProgress progress;
     private final AreaProfiles areas;
     private final Growth growth;
     private final Finishes finishes;
@@ -111,10 +112,12 @@ public class AgendaService
     private final PickLive live;
     private final AssistantSettings assistant;
     private final Clock clock;
+    // ponytail: kept in memory, so after a start the plan names a part as what is next until the list fills again, within ten minutes.
+    private volatile List<AgendaItem> waiting = ImmutableList.of();
 
     public AgendaService(AgendaStore store, AgendaReader reader, AgendaCalendarReader calendars, AgendaDone done, AgendaSettings settings, PickSettingsService picks,
-            AimParts aimParts, AreaProfiles areas, Growth growth, Finishes finishes, ItemTaskStarter starts, Lessons lessons, ActivityStore activities, StoryLinks stories,
-            EventReadStore reads, PickLive live, AssistantSettings assistant, Clock clock)
+            AimParts aimParts, AimProgress progress, AreaProfiles areas, Growth growth, Finishes finishes, ItemTaskStarter starts, Lessons lessons, ActivityStore activities,
+            StoryLinks stories, EventReadStore reads, PickLive live, AssistantSettings assistant, Clock clock)
     {
         this.store = requireNonNull(store, "store is null");
         this.reader = requireNonNull(reader, "reader is null");
@@ -123,6 +126,7 @@ public class AgendaService
         this.settings = requireNonNull(settings, "settings is null");
         this.picks = requireNonNull(picks, "picks is null");
         this.aimParts = requireNonNull(aimParts, "aimParts is null");
+        this.progress = requireNonNull(progress, "progress is null");
         this.areas = requireNonNull(areas, "areas is null");
         this.growth = requireNonNull(growth, "growth is null");
         this.finishes = requireNonNull(finishes, "finishes is null");
@@ -634,6 +638,12 @@ public class AgendaService
         }
     }
 
+    /** Every change that could be a pick when the list was last filled, on today's list or not, the best first. */
+    List<AgendaItem> waiting()
+    {
+        return waiting;
+    }
+
     private AgendaDay fill(AgendaDay day, Map<String, AgendaDone.Status> statuses, Set<String> finished, Instant now)
     {
         List<AgendaDay> earlier = earlier(day.day());
@@ -646,10 +656,14 @@ public class AgendaService
                 ? areas.areaOf(other.repo(), Long.parseLong(other.target().id().orElseThrow()), other.title(), profile)
                 : areas.areaOf(other.repo(), other.labels(), other.title(), profile)));
         Map<String, AreaGrowth> grown = growth.areas().stream().collect(toImmutableMap(AreaGrowth::area, area -> area));
-        Picks.Context context = new Picks.Context(profile, placed, grown, growth.reviewed(now), picks.get(), day.since(), now, Picks.freeHours(day.calendar()), earlier);
+        PickSettings current = picks.get();
+        Picks.Context context = new Picks.Context(profile, placed, grown, growth.reviewed(now), current,
+                progress.firstSteps(current.aims(), snapshot.others(), placed), day.since(), now, Picks.freeHours(day.calendar()), earlier);
         Picks.Slots slots = Picks.slots(day.calendar(), settings.schedule().workingDay(day.day().getDayOfWeek()), profile.known());
         Set<String> closed = statuses.entrySet().stream().filter(entry -> !entry.getValue().open()).map(Map.Entry::getKey).collect(toImmutableSet());
-        List<AgendaItem> items = Picks.fill(day.items(), closed, Sets.difference(finished, day.finished()), Picks.candidates(snapshot, context), slots);
+        List<Picks.Candidate> found = Picks.candidates(snapshot, context);
+        waiting = Picks.best(found);
+        List<AgendaItem> items = Picks.fill(day.items(), closed, Sets.difference(finished, day.finished()), found, slots);
         return day.filled(now, finished, items, day.stepUp().or(() -> Picks.stepUp(snapshot, context, items)));
     }
 

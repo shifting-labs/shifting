@@ -66,10 +66,11 @@ public class Plans
     private final PickSettingsService settings;
     private final AimProgress progress;
     private final AreaProfiles profiles;
+    private final AgendaService agenda;
     private final Clock clock;
 
     public Plans(AgendaStore days, AgendaReader reader, WorkspaceStore workspaces, WorkItemStore items, WorkItemService work, EpicStore epics,
-            PickSettingsService settings, AimProgress progress, AreaProfiles profiles, Clock clock)
+            PickSettingsService settings, AimProgress progress, AreaProfiles profiles, AgendaService agenda, Clock clock)
     {
         this.days = requireNonNull(days, "days is null");
         this.reader = requireNonNull(reader, "reader is null");
@@ -80,6 +81,7 @@ public class Plans
         this.settings = requireNonNull(settings, "settings is null");
         this.progress = requireNonNull(progress, "progress is null");
         this.profiles = requireNonNull(profiles, "profiles is null");
+        this.agenda = requireNonNull(agenda, "agenda is null");
         this.clock = requireNonNull(clock, "clock is null");
     }
 
@@ -177,20 +179,24 @@ public class Plans
     private PlanGroup aim(Aim aim, List<AgendaItem> picks, Set<String> today)
     {
         List<AgendaItem> here = picks.stream().filter(pick -> aim.holds(pick.area())).collect(toImmutableList());
-        List<List<String>> files = here.stream().map(AgendaItem::target).filter(target -> target.kind() == AgendaTarget.Kind.PULL)
-                .map(target -> profiles.changedFiles(target.repo().orElseThrow() + "#" + target.number().orElseThrow()).stream().filter(aim::holds).collect(toImmutableList()))
-                .collect(toImmutableList());
+        Set<Aim.Part> touched = here.stream().filter(pick -> pick.target().kind() == AgendaTarget.Kind.PULL)
+                .flatMap(pick -> this.progress.touches(aim, AimProgress.subject(pick.target()), pick.title()).stream())
+                .collect(toImmutableSet());
         AimProgress.Progress progress = this.progress.of(aim, today);
         List<PlanGroup.Part> parts = IntStream.range(0, aim.parts().size())
                 .mapToObj(index -> {
                     Aim.Part part = aim.parts().get(index);
                     AimProgress.Known known = progress.parts().get(index);
-                    return new PlanGroup.Part(part.name(), known.level(), Optional.empty(), known.merged(), known.reviews(), files.stream().anyMatch(part::covers));
+                    return new PlanGroup.Part(part.name(), known.level(), Optional.empty(), known.merged(), known.reviews(), touched.contains(part));
                 })
                 .sorted(Comparator.comparingInt(PlanGroup.Part::level).reversed().thenComparing(part -> !part.today()))
                 .collect(toImmutableList());
-        return new PlanGroup("aim:" + aim.area(), aim.sentence(), true, parts, progress.last(), here.stream().map(AgendaItem::ref).collect(toImmutableList()),
-                parts.stream().filter(part -> part.level() == 0 && !part.today()).findFirst().map(PlanGroup.Part::name));
+        // The best open change there comes next; with none, the first part the user has not touched.
+        Optional<String> next = agenda.waiting().stream()
+                .filter(change -> change.target().kind() == AgendaTarget.Kind.PULL && aim.holds(change.area()) && !today.contains(change.ref()))
+                .findFirst().map(AgendaItem::title)
+                .or(() -> parts.stream().filter(part -> part.level() == 0 && !part.today()).findFirst().map(PlanGroup.Part::name));
+        return new PlanGroup("aim:" + aim.area(), aim.sentence(), true, parts, progress.last(), here.stream().map(AgendaItem::ref).collect(toImmutableList()), next);
     }
 
     private static int first(PlanGroup plan, List<AgendaItem> picks)

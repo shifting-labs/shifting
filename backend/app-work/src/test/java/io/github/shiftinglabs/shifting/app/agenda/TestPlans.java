@@ -54,6 +54,7 @@ import java.util.Optional;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.entry;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -76,10 +77,12 @@ class TestPlans
     private final AreaProfiles profiles = mock(AreaProfiles.class);
     private final GainStore gains = mock(GainStore.class);
     private final ActivityStore activities = mock(ActivityStore.class);
+    private final AgendaService agenda = mock(AgendaService.class);
     private final Clock clock = Clock.fixed(NOW, ZoneId.systemDefault());
     private final List<WorkItem> stored = new ArrayList<>();
+    private final AimProgress progress = new AimProgress(gains, activities, profiles, new WriteVersion(), clock);
     private final Plans plans = new Plans(days, reader, workspaces, items, work, epics, settings,
-            new AimProgress(gains, activities, profiles, new WriteVersion(), clock), profiles, clock);
+            progress, profiles, agenda, clock);
 
     @BeforeEach
     void setUp()
@@ -189,6 +192,27 @@ class TestPlans
     }
 
     @Test
+    void anAimsNextIsTheBestOpenChangeThereAndATitlePlacesAChangeNeverRead()
+    {
+        aims(new Aim("owner/repo:planner", "Know everything about the planner", ImmutableList.of(part("Sort order", "SortOrder"), part("Order", "planner/order/"),
+                part("Limits", "Limit"))));
+        AgendaItem elsewhere = change(8, "Close idle connections", "owner/repo:storage");
+        when(agenda.waiting()).thenReturn(ImmutableList.of(elsewhere, plannerPick(), change(9, "Push limits through joins", "owner/repo:planner"),
+                change(10, "Fold constants", "owner/repo:planner")));
+        today(plannerPick());
+
+        // No file of #41 was read: its title says "sort order", and "Keep the sort order" names the part Order too.
+        assertThat(plans.plan().groups()).singleElement().satisfies(group -> {
+            assertThat(group.parts()).filteredOn(PlanGroup.Part::today).extracting(PlanGroup.Part::name).containsExactly("Sort order", "Order");
+            assertThat(group.next()).contains("Push limits through joins");
+        });
+        when(gains.all()).thenReturn(ImmutableList.of());
+        List<AgendaSnapshot.Other> others = ImmutableList.of(other(9, "Push limits through joins"), other(10, "Fold constants"), other(8, "Close idle limits"));
+        assertThat(progress.firstSteps(settings.get().aims(), others, ImmutableMap.of("pr:owner/repo#9", "owner/repo:planner", "pr:owner/repo#10", "owner/repo:planner",
+                "pr:owner/repo#8", "owner/repo:storage"))).containsExactly(entry("pr:owner/repo#9", "Limits"));
+    }
+
+    @Test
     void aPieceOfAnEpicShowsThereAndNotUnderTheAimItAlsoServes()
     {
         aims(new Aim("owner/repo", "Know the whole of it", ImmutableList.of()));
@@ -251,9 +275,20 @@ class TestPlans
 
     private static AgendaItem plannerPick()
     {
-        return new AgendaItem("pr:owner/repo#41", AgendaItem.Reason.FOCUS, AgendaItem.Action.REVIEW, "Keep the sort order", "", Optional.empty(), Optional.of("ws1"),
-                AgendaTarget.pull(41, "owner/repo", 41, Optional.of("ws1")), Optional.empty(), Optional.of("owner/repo:planner"), Optional.empty(), Optional.empty(),
+        return change(41, "Keep the sort order", "owner/repo:planner");
+    }
+
+    private static AgendaItem change(int number, String title, String area)
+    {
+        return new AgendaItem("pr:owner/repo#" + number, AgendaItem.Reason.FOCUS, AgendaItem.Action.REVIEW, title, "", Optional.empty(), Optional.of("ws1"),
+                AgendaTarget.pull(number, "owner/repo", number, Optional.of("ws1")), Optional.empty(), Optional.of(area), Optional.empty(), Optional.empty(),
                 Optional.empty(), Optional.empty());
+    }
+
+    private static AgendaSnapshot.Other other(int number, String title)
+    {
+        return new AgendaSnapshot.Other("pr:owner/repo#" + number, AgendaTarget.pull(number, "owner/repo", number, Optional.of("ws1")), title, Optional.empty(), Optional.of(30),
+                Optional.empty(), ImmutableList.of());
     }
 
     private static AgendaItem pick(String ref, AgendaTarget target)

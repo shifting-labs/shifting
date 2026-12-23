@@ -19,6 +19,7 @@ import io.github.shiftinglabs.shifting.app.activity.ActivityCollector;
 import io.github.shiftinglabs.shifting.app.activity.AreaProfiles;
 import io.github.shiftinglabs.shifting.app.config.WriteVersion;
 import io.github.shiftinglabs.shifting.core.domain.Activity;
+import io.github.shiftinglabs.shifting.core.domain.AgendaTarget;
 import io.github.shiftinglabs.shifting.core.domain.Gain;
 import io.github.shiftinglabs.shifting.core.domain.GainRecord;
 import io.github.shiftinglabs.shifting.core.store.ActivityStore;
@@ -28,14 +29,17 @@ import org.springframework.stereotype.Component;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.IntStream;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
+import static com.google.common.collect.ImmutableSet.toImmutableSet;
 import static java.util.Objects.requireNonNull;
 
 /**
@@ -106,6 +110,38 @@ class AimProgress
         return new Progress(aim.parts().stream().map(part -> known(part, here)).collect(toImmutableList()),
                 here.keySet().stream().filter(change -> !today.contains("pr:" + change.subject().toLowerCase(Locale.ROOT)))
                         .max(Comparator.comparing(Change::at)).map(Change::title));
+    }
+
+    /** The parts a pull request changes, by its files in the area, or by its title while its changes were never read. */
+    List<Aim.Part> touches(Aim aim, String subject, String title)
+    {
+        List<String> files = profiles.changedFiles(subject);
+        List<String> here = files.stream().filter(aim::holds).collect(toImmutableList());
+        return aim.parts().stream().filter(part -> files.isEmpty() ? part.namedIn(title) : part.covers(here)).collect(toImmutableList());
+    }
+
+    /**
+     * Each open pull request that would be the user's first step in a part of one of their aims, with that part's name, by its ref.
+     *
+     * @param areas the area key of each change placed, by its ref
+     */
+    Map<String, String> firstSteps(List<Aim> aims, List<AgendaSnapshot.Other> others, Map<String, String> areas)
+    {
+        Map<String, String> steps = new HashMap<>();
+        for (Aim aim : aims) {
+            List<Known> known = of(aim, ImmutableSet.of()).parts();
+            Set<Aim.Part> ahead = IntStream.range(0, known.size()).filter(index -> known.get(index).level() == 0).mapToObj(aim.parts()::get).collect(toImmutableSet());
+            others.stream()
+                    .filter(other -> other.target().kind() == AgendaTarget.Kind.PULL && aim.holds(Optional.ofNullable(areas.get(other.ref()))))
+                    .forEach(other -> touches(aim, subject(other.target()), other.title()).stream().filter(ahead::contains).findFirst()
+                            .ifPresent(part -> steps.putIfAbsent(other.ref(), part.name())));
+        }
+        return steps;
+    }
+
+    static String subject(AgendaTarget pull)
+    {
+        return pull.repo().orElseThrow() + "#" + pull.number().orElseThrow();
     }
 
     private static Known known(Aim.Part part, Map<Change, List<String>> changes)

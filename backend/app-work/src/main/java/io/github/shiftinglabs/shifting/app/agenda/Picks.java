@@ -94,11 +94,12 @@ final class Picks
      * @param areas the area key of each pull request and open issue placed, by its ref
      * @param growth each area's long history by area key
      * @param reviewed how many of each person's changes the user's reviews unblocked lately, by lower-case login
+     * @param firstSteps the part of one of the user's aims each pull request would open to them, by its ref
      * @param since where "new" starts
      * @param earlier the lists of earlier days, newest first
      */
-    record Context(AreaProfile profile, Map<String, String> areas, Map<String, AreaGrowth> growth, Map<String, Integer> reviewed, PickSettings settings, Instant since,
-            Instant now, double freeHours, List<AgendaDay> earlier)
+    record Context(AreaProfile profile, Map<String, String> areas, Map<String, AreaGrowth> growth, Map<String, Integer> reviewed, PickSettings settings,
+            Map<String, String> firstSteps, Instant since, Instant now, double freeHours, List<AgendaDay> earlier)
     {
         Context
         {
@@ -107,6 +108,7 @@ final class Picks
             growth = ImmutableMap.copyOf(growth);
             reviewed = ImmutableMap.copyOf(reviewed);
             requireNonNull(settings, "settings is null");
+            firstSteps = ImmutableMap.copyOf(firstSteps);
             requireNonNull(since, "since is null");
             requireNonNull(now, "now is null");
             earlier = ImmutableList.copyOf(earlier);
@@ -143,6 +145,7 @@ final class Picks
             for (Other other : snapshot.others()) {
                 if (!idle(other.target(), other.at(), context.now()) && !context.settings().dismissed(other.ref())) {
                     other(other, context, resting, busiest).ifPresent(found::add);
+                    firstStep(other, context, resting).ifPresent(found::add);
                 }
             }
         }
@@ -150,6 +153,16 @@ final class Picks
         // A muted area makes no focus or explore picks; the user's own work and people waiting there still come.
         return found.stream()
                 .filter(candidate -> candidate.item().reason().compareTo(Reason.FOCUS) < 0 || candidate.item().area().filter(muted::contains).isEmpty())
+                .collect(toImmutableList());
+    }
+
+    /** The candidates over the bar, first steps in an aim before the rest, then by points. */
+    static List<AgendaItem> best(List<Candidate> candidates)
+    {
+        return candidates.stream().filter(candidate -> candidate.points() >= BAR)
+                .sorted(Comparator.comparing((Candidate candidate) -> candidate.item().explore().filter(AgendaItem.Explore.AIM::equals).isEmpty())
+                        .thenComparing(comparingInt(Candidate::points).reversed()))
+                .map(Candidate::item)
                 .collect(toImmutableList());
     }
 
@@ -187,20 +200,27 @@ final class Picks
                 pool.remove(next);
             });
         }
-        Optional<Candidate> explore = pool.stream().filter(candidate -> candidate.item().reason() == Reason.EXPLORE).findFirst();
         for (Candidate candidate : pool) {
             if (list.size() >= slots.picks()) {
                 break;
             }
-            // The day's one explore pick may take the last slot from a focus pick, never from the user's own work.
-            if (list.size() + 1 == slots.picks() && candidate.item().reason() == Reason.FOCUS && explore.filter(next -> fits(list, closed, next.item(), slots)).isPresent()) {
+            Optional<AgendaItem> explore = pool.stream().map(Candidate::item).filter(item -> item.reason() == Reason.EXPLORE && fits(list, closed, item, slots)).findFirst();
+            // A first step in an aim is a focus pick too; as the day's explore pick it says which part it opens.
+            AgendaItem item = explore.filter(next -> next.ref().equals(candidate.item().ref())).orElse(candidate.item());
+            // A focus pick never takes the last room the day's one explore pick could have; the user's own work does.
+            if (item.reason() == Reason.FOCUS && explore.filter(next -> !fits(with(list, item), closed, next, slots)).isPresent()) {
                 continue;
             }
-            if (fits(list, closed, candidate.item(), slots)) {
-                list.add(candidate.item());
+            if (fits(list, closed, item, slots)) {
+                list.add(item);
             }
         }
         return ImmutableList.copyOf(list);
+    }
+
+    private static List<AgendaItem> with(List<AgendaItem> list, AgendaItem item)
+    {
+        return ImmutableList.<AgendaItem>builder().addAll(list).add(item).build();
     }
 
     /** The best next step after a finish, ten points nearer in the same area or workspace. */
@@ -221,7 +241,7 @@ final class Picks
      */
     private static boolean fits(List<AgendaItem> list, Set<String> closed, AgendaItem item, Slots slots)
     {
-        if (list.size() >= slots.picks()) {
+        if (list.size() >= slots.picks() || list.stream().anyMatch(each -> each.ref().equals(item.ref()))) {
             return false;
         }
         List<AgendaItem> open = list.stream().filter(each -> !closed.contains(each.ref())).collect(toImmutableList());
@@ -399,9 +419,27 @@ final class Picks
         if (size.filter(Size.S::equals).isEmpty() || resting.contains(area)) {
             return Optional.empty();
         }
-        return link(other, area, context).map(found -> score(new AgendaItem(other.ref(), Reason.EXPLORE, Action.REVIEW, other.title(), "", other.at(), info.workspaceId(),
-                info.target(), info.where(), Optional.of(area), size, other.author(), Optional.empty(), Optional.of(found.kind())),
-                new Terms().add(30, found.why()), context));
+        return link(other, area, context).map(found -> explore(other, area, found, context));
+    }
+
+    private static Candidate explore(Other other, String area, Link link, Context context)
+    {
+        return score(new AgendaItem(other.ref(), Reason.EXPLORE, Action.REVIEW, other.title(), "", other.at(), other.target().workspaceId(), other.target(), Optional.empty(),
+                Optional.of(area), other.lines().map(Size::of), other.author(), Optional.empty(), Optional.of(link.kind())), new Terms().add(30, link.why()), context);
+    }
+
+    /** A small change that would be the user's first step in a part of one of their aims, which can be the day's explore pick though they work in the area. */
+    private static Optional<Candidate> firstStep(Other other, Context context, Set<String> resting)
+    {
+        String area = area(other, context);
+        if (other.lines().map(Size::of).filter(Size.S::equals).isEmpty() || resting.contains(area)) {
+            return Optional.empty();
+        }
+        return Optional.ofNullable(context.firstSteps().get(other.ref())).map(part -> {
+            String why = other.lines().orElseThrow() + " lines in " + part + ", a part of your aim that is new to you";
+            Candidate found = explore(other, area, new Link(AgendaItem.Explore.AIM, why), context);
+            return new Candidate(saying(found.item(), why), found.points());
+        });
     }
 
     private static String area(Other other, Context context)
@@ -423,7 +461,7 @@ final class Picks
                 .collect(toImmutableMap(Map.Entry::getKey, Map.Entry::getValue));
     }
 
-    /** What links a small change outside the user's areas to their work: the day's proposal first, then a neighboring area, its author, an area they left. */
+    /** What links a small change outside the user's areas to their work: the day's proposal first, then a neighboring area, its author, an aim, an area they left. */
     private static Optional<Link> link(Other other, String area, Context context)
     {
         int lines = other.lines().orElseThrow();
@@ -432,6 +470,7 @@ final class Picks
                         .map(next -> new Link(AgendaItem.Explore.SIBLING, lines + " lines in " + folder(area) + ", next to your " + last(folder(next.key())) + " work")))
                 .or(() -> other.author().filter(login -> context.reviewed().getOrDefault(login.toLowerCase(Locale.ROOT), 0) >= OFTEN_REVIEWED)
                         .map(login -> new Link(AgendaItem.Explore.AUTHOR, lines + " lines by " + login + ", whose changes you often review")))
+                .or(() -> context.settings().aim(Optional.of(area)).map(aim -> new Link(AgendaItem.Explore.AIM, lines + " lines in " + folder(area) + ", one of your aims")))
                 .or(() -> faded(area, context).map(weeks -> new Link(AgendaItem.Explore.FADED, folder(area) + " was your focus " + weeks + " weeks ago")));
     }
 
