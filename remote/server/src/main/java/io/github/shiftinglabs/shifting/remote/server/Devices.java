@@ -29,10 +29,13 @@ import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.PushToken;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Request;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerMember;
 import io.github.shiftinglabs.shifting.remote.protocol.SignedPayload;
+import io.github.shiftinglabs.shifting.remote.server.RemoteServerProperties.Signup;
+import io.github.shiftinglabs.shifting.remote.server.SignInProvider.SignedIn;
 import io.github.shiftinglabs.shifting.remote.server.chat.Chats;
 import io.github.shiftinglabs.shifting.remote.server.entity.AccountEntity;
 import io.github.shiftinglabs.shifting.remote.server.entity.AccountEntryEntity;
 import io.github.shiftinglabs.shifting.remote.server.entity.ActivityTokenEntity;
+import io.github.shiftinglabs.shifting.remote.server.entity.InviteCodeEntity;
 import io.github.shiftinglabs.shifting.remote.server.entity.InviteEntity;
 import io.github.shiftinglabs.shifting.remote.server.entity.JoinRequestEntity;
 import io.github.shiftinglabs.shifting.remote.server.entity.MacEntity;
@@ -43,6 +46,7 @@ import io.github.shiftinglabs.shifting.remote.server.entity.SetupCodeEntity;
 import io.github.shiftinglabs.shifting.remote.server.repository.AccountEntryRepository;
 import io.github.shiftinglabs.shifting.remote.server.repository.AccountRepository;
 import io.github.shiftinglabs.shifting.remote.server.repository.ActivityTokenRepository;
+import io.github.shiftinglabs.shifting.remote.server.repository.InviteCodeRepository;
 import io.github.shiftinglabs.shifting.remote.server.repository.InviteRepository;
 import io.github.shiftinglabs.shifting.remote.server.repository.JoinRequestRepository;
 import io.github.shiftinglabs.shifting.remote.server.repository.MacRepository;
@@ -51,12 +55,12 @@ import io.github.shiftinglabs.shifting.remote.server.repository.PushTokenReposit
 import io.github.shiftinglabs.shifting.remote.server.repository.SealingKeyRepository;
 import io.github.shiftinglabs.shifting.remote.server.repository.SetupCodeRepository;
 import io.github.shiftinglabs.shifting.remote.server.repository.WaitingEnvelopeRepository;
+import org.springframework.data.domain.Limit;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.nio.charset.StandardCharsets;
-import org.springframework.data.domain.Limit;
-import org.springframework.data.domain.Sort;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
@@ -79,6 +83,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
 
+import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static com.google.common.collect.ImmutableSet.toImmutableSet;
 import static io.github.shiftinglabs.shifting.remote.server.entity.AccountEntity.normalized;
@@ -87,7 +92,7 @@ import static java.util.Objects.requireNonNull;
 
 /**
  * Who may use this server. Each person has an account: the first admin's comes from the setup line, anyone else's from an
- * admin's invite or, with open sign-up, from signing in on the server's page, each with the device that joins with it as its
+ * admin's invite or from signing in on the server's page, with an invite code or openly, each with the device that joins with it as its
  * first. A person's next devices ask to join their account and wait until one of its devices approves them with an entry it
  * signs; phones come in on a Mac's note. Devices pass notes and envelopes only within their account.
  */
@@ -111,8 +116,10 @@ public class Devices
     static final int MOST_ACTIVITIES = 16;
     /** How long a sign-in's code works: long enough to come back from the browser. */
     static final long SIGN_IN_LIFETIME = 5 * 60_000L;
-    /** Devices one account may have where anyone may sign up; Settings says so on a Mac whose account has them all. */
+    /** Devices one account may have where people sign in; Settings says so on a Mac whose account has them all. */
     static final int MOST_DEVICES = 10;
+    /** Invite codes made at once. */
+    static final int MOST_CODES = 50;
     private static final String ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
     /** Sign-ins whose code is still unused, by the code's hash. ponytail: in memory, so a restart means signing in again. */
@@ -122,6 +129,7 @@ public class Devices
     private final MacRepository macs;
     private final SetupCodeRepository setupCodes;
     private final InviteRepository invites;
+    private final InviteCodeRepository inviteCodes;
     private final AccountEntryRepository entries;
     private final JoinRequestRepository joins;
     private final MemberRepository members;
@@ -134,14 +142,15 @@ public class Devices
     private final Clock clock;
     private final SecureRandom random = new SecureRandom();
 
-    public Devices(AccountRepository accounts, MacRepository macs, SetupCodeRepository setupCodes, InviteRepository invites, AccountEntryRepository entries,
-            JoinRequestRepository joins, MemberRepository members, SealingKeyRepository sealingKeys, PushTokenRepository pushTokens,
+    public Devices(AccountRepository accounts, MacRepository macs, SetupCodeRepository setupCodes, InviteRepository invites, InviteCodeRepository inviteCodes,
+            AccountEntryRepository entries, JoinRequestRepository joins, MemberRepository members, SealingKeyRepository sealingKeys, PushTokenRepository pushTokens,
             ActivityTokenRepository activityTokens, WaitingEnvelopeRepository envelopes, Chats chats, RemoteServerProperties properties, Clock clock)
     {
         this.accounts = requireNonNull(accounts, "accounts is null");
         this.macs = requireNonNull(macs, "macs is null");
         this.setupCodes = requireNonNull(setupCodes, "setupCodes is null");
         this.invites = requireNonNull(invites, "invites is null");
+        this.inviteCodes = requireNonNull(inviteCodes, "inviteCodes is null");
         this.entries = requireNonNull(entries, "entries is null");
         this.joins = requireNonNull(joins, "joins is null");
         this.members = requireNonNull(members, "members is null");
@@ -171,9 +180,14 @@ public class Devices
         }
     }
 
-    /** Who signed in, for the device whose key has this hash, until when. */
-    private record SignIn(String email, String keyHash, long expiresAt)
+    /** Who signed in, for the device whose key has this hash, with which invite code, until when. */
+    private record SignIn(SignedIn person, String keyHash, Optional<String> inviteCode, long expiresAt)
     {
+        String email()
+        {
+            return normalized(person.email());
+        }
+
         boolean isFor(byte[] publicKey)
         {
             return keyHash.equals(Devices.keyHash(publicKey));
@@ -198,6 +212,8 @@ public class Devices
     {
         /** There's no room for another account. */
         SIGN_UP_FULL,
+        /** A new account takes an invite code here, one that hasn't made an account yet. */
+        NO_INVITE_CODE,
         SUSPENDED
     }
 
@@ -248,22 +264,57 @@ public class Devices
     /**
      * A code for someone who just signed in on this server's page, for the device whose key hash opened it: it works once, within
      * {@link #SIGN_IN_LIFETIME}, and only with that key, so another app that catches it can't use it. With it the device makes the
-     * person's account, or asks to join it once it has devices. No code for a suspended account, or for a new one once sign-up is full.
+     * person's account, or asks to join it once it has devices. No code for a suspended account, or for a new one once sign-up is full
+     * or, where it takes one, without an invite code.
      */
     @Transactional(readOnly = true)
-    public SignInAnswer signIn(String email, String keyHash)
+    public SignInAnswer signIn(SignedIn person, String keyHash, Optional<String> inviteCode)
     {
-        String person = normalized(email);
-        Optional<AccountEntity> account = accounts.findByEmail(person);
-        if (account.isEmpty() && accounts.count() >= properties.maxAccounts()) {
-            return NoCode.SIGN_UP_FULL;
+        Optional<AccountEntity> account = accounts.findByEmail(normalized(person.email()));
+        if (account.isEmpty()) {
+            Optional<NoCode> refused = refused(inviteCode);
+            if (refused.isPresent()) {
+                return refused.get();
+            }
         }
         if (account.filter(AccountEntity::isSuspended).isPresent()) {
             return NoCode.SUSPENDED;
         }
         String code = code();
-        signIns.put(hash(code), new SignIn(person, keyHash, clock.millis() + SIGN_IN_LIFETIME));
+        signIns.put(hash(code), new SignIn(person, keyHash, inviteCode, clock.millis() + SIGN_IN_LIFETIME));
         return new Code(code);
+    }
+
+    /** Why someone new who signed in may not have an account now; empty when they may. */
+    private Optional<NoCode> refused(Optional<String> inviteCode)
+    {
+        if (accounts.count() >= properties.maxAccounts()) {
+            return Optional.of(NoCode.SIGN_UP_FULL);
+        }
+        return properties.signup() == Signup.CODE && inviteCode.flatMap(this::unused).isEmpty() ? Optional.of(NoCode.NO_INVITE_CODE) : Optional.empty();
+    }
+
+    private Optional<InviteCodeEntity> unused(String inviteCode)
+    {
+        return inviteCodes.findById(inviteCode).filter(code -> code.getUsedAt().isEmpty());
+    }
+
+    /** New invite codes, each for one new account. */
+    @Transactional
+    public List<String> makeInviteCodes(int count)
+    {
+        checkArgument(count > 0 && count <= MOST_CODES, "Between 1 and %s codes are made at once", MOST_CODES);
+        List<String> made = Stream.generate(this::code).limit(count).collect(toImmutableList());
+        long now = clock.millis();
+        inviteCodes.saveAll(made.stream().map(code -> new InviteCodeEntity(code, now)).collect(toImmutableList()));
+        return made;
+    }
+
+    /** The invite codes there are, oldest first, with who used them. */
+    @Transactional(readOnly = true)
+    public List<InviteCodeEntity> inviteCodes()
+    {
+        return inviteCodes.findAllByOrderByMadeAt();
     }
 
     /** What a setup line's, an open invite's or a sign-in's code is for, without using it up. */
@@ -316,8 +367,8 @@ public class Devices
         if (account.filter(AccountEntity::isSuspended).isPresent()) {
             return Optional.empty();
         }
-        // Sign-up may have filled up since the code was made.
-        if (signIn.isPresent() && account.isEmpty() && accounts.count() >= properties.maxAccounts()) {
+        // Sign-up may have filled up, or someone else used the invite code, since the code was made.
+        if (signIn.isPresent() && account.isEmpty() && refused(signIn.get().inviteCode()).isPresent()) {
             return Optional.empty();
         }
         pairingKey(publicKey);
@@ -334,6 +385,10 @@ public class Devices
         else if (signIn.isPresent()) {
             // Whoever has an admin's email would be an admin here.
             joined.admin(false);
+            signIn.get().person().github().filter(user -> !taken(user, email)).ifPresent(joined::github);
+            if (account.isEmpty()) {
+                signIn.get().inviteCode().flatMap(this::unused).ifPresent(used -> used.use(email, now));
+            }
         }
         invite.ifPresent(used -> used.use(now));
         invite.flatMap(InviteEntity::getGitHub).ifPresent(joined::github);
@@ -347,7 +402,7 @@ public class Devices
      * A person's next device asking to join the account with this email: its waiting request, the one it has or a new one, or how
      * its last one was answered unless it asks again. It waits whether or not that account exists, so asking reveals nothing. Empty
      * when it asks with another key than its request's, or too often: 20 waiting at most, 5 for one account, 5 an hour from one address.
-     * Where anyone may sign up, a new request instead uses up the code of a sign-in with that email, so no stranger's device shows on
+     * Where people sign in, a new request instead uses up the code of a sign-in with that email, so no stranger's device shows on
      * a person's screens; it's empty without one.
      */
     @Transactional
@@ -365,7 +420,7 @@ public class Devices
                 return Optional.of(request);
             }
         }
-        if (properties.anyoneMaySignUp()) {
+        if (properties.peopleSignIn()) {
             Optional<String> signedIn = code.map(Devices::hash)
                     .filter(hash -> signIn(hash, now).filter(found -> found.isFor(publicKey) && found.email().equals(normalized(email))).isPresent());
             if (signedIn.isEmpty()) {
@@ -380,7 +435,7 @@ public class Devices
         }
         pairingKey(publicKey);
         return Optional.of(request(joins.save(JoinRequestEntity.waiting(deviceId, publicKey, email, name, kind, now, now + REQUEST_LIFETIME, address,
-                properties.anyoneMaySignUp())), now));
+                properties.peopleSignIn())), now));
     }
 
     /** How a device's request stands, with the key it asked with; empty when it has none. */
@@ -549,7 +604,7 @@ public class Devices
                                 notes.stream().map(MemberEntity::signed))
                         .collect(toImmutableList()),
                 removed.build(),
-                properties.anyoneMaySignUp() ? OptionalInt.of(MOST_DEVICES) : OptionalInt.empty()));
+                properties.peopleSignIn() ? OptionalInt.of(MOST_DEVICES) : OptionalInt.empty()));
     }
 
     /** Those with an account here and their devices, and the invites, for the admins: of each the newest {@link People#MOST}, oldest first. */
@@ -654,6 +709,7 @@ public class Devices
         entries.deleteByAccount(accountId);
         joins.deleteByEmail(person);
         invites.deleteByEmail(person);
+        inviteCodes.deleteByUsedBy(person);
         chats.forget(accountId);
         accounts.delete(account.get());
         return true;
@@ -892,6 +948,7 @@ public class Devices
     @Transactional(readOnly = true)
     public List<String> describe()
     {
+        long now = clock.millis();
         ImmutableList.Builder<String> lines = ImmutableList.builder();
         for (AccountEntity person : accounts.findAll(Sort.by("joinedAt"))) {
             lines.add(person.getEmail() + person.getGitHub().map(user -> "  github " + user.login()).orElse("") + (person.isAdmin() ? "  admin" : "")
@@ -917,10 +974,10 @@ public class Devices
         return ImmutableList.copyOf(devices.values());
     }
 
-    /** Whether an account has all the devices it may, where anyone may sign up. */
+    /** Whether an account has all the devices it may, where people sign in. */
     private boolean isFull(AccountEntity account, long now)
     {
-        return properties.anyoneMaySignUp() && devices(account, notes(account, now)).size() >= MOST_DEVICES;
+        return properties.peopleSignIn() && devices(account, notes(account, now)).size() >= MOST_DEVICES;
     }
 
     private List<MemberEntity> notes(AccountEntity account, long now)
@@ -947,7 +1004,6 @@ public class Devices
     {
         List<String> computers = macs.findByAccountIdOrderByJoinedAt(accountId).stream().map(MacEntity::getId).collect(toImmutableList());
         return computers.isEmpty() ? ImmutableList.of() : members.findByMacIdIn(computers).stream().map(MemberEntity::getPhoneId).distinct().collect(toImmutableList());
-        long now = clock.millis();
     }
 
     /** Takes every device off an account, each Mac hearing it was removed, and the account's entries with them. A phone may come back with another Mac's note. */
@@ -993,7 +1049,7 @@ public class Devices
         };
     }
 
-    /** A setup line's or an invite's code: 16 letters and digits that can't be mixed up, in groups of four. */
+    /** A setup line's, an invite's or a sign-in's code, or an invite code: 16 letters and digits that can't be mixed up, in groups of four. */
     private String code()
     {
         StringBuilder code = new StringBuilder();

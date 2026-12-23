@@ -45,10 +45,11 @@ public class GoogleSignIn
     }
 
     @Override
-    Optional<String> verifiedEmail(Tokens given)
+    Optional<SignedIn> signedIn(Tokens given)
             throws IOException
     {
-        return given.idToken().isEmpty() ? Optional.empty() : idToken(given.idToken().get()).verifiedEmail(clientId, clock.instant().getEpochSecond());
+        return given.idToken().isEmpty() ? Optional.empty() : idToken(given.idToken().get()).verifiedEmail(clientId, clock.instant().getEpochSecond())
+                .map(email -> new SignedIn(email, Optional.empty()));
     }
 
     /** What an ID token says, read from its middle part. */

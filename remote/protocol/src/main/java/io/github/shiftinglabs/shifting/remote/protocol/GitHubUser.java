@@ -18,8 +18,8 @@ import java.util.regex.Pattern;
 import static com.google.common.base.Preconditions.checkArgument;
 
 /**
- * Who a person is on GitHub, as an admin named them: the ID GitHub gave their account, which a rename keeps, and their username
- * when the admin's Mac looked it up. The server never asks GitHub; the admin vouches for it.
+ * Who a person is on GitHub: the ID GitHub gave their account, which a rename keeps, and their username when it was looked up. An admin
+ * named them, or GitHub said so when they signed in with it.
  */
 public record GitHubUser(long id, String login)
 {
@@ -29,6 +29,11 @@ public record GitHubUser(long id, String login)
     public GitHubUser
     {
         checkArgument(id > 0, "Invalid GitHub user ID");
-        checkArgument(login != null && LOGIN.matcher(login).matches(), "Invalid GitHub username");
+        checkArgument(isLogin(login), "Invalid GitHub username");
+    }
+
+    public static boolean isLogin(String login)
+    {
+        return login != null && LOGIN.matcher(login).matches();
     }
 }

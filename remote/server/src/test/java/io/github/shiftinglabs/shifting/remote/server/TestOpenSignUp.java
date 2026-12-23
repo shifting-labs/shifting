@@ -35,6 +35,7 @@ import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Request;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.StartOver;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Taken;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Welcome;
+import io.github.shiftinglabs.shifting.remote.server.SignInProvider.SignedIn;
 import io.github.shiftinglabs.shifting.remote.server.TestServerSocket.TestClock;
 import io.github.shiftinglabs.shifting.remote.server.chat.Chats;
 import io.github.shiftinglabs.shifting.remote.server.entity.AccountEntity;
@@ -148,6 +149,8 @@ class TestOpenSignUp
             extends GoogleSignIn
     {
         final AtomicReference<String> picked = new AtomicReference<>();
+        /** Who that person is on GitHub, for a server that asks. */
+        final AtomicReference<GitHubUser> onGitHub = new AtomicReference<>();
         final List<String> verifiers = new CopyOnWriteArrayList<>();
         final List<String> returnAddresses = new CopyOnWriteArrayList<>();
 
@@ -157,11 +160,11 @@ class TestOpenSignUp
         }
 
         @Override
-        public Optional<String> email(String code, String verifier, String returnAddress)
+        public Optional<SignedIn> signedIn(String code, String verifier, String returnAddress)
         {
             verifiers.add(verifier);
             returnAddresses.add(returnAddress);
-            return Optional.ofNullable(picked.get());
+            return Optional.ofNullable(picked.get()).map(email -> new SignedIn(email, Optional.empty()));
         }
     }
 
@@ -176,9 +179,9 @@ class TestOpenSignUp
             return new GitHubSignIn(properties)
             {
                 @Override
-                public Optional<String> email(String code, String verifier, String returnAddress)
+                public Optional<SignedIn> signedIn(String code, String verifier, String returnAddress)
                 {
-                    return google.email(code, verifier, returnAddress);
+                    return google.signedIn(code, verifier, returnAddress).map(person -> new SignedIn(person.email(), Optional.ofNullable(google.onGitHub.get())));
                 }
             };
         }
@@ -719,6 +722,7 @@ class TestOpenSignUp
         assertThat(choice.body()).contains("<title>Sign in to test.example</title>", "New here? Either one makes your account.").doesNotContain("class=\"tile");
         assertThat(get(page(mac) + "&with=elsewhere").body()).isEqualTo(choice.body());
         assertThat(get("/sign-in/elsewhere?state=unknown&code=4/0Ab").statusCode()).isEqualTo(404);
+        assertThat(get("/invite/ABCD-EFGH-JKLM-NPQR").statusCode()).isEqualTo(404);
 
         String again = "href=\"" + page(mac) + "\">Try again</a>";
         Map<String, String> cancelled = start(mac, "google");
@@ -777,7 +781,7 @@ class TestOpenSignUp
     /** What signing in with this email gives this device, without the pages. */
     private String code(TestDevice device, String email)
     {
-        return ((Devices.Code) devices.signIn(email, Devices.keyHash(device.keys.getPublic().getEncoded()))).code();
+        return ((Devices.Code) devices.signIn(new SignedIn(email, Optional.empty()), Devices.keyHash(device.keys.getPublic().getEncoded()), Optional.empty())).code();
     }
 
     private String run(int status, String... arguments)

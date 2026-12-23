@@ -58,6 +58,12 @@ public class SetupLine
         return host + fingerprint.map(key -> " · " + key).orElse("") + "/" + setupCode;
     }
 
+    /** The page an invite code's link opens. */
+    public String inviteCode(String code)
+    {
+        return "https://" + host + "/invite/" + code;
+    }
+
     public String invite(String code)
     {
         return "shifting://join?server=" + host + fingerprint.map(key -> "&key=" + key).orElse("") + "&invite=" + code;

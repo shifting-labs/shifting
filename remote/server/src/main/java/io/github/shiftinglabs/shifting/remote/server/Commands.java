@@ -13,9 +13,11 @@
  */
 package io.github.shiftinglabs.shifting.remote.server;
 
+import com.google.common.primitives.Ints;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Invited;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.People;
+import io.github.shiftinglabs.shifting.remote.server.entity.InviteCodeEntity;
 import org.springframework.stereotype.Component;
 
 import java.io.PrintStream;
@@ -26,15 +28,15 @@ import java.util.UUID;
 import static java.util.Objects.requireNonNull;
 
 /**
- * {@code shifting-server setup [email]}, {@code invite <email>}, {@code invites}, {@code people}, {@code remove <email or id>},
- * {@code suspend <email>} and {@code unsuspend <email>}, run beside the server against the same database. An admin's Mac does all
- * but the last two in its settings.
+ * {@code shifting-server setup [email]}, {@code invite <email>}, {@code invites}, {@code codes [how many]}, {@code people},
+ * {@code remove <email or id>}, {@code suspend <email>} and {@code unsuspend <email>}, run beside the server against the same database.
+ * An admin's Mac does the invites, the people and their removal in its settings.
  */
 @Component
 public class Commands
 {
-    private static final String USAGE = "Usage: shifting-server [setup [email] | invite <email> | invites | people | remove <email or device id> | " +
-            "suspend <email> | unsuspend <email>]";
+    private static final String USAGE = "Usage: shifting-server [setup [email] | invite <email> | invites | codes [how many] | people | " +
+            "remove <email or device id> | suspend <email> | unsuspend <email>]";
 
     private final Devices devices;
     private final SetupLine setupLine;
@@ -90,6 +92,23 @@ public class Commands
                             ? "used " + Instant.ofEpochMilli(invite.usedAt().getAsLong())
                             : "open until " + Instant.ofEpochMilli(invite.expiresAt())));
                 }
+                return 0;
+            }
+            case "codes" -> {
+                if (arguments.length == 1) {
+                    for (InviteCodeEntity code : devices.inviteCodes()) {
+                        out.println(setupLine.inviteCode(code.getCode()) + "  " + code.getUsedBy()
+                                .map(user -> "used by " + user + " " + Instant.ofEpochMilli(code.getUsedAt().orElseThrow())).orElse("open"));
+                    }
+                    return 0;
+                }
+                Optional<Integer> count = Optional.ofNullable(Ints.tryParse(arguments[1])).filter(asked -> asked > 0 && asked <= Devices.MOST_CODES);
+                if (arguments.length != 2 || count.isEmpty()) {
+                    out.println("Usage: shifting-server codes [how many new ones, " + Devices.MOST_CODES + " at most]");
+                    return 2;
+                }
+                devices.makeInviteCodes(count.get()).forEach(code -> out.println(setupLine.inviteCode(code)));
+                out.println("Each makes one new account, once, while SHIFTING_SERVER_SIGNUP is code.");
                 return 0;
             }
             case "people" -> {

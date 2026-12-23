@@ -22,12 +22,17 @@ import com.google.common.collect.Iterators;
 import com.google.common.net.HostAndPort;
 import io.github.shiftinglabs.shifting.remote.server.Devices.Code;
 import io.github.shiftinglabs.shifting.remote.server.Devices.NoCode;
+import io.github.shiftinglabs.shifting.remote.server.RemoteServerProperties.Signup;
+import io.github.shiftinglabs.shifting.remote.server.SignInProvider.SignedIn;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.CacheControl;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
+import org.springframework.web.bind.annotation.CookieValue;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -47,15 +52,19 @@ import static java.nio.charset.StandardCharsets.US_ASCII;
 import static java.util.Objects.requireNonNull;
 
 /**
- * Signing in on the server's own page, while sign-up is open. Shifting opens {@code /sign-in} with its key's hash; the person picks
- * Google or GitHub, and their account there; the answer comes back to {@code /sign-in/google} or {@code /sign-in/github}, and the
- * page hands Shifting a code for that key in a {@code shifting://join} link, as an invite's. With it, Shifting makes the person's
- * account, or asks to join it.
+ * Signing in on the server's own page, where people sign up with an invite code or openly. Shifting opens {@code /sign-in} with its
+ * key's hash; the person picks Google or GitHub, and their account there; the answer comes back to {@code /sign-in/google} or
+ * {@code /sign-in/github}, and the page hands Shifting a code for that key in a {@code shifting://join} link, as an invite's. With it,
+ * Shifting makes the person's account, or asks to join it. An invite code's link, {@code /invite/<code>}, leaves the code in the
+ * browser for when that happens.
  */
 @Controller
 public class SignInController
 {
     private static final Pattern KEY_HASH = Pattern.compile("[A-Za-z0-9_-]{43}");
+    private static final Pattern INVITE_CODE = Pattern.compile("[A-Z2-9]{4}(-[A-Z2-9]{4}){3}");
+    /** Holds an invite code from its link until its person signs in, in the same browser. */
+    private static final String INVITE_COOKIE = "invite";
     private static final ImmutableSet<String> LOOPBACK = ImmutableSet.of("localhost", "127.0.0.1", "::1");
     private static final MediaType HTML = MediaType.parseMediaType("text/html;charset=UTF-8");
 
@@ -80,12 +89,28 @@ public class SignInController
     /** A sign-in under way: whom it's with, the hash of the key it's for, and its PKCE verifier. */
     private record Started(String with, String keyHash, String verifier) {}
 
+    /**
+     * Where an invite code's link leads. Whether the code still works shows when its person signs in, so the link gives nothing away.
+     * ponytail: a line of text until this page is designed.
+     */
+    @GetMapping("/invite/{code}")
+    public ResponseEntity<String> invited(@PathVariable("code") String code)
+    {
+        if (properties.signup() != Signup.CODE || !INVITE_CODE.matcher(code).matches()) {
+            return ResponseEntity.notFound().build();
+        }
+        ResponseCookie kept = ResponseCookie.from(INVITE_COOKIE, code).path("/sign-in").maxAge(Duration.ofDays(30)).httpOnly(true).secure(!isLoopback()).sameSite("Lax").build();
+        return ResponseEntity.ok().contentType(MediaType.TEXT_PLAIN).cacheControl(CacheControl.noStore()).header("Referrer-Policy", "no-referrer")
+                .header(HttpHeaders.SET_COOKIE, kept.toString())
+                .body("Your invite to " + properties.host() + " is saved in this browser. Now sign in to " + properties.host() + " in Shifting.\n");
+    }
+
     /** Where a person picks whom to sign in with, and, once they have, the way there. */
     @GetMapping("/sign-in")
     public ResponseEntity<String> start(@RequestParam(name = "key", defaultValue = "") String keyHash, @RequestParam(name = "with", defaultValue = "") String with,
             HttpServletRequest request)
     {
-        if (!properties.anyoneMaySignUp()) {
+        if (!properties.peopleSignIn()) {
             return ResponseEntity.notFound().build();
         }
         if (!KEY_HASH.matcher(keyHash).matches()) {
@@ -106,10 +131,11 @@ public class SignInController
 
     /** Where Google or GitHub sends the person back. */
     @GetMapping("/sign-in/{with}")
-    public ResponseEntity<String> back(@PathVariable("with") String with, @RequestParam("state") Optional<String> state, @RequestParam("code") Optional<String> code)
+    public ResponseEntity<String> back(@PathVariable("with") String with, @RequestParam("state") Optional<String> state, @RequestParam("code") Optional<String> code,
+            @CookieValue(INVITE_COOKIE) Optional<String> inviteCode)
     {
         Optional<SignInProvider> provider = Optional.ofNullable(providers.get(with));
-        if (!properties.anyoneMaySignUp() || provider.isEmpty()) {
+        if (!properties.peopleSignIn() || provider.isEmpty()) {
             return ResponseEntity.notFound().build();
         }
         // A state comes back once, and only from where it was sent, so one provider's answer never passes for the other's.
@@ -123,14 +149,16 @@ public class SignInController
         if (code.isEmpty()) {
             return page(HttpStatus.OK, SignInPage.cancelled(again));
         }
-        Optional<String> email = provider.get().email(code.get(), signIn.get().verifier(), returnAddress(with));
-        if (email.isEmpty()) {
+        Optional<SignedIn> person = provider.get().signedIn(code.get(), signIn.get().verifier(), returnAddress(with));
+        if (person.isEmpty()) {
             return page(HttpStatus.BAD_GATEWAY, SignInPage.unconfirmed(provider.get(), again));
         }
-        return switch (devices.signIn(email.get(), signIn.get().keyHash())) {
-            case Code(String made) -> page(HttpStatus.OK, SignInPage.signedIn(email.get(), "shifting://join?server=" + properties.host() + "&invite=" + made));
-            case NoCode.SIGN_UP_FULL -> page(HttpStatus.OK, SignInPage.full());
-            case NoCode.SUSPENDED -> page(HttpStatus.OK, SignInPage.blocked(email.get()));
+        String email = person.get().email();
+        return switch (devices.signIn(person.get(), signIn.get().keyHash(), inviteCode)) {
+            case Code(String made) -> page(HttpStatus.OK, SignInPage.signedIn(email, "shifting://join?server=" + properties.host() + "&invite=" + made));
+            // ponytail: one page for both until the one that asks for the code is designed.
+            case NoCode.SIGN_UP_FULL, NoCode.NO_INVITE_CODE -> page(HttpStatus.OK, SignInPage.full());
+            case NoCode.SUSPENDED -> page(HttpStatus.OK, SignInPage.blocked(email));
         };
     }
 
@@ -146,8 +174,12 @@ public class SignInController
     /** Where a provider sends the person back: this server's own address, over HTTPS unless it's this computer's. */
     private String returnAddress(String with)
     {
-        boolean loopback = LOOPBACK.contains(HostAndPort.fromString(properties.host()).getHost());
-        return (loopback ? "http://" : "https://") + properties.host() + "/sign-in/" + with;
+        return (isLoopback() ? "http://" : "https://") + properties.host() + "/sign-in/" + with;
+    }
+
+    private boolean isLoopback()
+    {
+        return LOOPBACK.contains(HostAndPort.fromString(properties.host()).getHost());
     }
 
     /** Passed on as it is: a proxy such as Cloudflare's would otherwise hide the email in it, and add a script of its own. */

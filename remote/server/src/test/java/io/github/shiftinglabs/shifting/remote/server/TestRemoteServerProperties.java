@@ -24,12 +24,17 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class TestRemoteServerProperties
 {
     @Test
-    void openSignUpNeedsSomeoneToSignInWith()
+    void signingUpNeedsSomeoneToSignInWith()
     {
         assertThat(signUp(Signup.OPEN, "id", "secret", "", "").anyoneMaySignUp()).isTrue();
         assertThat(signUp(Signup.OPEN, "", "", "id", "secret").anyoneMaySignUp()).isTrue();
         assertThat(signUp(Signup.INVITE, "", "", "", "").anyoneMaySignUp()).isFalse();
+        assertThat(signUp(Signup.CODE, "id", "secret", "", "")).satisfies(properties -> {
+            assertThat(properties.peopleSignIn()).isTrue();
+            assertThat(properties.anyoneMaySignUp()).isFalse();
+        });
         assertThatThrownBy(() -> signUp(Signup.OPEN, "", "", "", "")).hasMessageContaining("Google or GitHub");
+        assertThatThrownBy(() -> signUp(Signup.CODE, "", "", "", "")).hasMessageContaining("Google or GitHub");
         assertThatThrownBy(() -> signUp(Signup.OPEN, "id", "", "id", "secret")).hasMessageContaining("SHIFTING_GOOGLE_CLIENT_SECRET");
         assertThatThrownBy(() -> signUp(Signup.OPEN, "id", "secret", "", "secret")).hasMessageContaining("SHIFTING_GITHUB_CLIENT_ID");
     }

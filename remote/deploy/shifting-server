@@ -1,5 +1,5 @@
 #!/bin/sh
-# Serves with no arguments; `shifting-server setup [email]`, `invite <email>`, `invites`, `people`, `remove <email or device>`,
+# Serves with no arguments; `shifting-server setup [email]`, `invite <email>`, `invites`, `codes [how many]`, `people`, `remove <email or device>`,
 # `suspend <email>` or `unsuspend <email>` manage the running server's people and their devices.
 set -e
 if [ "$SHIFTING_SERVER_TLS" = self ]; then

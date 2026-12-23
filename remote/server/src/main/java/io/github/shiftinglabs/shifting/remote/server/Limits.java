@@ -36,7 +36,7 @@ import java.util.concurrent.atomic.AtomicLong;
 import static java.util.Objects.requireNonNull;
 
 /**
- * What one device, account or network address may do where anyone may sign up, so none of them slows the rest. Counted in memory, by
+ * What one device, account or network address may do where people sign in, so none of them slows the rest. Counted in memory, by
  * the minute, hour or day, so a restart starts again. A server that only invites has no such limits: its admins know who's on it.
  */
 @Component
@@ -106,7 +106,7 @@ public class Limits
     /** Counts a frame from a device. One twice past what it may send a minute is paused, since nothing well behaved gets there. */
     public Verdict sent(Admitted device, int size)
     {
-        if (!properties.anyoneMaySignUp()) {
+        if (!properties.peopleSignIn()) {
             return Verdict.FINE;
         }
         long frames = messages.add(device.id().toString(), 1);
@@ -126,7 +126,7 @@ public class Limits
     /** Counts what a device gets from its mailbox; false, pausing it, past twice what it may send a minute: it gets the same again and again. */
     public boolean mayGet(Admitted device, int size)
     {
-        if (!properties.anyoneMaySignUp() || got.add(device.id().toString(), size) <= 2 * mostBytes()) {
+        if (!properties.peopleSignIn() || got.add(device.id().toString(), size) <= 2 * mostBytes()) {
             return true;
         }
         pause(device.id(), "got more than " + (2 * mostBytes() >> 20) + " MB from its mailbox in a minute");
@@ -147,13 +147,13 @@ public class Limits
     /** Counts a push a device wants sent through Apple; false when it wants too many. */
     public boolean mayPush(Admitted device)
     {
-        return !properties.anyoneMaySignUp() || pushes.add(device.id().toString(), 1) <= PUSHES_AN_HOUR;
+        return !properties.peopleSignIn() || pushes.add(device.id().toString(), 1) <= PUSHES_AN_HOUR;
     }
 
     /** Counts a new connection; false when its address has too many that no device made good. */
     public boolean mayConnect(Optional<String> address)
     {
-        return !properties.anyoneMaySignUp() || address.map(from -> strangers.add(network(from), 1) <= STRANGERS_A_MINUTE).orElse(true);
+        return !properties.peopleSignIn() || address.map(from -> strangers.add(network(from), 1) <= STRANGERS_A_MINUTE).orElse(true);
     }
 
     /**
@@ -162,7 +162,7 @@ public class Limits
      */
     public boolean known(UUID deviceId, Optional<String> address)
     {
-        if (!properties.anyoneMaySignUp()) {
+        if (!properties.peopleSignIn()) {
             return true;
         }
         if (Optional.ofNullable(paused.getIfPresent(deviceId)).filter(until -> until > clock.millis()).isPresent()) {

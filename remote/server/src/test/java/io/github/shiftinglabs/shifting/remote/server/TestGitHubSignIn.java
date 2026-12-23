@@ -16,6 +16,8 @@ package io.github.shiftinglabs.shifting.remote.server;
 import com.google.common.collect.ImmutableMap;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
+import io.github.shiftinglabs.shifting.remote.protocol.GitHubUser;
+import io.github.shiftinglabs.shifting.remote.server.SignInProvider.SignedIn;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -48,6 +50,9 @@ class TestGitHubSignIn
     private String token = TOKEN;
     private int emailsStatus = 200;
     private String emails = EMAILS;
+    private String user = "{\"login\":\"jane-example\",\"id\":1002,\"type\":\"User\"}";
+    private int userStatus = 200;
+    private boolean namesPeople;
 
     @BeforeEach
     void start()
@@ -67,6 +72,10 @@ class TestGitHubSignIn
             tokens.add(exchange.getRequestHeaders().getFirst("Authorization"));
             answer(exchange, emailsStatus, emails);
         });
+        server.createContext("/user", exchange -> {
+            tokens.add(exchange.getRequestHeaders().getFirst("Authorization"));
+            answer(exchange, userStatus, user);
+        });
         server.start();
     }
 
@@ -79,7 +88,7 @@ class TestGitHubSignIn
     @Test
     void takesThePrimaryEmailGitHubVerified()
     {
-        assertThat(signIn()).hasValue("jane@example.com");
+        assertThat(signIn()).hasValue(new SignedIn("jane@example.com", Optional.empty()));
         assertThat(forms).containsExactly(ImmutableMap.of(
                 "code", "a code",
                 "client_id", "client",
@@ -88,6 +97,20 @@ class TestGitHubSignIn
                 "grant_type", "authorization_code",
                 "code_verifier", "verifier"));
         assertThat(tokens).containsExactly("Bearer gho_test");
+    }
+
+    @Test
+    void namesThePersonWherePeopleChat()
+    {
+        namesPeople = true;
+        assertThat(signIn()).hasValue(new SignedIn("jane@example.com", Optional.of(new GitHubUser(1002, "jane-example"))));
+        assertThat(tokens).containsExactly("Bearer gho_test", "Bearer gho_test");
+
+        // A name chat can't show, as a company's own GitHub gives, keeps nobody out.
+        user = "{\"login\":\"jane_example\",\"id\":1002}";
+        assertThat(signIn()).hasValue(new SignedIn("jane@example.com", Optional.empty()));
+        userStatus = 503;
+        assertThat(signIn()).isEmpty();
     }
 
     @Test
@@ -123,10 +146,10 @@ class TestGitHubSignIn
         assertThat(signIn()).isEmpty();
     }
 
-    private Optional<String> signIn()
+    private Optional<SignedIn> signIn()
     {
         URI address = URI.create("http://127.0.0.1:" + server.getAddress().getPort());
-        return new GitHubSignIn("client", "a secret", address, address).email("a code", "verifier", "https://test.example/sign-in/github");
+        return new GitHubSignIn("client", "a secret", address, address, namesPeople).signedIn("a code", "verifier", "https://test.example/sign-in/github");
     }
 
     private static void answer(HttpExchange exchange, int status, String body)

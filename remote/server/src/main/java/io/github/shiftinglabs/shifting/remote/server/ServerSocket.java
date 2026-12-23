@@ -119,7 +119,7 @@ import static java.util.concurrent.CompletableFuture.completedFuture;
  * and never opens them. Each one waits in its recipient's mailbox until that confirms it, so a device that connects gets what waited,
  * then {@code caughtUp}, then live envelopes. Each device hears where its peers are, connected, asleep or away, when it's welcomed and
  * whenever that changes. What goes to a device goes out on a queue of its own, so one that reads slowly holds up nobody else, and
- * where anyone may sign up, {@link Limits} say how much each may send.
+ * where people sign in, {@link Limits} say how much each may send.
  */
 @Component
 public class ServerSocket
@@ -155,7 +155,7 @@ public class ServerSocket
     private final DailyCounts counts;
     private final Limits limits;
     private final Clock clock;
-    /** Chat, for the devices that ask for it; not where anyone may sign up, as strangers would meet there. */
+    /** Chat, for the devices that ask for it; not where anyone may sign up. */
     private final ImmutableList<String> features;
     private final UUID run = UUID.randomUUID();
     private final long startedAt;
@@ -514,9 +514,9 @@ public class ServerSocket
         if (devices.joining(hello.deviceId()).filter(joining -> !Arrays.equals(joining.key().getEncoded(), ask.publicKey())).isPresent()) {
             throw new Refused(CloseCode.NOT_ADMITTED);
         }
-        // Where anyone may sign up, only someone who hasn't just signed in with the email is turned away.
+        // Where people sign in, only someone who hasn't just signed in with the email is turned away.
         Request request = devices.ask(hello.deviceId(), ask.publicKey(), ask.email(), ask.name(), ask.kind(), ask.again(), connection.address, ask.code())
-                .orElseThrow(() -> new Refused(properties.anyoneMaySignUp() ? CloseCode.NOT_ADMITTED : CloseCode.TOO_MANY_REQUESTS));
+                .orElseThrow(() -> new Refused(properties.peopleSignIn() ? CloseCode.NOT_ADMITTED : CloseCode.TOO_MANY_REQUESTS));
         send(connection, request);
         if (request.state() != Request.State.WAITING) {
             throw new Refused(CloseCode.NOT_ADMITTED);
