@@ -36,6 +36,9 @@ public interface PrDetailStore
 
     Optional<Instant> findSyncedAt(long prId);
 
+    /** When each stored detail was last saved. Saving a timeline, reviews, checks or a description always moves it. */
+    Map<Long, Instant> findSyncedTimes();
+
     Optional<StoredPrDetail> find(long prId);
 
     /** Metadata and its credential scope, without hydrating discussion or checks. */

@@ -133,7 +133,11 @@ public class PullRequestService
     // The tables the rows of that list come from.
     private static final List<String> CANDIDATE_TABLES = ImmutableList.of("pull_requests", "pr_view_state", "watched_repo_workspaces");
     private final Map<DetailKey, DetailWork> detailRefreshes = new ConcurrentHashMap<>();
-    private volatile TimelineActivities timelineActivities;
+    private final StoredFacts<String> authorAvatars;
+    private final StoredFacts<String> headShas;
+    private final StoredFacts<PrActivitySummary> latestActivities;
+    private final StoredFacts<List<String>> failingCheckNames;
+    private volatile SavedTimes savedTimes;
     private volatile Candidates storedCandidates;
 
     private final GitHubPullRequestReadClient gitHub;
@@ -188,6 +192,11 @@ public class PullRequestService
         this.rows = new PullRequestRows(store, workspaces);
         this.snapshots = requireNonNull(snapshots, "snapshots is null");
         this.details = requireNonNull(details, "details is null");
+        this.authorAvatars = new StoredFacts<>(details::findAuthorAvatarUrls);
+        this.headShas = new StoredFacts<>(details::findHeadShas);
+        this.latestActivities = new StoredFacts<>(details::findLatestActivities);
+        this.failingCheckNames = new StoredFacts<>(ids -> details.findCheckRuns(ids).entrySet().stream()
+                .collect(toImmutableMap(Map.Entry::getKey, entry -> PullRequestDetailMapper.failingCheckNames(entry.getValue()))));
         this.viewStateStore = requireNonNull(viewStateStore, "viewStateStore is null");
         this.credentialService = requireNonNull(credentialService, "credentialService is null");
         this.connections = requireNonNull(connections, "connections is null");
@@ -346,12 +355,12 @@ public class PullRequestService
     /** Reads cached avatar URLs without loading full details or contacting the provider. */
     public Map<Long, String> findCachedAuthorAvatarUrls(Set<Long> prIds)
     {
-        return details.findAuthorAvatarUrls(prIds);
+        return authorAvatars.find(prIds, savedTimes());
     }
 
     public Map<Long, String> findCachedHeadShas(Set<Long> prIds)
     {
-        return details.findHeadShas(prIds);
+        return headShas.find(prIds, savedTimes());
     }
 
     /** When each pull request's checks came to their stored result, as this app saw it; absent until the app sees them change. */
@@ -368,7 +377,7 @@ public class PullRequestService
     public Map<Long, PrActivitySummary> findCachedLatestActivities(List<PullRequest> pullRequests)
     {
         Set<Long> ids = pullRequests.stream().map(PullRequest::id).collect(toImmutableSet());
-        Map<Long, PrActivitySummary> activities = new HashMap<>(timelineActivities(ids));
+        Map<Long, PrActivitySummary> activities = new HashMap<>(latestActivities.find(ids, savedTimes()));
         store.findActivities(ids).forEach((id, activity) -> activities.merge(id, activity, (cached, card) -> cached.timestamp().isAfter(card.timestamp()) ? cached : card));
         ImmutableMap.Builder<Long, PrActivitySummary> latest = ImmutableMap.builder();
         for (PullRequest pullRequest : pullRequests) {
@@ -380,23 +389,19 @@ public class PullRequestService
         return latest.buildOrThrow();
     }
 
-    /**
-     * The latest timeline activity of each pull request, kept until a timeline is written: reading it parses every review thread,
-     * most of an attention rebuild, while most rebuilds follow writes elsewhere.
-     */
-    private Map<Long, PrActivitySummary> timelineActivities(Set<Long> ids)
+    /** When each pull request's detail was last saved, kept until one is. */
+    private Map<Long, Instant> savedTimes()
     {
-        String version = writes.current("pr_timeline");
-        TimelineActivities cached = timelineActivities;
-        if (cached != null && cached.version().equals(version) && cached.ids().containsAll(ids)) {
-            return cached.activities();
+        String version = writes.current("pr_detail");
+        SavedTimes cached = savedTimes;
+        if (cached == null || !cached.version().equals(version)) {
+            cached = new SavedTimes(version, details.findSyncedTimes());
+            savedTimes = cached;
         }
-        Map<Long, PrActivitySummary> activities = details.findLatestActivities(ids);
-        timelineActivities = new TimelineActivities(version, ImmutableSet.copyOf(ids), activities);
-        return activities;
+        return cached.times();
     }
 
-    private record TimelineActivities(String version, Set<Long> ids, Map<Long, PrActivitySummary> activities) {}
+    private record SavedTimes(String version, Map<Long, Instant> times) {}
 
     /**
      * Reads the cached commits each PR received after the viewer's last review, or after the review
@@ -515,8 +520,7 @@ public class PullRequestService
                         || activityIsCurrent(pullRequest, freshness.getOrDefault(pullRequest.id(), PrDetailFreshness.unknown()).checksAt()))
                 .map(PullRequest::id)
                 .collect(toImmutableSet());
-        return details.findCheckRuns(failing).entrySet().stream()
-                .collect(toImmutableMap(Map.Entry::getKey, entry -> PullRequestDetailMapper.failingCheckNames(entry.getValue())));
+        return failingCheckNames.find(failing, savedTimes());
     }
 
     private static boolean activityIsCurrent(PullRequest pullRequest, Optional<Instant> checkedAt)

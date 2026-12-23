@@ -164,6 +164,23 @@ class TestSqlitePrDetailStore
         assertThat(store.findFreshness(prId)).isEqualTo(afterDiscussion);
     }
 
+    /** The attention list keeps what it read from a detail until this time moves. */
+    @Test
+    void everySaveOfADetailMovesItsSyncedTime()
+    {
+        StoredPrDetail detail = detail(ImmutableList.of(remote(1, NOW)));
+        Instant last = Instant.EPOCH;
+        for (Runnable save : ImmutableList.<Runnable>of(() -> store.saveCached(prId, detail), () -> store.saveMetadata(prId, detail),
+                () -> store.saveDiscussion(prId, detail, NOW), () -> store.saveStatus(prId, detail))) {
+            save.run();
+            Instant saved = store.findSyncedTimes().get(prId);
+            assertThat(saved).isAfter(last);
+            last = saved;
+        }
+        store.clearRemote(prId);
+        assertThat(store.findSyncedTimes()).isEmpty();
+    }
+
     @Test
     void readsCachedMetadataWithItsExactCredentialScopeAndPermission()
     {

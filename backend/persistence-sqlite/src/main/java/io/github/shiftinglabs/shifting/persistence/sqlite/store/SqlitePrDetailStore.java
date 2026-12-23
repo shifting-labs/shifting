@@ -45,6 +45,7 @@ import io.github.shiftinglabs.shifting.persistence.sqlite.repository.PrDetailJpa
 import io.github.shiftinglabs.shifting.persistence.sqlite.repository.PrDetailJpaRepository.HeadCommit;
 import io.github.shiftinglabs.shifting.persistence.sqlite.repository.PrDetailJpaRepository.RequestedReviewers;
 import io.github.shiftinglabs.shifting.persistence.sqlite.repository.PrDetailJpaRepository.StateSummary;
+import io.github.shiftinglabs.shifting.persistence.sqlite.repository.PrDetailJpaRepository.SyncedTime;
 import io.github.shiftinglabs.shifting.persistence.sqlite.repository.PrReviewJpaRepository;
 import io.github.shiftinglabs.shifting.persistence.sqlite.repository.PrTimelineJpaRepository;
 import io.github.shiftinglabs.shifting.persistence.sqlite.repository.PrTimelineJpaRepository.ActivityCandidate;
@@ -117,6 +118,13 @@ public class SqlitePrDetailStore
     public Optional<Instant> findSyncedAt(long prId)
     {
         return detailRepo.findSyncedAtByPrId(prId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<Long, Instant> findSyncedTimes()
+    {
+        return detailRepo.findSyncedTimes().stream().collect(toImmutableMap(SyncedTime::prId, SyncedTime::syncedAt));
     }
 
     @Override

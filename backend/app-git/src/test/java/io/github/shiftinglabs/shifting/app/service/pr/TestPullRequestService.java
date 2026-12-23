@@ -304,32 +304,35 @@ class TestPullRequestService
     }
 
     @Test
-    void attentionReusesTimelineActivityUntilATimelineIsWritten()
-    {
-        PullRequest row = storedPullRequest(pullRequestNumber(91));
-        when(detailStore.findLatestActivities(ImmutableSet.of(row.id()))).thenReturn(ImmutableMap.of());
-
-        service.findCachedLatestActivities(ImmutableList.of(row));
-        writeVersion.written("pull_requests");
-        service.findCachedLatestActivities(ImmutableList.of(row));
-        verify(detailStore).findLatestActivities(ImmutableSet.of(row.id()));
-        writeVersion.written("pr_timeline");
-        service.findCachedLatestActivities(ImmutableList.of(row));
-        verify(detailStore, times(2)).findLatestActivities(ImmutableSet.of(row.id()));
-    }
-
-    @Test
-    void askingAboutFewerPullRequestsKeepsTheTimelineActivityHeldForTheRest()
+    void readsActivityAgainOnlyForAPullRequestWhoseDetailWasSaved()
     {
         PullRequest first = attentionPullRequest(1, null, null, null, PullRequestDetail.CiStatus.PASSING);
         PullRequest second = attentionPullRequest(2, null, null, null, PullRequestDetail.CiStatus.PASSING);
+        PullRequest neverOpened = attentionPullRequest(3, null, null, null, PullRequestDetail.CiStatus.PASSING);
+        List<PullRequest> rows = ImmutableList.of(first, second, neverOpened);
+        PrActivitySummary comment = activity("commented", REVIEWED_AT);
+        PrActivitySummary reply = activity("commented", REVIEWED_AT.plusSeconds(60));
+        when(detailStore.findSyncedTimes()).thenReturn(ImmutableMap.of(1L, REVIEWED_AT, 2L, REVIEWED_AT), ImmutableMap.of(1L, REVIEWED_AT, 2L, REVIEWED_AT.plusSeconds(90)));
+        when(detailStore.findLatestActivities(ImmutableSet.of(1L, 2L))).thenReturn(ImmutableMap.of(1L, comment, 2L, comment));
+        when(detailStore.findLatestActivities(ImmutableSet.of(2L))).thenReturn(ImmutableMap.of(2L, reply));
 
-        service.findCachedLatestActivities(ImmutableList.of(first, second));
-        service.findCachedLatestActivities(ImmutableList.of(second));
-        service.findCachedLatestActivities(ImmutableList.of(first, second));
+        assertThat(service.findCachedLatestActivities(rows)).isEqualTo(ImmutableMap.of(1L, comment, 2L, comment));
+        writeVersion.written("pull_requests");
+        assertThat(service.findCachedLatestActivities(ImmutableList.of(second))).isEqualTo(ImmutableMap.of(2L, comment));
+        assertThat(service.findCachedLatestActivities(rows)).isEqualTo(ImmutableMap.of(1L, comment, 2L, comment));
+        writeVersion.written("pr_detail");
+        assertThat(service.findCachedLatestActivities(rows)).isEqualTo(ImmutableMap.of(1L, comment, 2L, reply));
 
+        verify(detailStore, times(2)).findSyncedTimes();
         verify(detailStore).findLatestActivities(ImmutableSet.of(1L, 2L));
+        verify(detailStore).findLatestActivities(ImmutableSet.of(2L));
         verifyNoMoreInteractions(detailStore);
+    }
+
+    private static PrActivitySummary activity(String event, Instant at)
+    {
+        return new PrActivitySummary(event, Optional.of("reviewer"), at, Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(),
+                OptionalInt.empty());
     }
 
     @Test
@@ -648,12 +651,14 @@ class TestPullRequestService
     void readsAttentionAvatarsFromTheCachedProjectionWithoutFetchingDetails()
     {
         String avatar = "https://avatars.githubusercontent.com/u/123?v=4";
+        when(detailStore.findSyncedTimes()).thenReturn(ImmutableMap.of(12L, REVIEWED_AT, 13L, REVIEWED_AT));
         when(detailStore.findAuthorAvatarUrls(ImmutableSet.of(12L, 13L)))
                 .thenReturn(ImmutableMap.of(12L, avatar));
 
         assertThat(service.findCachedAuthorAvatarUrls(ImmutableSet.of(12L, 13L)))
                 .containsExactlyEntriesOf(ImmutableMap.of(12L, avatar));
 
+        verify(detailStore).findSyncedTimes();
         verify(detailStore).findAuthorAvatarUrls(ImmutableSet.of(12L, 13L));
         verifyNoMoreInteractions(detailStore);
         verifyNoInteractions(gitHub, writes, repositories, actions, accounts, diffStore, metadata);
@@ -662,10 +667,12 @@ class TestPullRequestService
     @Test
     void readsAttentionHeadCommitsWithoutFetchingDetails()
     {
+        when(detailStore.findSyncedTimes()).thenReturn(ImmutableMap.of(12L, REVIEWED_AT, 13L, REVIEWED_AT));
         when(detailStore.findHeadShas(ImmutableSet.of(12L, 13L))).thenReturn(ImmutableMap.of(12L, "displayed-head"));
 
         assertThat(service.findCachedHeadShas(ImmutableSet.of(12L, 13L))).containsExactlyEntriesOf(ImmutableMap.of(12L, "displayed-head"));
 
+        verify(detailStore).findSyncedTimes();
         verify(detailStore).findHeadShas(ImmutableSet.of(12L, 13L));
         verifyNoMoreInteractions(detailStore);
         verifyNoInteractions(gitHub, writes, repositories, actions, accounts, diffStore, metadata);
@@ -766,8 +773,8 @@ class TestPullRequestService
     @Test
     void readsCachedActivityWithoutAttributingAnUnexplainedLaterUpdateToItsActor()
     {
-        PrActivitySummary activity = new PrActivitySummary("commented", Optional.of("reviewer"), REVIEWED_AT,
-                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty(), OptionalInt.empty());
+        PrActivitySummary activity = activity("commented", REVIEWED_AT);
+        when(detailStore.findSyncedTimes()).thenReturn(ImmutableMap.of(12L, REVIEWED_AT));
         when(detailStore.findLatestActivities(ImmutableSet.of(12L))).thenReturn(ImmutableMap.of(12L, activity));
 
         assertThat(service.findCachedLatestActivities(ImmutableList.of(storedPullRequest("open", REVIEWED_AT, null))))
@@ -776,7 +783,8 @@ class TestPullRequestService
                 .containsExactlyEntriesOf(ImmutableMap.of(12L, activity));
         assertThat(service.findCachedLatestActivities(ImmutableList.of(storedPullRequest("open", REVIEWED_AT.plusSeconds(1), null)))).isEmpty();
 
-        // No timeline was written in between, so the three reads share one load.
+        // No detail was saved in between, so the three reads share one load.
+        verify(detailStore).findSyncedTimes();
         verify(detailStore).findLatestActivities(ImmutableSet.of(12L));
         verifyNoMoreInteractions(detailStore);
         verifyNoInteractions(gitHub, writes, repositories, actions, accounts, diffStore, metadata);
@@ -811,6 +819,7 @@ class TestPullRequestService
         PullRequest passing = attentionPullRequest(13, null, null, null, PullRequestDetail.CiStatus.PASSING);
         when(detailStore.findFreshness(ImmutableSet.of(12L)))
                 .thenReturn(ImmutableMap.of(12L, new PrDetailFreshness(Optional.empty(), Optional.empty(), Optional.of(REVIEWED_AT.plusSeconds(1)), Optional.empty())));
+        when(detailStore.findSyncedTimes()).thenReturn(ImmutableMap.of(12L, REVIEWED_AT, 13L, REVIEWED_AT));
         when(detailStore.findCheckRuns(ImmutableSet.of(12L))).thenReturn(ImmutableMap.of(12L, ImmutableList.of(
                 new PrCheckRunState(1L, "ci / test", "completed", "failure", null, "check_run", REVIEWED_AT, REVIEWED_AT),
                 new PrCheckRunState(2L, "ci / lint", "completed", "failure", null, "check_run", REVIEWED_AT, REVIEWED_AT),
@@ -819,6 +828,7 @@ class TestPullRequestService
         assertThat(service.findCachedFailingChecks(ImmutableList.of(failing, passing)))
                 .containsExactlyEntriesOf(ImmutableMap.of(12L, ImmutableList.of("ci / test")));
 
+        verify(detailStore).findSyncedTimes();
         verify(detailStore).findCheckRuns(ImmutableSet.of(12L));
         verify(detailStore).findFreshness(ImmutableSet.of(12L));
         verifyNoMoreInteractions(detailStore);
@@ -839,7 +849,8 @@ class TestPullRequestService
 
         verify(detailStore, times(2)).findFreshness(ImmutableSet.of(12L));
         verify(detailStore).findCommitsAfter(ImmutableMap.of());
-        verify(detailStore).findCheckRuns(ImmutableSet.of());
+        verify(detailStore).findSyncedTimes();
+        verify(detailStore, never()).findCheckRuns(any());
         // Whether the author pushed at all is still what was stored.
         Map<Long, List<PrCommitLine>> stored = ImmutableMap.of(12L, ImmutableList.of(new PrCommitLine("abc", "Fix it", Optional.of("alice"), activityAt)));
         when(detailStore.findCommitsAfter(ImmutableMap.of(12L, REVIEWED_AT))).thenReturn(stored);

@@ -29,6 +29,9 @@ public interface PrDetailJpaRepository
     @Query("SELECT e.syncedAt FROM PrDetailEntity e WHERE e.prId = :prId")
     Optional<Instant> findSyncedAtByPrId(@Param("prId") long prId);
 
+    @Query("SELECT e.prId AS prId, e.syncedAt AS syncedAt FROM PrDetailEntity e")
+    List<SyncedTime> findSyncedTimes();
+
     @Query("SELECT e.metadataValidatedAt AS metadataValidatedAt, e.discussionValidatedAt AS discussionValidatedAt, e.checksValidatedAt AS checksValidatedAt, "
             + "e.discussionSourceUpdatedAt AS discussionSourceUpdatedAt FROM PrDetailEntity e WHERE e.prId = :prId")
     Optional<Freshness> findFreshness(@Param("prId") long prId);
@@ -52,6 +55,8 @@ public interface PrDetailJpaRepository
 
     @Query("SELECT e.prId AS prId, e.requestedReviewers AS requestedReviewers FROM PrDetailEntity e WHERE e.prId IN :ids")
     List<RequestedReviewers> findRequestedReviewers(@Param("ids") Set<Long> ids);
+
+    record SyncedTime(long prId, Instant syncedAt) {}
 
     interface Freshness
     {
