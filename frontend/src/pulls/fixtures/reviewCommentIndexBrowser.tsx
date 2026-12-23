@@ -26,6 +26,7 @@ import { reviewFixture } from '../agent-review/fixtures/review';
 import type { LocalReviewThreadDto } from '../local-review/types';
 import { errorMessage } from '../../errorMessage';
 import '../../css/base.css';
+import '../../css/pulls.css';
 import '../../css/agent-review.css';
 import '../../css/review-summary.css';
 import '../../css/commits.css';
@@ -83,73 +84,96 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
   }) });
   const { host, root, dispose } = createFixtureRoot('main');
   const mount = async (node: ReactNode) => { flushSync(() => root.render(node)); await settle(); await settle(); };
-  const entries = () => Array.from(host.querySelectorAll<HTMLButtonElement>('.review-comment-index button'));
-  const marker = (text: string) => {
-    const found = entries().find(button => button.getAttribute('aria-label')?.includes(text));
-    assert(found !== undefined, `Missing index marker: ${text}`);
+  const marks = () => fixtureElement<HTMLButtonElement>('.review-comment-index__marks', host, 'The comment index must exist');
+  const count = () => host.querySelector('.review-comment-index__marks')?.childElementCount ?? 0;
+  const list = () => host.querySelector<HTMLElement>('.review-comment-index__list');
+  const rows = () => Array.from(list()?.querySelectorAll<HTMLButtonElement>('.pull-comment-list__row') ?? []);
+  const middle = (element: Element) => { const box = element.getBoundingClientRect(); return box.top + box.height / 2; };
+  /** Points at the mark at `index`. */
+  const point = async (index = 0) => {
+    await leave();
+    marks().dispatchEvent(new MouseEvent('mouseover', { bubbles: true, clientY: middle(marks().children[index]) })); await settle();
+  };
+  const leave = async () => {
+    host.querySelector('.review-comment-index')?.dispatchEvent(new MouseEvent('mouseout', { bubbles: true, relatedTarget: host })); await settle();
+  };
+  const row = async (text: string) => {
+    if (list() === null) await point();
+    const found = rows().find(button => button.textContent?.includes(text));
+    assert(found !== undefined, `Missing index row: ${text}`);
     return found;
   };
+  const has = async (text: string) => { await point(); const found = rows().some(button => button.textContent?.includes(text)); await leave(); return found; };
+  const press = async (key: string, target: EventTarget = window, shiftKey = false) => {
+    target.dispatchEvent(new KeyboardEvent('keydown', { key, shiftKey, bubbles: true, cancelable: true })); await settle();
+  };
+  const inView = () => rows().find(button => button.getAttribute('aria-current') === 'true')?.textContent ?? '';
   const checkRailPosition = () => {
     const pane = host.firstElementChild?.getBoundingClientRect();
-    const rail = host.querySelector('.review-comment-index')?.getBoundingClientRect();
-    assert(pane !== undefined && rail !== undefined, 'The pane and its index must exist');
-    assert(Math.abs(rail.left - pane.left - 6) < 1, 'Index must sit at the pane boundary, outside the centered content column');
+    const rail = marks().getBoundingClientRect();
+    assert(pane !== undefined && Math.abs(rail.left - pane.left) < 1, 'Index must sit at the pane boundary, outside the centered content column');
     assert(Math.abs(rail.top + rail.height / 2 - pane.top - pane.height / 2) < 1, 'Index must stay vertically centered in the visible pane');
   };
   const results: { name: string; error?: string }[] = [];
   try {
     for (const [name, test] of [
-      ['PR comments and collapsed replies', async () => {
+      ['PR conversations and collapsed replies', async () => {
         await mount(<Surface><PullOverview pr={remotePullRequest(detail)} detail={detail} localReview={localReview} onRefresh={async () => {}} /></Surface>);
-        assert(entries().length === 6, 'Index must include human, bot, thread replies and local messages, excluding description and events');
-        assert(entries().filter(button => button.classList.contains('is-agent')).length === 3, 'Agent authors must be distinct from human authors');
+        assert(count() === 4 && marks().getAttribute('aria-label') === 'Comment index, 4 open', 'Each conversation must have one mark, without its replies, the description or events');
+        assert(marks().querySelectorAll('.is-first').length === 1 && marks().children[3].classList.contains('is-first'), 'Private questions must stand apart from GitHub comments');
         checkRailPosition();
-        const firstMarker = marker('Please check');
-        firstMarker.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); await settle();
-        const preview = host.querySelector<HTMLElement>('[role="tooltip"]');
-        assert(preview !== null && preview.querySelector('strong')?.textContent === 'alice'
-          && preview.querySelector('p')?.textContent === 'Please check the nested field lookup.', 'Hover must show the author and comment body');
-        assert(firstMarker.getAttribute('aria-describedby') === preview.id && !firstMarker.hasAttribute('title'),
-          'The custom preview must be accessible without a duplicate native tooltip');
-        firstMarker.dispatchEvent(new MouseEvent('mouseout', { bubbles: true, relatedTarget: preview })); await settle();
-        assert(host.querySelector('[role="tooltip"]') !== null, 'Moving onto the preview must keep it visible');
-        preview.dispatchEvent(new MouseEvent('mouseout', { bubbles: true, relatedTarget: host })); await settle();
-        assert(host.querySelector('[role="tooltip"]') === null, 'Leaving the marker and preview must dismiss it');
-        firstMarker.focus();
-        // Hidden Electron windows set activeElement without emitting native focus events.
-        firstMarker.dispatchEvent(new FocusEvent('focusin', { bubbles: true })); await settle();
-        assert(host.querySelector('[role="tooltip"]') !== null, 'Keyboard focus must show the same preview');
-        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await settle();
-        assert(host.querySelector('[role="tooltip"]') === null, 'Escape must dismiss the preview');
+        await point(1);
+        assert(Array.from(list()?.querySelectorAll('h3') ?? [], heading => heading.textContent).join() === 'On GitHub · 3,Only you · 1', 'The list must name its groups');
+        const pointed = rows()[1].getBoundingClientRect();
+        assert(pointed.top <= middle(marks().children[1]) && pointed.bottom >= middle(marks().children[1]), 'The row for the pointed mark must open at the pointer');
+        assert(rows().filter(button => button.classList.contains('is-pointed')).length === 1 && rows()[1].classList.contains('is-pointed'), 'Only the pointed row must be marked');
+        assert(inView() === rows()[0].textContent && getComputedStyle(rows()[0]).backgroundColor === 'rgba(0, 0, 0, 0)' && getComputedStyle(rows()[1]).backgroundColor !== 'rgba(0, 0, 0, 0)',
+          'Only the pointed row must be filled, not the one in view');
+        marks().dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 })); await settle();
+        assert(list() === null && document.activeElement?.textContent?.includes('One issue needs attention.') === true, 'A click beside the rows must go to the pointed conversation');
+        assert((await row('Please check')).textContent?.includes('aliceComment') === true, 'A comment must say who wrote it');
+        const threadRow = (await row('Preserve the leaf field ID.')).textContent ?? '';
+        assert(['Example.java:12', 'Outdated', '1 reply'].every(fact => threadRow.includes(fact)), 'A thread must say where it is, its state and its replies');
+        assert((await row('Private question')).textContent?.includes('Answered') === true, 'A private question must say it was answered');
+        assert(!rows().some(button => button.textContent?.includes('Fixed the lookup.')), 'A reply must not have its own row');
+        await leave();
+        assert(list() === null, 'Leaving the index must close the list');
+        await point();
+        await press('Escape', document);
+        assert(list() === null, 'Escape must close the list');
+        marks().click(); await settle();
+        assert(document.activeElement === rows()[1] && inView().includes('One issue needs attention.'), 'Opening by keyboard must focus the conversation in view');
+        await press('ArrowDown', rows()[1]);
+        assert(document.activeElement === rows()[2], 'The arrow keys must move through the rows');
+        await press('Escape', rows()[2]);
+        assert(list() === null && document.activeElement === marks(), 'Escape must hand the focus back to the marks');
         const thread = fixtureElement<HTMLDetailsElement>('.pr-inline-thread', host, 'The review thread must exist');
         thread.open = false;
-        marker('Fixed the lookup.').click(); await settle();
-        assert(thread.open && document.activeElement?.textContent?.includes('Fixed the lookup.') === true,
-          'Navigation must open and focus the selected reply');
-        assert(document.activeElement !== null && getComputedStyle(document.activeElement).outlineStyle === 'none',
-          'Jumping to a comment must not add a blue outline to the card');
-        assert(marker('Preserve the leaf field ID.').getAttribute('aria-label')?.includes('Outdated') === true, 'Index must retain thread status');
+        (await row('Preserve the leaf field ID.')).click(); await settle();
+        assert(list() === null && thread.open && document.activeElement === thread, 'Navigation must close the list, then open and focus the thread');
+        assert(getComputedStyle(thread).outlineStyle === 'none', 'Jumping to a comment must not add a blue outline to the card');
         // A smooth scroll can take more than a settle to move on a slow machine.
         await until(() => (host.querySelector('.review-comment-scroll')?.scrollTop ?? 0) > 0, 'Navigation must scroll the PR container');
         checkRailPosition();
         const pane = host.firstElementChild;
         assert(pane instanceof HTMLElement, 'The pane must exist');
-        pane.style.width = '500px'; pane.style.height = '420px'; await settle();
-        checkRailPosition();
-        marker('Private agent answer').focus();
-        marker('Private agent answer').dispatchEvent(new FocusEvent('focusin', { bubbles: true })); await settle();
-        const narrowPreview = host.querySelector('[role="tooltip"]')?.getBoundingClientRect();
-        const paneBounds = pane.getBoundingClientRect();
-        assert(narrowPreview !== undefined && narrowPreview.right < paneBounds.right && narrowPreview.bottom < paneBounds.bottom,
-          'The preview must stay inside a narrow pane');
+        for (const [width, height] of [['500px', '420px'], ['320px', '300px']]) {
+          pane.style.width = width; pane.style.height = height; await settle();
+          checkRailPosition();
+          await point(3);
+          const bounds = list()?.getBoundingClientRect();
+          const paneBounds = pane.getBoundingClientRect();
+          assert(bounds !== undefined && bounds.right < paneBounds.right && bounds.bottom < paneBounds.bottom && bounds.top > paneBounds.top, 'The list must stay inside a narrow pane');
+          assert(rows().every(button => button.scrollWidth <= button.clientWidth), 'A narrow list must not cut its rows');
+        }
         const updated = { ...detail, recentActivity: detail.recentActivity.slice(1) };
         await mount(<Surface><PullOverview pr={remotePullRequest(updated)} detail={updated} localReview={localReview} onRefresh={async () => {}} /></Surface>);
-        assert(entries().length === 5 && !entries().some(button => button.getAttribute('aria-label')?.includes('Please check')), 'Refresh must remove stale destinations');
+        assert(count() === 3 && !await has('Please check'), 'Refresh must remove stale destinations');
         const resolved = { ...updated, recentActivity: updated.recentActivity.map(activity => activity.eventType === 'review_thread'
           ? { ...activity, payload: { ...activity.payload, resolved: true } } : activity) };
         await mount(<Surface><PullOverview pr={remotePullRequest(resolved)} detail={resolved}
           localReview={{ ...localReview, threads: [{ ...local, resolved: true }] }} onRefresh={async () => {}} /></Surface>);
-        assert(entries().length === 1 && marker('One issue needs attention.') !== undefined, 'Resolving threads must remove their comments from the index');
+        assert(count() === 1 && await has('One issue needs attention.'), 'Resolving threads must remove them from the index');
         await mount(<Surface><PullOverview pr={remotePullRequest(detail)} detail={{ ...detail, recentActivity: [] }} onRefresh={async () => {}} /></Surface>);
         assert(host.querySelector('.review-comment-index') === null, 'Empty pages must not reserve a rail');
       }],
@@ -163,10 +187,13 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
         const height = thread.getBoundingClientRect().height;
         const footerHeight = footer.getBoundingClientRect().height;
         const footerInset = thread.getBoundingClientRect().bottom - footer.getBoundingClientRect().bottom;
-        for (const body of ['Preserve the leaf field ID.', 'Fixed the lookup.', 'Preserve the leaf field ID.']) {
-          marker(body).click();
+        for (const body of ['Preserve the leaf field ID.', 'Please check', 'Preserve the leaf field ID.']) {
+          (await row(body)).click();
           await new Promise(resolve => setTimeout(resolve, 700));
-          assert(document.activeElement?.textContent?.includes(body) === true, 'Navigation must focus the selected comment');
+          assert(document.activeElement?.textContent?.includes(body) === true, 'Navigation must focus the selected conversation');
+          await point();
+          assert(inView().includes(body), 'The conversation jumped to must be the one in view');
+          await leave();
           assert(thread.scrollTop === 0 && thread.scrollLeft === 0, 'Index navigation must not scroll inside the review card');
           assert(Math.abs(thread.getBoundingClientRect().height - height) < 1
             && Math.abs(footer.getBoundingClientRect().height - footerHeight) < 1
@@ -175,95 +202,85 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
         }
         assert((host.querySelector('.review-comment-scroll')?.scrollTop ?? 0) > 0, 'Navigation must scroll the review page');
       }],
-      ['Latest markers and scrolling earlier comments', async () => {
-        const render = (count: number, hidden = false) => <Surface><ReviewCommentIndex className="pr-overview" hidden={hidden}>
-          {Array.from({ length: count }, (_, index) => <article key={index}
-            {...commentIndexTarget(index % 2 === 0 ? 'human' : 'agent', 'Reviewer', `Review comment ${index + 1}.`)}>
-            <p>Review comment {index + 1}.</p>
+      ['Many marks, stepping and hidden pages', async () => {
+        const render = (total: number, hidden = false) => <Surface><ReviewCommentIndex className="pr-overview" mine="Only you" hidden={hidden}>
+          {Array.from({ length: total }, (_, index) => <article key={index} style={{ height: 120 }}
+            {...commentIndexTarget({ group: 'On GitHub', lead: { login: 'reviewer', avatarUrl: null, bot: true }, place: 'Comment', code: false, notes: [''] }, `**Comment** ${index + 1}. _Keep_ \`sorted_by\`.`)}>
+            <p>Comment {index + 1}.</p>
           </article>)}
         </ReviewCommentIndex></Surface>;
-        const list = () => {
-          const element = fixtureElement<HTMLOListElement>('.review-comment-index ol', host, 'The scrollable marker list must exist');
-          return element;
-        };
-        const visible = () => {
-          const bounds = list().getBoundingClientRect();
-          return entries().filter(button => {
-            const marker = button.getBoundingClientRect();
-            return marker.top >= bounds.top - 1 && marker.bottom <= bounds.bottom + 1;
-          });
-        };
+        const inPane = () => { const pane = host.firstElementChild?.getBoundingClientRect(); return Array.from(marks().children).every(mark => {
+          const box = mark.getBoundingClientRect(); return pane !== undefined && box.top >= pane.top && box.bottom <= pane.bottom; }); };
         await mount(render(65));
-        assert(visible().length === 30 && visible()[0].getAttribute('aria-label')?.startsWith('36.') === true
-          && visible()[29].getAttribute('aria-label')?.startsWith('65.') === true, 'Only the latest 30 markers should be initially visible');
+        assert(count() === 65 && inPane() && marks().scrollHeight <= marks().clientHeight, 'Every mark must fit in the pane without scrolling');
         checkRailPosition();
+        await point(64);
+        const listBounds = list()?.getBoundingClientRect();
+        const last = rows()[64].getBoundingClientRect();
+        assert(listBounds !== undefined && last.top >= listBounds.top && last.bottom <= listBounds.bottom, 'The list must open at the pointed conversation');
+        assert(rows()[64].textContent?.includes('Comment 65. Keep sorted_by.') === true, 'A row must show plain words, without Markdown marks');
+        assert(inView().includes('Comment 1.'), 'The first conversation must be in view before scrolling');
+        await press('n');
+        assert(list() !== null && inView().includes('Comment 2.'), 'N must step to the next conversation and keep the list open');
+        await press('N', window, true); await press('N', window, true);
+        assert(inView().includes('Comment 65.'), 'Shift N must step back, going round');
+        fixtureElement<HTMLButtonElement>('button[aria-label="Next comment"]', host, 'The list must have its step buttons').click(); await settle();
+        assert(inView().includes('Comment 1.'), 'The step buttons must go round too');
+        const field = document.createElement('input'); host.append(field);
+        await press('n', field); field.remove();
+        assert(inView().includes('Comment 1.'), 'N typed into a field must stay a letter');
+        await leave();
+        await press('n');
+        assert(document.activeElement?.textContent === 'Comment 2.', 'N must focus the conversation when the list is closed');
         await mount(render(66));
-        assert(visible().length === 30 && visible()[29].getAttribute('aria-label')?.startsWith('66.') === true,
-          'New comments should remain visible when following the latest markers');
-        const page = host.querySelector('.review-comment-scroll');
-        const pageScroll = page?.scrollTop;
-        list().scrollTop = 0; await settle();
-        assert(visible().length === 30 && visible()[0].getAttribute('aria-label')?.startsWith('1.') === true
-          && page?.scrollTop === pageScroll, 'Scrolling up in the index must expose older markers without moving the review page');
-        marker('Review comment 1.').dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); await settle();
-        assert(host.querySelector('[role="tooltip"] p')?.textContent === 'Review comment 1.', 'Older markers must retain their previews');
-        list().scrollTop = 120; await settle();
-        const earlierScroll = list().scrollTop;
-        await mount(render(67));
-        assert(list().scrollTop === earlierScroll, 'New comments must not interrupt browsing earlier markers');
-        marker('Review comment 11.').click(); await settle();
-        assert(document.activeElement?.textContent?.includes('Review comment 11.') === true, 'Earlier markers must navigate to their own comments');
+        assert(count() === 66, 'New comments must join the index without remounting');
+        await mount(render(66, true));
+        await press('n');
+        await mount(render(66));
+        await point();
+        assert(count() === 66 && inView().includes('Comment 2.'), 'A page behind another tab must keep its index and must not step');
+        await leave();
         await mount(render(12));
-        assert(visible().length === 12 && list().scrollTop === 0, 'Short lists must show all available markers without empty space');
-        await mount(render(65, true));
-        await mount(render(65));
-        assert(visible().length === 30 && visible()[29].getAttribute('aria-label')?.startsWith('65.') === true,
-          'An index loaded while hidden must show the latest markers when opened');
-        list().scrollTop = 120; await settle();
-        await mount(render(0));
-        await mount(render(65));
-        assert(visible()[29].getAttribute('aria-label')?.startsWith('65.') === true, 'Repopulating an empty index must start at the latest comments');
+        assert(count() === 12, 'A shorter page must drop its marks');
       }],
       ['Summary findings, filtering and scoped navigation', async () => {
         const twoRounds = { ...review, runs: [...review.runs, { ...review.runs[0], id: 'run-2', ordinal: 2 }] };
-        const render = (extra = false, hidden = false, value = review) => <Surface><ReviewCommentIndex hidden={hidden}>
+        const render = (extra = false, hidden = false, value = review) => <Surface><ReviewCommentIndex mine="Your questions" hidden={hidden}>
           <AgentReviewTab workspaceId={base.workspaceId} viewer={null} review={value} onReviewChange={() => {}}
             onNavigateToChanges={() => {}} focusFindingId={null} ownStream={false}
-            localReview={{ ...localReview, threads: [{ ...local, messages: extra ? [...local.messages, { ...local.messages[1], id: 'live-reply', body: 'New streamed reply' }] : local.messages }] }} />
+            localReview={{ ...localReview, threads: extra ? [local, { ...local, id: 'second-index', messages: [{ ...local.messages[0], id: 'second', body: 'Second question', deliveryState: 'RUNNING' }] }] : [local] }} />
         </ReviewCommentIndex></Surface>;
+        const [finding] = review.findings;
         await mount(render());
-        assert(host.querySelectorAll('.review-comment-index').length === 1 && entries().length === 5,
-          'Nested review panels must share one index for open findings and human/agent replies');
+        assert(host.querySelectorAll('.review-comment-index').length === 1 && count() === 2,
+          'Nested review panels must share one index, with one entry for the open finding and one for the private question');
+        await point();
+        assert(Array.from(list()?.querySelectorAll('h3') ?? [], heading => heading.textContent).join() === 'Findings · 1,Your questions · 1', 'The list must name its groups');
+        assert(rows()[0].textContent?.startsWith(finding.label) === true && rows()[0].textContent?.includes('resolveNestedFieldId descends by') === true, 'A finding must show its number and plain words');
         assert(host.querySelector(`[data-finding-id="${review.findings[2].id}"]`) !== null
-          && !entries().some(button => [1, 2].some(index => button.getAttribute('aria-label')?.includes(review.findings[index].title))),
-        'Resolved and withdrawn findings must stay out of the index');
+          && !rows().some(button => [1, 2].some(index => button.textContent?.startsWith(review.findings[index].label))), 'Resolved and withdrawn findings must stay out of the index');
         checkRailPosition();
-        marker(review.findings[0].title).dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); await settle();
-        assert(host.querySelector('[role="tooltip"] p')?.textContent
-          === '`resolveNestedFieldId` descends by the first path segment, then falls back to matching the remaining path by leaf name anywhere below.…',
-        'Finding previews must show the first 20 words of the body');
-        marker(review.findings[0].title).click(); await settle();
-        assert(host.querySelector('[role="tooltip"]') === null, 'Jumping to a comment must close its preview');
-        assert(document.activeElement?.closest('[data-finding-id]')?.getAttribute('data-finding-id') === review.findings[0].id, 'Index must focus the selected finding');
+        rows()[0].click(); await settle();
+        assert(list() === null, 'Jumping to a comment must close the list');
+        assert(document.activeElement?.closest('[data-finding-id]')?.getAttribute('data-finding-id') === finding.id, 'Index must focus the selected finding');
         const round = async (text: string) => {
           fixtureElement<HTMLButtonElement>('.rh__round', host, 'Two rounds must offer the round picker').click(); await settle();
           const item = Array.from(host.querySelectorAll<HTMLButtonElement>('.rh .sm-menu [role="menuitemradio"]')).find(item => item.textContent?.startsWith(text));
           assert(item !== undefined, `Missing ${text} in the round picker`); item.click(); await settle();
         };
         await mount(render(false, false, twoRounds));
-        assert(!entries().some(button => review.findings.some(finding => button.getAttribute('aria-label')?.includes(finding.title))),
-          'Findings of another review round must not leave unreachable index entries');
+        assert(!await has(finding.label), 'Findings of another review round must not leave unreachable index entries');
         await round('All rounds');
-        assert(entries().some(button => button.getAttribute('aria-label')?.includes(review.findings[0].title)), 'Showing every round must index its findings again');
+        assert(await has(finding.label), 'Showing every round must index its findings again');
         await mount(render(true));
-        assert(entries().length === 6, 'New replies must join the index without remounting');
-        marker('New streamed reply').click(); await settle();
-        assert(document.activeElement?.textContent?.includes('New streamed reply') === true, 'New reply must have its own destination');
+        assert(count() === 3 && (await row('Second question')).textContent?.includes('Answering') === true, 'A new question must join the index and say the agent is answering');
+        (await row('Second question')).click(); await settle();
+        assert(document.activeElement?.textContent?.includes('Second question') === true, 'A new question must have its own destination');
         await mount(render(true, true));
         const page = host.querySelector<HTMLElement>('.review-comment-layout');
         assert(page !== null && getComputedStyle(page).display === 'none', 'Kept Summary must stay hidden on another tab');
         await mount(render(true));
-        assert(getComputedStyle(page).display === 'flex' && entries().length === 6, 'Reopened Summary must retain its destinations');
+        assert(getComputedStyle(page).display === 'flex' && count() === 3, 'Reopened Summary must retain its destinations');
         checkRailPosition();
         assert(writes === 0, 'Index navigation must not write to GitHub or start agent work');
       }],

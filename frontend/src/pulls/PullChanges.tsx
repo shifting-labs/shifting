@@ -46,6 +46,7 @@ import { commentLines, diffComments, filterComments, findingKey, findingsOnThrea
   type CommentFilter, type DiffComment } from './diffComments';
 import { useFindingActions } from './agent-review/useFindingActions';
 import BetterWordsButton from './BetterWordsButton';
+import CommentRow, { commentStepOf } from './CommentRow';
 import CodeExcerpt, { codeLanguage, SourceCode, type ReviewCommentLine } from './CodeExcerpt';
 import { buildFileTree, type FileTreeItem } from './fileTree';
 import { inlineReviewComment, NO_RANGE_SELECTION, rangeHeading, rangeSelectionReducer } from './lineRangeSelection';
@@ -352,13 +353,11 @@ export function DiffViewer({
   useEffect(() => {
     if (comments.length === 0) return;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key.toLowerCase() !== 'n' || event.metaKey || event.ctrlKey || event.altKey || event.defaultPrevented) return;
-      const target = event.target;
-      if (target instanceof HTMLElement && (target.isContentEditable || target.closest('input, textarea, select') !== null)) return;
+      const step = commentStepOf(event);
       // A page kept mounted behind another tab has no box, and must not step.
-      if (scrollRef.current?.offsetParent == null) return;
+      if (step === null || scrollRef.current?.offsetParent == null) return;
       event.preventDefault();
-      stepThroughComments(event.shiftKey ? -1 : 1);
+      stepThroughComments(step);
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
@@ -617,16 +616,12 @@ function CommentList({ comments, filter, onFilter, current, onPick }: {
     {[...files].map(([path, fileComments]) => <section key={path} aria-label={path}>
       <h3 title={path}><FileDiff size={14} aria-hidden="true" /><span>{path.slice(path.lastIndexOf('/') + 1)}</span></h3>
       <ul>{fileComments.map(comment => <li key={comment.key}>
-        <button type="button" className={`pull-comment-list__row${comment.resolved ? ' is-resolved' : ''}`} aria-current={comment.key === current || undefined}
-          onClick={() => onPick(comment)}>
-          {comment.resolved ? <CircleCheck className="pull-comment-list__done" size={16} aria-label="Resolved" />
+        <CommentRow className={comment.resolved ? 'is-resolved' : undefined} aria-current={comment.key === current || undefined} onClick={() => onPick(comment)}
+          lead={comment.resolved ? <CircleCheck className="pull-comment-list__done" size={16} aria-label="Resolved" />
             : comment.private ? <Lock size={16} aria-label="Only you" /> : <MessageSquare size={16} aria-label="Open" />}
-          <span>
-            <span className="pull-comment-list__meta">{commentLines(comment)} · {comment.private ? `Only you · ${comment.author}` : comment.author}
-              {comment.from !== null && ` · from your review ${comment.from}`}</span>
-            <span className="pull-comment-list__text">{comment.text || 'No comment text'}</span>
-          </span>
-        </button>
+          meta={<>{commentLines(comment)} · {comment.private ? `Only you · ${comment.author}` : comment.author}
+            {comment.from !== null && ` · from your review ${comment.from}`}</>}
+          text={comment.text} />
       </li>)}</ul>
     </section>)}
     <p className="pull-comment-list__keys"><kbd>N</kbd> next · <kbd>Shift N</kbd> previous</p>

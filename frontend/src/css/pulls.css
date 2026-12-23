@@ -1233,7 +1233,7 @@
 .pull-comment-list__row > svg { margin-top: 2px; color: var(--muted-foreground); }
 .pull-comment-list__row:hover { background: var(--fill); }
 .pull-comment-list__row[aria-current="true"] { background: var(--accent); }
-.pull-comment-list__row > span { display: flex; min-width: 0; flex-direction: column; gap: 2px; }
+.pull-comment-list__words { display: flex; min-width: 0; flex-direction: column; gap: 2px; }
 .pull-comment-list__meta { color: var(--muted-foreground); font-size: var(--font-size-sm); line-height: 16px; }
 .pull-comment-list__text { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
 .pull-comment-list__row.is-resolved .pull-comment-list__text { color: var(--muted-foreground); }

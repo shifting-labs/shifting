@@ -25,6 +25,7 @@ import { parseUnifiedDiff, type DiffRow } from '../diffParse';
 import { openWebLink } from '../githubReference';
 import { pullRequestAttentionKey } from '../home/attention';
 import { recordAttentionAction } from '../home/useAttentionVisit';
+import { plural } from '@shifting/ui/displayText';
 import { relativeTime } from '@shifting/ui/relativeTime';
 import type {
   Bridge,
@@ -50,7 +51,7 @@ import { ReactionPicker, Reactions, useReactionAction, type ReactionAction } fro
 import { mergePullRequestWriteDetail, updatePullReactionDetail, type PullDetailUpdater } from './pullDetail';
 import { hiddenThreadCount, PrivateThreadControls, PrivateThreadForward, privateThreadKey, PrivateThreadTab, withMention, type PrivateThreads } from './PrivateThread';
 import type { PrivateThreadsChoice } from './PullRequestHeader';
-import ReviewCommentIndex, { commentIndexTarget } from './ReviewCommentIndex';
+import ReviewCommentIndex, { codePlace, commentIndexTarget } from './ReviewCommentIndex';
 import { changeSavedComment } from './pendingReviewComment';
 import { PendingReviewComments, useReviewDraft } from './ReviewDrafts';
 import { ResolveButton, ReviewThreadCard, ReviewThreadCodeTitle, ReviewThreadMessage, threadLocation } from './ReviewThreadCard';
@@ -142,7 +143,7 @@ export default function PullOverview({ pr, detail, contributorsWorkspaceId, work
   }, [hiddenThreads, onPrivateThreads, showThreads]);
   const quote = (body: string) => setQuotedReply(current => ({ id: (current?.id ?? 0) + 1, body }));
   return (
-    <ReviewCommentIndex className="pr-overview pull-request-overview">
+    <ReviewCommentIndex className="pr-overview pull-request-overview" mine="Only you">
       {onHeading !== undefined && <div className="work-heading" ref={onHeading} />}
       <PullSplitMarks workspaceId={workspaceId} repo={detail.repo} number={detail.number} />
       {detail.unavailableSections.length > 0 && (
@@ -489,7 +490,8 @@ function CommentCard({ activity, viewerLogin, privateThreads, pr, onDetailUpdate
         timestamp={activity.timestamp} verdict={verdict} reaction={reaction} />
     </article>;
   }
-  const indexTarget = commentIndexTarget(activity.payload.actorBot ? 'agent' : 'human', actor, body);
+  const indexTarget = commentIndexTarget({ group: 'On GitHub', lead: { login: actor, avatarUrl: activity.payload.actorAvatarUrl, bot: activity.payload.actorBot },
+    place: activity.eventType === 'reviewed' ? 'Review' : 'Comment', code: false, notes: [] }, body);
   if (privateThreads !== undefined && threadKey !== null && privateThreads.forward === threadKey) {
     return (
       <div className="pr-card pr-private-card" {...indexTarget}>
@@ -758,14 +760,17 @@ export function ReviewThread({ activity, viewerLogin, privateThreads, pr, worksp
     </footer>
   );
   const commentLocation = threadLocation(payload.path, targetLine, payload.side, startLine);
-  const indexLabel = `${commentLocation} · ${resolved ? 'Resolved' : 'Open'} · ${payload.outdated ? 'Outdated · ' : ''}`;
+  const replies = payload.comments.length - 1;
   return (
-    <ReviewThreadCard ref={thread} title={location} defaultOpen={open}
+    <ReviewThreadCard ref={thread} title={location} defaultOpen={open} attributes={opener === undefined ? undefined : commentIndexTarget({
+      group: 'On GitHub', lead: { login: displayActor(opener.actor || 'github'), avatarUrl: opener.actorAvatarUrl, bot: opener.actorBot }, ...codePlace(payload.path, targetLine),
+      notes: [payload.outdated ? 'Outdated' : '', replies > 0 ? plural(replies, 'reply', 'replies') : ''],
+    }, opener.body ?? '')}
       resolved={resolved} outdated={payload.outdated}
       badges={<>{origin}{pendingReplies.length > 0 && <span className="pull-diff-pending__badge">Pending</span>}</>}
       code={commentedLines.length > 0 && <CodeExcerpt path={payload.path} lines={commentedLines} />} controls={controls}>
       {payload.comments.map(comment => <ThreadComment comment={comment} fallbackUrl={payload.htmlUrl ?? pr.htmlUrl} suggestion={suggestion}
-        location={commentLocation} indexLabel={indexLabel}
+        location={commentLocation}
         viewerLogin={viewerLogin} pr={pr} onDetailUpdate={onDetailUpdate} onQuote={desk === undefined ? quoteReply : undefined} edit={edit} onEditChange={setEdit}
         privateThreads={privateThreads}
         onDraftReply={rootCommentId === undefined || rootCommentId === null ? undefined
@@ -782,14 +787,13 @@ export function ReviewThread({ activity, viewerLogin, privateThreads, pr, worksp
   );
 }
 
-function ThreadComment({ comment, fallbackUrl, suggestion, viewerLogin, pr, onDetailUpdate, onQuote, edit, onEditChange, privateThreads, onDraftReply, location, indexLabel }: {
+function ThreadComment({ comment, fallbackUrl, suggestion, viewerLogin, pr, onDetailUpdate, onQuote, edit, onEditChange, privateThreads, onDraftReply, location }: {
   comment: PullTimelineCommentDto;
   location: string;
   privateThreads?: PrivateThreads;
   onDraftReply?: (thread: TaskDiscussionDto) => void;
   fallbackUrl: string;
   suggestion?: SuggestionBase;
-  indexLabel: string;
   viewerLogin?: string;
   pr: PullRequestDto;
   onDetailUpdate: PullDetailUpdater;
@@ -811,16 +815,14 @@ function ThreadComment({ comment, fallbackUrl, suggestion, viewerLogin, pr, onDe
       updatePullReactionDetail(current, 'review_comment', comment.remoteId, reactions, onlyIf)),
   );
   const threadKey = privateThreads === undefined || commentId === null || !comment.body ? null : privateThreadKey('review_comment', commentId);
-  const indexTarget = commentIndexTarget(comment.actorBot ? 'agent' : 'human', `${comment.actor ?? 'github'} · ${indexLabel}`, comment.body ?? '');
   if (privateThreads !== undefined && threadKey !== null && privateThreads.forward === threadKey) {
-    return <div {...indexTarget}>
-      <PrivateThreadForward threads={privateThreads} threadKey={threadKey} author={displayActor(comment.actor ?? 'github')}
+    return <PrivateThreadForward threads={privateThreads} threadKey={threadKey} author={displayActor(comment.actor ?? 'github')}
       avatarUrl={comment.actorAvatarUrl} timestamp={comment.timestamp} body={comment.body ?? ''} repository={pr.repo}
-      viewerLogin={viewerLogin} onDraftReply={onDraftReply} /></div>;
+      viewerLogin={viewerLogin} onDraftReply={onDraftReply} />;
   }
   return (
     <ReviewThreadMessage timestamp={comment.timestamp}
-      attributes={indexTarget} author={<>
+      author={<>
         <UserAvatar login={comment.actor ?? 'github'} avatarUrl={comment.actorAvatarUrl} size={20} showLogin />
         {comment.actorBot && <span className="pr-bot">bot</span>}
       </>}

@@ -48,16 +48,15 @@ export default function LocalCard({ tone = 'local', compact = false, title, badg
   </ReviewThreadCard>;
 }
 
-export function LocalCardMessage({ avatar, author, tag, timestamp, menu, children, attributes }: {
+export function LocalCardMessage({ avatar, author, tag, timestamp, menu, children }: {
   avatar: ReactNode;
   author: string;
   tag?: ReactNode;
   timestamp: string | null;
   menu?: ReactNode;
   children: ReactNode;
-  attributes?: Record<`data-${string}`, string>;
 }) {
-  return <ReviewThreadMessage className="" avatar={avatar} author={<strong>{author}</strong>} tag={tag} timestamp={timestamp} menu={menu} attributes={attributes}>
+  return <ReviewThreadMessage className="" avatar={avatar} author={<strong>{author}</strong>} tag={tag} timestamp={timestamp} menu={menu}>
     {children}
   </ReviewThreadMessage>;
 }

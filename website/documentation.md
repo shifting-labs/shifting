@@ -1054,6 +1054,9 @@ A pull request has four views, in the header that stays at the top:
 1. Open **Pull requests** and filter, or search by title, `#number`, or
    `@author`. The bell on a row (**Monitor PR**) follows its updates.
 2. Read activity in **Overview**. Inspect files in **Changes**.
+   In **Overview** and **Summary**, the short marks on the left edge are the
+   open comments, one mark each. Point at them for the list, and click a comment
+   to go to it. **N** and **Shift N** go to the next and the previous one.
 3. Select diff lines, choose **Add to review**, then the green **Submit** in the
    header. On someone else's PR it is always there, to approve, comment or ask
    for changes.

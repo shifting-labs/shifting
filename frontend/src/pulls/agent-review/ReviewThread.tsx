@@ -16,7 +16,6 @@ import { Clock } from 'lucide-react';
 import { relativeTime } from '@shifting/ui/relativeTime';
 import Avatar from '../../Avatar';
 import MarkdownBody from '../MarkdownBody';
-import { commentIndexTarget } from '../ReviewCommentIndex';
 import { ProviderAvatar } from '../../agents/ProviderIcon';
 import type { AgentReviewDto, ReviewMessageDto } from './contracts';
 import { queued } from './model';
@@ -43,7 +42,7 @@ export default function ReviewThread({ review, messages, viewerLogin, viewerAvat
     const developer = message.developerTaskId != null;
     const author = mine ? viewerLogin || 'You' : developer ? 'Developer' : 'Reviewer';
     return (
-      <div className="sm-msg" key={message.id} {...commentIndexTarget(mine ? 'human' : 'agent', author, message.body)}>
+      <div className="sm-msg" key={message.id}>
         <span className={`sm-avatar${mine ? '' : ' is-agent'}`}>
           {mine ? <Avatar login={viewerLogin || 'You'} avatarUrl={viewerAvatarUrl} size={20} allowGitHubFallback={false} />
             : <ProviderAvatar id={developer ? '' : review.task.laneId} size={20} />}

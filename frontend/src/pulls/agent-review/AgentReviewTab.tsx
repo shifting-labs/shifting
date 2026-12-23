@@ -53,7 +53,7 @@ import { CommitPicker, PLACEHOLDER_REVIEW, type CommitRange } from '../PullChang
 import { workspaceRoute } from '../../workspaces/model';
 import MarkdownBody from '../MarkdownBody';
 import { errorMessage } from '../../errorMessage';
-import ReviewCommentIndex from '../ReviewCommentIndex';
+import ReviewCommentIndex, { agentAnswer, commentIndexTarget } from '../ReviewCommentIndex';
 import LocalReviewThreadCard from '../local-review/LocalReviewThreadCard';
 import type { LocalReviewThreads } from '../local-review/types';
 import ReviewActivity, { type ReviewConversationPanel } from './ReviewActivity';
@@ -68,7 +68,7 @@ import SetAsidePoint from './SetAsidePoint';
 import { LocalNote, SEVERITIES, severityOf, Tile, type Severity, type TileTone } from './parts';
 import type { AgentReviewDto, ReviewFindingDto } from './contracts';
 import { findingLines } from './contracts';
-import { askQueues, completeCoverage, findingInResults, isExplanationRun, latestRun, messagesFor, newCommits, openFindings, provisional, reviewConversationEvents, reviewElapsed, reviewPasses, reviewProgress, reviewRecoveryRequired, reviewRequests, reviewRunning, reviewStatus, reviewWorktreeNotice, setAside, ASIDE_DROPPED, type AsidePoint } from './model';
+import { askQueues, completeCoverage, findingInResults, isExplanationRun, latestRun, messagesFor, newCommits, openFindings, provisional, queued, reviewConversationEvents, reviewElapsed, reviewPasses, reviewProgress, reviewRecoveryRequired, reviewRequests, reviewRunning, reviewStatus, reviewWorktreeNotice, setAside, ASIDE_DROPPED, type AsidePoint } from './model';
 import { clock, plural, shortSha } from '@shifting/ui/displayText';
 import { relativeTime } from '@shifting/ui/relativeTime';
 import { recordReviewAttentionAction, useFindingActions } from './useFindingActions';
@@ -833,6 +833,11 @@ export default function AgentReviewTab({
   const activityNote = run === null || run.state === 'RUNNING' ? null
     : [covered ? '' : 'coverage incomplete', warnings.length > 0 ? plural(warnings.length, 'warning') : ''].filter(Boolean).join(', ') || null;
   const askMessages = messagesFor(review, null);
+  const lastAsked = askMessages.findLast(message => message.author === 'USER');
+  const { lead: askLead, answer: askAnswer } = agentAnswer(lastAsked === undefined || askMessages.at(-1) !== lastAsked ? null
+    : queued(review, lastAsked) ? 'Queued' : review.activeTurn == null ? null : 'Answering', askMessages.at(-1));
+  const askIndex = lastAsked === undefined ? undefined
+    : commentIndexTarget({ group: 'mine', lead: askLead, place: 'Whole review', code: false, notes: [askAnswer] }, lastAsked.body);
   // The whole review has one thread, so a link to a question asked in any round lands on it.
   const linked = focusReviewCard?.target.kind === 'card' && focusReviewCard.target.cardId.endsWith(':ask') ? focusReviewCard.target.cardId : null;
   const askCard = linked ?? (currentRun === null ? undefined : `${currentRun.id}:ask`);
@@ -953,7 +958,7 @@ export default function AgentReviewTab({
       </aside>}
       <div className={`agr-pane sm-review sm-col${brief?.beside === true ? ' is-beside' : ''}`} hidden={brief?.folded === true}>
         {head}
-        <ReviewCommentIndex className="agr-summary sm-cards" ref={cardsRef}>
+        <ReviewCommentIndex className="agr-summary sm-cards" mine="Your questions" ref={cardsRef}>
           <div className="sm-inner" onClickCapture={followLink}>
             {brief?.intent}
             {review.mergeVerdict != null && <MergeVerdict verdict={review.mergeVerdict} />}
@@ -974,7 +979,7 @@ export default function AgentReviewTab({
             {kind === 'prepared' && notice('neutral', Search, 'Your working copy is ready in Tears of time. Start review when you want an agent to review this pull request.')}
             {worktreeNotice !== null && notice('neutral', GitCommitHorizontal, <><div>{worktreeNotice.label}</div><div className="sm-muted sm-small">{worktreeNotice.message}</div></>)}
 
-            {panel === 'ask' && <section className="sm-panel" aria-label="Ask the reviewer" data-review-card={askCard}>
+            {panel === 'ask' && <section className="sm-panel" aria-label="Ask the reviewer" data-review-card={askCard} {...askIndex}>
               <div className="sm-panel__head"><span className="sm-label">Ask the reviewer</span><span className="sm-dim sm-small">whole review</span><span className="sm-gap" />{closePanel}</div>
               <div className="sm-panel__body">
                 <ReviewThread review={review} messages={askMessages} viewerLogin={viewer?.login ?? ''} viewerAvatarUrl={viewer?.avatarUrl ?? null} />

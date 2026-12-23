@@ -440,9 +440,14 @@ export function findingReviewText(finding: ReviewFindingDto): string {
   return finding.body.trim();
 }
 
+/** A comment as plain words, without its code blocks and Markdown marks. An underscore inside a name stays. */
+export function plainWords(body: string): string {
+  return body.replace(/```[\s\S]*?```/g, ' ').replace(/[`*>#]|(?<![A-Za-z0-9])_|_(?![A-Za-z0-9])/g, '').replace(/\s+/g, ' ').trim();
+}
+
 /** The first sentence of a comment as plain words, for the one row a folded card or a list has. */
 export function firstLine(body: string): string {
-  const text = body.replace(/```[\s\S]*?```/g, ' ').replace(/[`*_>#]/g, '').replace(/\s+/g, ' ').trim();
+  const text = plainWords(body);
   return text.split(/(?<=[.!?])\s/)[0] ?? text;
 }
 

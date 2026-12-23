@@ -138,7 +138,7 @@ export function filterComments(comments: readonly DiffComment[], filter: Comment
 }
 
 /** The comment one step from the current one, going round; the first or last when the current one is not in the list. */
-export function stepComment(comments: readonly DiffComment[], current: string | null, step: 1 | -1): DiffComment | null {
+export function stepComment<Comment extends { key: unknown }>(comments: readonly Comment[], current: Comment['key'] | null, step: 1 | -1): Comment | null {
   if (comments.length === 0) return null;
   const at = comments.findIndex(comment => comment.key === current);
   const next = at < 0 ? (step > 0 ? 0 : comments.length - 1) : (at + step + comments.length) % comments.length;

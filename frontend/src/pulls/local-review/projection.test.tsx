@@ -57,7 +57,7 @@ describe('Local review conversation projection', () => {
     const html = render(turn, { ...actions, threads: [saved] });
     expect(html).toContain('Can this method be static?');
     expect(html).toContain('<span class="hljs-keyword">private</span> <span class="hljs-type">Result</span> <span class="hljs-title function_">result</span>');
-    expect(html).toContain('src/Example.java:R12–R13');
+    expect(html).toContain('src/Example.java <span class="lrc__range">R12–R13</span>');
     expect(html).toContain('class="lrc is-local is-compact"');
     expect(html).toContain('<pre>PRIVATE INTERNAL CONTEXT PROMPT</pre>');
     expect(html).not.toContain('<div>PRIVATE INTERNAL CONTEXT PROMPT</div>');

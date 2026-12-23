@@ -22,14 +22,14 @@ import Avatar from '../../Avatar';
 import MarkdownBody, { markdownBlocks } from '../MarkdownBody';
 import CodeExcerpt from '../CodeExcerpt';
 import type { DiffRow } from '../../diffParse';
-import { commentIndexTarget } from '../ReviewCommentIndex';
+import { codePlace, commentIndexTarget } from '../ReviewCommentIndex';
 import { findingConversation } from '../local-review/conversation';
 import ReviewComposer from './ReviewComposer';
 import ReviewThread from './ReviewThread';
 import { findingLines, findingSuggestion } from './contracts';
 import type { AgentReviewDto, ReviewFindingDto } from './contracts';
 import { askLabel, codeChangedSince, draftItemFor, findingPublication, findingReviewText, firstLine, messagesFor, queued } from './model';
-import { shortSha } from '@shifting/ui/displayText';
+import { plural, shortSha } from '@shifting/ui/displayText';
 import { MenuButton, SeverityTile, severityOf } from './parts';
 import { usePointTarget } from '../../assistant/pointTargets';
 
@@ -260,7 +260,10 @@ export default function ReviewFindingCard({
   return (
     <article ref={card} className={`fc${resolved || withdrawn || foldable ? ' can-fold' : ''}`}
       id={`agent-review-finding-${finding.id}`} data-finding-id={finding.id} data-review-closed={withdrawn || resolved || undefined}>
-      <details open={defaultOpen ?? !(resolved || withdrawn)}>
+      <details open={defaultOpen ?? !(resolved || withdrawn)} {...commentIndexTarget({
+        group: 'Findings', lead: { finding: finding.label }, ...codePlace(lines?.path ?? null, lines?.startLine ?? null),
+        notes: [codeChanged ? 'Outdated' : '', messages.length > 0 ? plural(messages.length, 'reply', 'replies') : ''],
+      }, comment)}>
         <summary className="fc__head">
           {/* A comment that can join the user's review is ticked in or out of it here; one that can't shows its severity. */}
           {mine || publication.kind === 'publishable' || provisional
@@ -303,8 +306,7 @@ export default function ReviewFindingCard({
               <span className="is-narrow-only">{rows.length - NARROW_EXCERPT_LINES} more lines</span>
             </button>}
           </div>}
-          <div className="fc__comment"
-            {...commentIndexTarget('agent', `Agent review · ${finding.label} · ${finding.state.toLowerCase()} · ${codeChanged ? 'Outdated · ' : ''}${finding.title}`, finding.body)}>
+          <div className="fc__comment">
             <MarkdownBody body={comment} repository={review.repo} suggestion={suggestion} />
           </div>
         </div>

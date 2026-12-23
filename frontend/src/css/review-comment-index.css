@@ -4,18 +4,39 @@
 .review-comment-content { min-width: 0; }
 .pr-overview > .review-comment-scroll > .review-comment-content { width: 100%; max-width: 900px; margin: 0 auto; padding: var(--space-4) var(--space-8) var(--space-16); }
 .agr-summary > .review-comment-scroll > .review-comment-content { padding: 18px max(34px, calc((100% - 864px) / 2)) var(--space-10); }
-.review-comment-index { --review-index-row-height: 12px; position: absolute; left: var(--space-1-5); top: 50%; z-index: 2; transform: translateY(-50%); display: flex; flex-direction: column; max-height: 70%; padding: var(--space-1) 0; }
-.review-comment-index ol { max-height: calc(30 * var(--review-index-row-height)); overflow-y: auto; overscroll-behavior-y: contain; margin: 0; padding: 0; list-style: none; }
-.review-comment-index button { display: flex; width: 22px; height: var(--review-index-row-height); align-items: center; justify-content: center; border: 0; border-radius: 0; background: transparent; color: var(--muted-foreground); padding: 0; cursor: pointer; }
-.review-comment-index__dash { display: block; width: 10px; height: 2px; border-radius: 1px; background: currentColor; }
-.review-comment-index:is(:hover, :focus-within) button { width: 36px; }
-.review-comment-index:is(:hover, :focus-within) .review-comment-index__dash { width: 18px; }
-.review-comment-index button:is(:hover, :focus-visible, .is-preview) { color: var(--foreground); }
-.review-comment-index button:is(:hover, :focus-visible, .is-preview) .review-comment-index__dash { width: 28px; }
-.review-comment-index button:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 [data-review-comment]:focus { outline: none; }
-.review-comment-index__preview { position: absolute; left: 100%; width: 320px; padding-left: var(--space-1-5); }
-.review-comment-index__preview-card { padding: var(--space-1-5) var(--space-3); border: 1px solid var(--border); border-radius: var(--radius-xl); background: var(--popover); color: var(--foreground); box-shadow: var(--shadow-lg); font-size: var(--ui-font-size); line-height: 1.5; }
-.review-comment-index__preview strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-.review-comment-index__preview p { margin: var(--space-1-5) 0 0; color: var(--muted-foreground); overflow-wrap: anywhere; }
 [data-review-comment] { scroll-margin-block: var(--space-4); }
+
+/* At rest: one short mark a conversation, a space between the groups, and the one in view dark. Many marks close up rather than scroll.
+   As wide as the room a page leaves beside its cards. */
+.review-comment-index__rail { position: absolute; z-index: 2; inset: 0 auto 0 0; display: flex; width: var(--space-6); align-items: center; pointer-events: none; }
+.review-comment-index__marks { display: flex; width: 100%; min-height: 44px; max-height: 70%; flex-direction: column; justify-content: center; border: 0; border-radius: var(--radius-md); background: transparent; padding: var(--space-2) 0; pointer-events: auto; }
+/* The list lies over them. They keep the pointer, or leaving them would close it. */
+.review-comment-index__marks[aria-expanded="true"] { opacity: 0; }
+.review-comment-index__marks > span { display: flex; min-height: 3px; flex: 0 1 10px; align-items: center; justify-content: center; }
+.review-comment-index__marks > span::after { width: 10px; height: 2px; border-radius: 1px; background: color-mix(in oklab, var(--muted-foreground) 70%, var(--background)); content: ''; }
+.review-comment-index__marks > .is-first { margin-top: var(--space-2); }
+.review-comment-index__marks > .is-here::after { width: 18px; background: var(--foreground); }
+
+.review-comment-index__list { position: absolute; z-index: 3; left: var(--space-2); display: flex; width: 400px; max-width: calc(100% - var(--space-4)); max-height: 80%; flex-direction: column; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-xl); background: var(--popover); color: var(--popover-foreground); box-shadow: var(--shadow-lg); transform-origin: left center; }
+.review-comment-index__list > header { display: flex; flex: none; align-items: center; gap: 2px; padding: var(--space-1) var(--space-1) 0 var(--space-3); color: var(--muted-foreground); font-size: var(--font-size-sm); line-height: 16px; }
+.review-comment-index__list > header > span { flex: 1; }
+.review-comment-index__list > header b { color: var(--foreground); font-weight: 400; }
+.review-comment-index__rows { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 var(--space-1) var(--space-1); }
+.review-comment-index__rows h3 { margin: 0; padding: var(--space-1-5) var(--space-2) 2px; color: var(--muted-foreground); font: 400 var(--font-size-sm)/16px var(--font-sans); }
+.review-comment-index__rows .pull-comment-list__row { grid-template-columns: 28px minmax(0, 1fr); gap: var(--space-1-5); }
+/* The Changes list fills its current row; here words say so, and only the pointed row is filled. */
+.review-comment-index__rows .pull-comment-list__row:not(.is-pointed) { background: transparent; }
+.review-comment-index__rows .pull-comment-list__row.is-pointed { background: var(--accent); }
+.review-comment-index__rows .pull-comment-list__meta { display: flex; min-width: 0; align-items: center; gap: var(--space-1-5); white-space: nowrap; }
+.review-comment-index__rows .pull-comment-list__meta > span { flex: none; }
+.review-comment-index__rows .pull-comment-list__meta > .review-comment-index__place { min-width: 0; overflow: hidden; flex: 0 1 auto; text-overflow: ellipsis; }
+.review-comment-index__place.is-code { font-family: var(--font-mono); }
+.review-comment-index__rows .pull-comment-list__text { line-height: 20px; }
+.review-comment-index__finding { color: var(--muted-foreground); font-size: var(--font-size-sm); line-height: 16px; white-space: nowrap; }
+.review-comment-index__here { margin-left: auto; color: var(--foreground); }
+@media (prefers-reduced-motion: no-preference) {
+  .review-comment-index__list { animation: review-comment-index-in .12s ease-out; }
+  .review-comment-index__list .is-turning { animation: sh-spin 1s linear infinite; }
+  @keyframes review-comment-index-in { from { opacity: 0; transform: translateX(-8px) scale(.95); } }
+}

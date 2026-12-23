@@ -23,7 +23,7 @@ import BetterWordsButton from '../BetterWordsButton';
 import CodeExcerpt from '../CodeExcerpt';
 import MarkdownBody from '../MarkdownBody';
 import MarkdownEditor from '../MarkdownEditor';
-import { commentIndexTarget } from '../ReviewCommentIndex';
+import { agentAnswer, codePlace, commentIndexTarget } from '../ReviewCommentIndex';
 import LocalCard, { CodeCardTitle, LocalCardMessage, SummaryCardTitle } from './LocalCard';
 import { canSendAgain, localReviewConversation } from './conversation';
 import type { LocalReviewThreadActions, LocalReviewThreadDto, LocalReviewThreads } from './types';
@@ -56,6 +56,7 @@ export default function LocalReviewThreadCard({ thread, viewer, onReply, onResol
   const prefix = thread.side === 'LEFT' ? 'L' : 'R';
   const start = thread.startLine ?? thread.line;
   const range = start === thread.line ? `${prefix}${thread.line}` : `${prefix}${start}–${prefix}${thread.line}`;
+  const { lead, answer } = agentAnswer(working ? 'Answering' : queued ? 'Queued' : null, thread.messages.at(-1));
   const learningSha = learning?.cardId.startsWith('commit:') ? learning.cardId.slice('commit:'.length) : undefined;
   const close = () => { setReplying(false); setBody(''); setPreview(false); setError(null); };
   const mutate = async (action: string, operation: () => Promise<void>) => {
@@ -105,7 +106,9 @@ export default function LocalReviewThreadCard({ thread, viewer, onReply, onResol
       {(thread.side === 'LEFT' ? thread.baseSha : thread.headSha)?.slice(0, 8) ?? 'at recorded PR revision'}</>}
     lines={codeLines.map((text, index) => ({ lineNumber: numbered ? start + index : null, prefix: thread.side === 'LEFT' ? '-' : ' ', text }))} /> : undefined;
   return <LocalCard tone={learning === null ? 'local' : learningSha === undefined ? 'purpose' : 'commit'} compact={learning === null}
-    resolved={thread.resolved} outdated={outdated} open={open} attributes={{ 'data-local-review-thread': thread.id }}
+    resolved={thread.resolved} outdated={outdated} open={open} attributes={{ 'data-local-review-thread': thread.id, ...commentIndexTarget({
+      group: 'mine', lead, ...learning === null ? codePlace(thread.path, start) : { place: learning.title, code: false }, notes: [outdated ? 'Outdated' : '', answer],
+    }, thread.messages[0]?.body ?? '') }}
     badges={<>{badges}<CopyLinkButton label="conversation" value={localReviewConversation(thread, outdated)} /></>}
     title={learning !== null ? <SummaryCardTitle sha={learningSha} tooltip={learning.title} /> : <CodeCardTitle path={thread.path} range={range} />}
     code={snapshot} controls={controls}>
@@ -116,8 +119,6 @@ export default function LocalReviewThreadCard({ thread, viewer, onReply, onResol
     </LocalCardMessage>}
     {thread.messages.map(message => <LocalCardMessage key={message.id} timestamp={message.createdAt}
       author={message.author === 'USER' ? 'You' : 'Agent'}
-      attributes={commentIndexTarget(message.author === 'USER' ? 'human' : 'agent',
-        `${message.author === 'USER' ? 'You' : 'Agent'} · ${learning?.title ?? `${thread.path}:${range}`} · ${thread.resolved ? 'Resolved' : 'Open'} · ${outdated ? 'Outdated' : ''}`, message.body)}
       avatar={message.author === 'USER' && viewer?.login
         ? <UserAvatar login={viewer.login} avatarUrl={viewer.avatarUrl} size={22} />
         : message.author === 'USER' ? <Avatar login="You" size={22} allowGitHubFallback={false} /> : <ProviderAvatar id={thread.laneId} />}

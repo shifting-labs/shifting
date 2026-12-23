@@ -84,7 +84,7 @@ describe('PullOverview', () => {
       localReview={{ threads: [local], onReply: async () => {}, onResolve: async () => {}, onRetry: async () => {} }} />);
     expect(html.indexOf('Earlier public discussion')).toBeLessThan(html.indexOf('Private implementation question'));
     expect(html.indexOf('Private implementation question')).toBeLessThan(html.indexOf('Later public discussion'));
-    expect(html).toContain('<details class="lrc is-local is-compact" open="" data-local-review-thread="local-comment">');
+    expect(html).toContain('<details class="lrc is-local is-compact" open="" data-local-review-thread="local-comment" ');
     expect(value.recentActivity).toHaveLength(2);
   });
 
@@ -817,7 +817,7 @@ describe('PullOverview', () => {
 
     const html = renderToStaticMarkup(<PullOverview pr={pullRequest()} detail={value} onRefresh={async () => {}} />);
 
-    expect(html).toContain('<details class="lrc is-github pr-inline-thread" open=""><summary class="lrc__head">');
+    expect(html).toContain('<details class="lrc is-github pr-inline-thread" open="" ');
     expect(html).toContain('class="lrc__ask"');
     expect(html).toContain('class="lrc-message__menu"');
     expect(html).toContain('>Reply</button><button');
@@ -900,8 +900,8 @@ describe('PullOverview', () => {
 
     const html = renderToStaticMarkup(<PullOverview pr={pullRequest()} detail={value} onRefresh={async () => {}} />);
 
-    expect(html).toContain('<details class="lrc is-github pr-thread-row" data-review-closed="true"><summary class="lrc__head">');
-    expect(html).not.toContain('<details class="lrc is-github pr-thread-row" open="">');
+    expect(html).toContain('<details class="lrc is-github pr-thread-row" data-review-closed="true" ');
+    expect(html).not.toContain('pr-thread-row" open=""');
     expect(html).toContain('class="lrc-message pr-thread-comment"');
     expect(html).toContain('class="lrc__ask"');
     expect(html).toContain('>Unresolve</button>');

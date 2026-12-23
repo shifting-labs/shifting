@@ -120,8 +120,8 @@ describe('the finding card', () => {
       { ...message, id: 'answer', body: 'The value can be empty.', createdAt: '2026-09-06T16:19:00Z' },
       { ...message, id: 'reply', body: 'Fixed in abc1234.', createdAt: '2026-09-06T16:20:00Z', developerTaskId: 'developer-task' },
     ]);
-    expect(html).toContain('data-review-comment-label="Reviewer" data-review-comment-preview="The value can be empty."');
-    expect(html).toContain('data-review-comment-label="Developer" data-review-comment-preview="Fixed in abc1234."');
+    // One entry in the comment index, whatever its replies.
+    expect(html.match(/data-review-comment=/g)).toHaveLength(1);
     expect(html).toContain('<span>Developer</span>');
     // Both are agents, drawn as the robot; only the reviewer's own answer carries the reviewer's logo, not the developer's reply.
     expect(html.match(/slate-agentav"/g)).toHaveLength(2);
