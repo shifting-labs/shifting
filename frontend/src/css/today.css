@@ -161,7 +161,7 @@
   border-top: 1px solid var(--border);
 }
 
-.today-picks > * + * { border-top: 1px solid var(--border); }
+.today-picks > :where(:not(:first-child)) { border-top: 1px solid var(--border); }
 .today-picks__item { min-width: 0; }
 .today-picks .assistant-card { border: 0; border-radius: 0; }
 .today-picks .assistant-card.is-opened { outline-offset: -2px; }

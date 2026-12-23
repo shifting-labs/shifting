@@ -80,7 +80,7 @@
   white-space: nowrap;
 }
 
-.pulls-tabs button + button { border-left: 1px solid var(--border); }
+.pulls-tabs button:where(:not(:first-child)) { border-left: 1px solid var(--border); }
 .pulls-tabs button:hover { background: var(--accent); color: var(--foreground); }
 .pulls-tabs button.is-active { background: var(--primary); color: var(--primary-foreground); font-weight: 600; }
 

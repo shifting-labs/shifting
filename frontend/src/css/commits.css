@@ -770,7 +770,7 @@
   color: var(--muted-foreground);
 }
 
-.cmt-seg button + button { border-left: 1px solid var(--border); }
+.cmt-seg button:where(:not(:first-child)) { border-left: 1px solid var(--border); }
 .cmt-seg button:hover:not(.is-active) { background: var(--fill); color: var(--foreground); }
 .cmt-seg button:focus-visible, .cmt-menu-item:focus-visible, .cmt-merged-row:focus-visible { outline-offset: -2px; }
 .cmt-seg button.is-active { background: var(--accent); color: var(--foreground); }
