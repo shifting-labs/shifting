@@ -514,7 +514,8 @@ struct ChatTalk<Header: View, Instead: View>: View {
     {
       guard let message = row.message else { return }
       overlays.sheet {
-        ChatMessageSheet(message: message, you: me.id, canAct: conversation?.standing.status == .open, admin: admin, deleting: deleting, pin: pin(message),
+        ChatMessageSheet(message: message, you: me.id, canAct: conversation?.standing.status == .open, canEdit: conversation?.standing.status != .waiting,
+                         admin: admin, deleting: deleting, pin: pin(message),
                          reply: { answering = ChatAnswering(row: row, edits: false) }, openThread: canThread ? { openThread(row.id) } : nil,
                          edit: { answering = ChatAnswering(row: row, edits: true) })
       }

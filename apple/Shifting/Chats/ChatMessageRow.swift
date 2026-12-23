@@ -376,6 +376,8 @@ struct ChatMessageSheet: View {
   let message: ChatMessage
   let you: Int64
   let canAct: Bool
+  /// Not while a request waits for its answer: what it asks with stays as it was sent.
+  let canEdit: Bool
   /// Whether this person may delete what others wrote.
   let admin: Bool
   /// What deleting it does to the others.
@@ -420,7 +422,7 @@ struct ChatMessageSheet: View {
       if chats.state.canReport(message.from.id, message: message.id), message.from.id != you {
         action("flag", String(localized: "Report message")) { overlays.sheet { ChatReportSheet(person: message.from, message: message) } }
       }
-      if message.from.id == you {
+      if message.from.id == you, canEdit {
         action("pencil", String(localized: "Edit"), edit)
       }
       if message.from.id == you || admin {

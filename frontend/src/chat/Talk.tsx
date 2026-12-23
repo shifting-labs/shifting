@@ -247,7 +247,8 @@ export function Talk({ name, conversation, githubID, under, empty, instead, peop
       : { label: 'Pin message', icon: <Pin aria-hidden="true" />, run: () => void act({ kind: 'pin', id: message.id, pinned: true }),
         disabled: conversation.pins.length < MOST_PINS ? undefined : `${MOST_PINS} messages are pinned here already. Unpin one first.` }] satisfies RowMenuItem[]),
     ...(message.from.id !== you.id && canReport(state.people, message.from, message.id) ? [{ label: 'Report message', icon: <Flag aria-hidden="true" />, run: () => setReporting(message) }] : []),
-    ...(message.from.id === you.id ? [
+    // What a request asks with stays as it was sent.
+    ...(message.from.id === you.id && conversation?.status !== 'waiting' ? [
       { label: 'Edit', icon: <Pencil aria-hidden="true" />, run: () => { setReplyTo(null); setEditing({ id: message.id, text: message.text }); input.current?.focus(); } },
     ] satisfies RowMenuItem[] : []),
     ...(message.from.id === you.id || admin ? [
