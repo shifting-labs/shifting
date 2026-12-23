@@ -92,7 +92,7 @@ public record TaskDiscussion(
         checkArgument(replyDraft.isEmpty() || replyDraftError.isEmpty(), "A reply draft cannot also have an error");
         checkArgument(id.matches("[A-Za-z0-9._:-]{1,100}"), "Invalid discussion id");
         checkText(taskId, "taskId", 100);
-        checkText(providerLane, "providerLane", 50);
+        checkText(providerLane, "providerLane", 100);
         checkArgument(seed.isPresent() != comment.isPresent(), "A passage discussion stores its seed; a comment thread renders it per run");
         checkArgument(comment.map(value -> value.anchor().equals(anchor)).orElse(true), "Comment anchor mismatch");
         checkArgument(seed.map(text -> !text.isBlank() && text.length() <= MAX_SEED_CHARACTERS).orElse(true), "Seed exceeds the context budget");
