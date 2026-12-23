@@ -66,6 +66,7 @@ export function ProviderPicker({ providers, selectedId, onSelect, onOpenSettings
         type="button"
         className="agt-compose__chip"
         aria-label={`Provider: ${label}`}
+        title={label}
         disabled={disabled}
         aria-haspopup="dialog"
         aria-expanded={open}
@@ -78,7 +79,7 @@ export function ProviderPicker({ providers, selectedId, onSelect, onOpenSettings
         }}
         onClick={() => setOpen((value) => !value)}
       >
-        <ProviderIcon id={selectedId} size={14} />{label} <Chevron open size={12} />
+        <ProviderIcon id={selectedId} size={14} /><span className="agt-compose__word is-last">{label}</span><Chevron open size={12} />
       </button>
       {open && (
         <div

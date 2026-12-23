@@ -69,6 +69,8 @@
 .ask-error { margin: 0; color: var(--destructive); }
 
 .ask-foot { flex: none; width: 100%; max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: var(--space-2); padding: 0 var(--space-4) var(--space-4); }
+/* Its row has room for the word, which a narrow thin composer otherwise hides. */
+.ask-foot .is-stop > .agt-compose__word { display: inline; }
 .ask-quote { display: flex; align-items: flex-start; gap: var(--space-2); padding: var(--space-2) var(--space-1-5) var(--space-2) var(--space-2-5); border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--fill); }
 .ask-quote > svg { flex: none; margin-top: var(--space-0-5); color: var(--muted-foreground); }
 .ask-clamp { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }

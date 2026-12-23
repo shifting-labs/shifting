@@ -311,10 +311,13 @@ export default function AskColumn({ tab, tabs, spaces, width, onWidth, takeover,
               {quote !== null && <div className="ask-quote"><Quote size={14} aria-hidden="true" /><span className="ask-grow ask-clamp">{quote}</span>
                 <button type="button" className="ask-x" aria-label="Remove the selected text" title="Remove the selected text" onClick={() => setQuote(null)}>
                   <X size={14} aria-hidden="true" /></button></div>}
-              <Composer variant="fat" inputRef={input} aria-label="Your question" autoFocus value={draft} disabled={!assistantOn}
-                placeholder={front === null ? 'Ask, or type @ to add open pages' : 'Ask about this page, or type @ to add pages'}
+              <Composer variant="thin" inputRef={input} aria-label="Your question" autoFocus value={draft} disabled={!assistantOn}
+                placeholder={items.length > 0 ? 'Ask a follow-up' : front === null ? 'Ask, or type @ to add open pages' : 'Ask about this page'}
                 onChange={event => change(event.target.value)} onKeyDown={keyDown} onSubmit={() => void submit(draft)} submitEnabled={draft.trim() !== '' && !sending}
-                showSubmit={!running} submitLabel="Send" submitTitle="Send (Enter)" trailingActions={running && <StopButton variant="fat" label="Stop this reply" onStop={stop} />}
+                showSubmit={!running || draft.trim() !== ''} submitLabel="Send" submitTitle={running ? 'Answers after the current reply (Enter)' : 'Send (Enter)'}
+                trailingActions={running && <StopButton variant="thin" label="Stop this reply" onStop={stop} />}
+                add={<button type="button" className="agt-compose__chip is-icon" aria-label="Add pages" aria-expanded={picker !== null} title="Add other open pages (@)"
+                  onClick={() => { setHighlight(-1); setPicker(picker === null ? { byAt: false } : null); }}><AtSign size={16} aria-hidden="true" /></button>}
                 header={<>
                   {(front !== null || added.length > 0) && <div className="ctx-chips">
                     {front !== null && thisPage && <ContextChip icon={<PageIcon tab={front} />} name="This page" detail={host(front.url, true)} title={front.url}
@@ -330,14 +333,11 @@ export default function AskColumn({ tab, tabs, spaces, width, onWidth, takeover,
                     <span className="ask-grow">{note}</span>
                     {!thisPage && <button type="button" className="ask-link" onClick={() => setThisPage(true)}>Add page text</button>}</div>}
                 </>}
-                under={<button type="button" className="agt-compose__chip" disabled={draft.trim() === ''} title="Starts a task on your words" onClick={() => {
+                end={<RoleModel type="BROWSER" />}>
+                {draft.trim() !== '' && <button type="button" className="agt-compose__chip" title="Starts a task on your words instead of asking" onClick={() => {
                   onStartTask([draft.trim(), front !== null && thisPage ? `Page: ${front.url}` : null].filter(Boolean).join('\n\n'));
                   unsent = null;
-                }}>
-                  <Play size={16} aria-hidden="true" />Start a task</button>}
-                end={<RoleModel type="BROWSER" />}>
-                <button type="button" className="agt-compose__chip" aria-expanded={picker !== null} title="Add other open pages (@)"
-                  onClick={() => { setHighlight(-1); setPicker(picker === null ? { byAt: false } : null); }}><AtSign size={16} aria-hidden="true" />Add pages</button>
+                }}><Play size={16} aria-hidden="true" />Start a task</button>}
               </Composer>
             </div>
           </>}

@@ -1492,17 +1492,19 @@ stays live and narrows. Ask about the page you are on: **This page** sends its
 address, title and text when you send the question. Remove that chip and only
 the address goes. Text you selected, or picked with **Ask about this** on the
 right-click menu, goes as a quote. Closing Ask keeps a question you haven't
-sent. Type **@** or choose **Add pages** to ask about up to five open pages at
+sent. Type **@**, or click it in the box, to ask about up to five open pages at
 once. Sign-in pages are never read, and a PDF or a page that didn't load sends
 only its address; a very long page sends its first part. Answers come from the
-Assistant, in the same conversations as **⌘J**, and say what they read. Each
+Assistant, in the same conversations as **⌘J**, and say what they read. Write
+the next question while one is written: it is answered after this one. Each
 page keeps its own conversation: Ask stays open as you
 move to another page and shows that page's conversation instead. Under an
 answer, **Open owner/repo#123** opens a pull request it names, **Start a task
 with this** drafts a task, and **Copy** copies it. Because a page's words could
 ask for things, the Assistant only reads and answers in a conversation about
-pages; acting is your click. **Start a task** under the box starts one from your
-question and the page's address instead of asking. The model beside it is the
+pages; acting is your click. With words in the box, **Start a task** under it
+starts one from your question and the page's address instead of asking. The
+model beside it is the
 **Browser** model in **Settings → Models**, which follows Development until you
 choose another. In a narrow window Ask takes the page area, with **Back to
 page**.
