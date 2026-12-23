@@ -32,12 +32,18 @@ export function releaseVersion(value: unknown): number[] | null {
   return parts.every(Number.isSafeInteger) ? parts : null;
 }
 
+/** The version this app has, to compare releases with: a test version such as 0.7.0-rc.4 comes just before its release. */
+export function installedVersion(value: string): number[] | null {
+  const release = releaseVersion(value.replace(/-rc\.\d+$/, ''));
+  return release === null || !value.includes('-') ? release : [release[0], release[1], release[2] - 0.5];
+}
+
 /** Stable releases only; neither old installers nor another architecture can become an update. */
 export function newerRelease(value: unknown, current: string, arch: string): string | null {
   if (!value || typeof value !== 'object') throw new Error('Invalid update manifest');
   const entry = value as Record<string, unknown>;
   const next = releaseVersion(entry.version);
-  const installed = releaseVersion(current);
+  const installed = installedVersion(current);
   if (!next || !installed || entry.name !== entry.version
     || entry.url !== `${RELEASES_URL}/download/v${entry.version}/Shifting-darwin-${arch}-${entry.version}.zip`
     || typeof entry.sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(entry.sha256)

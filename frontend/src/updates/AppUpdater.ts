@@ -17,7 +17,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { app, autoUpdater, dialog, type BrowserWindow } from 'electron';
 import { changedParts, DamagedDownload, downloadChecked, stageParts } from '../parts';
-import { newerRelease, RELEASES_URL, releaseVersion, type AppUpdateState } from './contracts';
+import { installedVersion, newerRelease, RELEASES_URL, type AppUpdateState } from './contracts';
 
 declare const __SHIFTING_SIGNED_RELEASE__: boolean;
 const CHECK_INTERVAL = 60 * 60_000;
@@ -48,7 +48,7 @@ export class AppUpdater {
   start(): void {
     if (this.enabled || !app.isPackaged || process.platform !== 'darwin' || process.mas
       || typeof __SHIFTING_SIGNED_RELEASE__ === 'undefined' || !__SHIFTING_SIGNED_RELEASE__
-      || !['arm64', 'x64'].includes(process.arch) || !releaseVersion(app.getVersion())) return;
+      || !['arm64', 'x64'].includes(process.arch) || !installedVersion(app.getVersion())) return;
     this.enabled = true;
     autoUpdater.on('error', this.failed);
     autoUpdater.on('update-not-available', this.unavailable);

@@ -80,6 +80,10 @@ it('checks metadata on startup and hourly without downloading, and hides equal o
   expect(updater.read()).toEqual({ status: 'idle' });
   expect(newerRelease(manifest('0.5.4'), '0.5.5', 'arm64')).toBeNull();
   expect(newerRelease(manifest('0.10.0'), '0.9.9', 'arm64')).toBe('0.10.0');
+  // A test version takes its own release and any later one, and never the release before it.
+  expect(['0.6.9', '0.7.0', '0.7.1', '0.8.0'].map(version => newerRelease(manifest(version), '0.7.0-rc.4', 'arm64'))).toEqual([null, '0.7.0', '0.7.1', '0.8.0']);
+  expect(newerRelease(manifest('0.7.0'), '0.7.1-rc.1', 'arm64')).toBeNull();
+  expect(() => newerRelease(manifest('0.7.0'), 'test', 'arm64')).toThrow();
 });
 it.each(['0.6.0-beta.1', '01.6.0', '0.6', '9007199254740992.0.0'])('rejects a non-stable or invalid version %s', version => {
   expect(() => newerRelease(manifest(version), '0.5.5', 'arm64')).toThrow();

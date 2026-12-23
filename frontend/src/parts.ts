@@ -20,7 +20,7 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { errorMessage } from './errorMessage';
 import type { PartInfo, PartName, PartProgress } from './types';
-import { RELEASES_URL, releaseVersion } from './updates/contracts';
+import { installedVersion, RELEASES_URL, releaseVersion } from './updates/contracts';
 
 declare const __SHIFTING_SIGNED_RELEASE__: boolean;
 
@@ -281,7 +281,7 @@ export async function stageParts(version: string, manifest: unknown, signal: Abo
 
 function later(version: unknown, than: string): boolean {
   const next = releaseVersion(version);
-  const current = releaseVersion(than);
+  const current = installedVersion(than);
   const difference = next?.findIndex((part, index) => part !== current?.[index]) ?? -1;
   return next !== null && current !== null && difference >= 0 && next[difference] > current[difference];
 }
