@@ -483,6 +483,12 @@ describe('MarkdownBody', () => {
     expect(renderToStaticMarkup(<MarkdownBody body={'[@Riley Park](https://example.com/jira/people/riley) and `@Riley Park`'} />)).not.toContain('md-mention');
   });
 
+  it('reads a table whose delimiter cells have fewer than three dashes, as GitHub does', () => {
+    const html = renderToStaticMarkup(<MarkdownBody body={'| Benchmark | Columns | Before |\n|-|--:|:-:|\n| `lookup` (ms) | 10 | 49.6 ± 1.4 |'} />);
+
+    expect(html).toContain('<td style="text-align:left"><code>lookup</code> (ms)</td><td style="text-align:right">10</td><td style="text-align:center">49.6 ± 1.4</td>');
+  });
+
   it('keeps escaped pipes inside table text and code cells', () => {
     const body = '| Metric | Value |\n| --- | --- |\n| **left\\|right** | `left\\|right` |\n| path\\\\ | final |';
     const html = renderToStaticMarkup(<MarkdownBody body={body} />);
