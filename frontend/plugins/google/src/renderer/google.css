@@ -188,6 +188,8 @@ button.gw-dots:hover { background: var(--control-hover); color: var(--foreground
 .gw-compose { display: flex; flex: 1; flex-direction: column; min-height: 0; }
 .gw-pane-head { display: flex; flex: none; align-items: center; gap: var(--space-2); height: 49px; padding: 0 var(--space-6) 0 var(--space-4); border-bottom: 1px solid var(--border); }
 .gw-compose-body { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4) var(--space-6); overflow-y: auto; }
+/* Only the message gives way in a full pane: it grows with its words, then scrolls inside, so who it goes to stays in view. */
+.gw-compose-body > :not(.gw-message) { flex: none; }
 .gw-pane-foot { display: flex; flex: none; align-items: center; justify-content: flex-end; gap: var(--space-2); margin-top: auto; padding: var(--space-3) var(--space-6); border-top: 1px solid var(--border); }
 .gw-field { display: flex; align-items: center; gap: var(--space-3); min-width: 0; min-height: 32px; padding-bottom: var(--space-2); border-bottom: 1px solid var(--border); }
 .gw-review .gw-field { min-height: 0; padding: 0; border: 0; align-items: flex-start; }
@@ -206,8 +208,8 @@ button.gw-dots:hover { background: var(--control-hover); color: var(--foreground
 .gw-under { position: sticky; bottom: 0; box-sizing: border-box; width: 100%; flex: none; background: var(--background); padding: var(--space-3) var(--space-6) var(--space-4); border-top: 1px solid var(--border); }
 .gw-under > .agt-compose { max-width: none; }
 .gw-under__people { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-2-5) 13px 0; cursor: default; }
-.gw-message { min-height: 160px; padding: var(--space-1-5) var(--space-2); margin-inline: calc(-1 * var(--space-2)); border: 0; border-radius: var(--control-radius); background: transparent; color: var(--foreground); box-shadow: none; font: inherit;
-  line-height: 22px; resize: vertical; }
+.gw-message { min-height: 188px; padding: var(--space-1-5) var(--space-2); margin-inline: calc(-1 * var(--space-2)); border: 0; border-radius: var(--control-radius); background: transparent; color: var(--foreground); box-shadow: none; font: inherit;
+  line-height: 22px; resize: none; field-sizing: content; }
 .gw-page .gw-message:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
 .gw-review { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--card-pad-y) var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-xl); background: var(--card); }
 .gw-quote-line { margin-top: var(--space-1); padding-left: var(--space-3); border-left: 2px solid var(--border); color: var(--muted-foreground); font-size: var(--font-size-sm); line-height: 16px; }
