@@ -15,6 +15,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import AppSidebar, { WindowBar, type AppPage } from './AppSidebar';
 import AssistantPage from './assistant/AssistantPage';
 import AskBar, { focusAskBar } from './assistant/AskBar';
+import { SmallCards } from './assistant/SmallCard';
 import TaskPills from './assistant/TaskPills';
 import { conversationFromRoute, screenRef } from './assistant/model';
 import BrowserRail from './BrowserRail';
@@ -142,7 +143,7 @@ function composer(selector: string): HTMLTextAreaElement | undefined {
 }
 
 export default function App() {
-  return <AgentAvailabilityProvider><AppContent /></AgentAvailabilityProvider>;
+  return <AgentAvailabilityProvider><SmallCards><AppContent /></SmallCards></AgentAvailabilityProvider>;
 }
 
 function AppContent() {

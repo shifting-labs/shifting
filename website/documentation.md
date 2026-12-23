@@ -341,6 +341,11 @@ you. **⌘M** opens it.
 - Click a row to see it beside the list: where it stands, what was asked with a
   box to reply, its reviewers and its checks. **Open** shows it whole. **Esc**
   closes the details.
+- When an agent waits on you, its question is there too, in an amber box: what
+  it asks and why, with **You asked** and **Its answer** to open. When it
+  proposes one step, **Go ahead** agrees to it. Otherwise pick an answer, or type
+  your own. Your answer waits five seconds with **Undo**, and it still goes out
+  if you close the details.
 - The tabs show one kind of work: **Pull requests**, **Issues**, **Jira** or
   **Local**. Click the magnifier or press **/** to find something by its title,
   number, repository or agent.
@@ -617,8 +622,10 @@ earlier. The files are kept with the conversation and go when it does.
 
 Tasks at work show as pills beside the bar: **Working**, **Waiting on you**, or
 **Done** with a report you haven't read. Click one for its report or question,
-its newest steps, **Stop**, a reply box, and the notes the Assistant gave it. In
-a narrow window they fold into one count, joined to the bar. A task the Assistant starts reads
+its newest steps, **Stop**, a reply box, and the notes the Assistant gave it.
+What you answer or approve there waits five seconds with **Undo**. If My work
+already shows the same question, **Answer it** takes you to it. In a narrow
+window the pills fold into one count, joined to the bar. A task the Assistant starts reads
 its notes first, but only your words can ask it to push or comment. What waits
 on you is in **Decide** on [Home](#workspaces), one card at a time, and each
 action there waits five seconds with **Undo**.

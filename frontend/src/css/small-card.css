@@ -1,0 +1,47 @@
+/*
+ * One question, approval or result with its answer, small: in the details beside My work, boxed in the amber that marks what waits on the
+ * user, and under a task's pill, whose card is the box. Its text is black; only labels and what a fold peeks at are gray.
+ */
+.small-card { position: relative; display: flex; min-width: 0; flex-direction: column; gap: var(--space-2); color: var(--foreground); font-size: var(--ui-font-size); }
+.small-card p { margin: 0; }
+/* Its few buttons read as plain words beside the main one. */
+.small-card .assistant-actions .lucide-eye-off { display: none; }
+.mw-agent > .small-card { margin-top: var(--space-3); padding: var(--space-2) var(--space-3) var(--space-2-5); border: 1px solid var(--border); border-radius: var(--radius-xl); background: var(--card); }
+.task-pop > .small-card > .decision-box__edge { display: none; }
+.small-card .decision-box__line { stroke-dashoffset: 0; animation: small-card-edge 1.5s cubic-bezier(.45, .05, .3, 1); }
+@keyframes small-card-edge { from { stroke-dashoffset: 101; } }
+@media (prefers-reduced-motion: reduce) { .small-card .decision-box__line { animation: none; } }
+
+/* Who it is from and since when; what became of it; or where else it is asked. */
+.small-card__line { display: flex; min-width: 0; align-items: center; gap: var(--space-2); margin: 0; color: var(--muted-foreground); font-size: 13px; line-height: 20px; }
+.small-card__line > span:not(.small-card__end, .slate-spin) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.small-card__line svg { width: 16px; height: 16px; flex: none; }
+.small-card__line > .small-card__end { flex: none; margin-left: auto; font-size: 13px; font-variant-numeric: tabular-nums; }
+.small-card__who, .small-card__beside { color: var(--foreground); }
+.small-card__line > .is-needs { color: var(--warning-text); }
+.small-card__line > .is-good { color: var(--success-text); }
+.small-card__line > .is-bad { color: var(--destructive); }
+
+.small-card__words { display: grid; gap: 2px; line-height: 22px; overflow-wrap: anywhere; text-wrap: pretty; }
+.small-card__words > .small-card__why { font-size: 13px; line-height: 20px; }
+.small-card__words code { font-size: var(--font-size-sm); }
+.small-card__fail { display: flex; gap: var(--space-2); padding: var(--space-1-5) var(--space-2-5); border-radius: var(--radius-md); background: var(--warning-subtle); font-size: 13px; line-height: 20px; overflow-wrap: anywhere; }
+.small-card__fail > svg { width: 14px; height: 14px; flex: none; margin-top: 3px; color: var(--warning-text); }
+
+/* What stands behind it, a line each that opens under itself. Their labels start where the question does. */
+.small-card .assistant-drawer { margin: 0 calc(-1 * var(--space-1-5)); border: 0; background: none; }
+.small-card .assistant-drawer + .assistant-drawer { margin-top: calc(-1 * var(--space-2)); }
+.small-card .assistant-drawer__head { min-height: 26px; gap: var(--space-1-5); padding: 0 var(--space-1-5); border-radius: var(--radius-sm); font-size: 13px; line-height: 20px; }
+.small-card .assistant-drawer__chevron { margin-left: auto; }
+.small-card .assistant-drawer__body { padding: 2px var(--space-1-5) var(--space-1-5); color: var(--foreground); line-height: 22px; }
+
+/* The answers, the one-line field and the buttons right under it. */
+.small-card .slate-choice { gap: var(--space-2-5); padding: var(--space-1-5) var(--space-2-5); }
+.small-card .slate-choice-title { font-weight: var(--font-weight-regular); }
+.small-card .decision-proposal { gap: var(--space-2-5); padding: var(--space-1-5) var(--space-2-5); }
+.small-card :is(.decision-proposal__note, .decision-proposal__tag) { display: none; }
+.small-card .answer-field > textarea { min-height: 36px; padding: 7px var(--space-3); }
+.small-card .assistant-actions { gap: var(--space-1); }
+.small-card > .answer-field + .assistant-actions { margin-top: calc(-1 * var(--space-0-5)); }
+.small-card .home-approval__what { gap: var(--space-2); }
+.small-card .home-approval__what > code { padding: var(--space-1-5) var(--space-2-5); border-radius: var(--radius-md); }

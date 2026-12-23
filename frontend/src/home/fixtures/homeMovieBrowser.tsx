@@ -20,6 +20,7 @@ import { confirmStart, startItemFixture } from './startItem';
 import '../../index.css';
 import AppSidebar from '../../AppSidebar';
 import HomePage from '../HomePage';
+import { SmallCards } from '../../assistant/SmallCard';
 import TaskPills from '../../assistant/TaskPills';
 import type { RunningTask } from '../../agents/runningTaskModel';
 import type { DigestRequest, ResultDigest } from '../../assistant/results';
@@ -161,7 +162,7 @@ const { host, root } = createFixtureRoot();
 
 function render() {
   flushSync(() => root.render(
-    <div className="browser-workspace is-web-rail-hidden">
+    <SmallCards><div className="browser-workspace is-web-rail-hidden">
       <div className="app-surfaces">
         <div className="app-shell">
           <AppSidebar onOpenRecent={() => {}} pane={{ width: 320, resizing: false, startResize: () => {} }} workspace={null} />
@@ -171,7 +172,7 @@ function render() {
         </div>
       </div>
       <div className="ask-dock"><TaskPills notices={notices} onActive={() => {}} /></div>
-    </div>,
+    </div></SmallCards>,
   ));
 }
 

@@ -14,6 +14,8 @@
 import { expect, it } from 'vitest';
 import { deadline, runBrowserFixture, type ScenarioResult } from '../fixtures/browserFixture';
 
+const SCREENSHOTS = process.env.SHIFTING_MY_WORK_SCREENSHOTS !== undefined;
+
 it('groups My work by status, acts with Undo, replies in place and moves Jira tickets in Chromium', async () => {
   const results = await runBrowserFixture<ScenarioResult[]>({
     prefix: 'shifting-my-work-',
@@ -22,6 +24,7 @@ it('groups My work by status, acts with Undo, replies in place and moves Jira ti
     styles: true,
     width: 1200,
     height: 700,
+    timeoutMs: SCREENSHOTS ? 60_000 : undefined,
     body: `
       const results = await window.webContents.executeJavaScript('MyWorkTests.run()');
       const screenshots = process.env.SHIFTING_MY_WORK_SCREENSHOTS;
@@ -30,17 +33,19 @@ it('groups My work by status, acts with Undo, replies in place and moves Jira ti
         const { join } = require('node:path');
         await mkdir(screenshots, { recursive: true });
         window.webContents.debugger.attach('1.3');
-        for (const [name, show] of [['my-work', 'showPreview()'], ['jira', 'showJira("list")'], ['jira-out', 'showJira("out")'], ['jira-start', 'showJira("start")']]) {
+        for (const [name, show] of [['my-work', 'showPreview()'], ['jira', 'showJira("list")'], ['jira-out', 'showJira("out")'], ['jira-start', 'showJira("start")'],
+          ...['details', 'corner', 'both', 'answers', 'sent', 'approval', 'finished', 'working'].map(which => ['ask-' + which, 'showAsk("' + which + '")'])]) {
           await window.webContents.executeJavaScript('MyWorkTests.' + show);
           for (const theme of ['light', 'dark']) {
             await window.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: theme }] });
-            await new Promise(resolve => setTimeout(resolve, 400));
+            // The amber edge of a question takes a second and a half to draw.
+            await new Promise(resolve => setTimeout(resolve, name.startsWith('ask-') && theme === 'light' ? 1800 : 400));
             await writeFile(join(screenshots, name + '-' + theme + '.png'), (await window.webContents.capturePage()).toPNG());
           }
         }
       }
     `,
   });
-  expect(results).toHaveLength(14);
+  expect(results).toHaveLength(16);
   expect(results.filter(result => result.error !== undefined)).toEqual([]);
-}, deadline(30_000));
+}, deadline(SCREENSHOTS ? 70_000 : 30_000));

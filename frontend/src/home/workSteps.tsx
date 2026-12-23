@@ -17,7 +17,7 @@ import { StartItemDialog } from '../agents/StartItemDialog';
 import { mergePull } from '../assistant/pullActions';
 import { jiraIssueLocation, notifyJiraChanged, type JiraIssue, type JiraIssueDetail } from '../jira/contracts';
 import type { AgendaTargetDto } from '../types';
-import { useHolds, type HoldWords } from './hold';
+import { holdOver, useHolds, type HoldWords } from './hold';
 import { nextStep } from './ownSteps';
 import { routeOf } from './storedThreads';
 import { openTarget } from './TodayList';
@@ -28,9 +28,6 @@ import type { WorkPr, WorkRow } from './work';
 export type RowStep = { label: string; title: string; run: () => void; says: string | null; busy: boolean; disabled: boolean; error: string | null };
 
 type Action = { label: string; title: string; words: HoldWords; begin: () => () => Promise<void> };
-
-/** Once done, the button stays off this long at most: by then what it did shows, or the row still needs it. */
-const SETTLES_MS = 60_000;
 
 export const pullTarget = (pr: WorkPr): AgendaTargetDto =>
   ({ kind: 'PULL', repo: pr.repo, number: pr.number, workspaceId: pr.workspaceId, accountId: pr.accountId, id: null, connectionId: null, cloudId: null });
@@ -112,7 +109,7 @@ export function useWorkSteps({ today, onAnswer }: { today: TodayAgenda; onAnswer
     if (row.action === 'answer') return { ...idle, label: 'Answer', title: 'Read what the agent asks', run: () => onAnswer(row) };
     const key = `work:${row.key}`;
     const last = holds.find(each => each.key === key);
-    const held = last?.phase === 'done' && (Date.now() - (last.doneAt ?? 0) > SETTLES_MS || Date.parse(row.at) > (last.doneAt ?? 0)) ? undefined : last;
+    const held = last !== undefined && holdOver(last, row.at) ? undefined : last;
     if (row.action === 'start') {
       const { startKey } = row.item;
       if (startKey === null) return null;

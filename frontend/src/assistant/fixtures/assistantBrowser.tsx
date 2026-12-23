@@ -26,7 +26,7 @@ import { HOLD_MS, LINGER_MS } from '../../home/hold';
 import { forgetReminder } from '../../reviews/useReviews';
 import { AGENDA_CHANGED, useTodayAgenda, type TodayAgenda } from '../../home/useTodayAgenda';
 import '../../index.css';
-import { changeInput, controlTimers, element, runScenarios, until } from '../../fixtures/harness';
+import { changeInput, controlTimers, element, runScenarios, until, showPage } from '../../fixtures/harness';
 import type { WorkItemDto } from '../../workitems/contracts';
 import { previewTask } from '../../agents/fixtures/previewBridge';
 import { uploadLine } from '../../agents/pageBlocks';
@@ -48,6 +48,7 @@ import { workspaceFixture } from '../../workspaces/fixtures/workspace';
 import { saveHandled, type AttentionItem } from '../../home/attention';
 import type { WorkItem } from '../../home/work';
 import HomeComposer from '../HomeComposer';
+import { SmallCards } from '../SmallCard';
 import TaskPills from '../TaskPills';
 import { dayLabel, localDay, openAssistant, type AssistantRequest } from '../model';
 import type { DigestPull, DigestRequest, DigestReview, ResultDigest } from '../results';
@@ -529,14 +530,6 @@ async function offersWhatEnterDoes(): Promise<void> {
   finally { view.dispose(); }
 }
 
-/** The fixture window is hidden, which pauses the shared reads and polls; on screen the page is visible. Gives back the real values. */
-function showPage(): () => void {
-  const saved = (['hidden', 'visibilityState'] as const).map(name => [name, Object.getOwnPropertyDescriptor(Document.prototype, name)] as const);
-  Object.defineProperty(Document.prototype, 'hidden', { configurable: true, get: () => false });
-  Object.defineProperty(Document.prototype, 'visibilityState', { configurable: true, get: () => 'visible' });
-  return () => saved.forEach(([name, descriptor]) => { if (descriptor !== undefined) Object.defineProperty(Document.prototype, name, descriptor); });
-}
-
 /**
  * Tasks show beside the bar: at work, waiting on the user, and ended with a report not read yet. A narrow window folds them into one count
  * that lists them; a wide one shows each as a pill. Each opens its task under it.
@@ -555,7 +548,7 @@ async function followsTasksFromPills(): Promise<void> {
     text: 'Notes from the Assistant c0.\nThe assistant looked into this before starting the task.\n\nSnapshots are read in IcebergMetadata.\n\nUser comment:\nexpose the snapshot id' },
   } as AgentEventEnvelope, ...history];
   const dock = createFixtureRoot();
-  const draw = () => flushSync(() => dock.root.render(<div className="browser-workspace"><div className="ask-dock"><TaskPills notices={NOTICES} onActive={() => {}} /></div></div>));
+  const draw = () => flushSync(() => dock.root.render(<SmallCards><div className="browser-workspace"><div className="ask-dock"><TaskPills notices={NOTICES} onActive={() => {}} /></div></div></SmallCards>));
   const pills = () => [...dock.host.querySelectorAll<HTMLButtonElement>('.task-pill')];
   const popover = () => dock.host.querySelector<HTMLElement>('.task-pop');
   try {
@@ -576,7 +569,7 @@ async function followsTasksFromPills(): Promise<void> {
     await settle();
     assert(popover()?.querySelector('.agt-notes__text')?.textContent === 'Snapshots are read in IcebergMetadata.',
       `Opened, they are what the task read first: ${popover()?.querySelector('.agt-notes__text')?.textContent}`);
-    assert(popover()?.querySelector('.task-pop__meta')?.textContent?.startsWith('owner/repository · Working · ') === true,
+    assert(/repository #31377 · \d+:\d\d/.test(popover()?.querySelector('.task-pop__meta')?.textContent ?? ''),
       `Its line says where and how long: ${popover()?.querySelector('.task-pop__meta')?.textContent}`);
     const reply = element<HTMLTextAreaElement>('.assistant-reply-to textarea', dock.host, 'It has a box for its next turn');
     changeInput(reply, 'cover the empty case too');
@@ -597,7 +590,7 @@ async function followsTasksFromPills(): Promise<void> {
     `Working, waiting in amber, and done with a dot for the unread report: ${JSON.stringify(pills().map(pill => pill.className))}`);
     pills()[2].click();
     await until(() => popover()?.getAttribute('aria-label') === 'Retry commit on conflict', 'A pill opens its own task');
-    assert(popover()?.querySelector('.assistant-card') !== null, 'An ended task shows its report as a card');
+    assert(popover()?.querySelector('.small-card') != null, 'An ended task shows its report as a small card');
     pills()[1].click();
     await until(() => popover()?.querySelector('[data-card^="approval:"]') != null, 'A task waiting on the user shows what it asks');
     pills()[0].click();
@@ -5460,8 +5453,8 @@ export async function showViewPreview(name: 'files-bar' | 'files-sent' | 'files-
     const view = mount(VIEW, 0, NOTICES, [{ ...RUNNING, kind: 'TASK' }, { ...RUNNING, id: 'task-1', title: 'Metadata cache' },
       { ...RUNNING, id: 'task-2', title: 'Retry commit on conflict', status: 'COMPLETED', expiresAt: later }]);
     const dock = createFixtureRoot();
-    flushSync(() => dock.root.render(<div className="browser-workspace"><div className="ask-dock" style={{ right: 330 }}>
-      <TaskPills notices={NOTICES} onActive={() => {}} /></div></div>));
+    flushSync(() => dock.root.render(<SmallCards><div className="browser-workspace"><div className="ask-dock" style={{ right: 330 }}>
+      <TaskPills notices={NOTICES} onActive={() => {}} /></div></div></SmallCards>));
     preview = { dispose: () => { dock.dispose(); view.dispose(); window.matchMedia = media; hide(); } };
     await new Promise(resolve => setTimeout(resolve, 800));
     dock.host.querySelector<HTMLButtonElement>('.task-pill')?.click();

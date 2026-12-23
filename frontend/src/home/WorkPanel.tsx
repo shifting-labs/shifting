@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Check, CircleCheck, CircleDashed, CircleMinus, CircleX, Clock, Loader, Maximize2, MessageSquare, Sparkle, X, type LucideIcon } from 'lucide-react';
 import { Button, DiffStat } from '@shifting/ui/slate';
 import { plural } from '@shifting/ui/displayText';
@@ -19,12 +19,15 @@ import { relativeTime } from '@shifting/ui/relativeTime';
 import Avatar from '../Avatar';
 import { renderMarkdown } from '../agents/markdown';
 import { ApprovalCard, NoticeCard } from '../assistant/Cards';
+import { SmallCard, focusAnswer, useShownBeside } from '../assistant/SmallCard';
+import { useDigests } from '../assistant/useDigests';
 import { errorMessage } from '../errorMessage';
 import { zoomReference } from '../githubReference';
 import { APPROVAL_NOTICE, type AppNotice } from '../notices/contracts';
 import { displayActor } from '../pulls/model';
 import { PrStateChip } from '../pulls/PrChips';
 import type { AgendaTargetDto, PullRequestDetailDto } from '../types';
+import { LayerCovered } from '../Zoom';
 import { AI_DRAFT, YOU, dropWords, keepWords, pickedWording, useCommentWords } from './commentWords';
 import { pullAsks, type PullAsk } from './pullAsks';
 import { ReplyBox, caretAtEnd } from './ReplyBox';
@@ -49,11 +52,7 @@ export default function WorkPanel({ row, step, today, viewer, answering, ticket,
   onClose: () => void;
 }) {
   const { item, pr, byPull } = row;
-  const body = useRef<HTMLDivElement>(null);
-  // An answer is given on the agent's own card, which has no box to put the caret in.
-  useEffect(() => {
-    if (answering > 0 && item.decision !== null) body.current?.querySelector<HTMLElement>('.mw-agent button')?.focus();
-  }, [answering, item.decision]);
+  useEffect(() => { if (answering > 0 && item.decision !== null) focusAnswer(); }, [answering, item.decision]);
   const ownTicket = byPull ? null : ticket;
   // A ticket lists its pull requests as lines, and opens the one people ask something on.
   const shown = pr !== null && (ownTicket === null || row.action === 'reply' && pullPlace(pr).action === 'reply') ? pr : null;
@@ -64,9 +63,10 @@ export default function WorkPanel({ row, step, today, viewer, answering, ticket,
       {step.says !== null && <span className="mw-quiet">{step.says}</span>}
     </>
   );
+  const asks = item.decision !== null && <AgentAsks notice={item.decision} />;
   const work = <>
     {step?.error != null && <p className="mw-error" role="alert">{step.error}</p>}
-    {shown !== null && <PullPart key={`${shown.repo}#${shown.number}`} pr={shown} named={byPull} viewer={viewer} today={today} answering={row.action === 'reply' ? answering : 0} />}
+    {shown !== null && <PullPart key={`${shown.repo}#${shown.number}`} pr={shown} named={byPull} viewer={viewer} today={today} answering={row.action === 'reply' ? answering : 0} asks={ownTicket === null && asks} />}
     <Linked row={row} others={others} title={ownTicket === null ? 'Linked' : 'Work on it'} />
   </>;
   return (
@@ -77,9 +77,9 @@ export default function WorkPanel({ row, step, today, viewer, answering, ticket,
         <Button variant="ghost" size="sm" type="button" title="Open the whole page" onClick={() => openTarget(rowTarget(row))}><Maximize2 aria-hidden="true" />Open</Button>
         <Button variant="ghost" size="icon-sm" type="button" aria-label="Close the details" title="Close (Esc)" onClick={onClose}><X aria-hidden="true" /></Button>
       </div>
-      <div className="mw-panel__body" ref={body}>
+      <div className="mw-panel__body">
         <h2>{row.title}</h2>
-        {item.decision !== null && <AgentAsks notice={item.decision} />}
+        {(ownTicket !== null || shown === null) && asks}
         {item.running !== null && item.decision === null && (
           <Section title={<><span className="slate-spin"><Loader aria-hidden="true" /></span>{item.running.agent}</>}><div className="slate-shimmer">{item.running.text}</div></Section>
         )}
@@ -96,20 +96,30 @@ function Section({ title, count, children }: { title: ReactNode; count?: number;
 
 /** What an agent waits on, with the answers it takes, as Decide holds it. */
 function AgentAsks({ notice }: { notice: AppNotice }) {
-  const [error, setError] = useState<string | null>(null);
+  const { digests } = useDigests(useMemo(() => [notice], [notice]));
+  useShownBeside(useContext(LayerCovered) ? null : notice.id);
   const { workspaceId, taskId, reviewId } = notice;
   const open = () => zoomReference(reviewId === null ? { kind: 'task', workspaceId, taskId } : { kind: 'review', workspaceId, reviewId });
   return (
-    <section className="mw-part mw-agent">
-      {notice.id.startsWith(APPROVAL_NOTICE) ? <ApprovalCard notice={notice} conversation={null} onAnswered={() => {}} onOpen={open} />
-        : <NoticeCard notice={notice} onOpen={open} onClear={() => { void window.bridge.removeAppNotice(notice.id).catch(cause => setError(errorMessage(cause))); }} />}
-      {error !== null && <p className="mw-error" role="alert">{error}</p>}
-    </section>
+    <div className="mw-agent">
+      <SmallCard notice={notice} place="panel">
+        {notice.id.startsWith(APPROVAL_NOTICE) ? <ApprovalCard notice={notice} conversation={null} onAnswered={() => {}} onOpen={open} />
+          : <NoticeCard notice={notice} digest={digests.get(notice.id)} onOpen={open} onClear={() => window.bridge.removeAppNotice(notice.id)} />}
+      </SmallCard>
+    </div>
   );
 }
 
 /** A pull request as the panel shows it: where it stands, what was asked with a reply under it, who reviews it and its checks. */
-function PullPart({ pr, named, viewer, today, answering }: { pr: WorkPr; named: boolean; viewer: string | null; today: TodayAgenda; answering: number }) {
+function PullPart({ pr, named, viewer, today, answering, asks: agentAsks }: {
+  pr: WorkPr;
+  named: boolean;
+  viewer: string | null;
+  today: TodayAgenda;
+  answering: number;
+  /** What an agent asks about it, under its facts. */
+  asks: ReactNode;
+}) {
   const [detail, setDetail] = useState<PullRequestDetailDto | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [again, setAgain] = useState(0);
@@ -126,8 +136,11 @@ function PullPart({ pr, named, viewer, today, answering }: { pr: WorkPr; named: 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [repo, number, workspaceId, accountId, version, again]);
   if (detail === null) {
-    return error === null ? <p className="mw-quiet" role="status">Loading…</p>
-      : <p className="mw-error" role="alert">{error} <Button variant="outline" size="sm" type="button" onClick={() => setAgain(value => value + 1)}>Try again</Button></p>;
+    return <>
+      {error === null ? <p className="mw-quiet" role="status">Loading…</p>
+        : <p className="mw-error" role="alert">{error} <Button variant="outline" size="sm" type="button" onClick={() => setAgain(value => value + 1)}>Try again</Button></p>}
+      {agentAsks}
+    </>;
   }
   const state = pr.state === 'draft' ? 'open' : pr.state;
   const since = state === 'merged' ? `Merged ${relativeTime(detail.mergedAt ?? detail.updatedAt, { style: 'long' })}` : `Opened ${relativeTime(detail.createdAt, { style: 'long' })}`;
@@ -138,6 +151,7 @@ function PullPart({ pr, named, viewer, today, answering }: { pr: WorkPr; named: 
       <PrStateChip state={state} draft={pr.state === 'draft'} /><span>{since}</span>
       <DiffStat additions={detail.additions} deletions={detail.deletions} bar={false} />
     </div>
+    {agentAsks}
     {asks.length > 0 && <Asked pr={pr} head={detail.headSha} asks={asks} viewer={viewer} today={today} answering={answering} onSent={setDetail} />}
     {detail.reviewers.length > 0 && <Section title="Reviewers">{detail.reviewers.map(reviewer => <Reviewer key={reviewer.login} reviewer={reviewer} activity={detail.recentActivity} />)}</Section>}
     <Checks runs={detail.checkRuns} />

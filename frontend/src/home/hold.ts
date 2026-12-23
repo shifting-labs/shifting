@@ -77,6 +77,17 @@ export function holdState(held: Held, now: number): 'held' | 'running' | 'linger
 export const undoSeconds = (held: Pick<Held, 'at'>, now: number): number =>
   Math.min(HOLD_MS / 1000, Math.max(1, Math.ceil((held.at + HOLD_MS - now) / 1000)));
 
+/** A held or running action as its card shows it. */
+export const actingOf = (held: Held, now: number, undo: (key: string) => void): Acting =>
+  ({ label: held.pending, left: held.phase === 'held' ? undoSeconds(held, now) : null, onUndo: () => undo(held.key) });
+
+/** Once done, an action stands for its work this long at most: by then what it did shows, or the work still needs it. */
+const SETTLES_MS = 60_000;
+
+/** Whether a done action no longer says where its work stands, which last changed at `at`. */
+export const holdOver = ({ phase, doneAt }: Held, at: string): boolean =>
+  phase === 'done' && (Date.now() - (doneAt ?? 0) > SETTLES_MS || Date.parse(at) > (doneAt ?? 0));
+
 /** Actions shown as rows. A held action shows inside its own card instead. */
 export function shownHolds(holds: readonly Held[], now: number): Held[] {
   return holds.filter(held => { const state = holdState(held, now); return state === 'running' || state === 'lingering'; });
@@ -180,6 +191,13 @@ export type Acting = { label: string; left: number | null; onUndo: () => void };
  */
 export type HoldScope = {
   hold: (words: HoldWords, run: () => Promise<void>, subject?: Partial<HoldSubject>) => void;
+  /**
+   * Drawn small, with one question and its answer and none of its history: in the details beside My work, or in the card of a task beside the
+   * Assistant's bar, whose own arrow opens the task.
+   */
+  small?: 'panel' | 'corner';
+  /** Puts the card away for good, in place of a result's own Dismiss, which waits for Undo a second time. */
+  clear?: () => void;
   /** The facts of the pull request a question's card is about, whose number opens it. */
   pullFacts?: ReactNode;
   /** An FYI card uses Mark read instead of Dismiss. */

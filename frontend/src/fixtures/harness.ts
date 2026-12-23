@@ -53,6 +53,14 @@ export function controlTimers(delayMs: number) {
   };
 }
 
+/** The fixture window is hidden, which pauses the shared reads and polls; on screen the page is visible. Gives back the real values. */
+export function showPage(): () => void {
+  const saved = (['hidden', 'visibilityState'] as const).map(name => [name, Object.getOwnPropertyDescriptor(Document.prototype, name)] as const);
+  Object.defineProperty(Document.prototype, 'hidden', { configurable: true, get: () => false });
+  Object.defineProperty(Document.prototype, 'visibilityState', { configurable: true, get: () => 'visible' });
+  return () => saved.forEach(([name, descriptor]) => { if (descriptor !== undefined) Object.defineProperty(Document.prototype, name, descriptor); });
+}
+
 export function assert(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(message);
 }

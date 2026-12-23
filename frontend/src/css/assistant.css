@@ -1979,13 +1979,13 @@
   top: calc(100% + var(--space-2));
   right: 0;
   display: flex;
-  width: 470px;
+  width: 420px;
   max-height: calc(100vh - 64px);
   box-sizing: border-box;
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-2-5);
   overflow-y: auto;
-  padding: var(--card-pad-y) var(--space-3-5) var(--card-pad-y) var(--space-4);
+  padding: var(--space-2) var(--space-3-5) var(--space-2-5);
   border: 1px solid var(--border);
   border-radius: var(--radius-xl);
   background: var(--popover);
@@ -1993,31 +1993,34 @@
   color: var(--foreground);
   font-size: var(--ui-font-size);
 }
-.task-pop.is-list { width: 360px; gap: var(--space-0-5); padding: var(--space-1-5); }
-.task-pop__head { display: flex; align-items: center; gap: var(--space-2-5); }
-.task-pop__head .card-iconbtn { width: 28px; height: 28px; flex: none; }
-.task-pop__tile { display: flex; width: 28px; height: 28px; flex: none; align-items: center; justify-content: center; border-radius: var(--radius-md);
-  background: var(--muted); color: var(--muted-foreground); }
-.task-pop__tile.is-waiting { background: var(--warning-subtle); color: var(--warning-text); }
-.task-pop__tile.is-done { background: color-mix(in oklab, var(--success) 16%, transparent); color: var(--success-text); }
-.task-pop__tile.is-failed { background: color-mix(in oklab, var(--destructive) 14%, transparent); color: var(--destructive); }
-.task-pop__name { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: var(--space-0-5); }
-:is(.task-pop__title, .task-pop__meta) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.task-pop__meta { color: var(--muted-foreground); font-size: var(--font-size-sm); line-height: 18px; }
-.task-pop__row { display: flex; width: 100%; align-items: center; gap: var(--space-2-5); padding: var(--space-2) var(--space-2-5); border: 0; border-radius: var(--radius-md); background: transparent;
-  color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.task-pop__row:hover { background: color-mix(in oklab, var(--muted) 70%, transparent); }
-.task-pop__steps ol { display: flex; flex-direction: column; gap: var(--space-1-5); margin: var(--space-1-5) 0 0; padding: 0 0 0 var(--space-1); color: var(--muted-foreground); font-size: var(--ui-font-size);
-  list-style: none; }
-.task-pop__steps li { display: flex; min-width: 0; align-items: center; gap: var(--space-2-5); }
-.task-pop__steps li > svg { flex: none; }
+.task-pop > :is(.small-card, .small-card__beside, .task-pop__steps) { padding-top: var(--space-2-5); border-top: 1px solid var(--border); }
+.task-pop.is-list { width: 360px; gap: 0; padding: var(--space-1-5); }
+.task-pop__title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The task and what it works on, each on a line, with its buttons at the first one's end. */
+.task-pop__head { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto auto; align-items: center; column-gap: var(--space-2); line-height: 28px; }
+.task-pop__head > .task-pop__title { font-weight: var(--font-weight-medium); }
+.task-pop__head .card-iconbtn { width: 28px; height: 28px; margin-right: calc(-1 * var(--space-1-5)); }
+.task-pop__type { display: flex; color: var(--muted-foreground); }
+.task-pop__meta { display: flex; min-width: 0; grid-column: 2 / -1; align-items: center; overflow: hidden; color: var(--muted-foreground); font-size: 13px; line-height: 20px; white-space: pre; }
+.task-pop__meta > .assistant-card__subject { flex: none; margin-right: var(--space-1-5); }
+.task-pop__row { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; width: 100%; min-height: 32px; align-items: center; column-gap: var(--space-2); padding: var(--space-1) var(--space-2); border: 0; border-radius: var(--radius-md);
+  background: transparent; color: inherit; font: inherit; line-height: 20px; text-align: left; cursor: pointer; }
+.task-pop__row:hover { background: var(--fill); }
+.task-pop__row > svg, .task-pop__state { color: var(--muted-foreground); font-size: 13px; }
+.task-pop__row.is-waiting > :is(svg, .task-pop__state) { color: var(--warning-text); }
+.task-pop__row.is-done > svg { color: var(--success-text); }
+.task-pop__row.is-failed > svg { color: var(--destructive); }
+.task-pop__steps ol { display: grid; gap: var(--space-0-5); margin: var(--space-1) 0 0; padding: 0; color: var(--muted-foreground); font-size: 13px; line-height: 24px; list-style: none; }
+.task-pop__steps li { display: grid; grid-template-columns: 16px minmax(0, 1fr); align-items: center; column-gap: var(--space-2); }
 .task-pop__steps li > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .task-pop__steps li.is-live { color: var(--foreground); }
-.task-pop__fold { display: inline-flex; align-items: center; gap: var(--space-1); margin-left: calc(-1 * var(--space-1-5)); padding: var(--space-0-5) var(--space-1-5); border: 0; border-radius: var(--radius-sm);
-  background: transparent; color: var(--action-foreground); font: inherit; font-weight: var(--font-weight-medium); cursor: pointer; }
-.task-pop__fold:hover { background: var(--accent); color: var(--foreground); }
-.task-pop .agt-notes { align-items: flex-start; margin: 0; }
-.task-pop .agt-notes__fold { margin-left: calc(-1 * var(--space-1-5)); }
+/* A line that opens under itself, its arrow at the end as in the card's own folds. */
+:is(.task-pop__fold, .task-pop .agt-notes__fold) { display: flex; width: calc(100% + 2 * var(--space-1-5)); height: 26px; align-items: center; justify-content: space-between; margin: 0 calc(-1 * var(--space-1-5)); padding: 0 var(--space-1-5);
+  border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--foreground); font: inherit; font-size: 13px; cursor: pointer; }
+:is(.task-pop__fold, .task-pop .agt-notes__fold):hover { background: var(--fill); }
+:is(.task-pop__fold, .task-pop .agt-notes__fold) > svg { flex: none; color: var(--muted-foreground); }
+
+.task-pop .agt-notes { align-items: stretch; margin: 0; }
 .task-pop .agt-notes__text { max-width: none; max-height: 200px; overflow-y: auto; }
 
 /* A narrow window keeps the page's own bar whole: the bar rests as its mark alone. */

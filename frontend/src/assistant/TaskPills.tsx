@@ -14,16 +14,23 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ArrowUpRight, Check, ChevronDown, ChevronRight, ChevronUp, CircleHelp, LoaderCircle, TriangleAlert, X } from 'lucide-react';
 import AssistantNotes from '../agents/AssistantNotes';
+import type { RunningTask } from '../agents/runningTaskModel';
 import { taskTarget, useRunningTasks } from '../agents/RunningTasks';
+import { TaskTypeIcon } from '../agents/TaskListCards';
+import { TASK_TYPES, type TaskType } from '../agents/taskList';
 import { IconButton } from '../cards/Card';
 import { zoomReference } from '../githubReference';
 import { openTarget } from '../home/TodayList';
+import { repoName } from '../home/work';
 import { APPROVAL_NOTICE, type AppNotice } from '../notices/contracts';
+import { laneLabel } from '../settings/model';
+import { ago } from '@shifting/ui/relativeTime';
 import { useNow } from '../useNow';
-import { ApprovalCard, NoticeCard, ReplyBox, StopButton, sendToTask, useLive } from './Cards';
+import { ApprovalCard, NoticeCard, ReplyBox, StopButton, SubjectIcon, sendToTask, useLive } from './Cards';
 import { taskPills, type PillState, type TaskPill } from './model';
 import { ResultCard, type CardHost } from './ResultCards';
 import { inDecision, laneOf } from './results';
+import { SmallCard, UnlessBeside } from './SmallCard';
 import { useDigests } from './useDigests';
 import '../css/assistant.css';
 
@@ -122,12 +129,10 @@ export default function TaskPills({ notices, onActive }: {
       {openId === 'more' && rest.length > 0 && (
         <section className="task-pop is-list" aria-label="More tasks">
           {rest.map(pill => (
-            <button key={pill.task.id} type="button" className="task-pop__row" onClick={() => setOpenId(pill.task.id)}>
-              <span className={`task-pop__tile is-${pill.state}`}><StateIcon state={pill.state} /></span>
-              <span className="task-pop__name">
-                <span className="task-pop__title">{pill.task.title}</span>
-                <span className="task-pop__meta">{pill.task.repository} · {STATE_WORDS[pill.state]}</span>
-              </span>
+            <button key={pill.task.id} type="button" className={`task-pop__row is-${pill.state}`} title={`${pill.task.title} · ${pill.task.repository}`} onClick={() => setOpenId(pill.task.id)}>
+              <StateIcon state={pill.state} size={16} />
+              <span className="task-pop__title">{pill.task.title}</span>
+              <span className="task-pop__state">{STATE_WORDS[pill.state]}</span>
             </button>
           ))}
         </section>
@@ -137,12 +142,20 @@ export default function TaskPills({ notices, onActive }: {
   );
 }
 
+const KINDS: Record<RunningTask['kind'], TaskType> = { TASK: 'dev', REVIEW: 'review', CHERRY_PICK: 'cherry', CI_FIX: 'ci' };
+
+/** What a task works on: its pull request in its state's colour, else its Jira ticket or its issue, else its repository. */
+function TaskPlace({ task: { repository, workspaceId, pullRequestNumber, issueNumber, jiraKey } }: { task: RunningTask }) {
+  const [kind, number] = pullRequestNumber !== null ? ['PULL', pullRequestNumber] as const : jiraKey !== null ? ['JIRA', null] as const : ['ISSUE', issueNumber] as const;
+  if (number === null && jiraKey === null) return repoName(repository);
+  return <><SubjectIcon subject={{ kind, repo: repository, number, workspaceId, accountId: null }} />{kind === 'JIRA' ? jiraKey : `${repoName(repository)} #${number}`}</>;
+}
+
 /** One task under its pill: what it reported or asks, its newest steps, Stop, and a box for its next turn. */
 function TaskPopover({ pill, onClose }: { pill: TaskPill; onClose: () => void }) {
   const { task, state, notice } = pill;
   const { steps, turnId, brief } = useLive(task.id);
   const [stepsOpen, setStepsOpen] = useState(state === 'working');
-  const [failure, setFailure] = useState<string | null>(null);
   const read = useMemo(() => notice === null ? NO_NOTICES : [notice], [notice]);
   const { digests } = useDigests(read);
   const now = useNow(state === 'working');
@@ -157,28 +170,29 @@ function TaskPopover({ pill, onClose }: { pill: TaskPill; onClose: () => void })
     openUrl: url => { onClose(); void window.bridge.openInAppBrowser(url); },
   };
   const digest = notice === null ? undefined : digests.get(notice.id);
+  const type = KINDS[task.kind];
+  const about = [notice === null ? null : laneLabel(notice.laneId), state === 'working' ? clockLength(now - Date.parse(task.startedAt))
+    : notice === null ? STATE_WORDS[state] : state === 'waiting' ? null : `${STATE_WORDS[state].toLowerCase()} ${ago(notice.occurredAt)}`].filter(part => part !== null);
   return (
     <section className="task-pop" aria-label={task.title}>
       <header className="task-pop__head">
-        <span className={`task-pop__tile is-${state}`}><StateIcon state={state} size={16} /></span>
-        <span className="task-pop__name">
-          <span className="task-pop__title" title={task.title}>{task.title}</span>
-          <span className="task-pop__meta">
-            {task.repository} · {STATE_WORDS[state]}{state === 'working' || state === 'waiting' ? ` · ${clockLength(now - Date.parse(task.startedAt))}` : ''}
-          </span>
-        </span>
+        <span className="task-pop__type" role="img" aria-label={`${TASK_TYPES[type].label} task`} title={`${TASK_TYPES[type].label} task`}><TaskTypeIcon type={type} size={16} /></span>
+        <span className="task-pop__title" title={task.title}>{task.title}</span>
         <IconButton label="Open the task" title="Open the task" onClick={openTask}><ArrowUpRight size={16} aria-hidden="true" /></IconButton>
         <IconButton label="Close" title="Close (Esc)" onClick={onClose}><X size={16} aria-hidden="true" /></IconButton>
+        <span className="task-pop__meta" title={task.repository}><TaskPlace task={task} />{about.map(part => ` · ${part}`)}</span>
       </header>
-      {notice !== null && (notice.id.startsWith(APPROVAL_NOTICE)
-        ? <ApprovalCard notice={notice} conversation={null} onAnswered={() => {}} onOpen={openTask} />
-        : inDecision(notice) ? <NoticeCard notice={notice} digest={digest} onOpen={openTask}
-          onClear={() => { void window.bridge.removeAppNotice(notice.id).catch(() => setFailure('Unable to clear this notice.')); }} />
-          : <ResultCard notice={notice} lane={laneOf(notice, digest)} digest={digest} host={host} />)}
+      {notice !== null && <UnlessBeside notice={notice} onAnswer={onClose}>
+        <SmallCard notice={notice} place="corner">
+          {notice.id.startsWith(APPROVAL_NOTICE) ? <ApprovalCard notice={notice} conversation={null} onAnswered={() => {}} onOpen={openTask} />
+            : inDecision(notice) ? <NoticeCard notice={notice} digest={digest} onOpen={openTask} onClear={() => window.bridge.removeAppNotice(notice.id)} />
+              : <ResultCard notice={notice} lane={laneOf(notice, digest)} digest={digest} host={host} />}
+        </SmallCard>
+      </UnlessBeside>}
       {steps.length > 0 && (
         <div className="task-pop__steps">
           <button type="button" className="task-pop__fold" aria-expanded={stepsOpen} onClick={() => setStepsOpen(value => !value)}>
-            Steps · {steps.length}{stepsOpen ? <ChevronUp size={14} aria-hidden="true" /> : <ChevronDown size={14} aria-hidden="true" />}
+            <span>Steps · {steps.length}</span>{stepsOpen ? <ChevronUp size={14} aria-hidden="true" /> : <ChevronDown size={14} aria-hidden="true" />}
           </button>
           {stepsOpen && (
             <ol aria-label="Newest steps">
@@ -195,7 +209,6 @@ function TaskPopover({ pill, onClose }: { pill: TaskPill; onClose: () => void })
       {brief !== null && <AssistantNotes notes={brief} />}
       {state === 'working' && task.kind === 'TASK' && turnId !== null && <div className="task-pop__stop"><StopButton turnId={turnId} /></div>}
       {notice === null && task.kind === 'TASK' && <ReplyBox onSend={async (text, key) => { await sendToTask(task.id, text, key); }} onCancel={onClose} />}
-      {failure !== null && <p className="assistant-error" role="alert">{failure}</p>}
     </section>
   );
 }

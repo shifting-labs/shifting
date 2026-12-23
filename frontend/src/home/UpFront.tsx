@@ -59,7 +59,7 @@ import { reviewOfCard, withoutReviews, type Review } from '../reviews/model';
 import { reviewRoute } from '../reviews/route';
 import { dropReview } from '../reviews/reads';
 import { useReminder, useReviews } from '../reviews/useReviews';
-import { BACK_MS, HOLD_MS, HoldContext, LINGER_MS, Stopped, holdState, shownHolds, undoSeconds, useHolds, useKept, type Acting, type Held, type HoldScope, type HoldSubject, type HoldWords,
+import { BACK_MS, HOLD_MS, HoldContext, LINGER_MS, Stopped, actingOf, holdState, shownHolds, undoSeconds, useHolds, useKept, type Acting, type Held, type HoldScope, type HoldSubject, type HoldWords,
   type Holding, type PartHold } from './hold';
 import WeekCard from './WeekCard';
 import DayLine from './DayLine';
@@ -608,7 +608,7 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
   const decisionInProgress = decisionHolds.some(each => each.phase === 'held') || recent !== undefined;
   const acting = (key: string): Acting | undefined => {
     const held = busyOf(key);
-    return held === null ? undefined : { label: held.pending, left: held.phase === 'held' ? undoSeconds(held, now) : null, onUndo: () => undo(key) };
+    return held === null ? undefined : actingOf(held, now, undo);
   };
   // A part of a card, such as a comment being posted, holds under its card's key and its own name.
   const isPartOf = (card: QueueCard, key: string) => key.startsWith(`${card.key}:`);

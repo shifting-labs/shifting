@@ -80,6 +80,9 @@ export function waited(at: string, now: number): string | undefined {
   return `waiting ${minutes < 60 ? `${Math.max(minutes, 1)} min` : hours < 48 ? `${hours} h` : `${Math.floor(hours / 24)} days`}`;
 }
 
+/** The amber edge of what waits on the user, which draws itself once. */
+export const WaitingEdge = () => <svg className="decision-box__edge" aria-hidden="true"><rect className="decision-box__line" x="0.75" y="0.75" rx="13.25" pathLength="100" /></svg>;
+
 /**
  * What waits on the user, which ends a card's activity: a box of its own, with how long it has waited. Its edge draws itself in amber once
  * the answer in it comes into view (`useAnswer`).
@@ -89,7 +92,7 @@ export function WaitingItem({ since, now, children, ...event }: Pick<ComponentPr
   const wait = since === null ? undefined : waited(since, now);
   return (
     <TimelineItem current tone="needs" className="decision-box" aside={wait !== undefined && <span className="decision-waiting">{wait}</span>} {...event}>
-      <svg className="decision-box__edge" aria-hidden="true"><rect className="decision-box__line" x="0.75" y="0.75" rx="13.25" pathLength="100" /></svg>
+      <WaitingEdge />
       {children}
     </TimelineItem>
   );
@@ -191,7 +194,7 @@ export function beyondAsk(ask: string, needs: string): string {
 }
 
 /** Words in a card's head: the people they name as people, and what stands between backticks as code. */
-const headWords = (text: string, people: readonly (string | null | undefined)[]): ReactNode =>
+export const headWords = (text: string, people: readonly (string | null | undefined)[] = []): ReactNode =>
   text.split(/`([^`\n]+)`/).map((part, index) => index % 2 === 1 ? <code key={index}>{part}</code> : <Fragment key={index}>{withPeople(part, people)}</Fragment>);
 
 const wordCount = (text: string): number => text.match(/\S+/g)?.length ?? 0;

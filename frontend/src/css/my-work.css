@@ -116,7 +116,7 @@
 .mw-panel__bar { display: flex; flex: none; align-items: center; gap: var(--space-1); height: 44px; padding: 0 var(--space-2) 0 var(--space-4); color: var(--muted-foreground); font-size: var(--font-size-sm); }
 .mw-panel__bar > .mw-cut { margin-right: auto; }
 .mw-panel__body { flex: 1; min-height: 0; overflow: auto; padding: 0 var(--space-4) var(--space-4); }
-.mw-panel h2 { margin: 0; font-size: 18px; font-weight: 600; line-height: 24px; letter-spacing: -0.01em; overflow-wrap: anywhere; text-wrap: pretty; }
+.mw-panel h2 { margin: 0; font-size: 16px; font-weight: var(--font-weight-medium); line-height: 24px; overflow-wrap: anywhere; text-wrap: pretty; }
 .mw-panel__step { display: flex; align-items: center; gap: var(--space-2); margin-top: var(--space-2); }
 .mw-facts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-2); color: var(--muted-foreground); font-size: var(--font-size-sm); }
 .mw-link { padding: 0; border: 0; background: none; color: var(--foreground); font: inherit; cursor: pointer; }
