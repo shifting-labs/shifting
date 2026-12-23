@@ -76,7 +76,7 @@ function TurnOn() {
           </label>)}
         </fieldset>
         <div className="chat-group">
-          <p className="chat-note">Your Mac tells the server which GitHub repositories you follow here, so people see what you share. The server keeps your messages, and whoever runs it can read them. Nothing is posted to GitHub.</p>
+          <p className="chat-note">Your Mac tells the server which public GitHub repositories you follow here, so people see what you share. It never names private ones. The server keeps your messages, and whoever runs it can read them. Nothing is posted to GitHub.</p>
           <div className="chat-request__actions">
             <Button type="button" disabled={turning} onClick={() => {
               setTurning(true);

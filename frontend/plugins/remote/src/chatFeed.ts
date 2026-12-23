@@ -21,7 +21,7 @@ export type ChatFeedHost = {
   changed: (update: ChatUpdate) => void;
   /** The window asks where chat stands, so its page hears what it's told from here on. */
   listening?: () => void;
-  /** What this Mac works in on GitHub, as owner/name, which the server counts for "people who share a repository". */
+  /** The public repositories this Mac works in on GitHub, as owner/name, which the server counts for "people who share a repository". */
   repositories: () => Promise<string[]>;
   /** A new message for this person, with what they let a notification show. */
   notify: (message: ChatMessage, conversation: ChatConversation, showText: boolean) => void;
@@ -149,13 +149,12 @@ export class ChatFeed {
     if (message !== undefined) this.host.notify(message, conversation, people.notifications.showText);
   }
 
-  /** A connection starts with what this Mac works in, then asks for what it missed. */
+  /** A connection asks for what this Mac missed, and says what it works in once that's known: GitHub may take its time. */
   private async begin(): Promise<void> {
-    const repositories = await this.host.repositories().catch(() => null);
-    if (repositories !== null) {
+    void this.host.repositories().then(repositories => {
       const names = [...new Set(repositories.map(name => name.toLowerCase()))].filter(name => CHAT_REPOSITORY.test(name)).slice(0, MOST_REPOSITORIES);
-      await this.send({ kind: 'repositories', repositories: names }).catch(() => undefined);
-    }
+      return this.send({ kind: 'repositories', repositories: names });
+    }).catch(() => undefined);
     const seen = Object.values(this.state.conversations).filter(held => held.change > 0).map(held => ({ conversation: held.id, change: held.change }));
     await this.send({ kind: 'catchUp', seen }).catch(() => undefined);
   }

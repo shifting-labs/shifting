@@ -279,7 +279,6 @@ enum ChatFrame: Decodable, Equatable {
 
 /// What this iPhone asks of the server; each change comes back to every device of the person as a frame.
 enum ChatAction: Equatable {
-  case repositories([String])
   case catchUp([(conversation: UUID, change: Int)])
   case settings(ChatPrivacy, ChatNotifications)
   case find(String)
@@ -327,7 +326,6 @@ enum ChatAction: Equatable {
 
   private var frame: [String: Any?] {
     switch self {
-    case let .repositories(names): ["kind": "repositories", "repositories": names]
     case let .catchUp(seen): ["kind": "catchUp", "seen": seen.map { ["conversation": $0.conversation.uuidString, "change": $0.change] }]
     case let .settings(privacy, notifications):
       ["kind": "settings", "privacy": ["messages": privacy.messages.rawValue, "requests": privacy.requests.rawValue, "findable": privacy.findable, "receipts": privacy.receipts],
@@ -379,7 +377,6 @@ enum ChatLimits {
   /// In one conversation.
   static let pins = 50
   static let search = 100
-  static let repositories = 1000
   /// Messages in no thread come after every one asked for from here: the highest whole number JSON holds everywhere.
   static let newest = 9_007_199_254_740_991
 }

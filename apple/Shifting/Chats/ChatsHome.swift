@@ -263,7 +263,6 @@ struct UnreadCount: View {
 
 /// Chat before it's on: what it is, who can write to you, and what the server is told.
 private struct TurnOnChat: View {
-  @Environment(AppStore.self) private var store
   @Environment(Chats.self) private var chats
   let host: String
   /// Said only when picked: the server may hold a choice made on the Mac already.
@@ -286,10 +285,10 @@ private struct TurnOnChat: View {
         ChatChoiceList(options: ChatWho.allCases.map { choice in (choice.label, choice.detail, (who ?? .shared) == choice, { who = choice }) })
       }
       Button("Turn on chat") {
-        chats.turnOn(who: who, repositories: store.repositories.filter(\.isOnGitHubCom).map(\.name))
+        chats.turnOn(who: who)
       }
       .buttonStyle(SlateButtonStyle(wide: true))
-      Text("This iPhone tells the server which GitHub repositories your Macs follow, so people see what you share. The server keeps your messages, and whoever runs it can read them. Nothing is posted to GitHub.")
+      Text("With chat on in Shifting on your Mac, people also see how many public GitHub repositories you share. The server keeps your messages, and whoever runs it can read them. Nothing is posted to GitHub.")
         .slateCaption()
     }
   }

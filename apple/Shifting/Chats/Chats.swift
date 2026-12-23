@@ -51,8 +51,8 @@ final class Chats {
   @ObservationIgnored private let defaults: UserDefaults
   @ObservationIgnored private let server: CompanionServer
   @ObservationIgnored private var run: UUID?
-  /// What turning chat on says once the server knows this person: who may write to them, if chosen, and what they follow on GitHub.
-  @ObservationIgnored private var starting: (who: ChatWho?, repositories: [String])?
+  /// Who may write to this person, if chosen as chat is turned on: said once the server knows them.
+  @ObservationIgnored private var starting: ChatWho?
   /// What waits until the server has a message.
   @ObservationIgnored private var afterSent: [UUID: @MainActor () async -> Void] = [:]
   /// Words typed and not sent, by conversation or person, or by the thread they're for.
@@ -90,9 +90,9 @@ final class Chats {
     server.hasNoChat
   }
 
-  func turnOn(who: ChatWho? = nil, repositories: [String] = []) {
+  func turnOn(who: ChatWho? = nil) {
     guard isIncluded, !isOn else { return }
-    starting = (who, repositories)
+    starting = who
     turn(true)
   }
 
@@ -167,20 +167,14 @@ final class Chats {
     }
   }
 
-  /// Asks for what this iPhone missed; the first time, says what turning chat on chose.
-  // ponytail: repositories go once, as chat is turned on; the Mac's chat tells the server of later ones.
+  /// Asks for what this iPhone missed; the first time, says what turning chat on chose. Which repositories people share, the Mac's chat
+  /// tells the server: it can ask GitHub which are public.
   private func begin() {
-    if let people = state.people, let starting {
-      self.starting = nil
-      let names = Set(starting.repositories.map { $0.lowercased() }).filter { $0.wholeMatch(of: /[a-z0-9_.-]{1,100}\/[a-z0-9_.-]{1,100}/) != nil }
-      if !names.isEmpty {
-        _ = server.send(chat: ChatAction.repositories(Array(names.sorted().prefix(ChatLimits.repositories))).line)
-      }
-      if let who = starting.who {
-        var privacy = people.privacy
-        privacy.messages = who
-        _ = server.send(chat: ChatAction.settings(privacy, people.notifications).line)
-      }
+    if let people = state.people, let who = starting {
+      starting = nil
+      var privacy = people.privacy
+      privacy.messages = who
+      _ = server.send(chat: ChatAction.settings(privacy, people.notifications).line)
     }
     _ = server.send(chat: ChatAction.catchUp(state.conversations.values.filter { $0.change > 0 }.map { ($0.id, $0.change) }).line)
   }

@@ -160,6 +160,7 @@ import type {
   RecentTouchRequest,
   ReminderDto,
   RepositoryIssueSnapshotDto,
+  RepositorySearchResultDto,
   StartAgentTurnRequest,
   SteerAgentTurnRequest,
   WatchRepositoryCommand,
@@ -965,7 +966,11 @@ function remoteHelper(operation: RemoteOperation, payload?: object): Promise<Hel
   return workRuns !== 'host' ? companionHelper.request(operation, payload)
     : clientLink?.request(operation, payload) ?? Promise.reject(new Error(clientLinkFailure ?? 'This computer’s link to your server isn’t running.'));
 }
-const { feed: chatFeed, open: openChat } = startChat({ helper: remoteHelper, workspaces: () => backendJson<WorkspaceDto[]>(`${backendBase()}/api/workspaces`), window: () => mainWindow, reveal: revealWindow });
+function searchRepositories(query: string, limit: number): Promise<RepositorySearchResultDto[]> {
+  return backendJson(`${backendBase()}/api/repository-search?${new URLSearchParams({ q: query, limit: String(limit) })}`);
+}
+const { feed: chatFeed, open: openChat } = startChat({ helper: remoteHelper, window: () => mainWindow, reveal: revealWindow,
+  workspaces: () => backendJson<WorkspaceDto[]>(`${backendBase()}/api/workspaces`), find: name => searchRepositories(name, 1) });
 companionHelper.onChatChange = () => void chatFeed.hint();
 
 const agentSubscriptions = new AgentSubscriptions((taskId, after, signal) => fetch(
@@ -2672,8 +2677,7 @@ function registerIpc(): void {
     ]);
     return { login, pullRequests };
   }));
-  ipcMain.handle('workspaces:search', (_event, query: string, limit: number) =>
-    backendJson(`${backendBase()}/api/repository-search?${new URLSearchParams({ q: query, limit: String(limit) })}`));
+  ipcMain.handle('workspaces:search', (_event, query: string, limit: number) => searchRepositories(query, limit));
   ipcMain.handle('workspaces:preview', (_event, selectedRepositoryId: number, topology?: WatchRepositoryTopology) =>
     backendJson(`${backendBase()}/api/workspaces/watch-preview`, jsonInit('POST', { selectedRepositoryId, topology })));
   ipcMain.handle('workspaces:watch', (_event, command: WatchRepositoryCommand) =>

@@ -85,15 +85,16 @@ struct ChatFrameTests {
       "newTopic": .newTopic(uuid("22"), group: uuid("20"), name: "example/harbor#482"), "older": .older(uuid("22"), thread: uuid("11"), before: 51),
       "pin": .pin(uuid("11"), true), "pinChat": .pinChat(uuid("10"), true), "search": .search("ship 1.9", within: uuid("20"), page: 0),
       "posted": .posted(uuid("12"), "https://github.com/example/harbor/pull/482#discussion_r2100000001"), "react": .react(uuid("11"), "👍", on: true), "read": .read(uuid("10"), number: 2),
-      "removePerson": .removePerson(uuid("20"), 1005), "rename": .rename(uuid("20"), "Harbor"), "repositories": .repositories(["example/harbor", "example/lighthouse"]),
+      "removePerson": .removePerson(uuid("20"), 1005), "rename": .rename(uuid("20"), "Harbor"),
       "send": .send(ChatOutgoing(id: uuid("12"), conversation: uuid("10"), text: "Looks good. Can we ship it in 1.8?", replyTo: uuid("11"))),
       "settings": .settings(ChatPrivacy(messages: .shared, requests: .anyone, findable: true, receipts: true), ChatNotifications(direct: true, mentions: true, groups: false, showText: false)),
       "unblock": .unblock(1005), "unfriend": .unfriend(1003), "unlink": .unlink(uuid("20")),
     ]
     let said: Set = ["found", "state", "conversation", "messages", "caughtUp", "group", "gone", "linked", "looked", "pins", "searched"]
     let names = try FileManager.default.contentsOfDirectory(atPath: Self.examples.path).map { $0.replacing(".json", with: "") }
-    #expect(Set(names) == said.union(asked.keys))
-    for name in names {
+    // The Mac's chat alone says which repositories people share.
+    #expect(Set(names) == said.union(asked.keys).union(["repositories"]))
+    for name in names where name != "repositories" {
       let example = try Data(contentsOf: Self.examples.appending(path: "\(name).json"))
       if let action = asked[name] {
         #expect(try JSONSerialization.jsonObject(with: Data(action.line.utf8)) as? NSDictionary == JSONSerialization.jsonObject(with: example) as? NSDictionary, "\(name)")
@@ -450,7 +451,7 @@ struct ChatsTests {
     let servers = Servers()
     let companion = CompanionServer(socket: { _, _ in servers.make() })
     let chats = Chats(server: companion, defaults: defaults, echo: echo)
-    chats.turnOn(who: .anyone, repositories: ["Example/Harbor", "example/harbor", "not a name"])
+    chats.turnOn(who: .anyone)
     let now = Int64(Date.now.timeIntervalSince1970 * 1000)
     let grant = try PairingGrant(grantID: UUID(), claimID: UUID(), macID: macID.id, accountScope: String(repeating: "a", count: 64), macName: "Test Mac",
                                  macPublicKey: macID.publicIdentity.publicKey, phoneID: phone.id, phoneName: "Test iPhone",
@@ -522,9 +523,8 @@ struct ChatsTests {
     // Nobody's words were read yet, so what turning it on chose waits for the server to know this person.
     #expect(asked(first) == [ChatAction.catchUp([]).line])
     first.deliver(Self.state)
-    try await eventually { asked(first).count == 4 }
-    #expect(Array(asked(first).dropFirst()) == [ChatAction.repositories(["example/harbor"]).line,
-                                                ChatAction.settings(ChatPrivacy(messages: .anyone, requests: .anyone, findable: true, receipts: true),
+    try await eventually { asked(first).count == 3 }
+    #expect(Array(asked(first).dropFirst()) == [ChatAction.settings(ChatPrivacy(messages: .anyone, requests: .anyone, findable: true, receipts: true),
                                                                     ChatNotifications(direct: true, mentions: true, groups: false, showText: true)).line, ChatAction.catchUp([]).line])
     [Self.opened, words(id(1), 1), #"{"type":"chat","frame":{"kind":"later"}}"#, Self.caughtUp].forEach(first.deliver)
     try await eventually { chats.state.caughtUp }

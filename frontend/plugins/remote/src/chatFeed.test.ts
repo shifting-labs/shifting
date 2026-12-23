@@ -60,7 +60,7 @@ it('says what this Mac works in and holds on each connection, and sends again wh
   // A frame of a later version is left out.
   const warned = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
   await connected('one');
-  expect(sent).toEqual([{ kind: 'repositories', repositories: ['example/harbor'] }, { kind: 'catchUp', seen: [] }]);
+  expect(sent).toEqual([{ kind: 'catchUp', seen: [] }, { kind: 'repositories', repositories: ['example/harbor'] }]);
   await says(people, talk(), messages(1), { kind: 'later' }, { kind: 'caughtUp' });
   expect(feed.snapshot().state.conversations[TALK].messages[0].text).toBe('Message 1 👋');
   expect(warned).toHaveBeenCalledOnce();
@@ -72,7 +72,7 @@ it('says what this Mac works in and holds on each connection, and sends again wh
   await expect(feed.act({ kind: 'mute', conversation: TALK, muted: true })).rejects.toThrow('Chat isn’t connected now.');
   sent.length = 0;
   await connected('two');
-  expect(sent.at(-1)).toEqual({ kind: 'catchUp', seen: [{ conversation: TALK, change: 1 }] });
+  expect(sent[0]).toEqual({ kind: 'catchUp', seen: [{ conversation: TALK, change: 1 }] });
   await says(talk(), { kind: 'caughtUp' });
   await vi.advanceTimersByTimeAsync(0);
   expect(sent.at(-1)).toEqual({ kind: 'send', id: WORDS, conversation: TALK, text: 'Hi' });
@@ -97,7 +97,7 @@ it('says a message didn’t go when the server never sends it back', async () =>
   await connected('two');
   await says(people, talk(), { kind: 'caughtUp' });
   await vi.advanceTimersByTimeAsync(0);
-  expect(sent.map(frame => frame.kind)).toEqual(['repositories', 'catchUp']);
+  expect(sent.map(frame => frame.kind)).toEqual(['catchUp', 'repositories']);
   feed.discard(WORDS);
   expect(feed.snapshot().state.outbox).toEqual([]);
   await expect(feed.act({ kind: 'catchUp', seen: [] })).rejects.toThrow('Chat can’t send that.');
@@ -160,7 +160,7 @@ it('asks again for what it holds once an admin says who this person is on GitHub
   sent.length = 0;
   await says(people);
   await vi.advanceTimersByTimeAsync(0);
-  expect(sent.map(frame => frame.kind)).toEqual(['repositories', 'catchUp']);
+  expect(sent.map(frame => frame.kind)).toEqual(['catchUp', 'repositories']);
   // A later change of who's who asks for nothing.
   await says(people);
   await vi.advanceTimersByTimeAsync(0);
