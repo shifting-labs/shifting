@@ -85,7 +85,7 @@ public sealed interface ServerFrame
     /** A setup line's or an invite's code. */
     Pattern JOIN_CODE = Pattern.compile("[A-HJ-NP-Z2-9]{4}(-[A-HJ-NP-Z2-9]{4}){3}");
     Pattern EMAIL = Pattern.compile("[^@\\s]+@[^@\\s]+");
-    Pattern DEVICE_NAME = Pattern.compile("[^\\p{Cc}]{1,64}");
+    Pattern DEVICE_NAME = Pattern.compile("[^\\p{Cc}\\p{Cs}]{1,64}");
     Pattern FEATURE = Pattern.compile("[a-z0-9-]{1,40}");
     Pattern COLLAPSE = Pattern.compile("[A-Za-z0-9:._-]{1,64}");
     Pattern PUSH_TOPIC = Pattern.compile("[A-Za-z0-9.-]{1,155}");

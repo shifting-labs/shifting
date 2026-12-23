@@ -107,7 +107,7 @@ public sealed interface ChatFrame
     /** The start of a GitHub username. */
     Pattern QUERY = Pattern.compile("[A-Za-z0-9-]{1,39}");
     /** A reaction: an emoji, or a short word, without spaces. */
-    Pattern EMOJI = Pattern.compile("[^\\p{Cc}\\p{Z}]{1,32}");
+    Pattern EMOJI = Pattern.compile("[^\\p{Cc}\\p{Cs}\\p{Z}]{1,32}");
     /** The name of a group or a topic. */
     int MAX_NAME = 100;
     int MAX_PEOPLE = 200;
@@ -1059,7 +1059,7 @@ public sealed interface ChatFrame
     /** One line, without space at its ends. */
     private static void checkName(String name)
     {
-        checkArgument(name != null && !name.isEmpty() && name.length() <= MAX_NAME && name.equals(BLANK.trimFrom(name)) && name.codePoints().noneMatch(Character::isISOControl),
+        checkArgument(name != null && !name.isEmpty() && name.length() <= MAX_NAME && name.equals(BLANK.trimFrom(name)) && name.codePoints().noneMatch(ChatFrame::isUnreadable),
                 "Invalid name");
     }
 
@@ -1083,6 +1083,12 @@ public sealed interface ChatFrame
     private static void checkText(String text, int most)
     {
         checkArgument(text != null && !BLANK.matchesAllOf(text) && text.length() <= most &&
-                text.codePoints().allMatch(point -> !Character.isISOControl(point) || point == '\n' || point == '\t'), "Invalid text");
+                text.codePoints().allMatch(point -> !isUnreadable(point) || point == '\n' || point == '\t'), "Invalid text");
+    }
+
+    /** A control character, or half of a pair: with one of those in it, an iPhone or Mac can't read a frame at all. */
+    private static boolean isUnreadable(int point)
+    {
+        return Character.isISOControl(point) || Character.getType(point) == Character.SURROGATE;
     }
 }
