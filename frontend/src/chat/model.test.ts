@@ -13,6 +13,7 @@
  */
 import { expect, it } from 'vitest';
 import { NO_CHAT, type ChatConversation, type ChatMessage, type ChatPeople, type ChatState } from '@shifting/remote/contracts';
+import { cpuTime } from '../fixtures/cpuTime';
 import { topicAbout } from './links';
 import { canReport, CHAT_ROUTE, chatList, cleaned, conversationWith, dayLabel, friendsWithout, groupLink, joinCode, keptWords, listTime, logRows, peopleHere, person, placeOf, preview, topicsOf, typedLogin, waitingCount, wordsOf, type ListFilter } from './model';
 import type { ReviewLine } from './reviewLines';
@@ -130,6 +131,11 @@ it('says a message in plain words on one line', () => {
     expect(wordsOf({ text })).toBe(words);
   }
   expect(wordsOf({ text: '', deleted: true })).toBe('Message deleted');
+});
+
+it.each(['\n', '[', '![', ' \n', '`a '])('says one made to be slow at once: %j', piece => {
+  const text = `a${piece.repeat(32_000 / piece.length)}b`;
+  expect(cpuTime(() => expect(wordsOf({ text })).toMatch(/^a.*b$/))).toBeLessThan(100);
 });
 
 it('reads a username however it’s pasted, and words without what the server turns away', () => {

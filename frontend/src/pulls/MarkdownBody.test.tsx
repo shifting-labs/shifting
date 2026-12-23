@@ -13,8 +13,10 @@
  */
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
+import { cpuTime } from '../fixtures/cpuTime';
 import { prDetail } from './fixtures/pullRequest';
-import MarkdownBody, { changedSpan, CodeReferenceCard, linkIssueNumbers, markdownBlocks, parseGitHubCodePermalink, referenceCardItem, toggleMarkdownTask } from './MarkdownBody';
+import MarkdownBody, { changedSpan, CodeReferenceCard, FromChat, linkIssueNumbers, markdownBlocks, parseGitHubCodePermalink, referenceCardItem, toggleMarkdownTask } from './MarkdownBody';
+import { mayBeDrawn } from './MermaidDiagram';
 
 describe('suggested changes', () => {
   it('spans the differing middle between a shared prefix and a non-overlapping suffix', () => {
@@ -728,9 +730,96 @@ describe('ordinary web links', () => {
     expect(html).not.toContain('<img');
     expect(html).not.toContain('https://github.com/example/project/issues/7');
   });
+
+  const words = (html: string) => html.replace(/<[^>]+>/g, '');
+
+  it.each([
+    '[https://github.com/owner/repo](https://evil.example/login)',
+    '[github.com/owner/repo](https://evil.example/login)',
+    '[**github.com**](https://evil.example/login)',
+    '[Read https://github.com/owner/repo first](https://evil.example/login)',
+    '[https://github.com/owner/repo][1]\n\n[1]: https://evil.example/login',
+    '<a class="a" href="https://evil.example/login">https://<b>github.com</b>/owner/repo</a>',
+  ])('shows where a link goes when its words name another site: %s', body => {
+    const html = renderToStaticMarkup(<MarkdownBody body={body} />);
+    expect(html).toContain('<a href="https://evil.example/login">');
+    expect(words(html)).toBe('https://evil.example/login');
+  });
+
+  it('does so for a picture’s description too', () => {
+    const linked = '[![github.com/owner/repo](https://example.com/a.png)](https://evil.example/login)';
+    expect(renderToStaticMarkup(<MarkdownBody body={linked} />)).toContain('alt="https://evil.example/login"');
+    for (const body of [linked, '![github.com/owner/repo](https://evil.example/login)']) {
+      expect(words(renderToStaticMarkup(<MarkdownBody typed body={body} />))).toBe('https://evil.example/login');
+    }
+  });
+
+  it.each([
+    ['www.github.com/owner', 'https://github.com/owner'],
+    ['https://github.com/owner/', 'https://www.github.com/owner'],
+    ['github.com/owner/…/README.md', 'https://github.com/owner/repo/blob/main/README.md'],
+    ['README.md', 'https://github.com/owner/repo/blob/main/README.md'],
+    ['Version 1.2 of example.com', 'https://github.com/owner/repo/releases'],
+  ])('keeps the words of an honest link: %s', (label, href) => {
+    expect(words(renderToStaticMarkup(<MarkdownBody body={`[${label}](${href})`} />))).toBe(label);
+  });
+});
+
+describe('diagrams', () => {
+  it.each([
+    ['a picture', 'flowchart LR\n A@{ img: "https://evil.example/a.png" }'],
+    ['a picture named by its letters’ numbers', 'flowchart LR\n A@{ "\\x69mg": "https://evil.example/a.png" }'],
+    ['an icon', 'flowchart LR\n A@{ icon: "fa:user" }'],
+    ['a person’s icon', 'sequenceDiagram\n participant A\n properties A: {"icon": "https://evil.example/a.png"}'],
+    ['HTML that loads', 'sequenceDiagram\n A->>B: $$x$$<video poster="https://evil.example/a.png">'],
+    ['a style that loads', 'stateDiagram-v2\n classDef a background:url(https://evil.example/a.png)'],
+    ['a style that loads, spelled out', 'stateDiagram-v2\n classDef a background:\\u\\r\\l(https://evil.example/a.png)'],
+    ['days left out', 'gantt\n excludes 2020-01-01\n A: 2026-12-01, 90000000d'],
+    ['days left out by a word in two', 'gantt\n ex%%{init:{}}%%cludes 2020-01-01\n A: 2026-12-01, 90000000d'],
+    ['a long gap', 'block-beta\n space:20000'],
+    ['blocks in blocks', `block-beta\n${'block '.repeat(40)}A${' end'.repeat(40)}`],
+  ])('keeps one with %s as code', (_, source) => {
+    expect(mayBeDrawn(source)).toBe(false);
+  });
+
+  it('draws the ordinary ones', () => {
+    for (const source of ['flowchart LR\n A[Read<br/>it] --> B{x < 3 and y > 2}\n style A fill:#f9f,stroke:#333', 'sequenceDiagram\n A->>B: List<String> or Map<K, V>\n Note over B: Two\\nlines',
+      'gantt\n dateFormat YYYY-MM-DD\n One :a1, 2026-12-01, 10d', '%%{init: {"theme": "forest"}}%%\nflowchart LR\n A --> B', 'block-beta\n columns 3\n A space:2 B', `block-beta\n${'block '.repeat(8)}A${' end'.repeat(8)}`]) {
+      expect(mayBeDrawn(source), source).toBe(true);
+    }
+  });
+});
+
+describe('a text made to be slow', () => {
+  // Twenty of the first take a second when each can be read in two ways, and one more takes twice as long: they fail before the long ones start.
+  it.each(['![\\](b)', '![a](<b>)', '[', '![', '![a](b', '[a](<b', '<a href="b" ', '<a href="b">', '<br ', '<img src="', '<details><summary>', '<sub>', '**a ', '_a ', '`a ', 'a-', 'https://', '|a', '> '])('reads %s over and over at once', piece => {
+    for (const length of [160, 8000]) for (const typed of [true, false]) {
+      const body = `[${piece.repeat(length / piece.length)}`;
+      expect(cpuTime(() => renderToStaticMarkup(<MarkdownBody typed={typed} body={body} repository="owner/repo" />)), `${length} characters`).toBeLessThan(300);
+    }
+  });
+
+  it('stops nesting where a page could no longer draw it', () => {
+    expect(renderToStaticMarkup(<MarkdownBody typed body={'>'.repeat(8000)} />).match(/<blockquote>/g)).toHaveLength(10);
+    const details = renderToStaticMarkup(<MarkdownBody body={`${'<details><summary>More</summary>\n\n'.repeat(100)}The end${'\n\n</details>'.repeat(100)}`} />);
+    expect(details.match(/<details /g)).toHaveLength(10);
+    expect(details).toContain('The end');
+    expect(renderToStaticMarkup(<MarkdownBody body={`${'- '.repeat(4000)}a`} />).match(/<ul>/g)).toHaveLength(1);
+  });
 });
 
 describe('words typed in a chat', () => {
+  it('shows a diagram as its code, and in a card there a comment as if it was typed', () => {
+    const body = '```mermaid\nflowchart LR\n A --> B\n```\n\n![Chart](https://pixel.example.com/b.png)';
+    for (const chat of [<MarkdownBody typed body={body} />, <FromChat.Provider value><MarkdownBody body={body} /></FromChat.Provider>]) {
+      const html = renderToStaticMarkup(chat);
+      expect(html).toContain('flowchart LR');
+      expect(html).not.toContain('md-mermaid');
+      expect(html).not.toContain('<img');
+    }
+    expect(renderToStaticMarkup(<MarkdownBody body={body} />)).toContain('md-mermaid');
+  });
+
   it('keeps what reads as HTML, and loads no picture', () => {
     const html = renderToStaticMarkup(<MarkdownBody typed body={'Use `List` or List<String> and <T>.\nThen <img src="https://pixel.example.com/a.png">\n\n'
       + '![Chart](https://pixel.example.com/b.png) [![](https://pixel.example.com/c.png)](https://example.com/)'} />);

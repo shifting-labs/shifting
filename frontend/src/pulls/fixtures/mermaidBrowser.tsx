@@ -119,6 +119,33 @@ export async function run() {
   assert(decodeURIComponent(host.querySelector<HTMLImageElement>('img')?.src ?? '').includes('Count requests; parent plans'),
     'A semicolon in sequence text must stay text rather than end the statement');
 
+  // Whoever writes a diagram can't have the reader's app load anything from them, or show anything over the page while it's measured.
+  const over = new Set<string>();
+  const measured = new MutationObserver(() => {
+    for (const element of document.querySelectorAll('body > div *')) {
+      if (!host.contains(element) && element.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) over.add(element.outerHTML.slice(0, 120));
+    }
+  });
+  measured.observe(document.body, { childList: true, subtree: true, attributes: true });
+  const cover = 'x;position:fixed;inset:0;visibility:visible;background:';
+  for (const [source, drawn] of [
+    [`%%{init: {"fontFamily": "${cover}red"}}%%\nflowchart LR\n A --> B`, true],
+    [`---\nconfig:\n  fontFamily: "${cover}red"\n---\nflowchart LR\n A --> B`, true],
+    [`%%{init: {"xyChart": {"width": "${cover}red"}}}%%\nxychart-beta\n x-axis [a, b]\n bar [1, 2]`, true],
+    [`%%{init: {"fontFamily": "${cover}url(https://evil.example/cover.png)"}}%%\nflowchart LR\n A --> B`, false],
+    ['flowchart LR\n A@{ img: "https://evil.example/shape.png" }', false],
+    ["sequenceDiagram\n A->>B: $$x$$<img src='https://evil.example/label.png'>", false],
+    ['stateDiagram-v2\n classDef seen background:url(https://evil.example/state.png)\n [*] --> S\n class S seen', false],
+  ] as const) {
+    show(fence(source));
+    await waitFor(() => !!host.querySelector('img') || !!host.querySelector('[role="status"]')?.textContent?.includes('Unable'));
+    const picture = host.querySelector('img')?.src;
+    assert((picture !== undefined) === drawn, `${drawn ? 'Must draw' : 'Must show as code'}: ${source}`);
+    assert(!source.includes('fontFamily') || picture === undefined || !decodeURIComponent(picture).includes('position:fixed'), `A font's name must stay one: ${source}`);
+  }
+  measured.disconnect();
+  assert(over.size === 0, `Nothing may show while a diagram is measured, saw ${[...over].join('\n')}`);
+
   show(fence('const value = 1;', 'typescript'));
   assert(!host.querySelector('.md-mermaid') && !!host.querySelector('code.hljs'), 'Ordinary code must retain highlighting');
 

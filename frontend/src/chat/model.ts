@@ -157,9 +157,9 @@ export function preview(people: ChatPeople | null, conversation: ChatConversatio
  */
 export const wordsOf = ({ text, deleted }: Pick<ChatMessage, 'text'> & Partial<ChatMessage>): string => deleted === true ? 'Message deleted' : withNumbers(text
   .replace(/^ {0,3}(?:`{3,}|~{3,}).*$/gm, ' ')
-  .replace(/!?\[([^\]\n]+)\]\([^()\s]*\)/g, '$1')
-  .replace(/^\s*(?:#{1,6}|>|[-*+])\s+/gm, '')
-  .replace(/(\*\*|__|~~|`+)(?=\S)([^]*?\S)\1/g, '$2')
+  .replace(/!?\[([^[\]\n]+)\]\([^()\s]*\)/g, '$1')
+  .replace(/^[ \t]*(?:#{1,6}|>|[-*+])(?=\s)/gm, '')
+  .replace(/(\*\*|__|~~|(?<!`)`+(?!`))(?=\S)((?:(?!\1)[^])*\S)\1/g, '$2')
   .replace(/(?<![\p{L}\p{N}*_])([*_])(?=\S)([^*_\n]*\S)\1(?![\p{L}\p{N}*_])/gu, '$2'))
   .replace(/\s+/g, ' ').trim();
 

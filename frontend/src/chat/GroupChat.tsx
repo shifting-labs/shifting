@@ -27,7 +27,7 @@ import { replyOnGitHub, threadStart } from './githubReplies';
 import GroupDetails from './GroupDetails';
 import InThisChat from './InThisChat';
 import { IssueIcon, linkedComment, pullState } from './LinkCards';
-import { chatLinks, topicAbout } from './links';
+import { linksOf, topicAbout } from './links';
 import { calls, cleaned, routeOf, topicsOf } from './model';
 import { usePreview, usePreviews } from './previews';
 import { useFindHere } from './search';
@@ -128,13 +128,17 @@ function TopicIcon({ reference }: { reference: GitHubReference }) {
 
 /** The replies under one message, which stay out of the topic. Under a review comment they can go to GitHub too. */
 function Thread({ under, topic, group, people, admin, onClose }: { under: ChatMessage; topic: ChatConversation; group: ChatGroup; people: ChatMessage['from'][] | undefined; admin: boolean; onClose: () => void }) {
-  const [also, setAlso] = useState(false);
+  const [also, setAlso] = useState<string | null>(null);
   const previewOf = usePreviews();
-  const comments = chatLinks(under.deleted ? '' : under.text).filter(link => link.kind === 'comment');
+  const comments = linksOf(under).filter(link => link.kind === 'comment');
   const link = comments.length === 1 ? comments[0] : undefined;
   const preview = link && previewOf(link.reference);
   // Only a comment you can read is one you can answer; its card in the thread reads it.
   const start = link !== undefined && preview?.kind === 'pull' ? threadStart(linkedComment(preview.detail, link.comment)?.payload) : null;
+  const pull = link && `${link.reference.owner}/${link.reference.repo}#${link.reference.number}`;
+  const target = `${pull} ${start}`;
+  // You ticked it for that one alone, and whoever wrote the message can still change what it links.
+  if (also !== null && also !== target) setAlso(null);
   const name = topic.topic?.name ?? '';
   return <aside className="chat-side chat-beside chat-thread" aria-label="Thread">
     <header className="chat-beside__head">
@@ -144,7 +148,7 @@ function Thread({ under, topic, group, people, admin, onClose }: { under: ChatMe
     </header>
     <Talk name={name} conversation={topic} under={under} people={people} admin={admin} deleting="It goes for everyone in the group." empty="No replies yet." placeholder="Reply in thread"
       end={link === undefined || start === null ? undefined : <label className="chat-also" title="Posts the same words to this review thread on GitHub, as you">
-        <input type="checkbox" checked={also} onChange={event => setAlso(event.target.checked)} />Also reply on GitHub, on #{link.reference.number}</label>}
-      onSent={also && link !== undefined && start !== null ? (id, text) => void replyOnGitHub(id, text, link.reference, start) : undefined} />
+        <input type="checkbox" checked={also !== null} onChange={event => setAlso(event.target.checked ? target : null)} />Also reply on GitHub, on {pull}</label>}
+      onSent={also !== null && link !== undefined && start !== null ? (id, text) => void replyOnGitHub(id, text, link.reference, start) : undefined} />
   </aside>;
 }

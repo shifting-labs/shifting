@@ -14,7 +14,7 @@
 import { flushSync } from 'react-dom';
 import { createFixtureRoot } from './reactFixture';
 import ReferenceCard, { type HoverCard, type ReferenceCardItem } from '../ReferenceCard';
-import MarkdownBody from '../pulls/MarkdownBody';
+import MarkdownBody, { linkIssueNumbers } from '../pulls/MarkdownBody';
 import type { GitHubIssuePreviewDto } from '../types';
 import { ZOOM_REFERENCE, type ZoomedReference } from '../githubReference';
 import { prDetail } from '../pulls/fixtures/pullRequest';
@@ -134,6 +134,40 @@ export async function run(): Promise<boolean> {
       assert(document.querySelector('.ref-card')?.textContent?.includes('After merge'), 'Reopening must refresh the title');
       await closeCard();
     }
+
+    // Each read is made as the reader, and a text can name hundreds: any past the first ones waits until it's pointed at, and in a chat every one does.
+    const asked = new Set<string>();
+    Object.assign(window, { bridge: {
+      listWorkspaces: async () => [],
+      fetchGitHubIssuePreview: async (_owner: string, _repo: string, number: number) => { asked.add(`#${number}`); return issue(`Issue ${number}`); },
+      fetchGitHubCodeSnippet: async ({ startLine }: { startLine: number }) => { asked.add(`line ${startLine}`); return { lines: [{ number: startLine, content: 'wait();' }] }; },
+    } });
+    const texts = (first: number) => [
+      Array.from({ length: 50 }, (_, index) => `owner/many#${first + index}`).join(' '),
+      Array.from({ length: 50 }, (_, index) => `https://github.com/owner/many/blob/${'3f2a91c0'.repeat(5)}/a.ts#L${first + index}`).join('\n\n'),
+    ];
+    for (const [typed, references, code] of [[false, 20, 20], [true, 0, 3]] as const) {
+      const [many, lines] = texts(typed ? 7001 : 6001);
+      for (const [body, early] of [[many, references], [lines, code]] as const) {
+        asked.clear();
+        flushSync(() => root.render(<MarkdownBody typed={typed} body={body} repository="owner/many" />));
+        await until(() => asked.size >= early, `The first ${early} were not read`);
+        await settle();
+        assert(asked.size === early, `Only ${early} of 50 may be read before they're pointed at${typed ? ' in a chat' : ''}, not ${asked.size}`);
+        if (body === lines) continue;
+        const last = [...host.querySelectorAll('.md-reference')].at(-1);
+        assert(last !== undefined && last.textContent === many.split(' ').at(-1), 'One that was not read must keep its words');
+        last.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+        await until(() => document.querySelector('.ref-card')?.textContent?.includes(`Issue ${typed ? 7050 : 6050}`) === true, 'Pointing at one must read it');
+        assert(asked.size === early + 1, 'Pointing at one must read that one alone');
+        await closeCard();
+      }
+    }
+    asked.clear();
+    flushSync(() => root.render(<pre>{linkIssueNumbers(texts(5001)[0], 'owner/many')}</pre>));
+    await until(() => asked.size >= 20, 'The first ones a commit message names were not read');
+    await settle();
+    assert(asked.size === 20, `A commit message may read 20 as well, not ${asked.size}`);
     return true;
   }
   finally {

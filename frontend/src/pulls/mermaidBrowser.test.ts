@@ -14,12 +14,14 @@
 import { expect, it } from 'vitest';
 import { runBrowserFixture, deadline } from '../fixtures/browserFixture';
 
-it('renders Mermaid in collapsed Markdown, follows the theme, recovers from invalid source, and reuses unchanged parses in Chromium', async () => {
-  const result = await runBrowserFixture<{ passed: boolean }>({
+it('renders Mermaid in collapsed Markdown, follows the theme, recovers from invalid source, loads and shows nothing its writer adds, and reuses unchanged parses in Chromium', async () => {
+  const result = await runBrowserFixture<{ passed: boolean; asked: string[] }>({
     prefix: 'shifting-mermaid-', entry: 'src/pulls/fixtures/mermaidBrowser.tsx', global: 'MermaidTests',
     styles: true, charset: true, width: 1440, height: 1000,
-    body: `const results = await window.webContents.executeJavaScript('MermaidTests.run()');
+    setup: `const asked = [];
+      window.webContents.session.webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*'] }, ({ url }, callback) => { asked.push(url); callback({ cancel: true }); });`,
+    body: `const results = { ...await window.webContents.executeJavaScript('MermaidTests.run()'), asked };
       if (process.env.SHIFTING_MERMAID_CAPTURE) require('fs').writeFileSync(process.env.SHIFTING_MERMAID_CAPTURE, (await window.webContents.capturePage()).toPNG());`,
   });
-  expect(result).toEqual({ passed: true });
+  expect(result).toEqual({ passed: true, asked: [] });
 }, deadline(60_000));

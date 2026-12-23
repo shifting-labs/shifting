@@ -12,6 +12,7 @@
  * limitations under the License.
  */
 import { expect, it } from 'vitest';
+import { cpuTime } from '../fixtures/cpuTime';
 import { chatLinks } from './links';
 
 const shown = (text: string) => chatLinks(text).map(link => link.kind === 'page' ? [link.title, link.where] : [link.key, link.reference.number]);
@@ -34,4 +35,10 @@ it('leaves out code, repeats, and what only looks like a link', () => {
   expect(shown(`\`\`\`\n${REPO}/pull/3`)).toEqual([]);
   expect(shown('#12, a/b/c#1, owner/repo#0, owner/repo#12a, https://, https://%')).toEqual([]);
   expect(shown('https://example.com/ https://www.example.com/a/retry?x=1')).toEqual([['example.com', 'example.com'], ['a/retry', 'example.com']]);
+});
+
+it('reads a text made to be slow at once', () => {
+  // Every row of ticks is longer than the last, so none has its end.
+  const ticks = Array.from({ length: 250 }, (_, length) => '`'.repeat(length + 1)).join('a');
+  expect(cpuTime(() => expect(shown(ticks)).toEqual([]))).toBeLessThan(100);
 });

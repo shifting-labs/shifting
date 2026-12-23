@@ -148,6 +148,7 @@ export async function thread(): Promise<void> {
   assert(text('.chat-thread .chat-log').includes('Per mirror, with 30 s as the default.'), 'Its replies');
   assert(!text('.chat-pane .chat-log').includes('Per mirror'), 'Which stay out of the topic');
   await until(() => document.querySelector('.chat-also') !== null, 'A review comment can be answered on GitHub too');
+  assert(text('.chat-also') === 'Also reply on GitHub, on harbor/mirror#482', `It names where: ${text('.chat-also')}`);
 
   // The box is off until you tick it, and off means GitHub hears nothing.
   await reply('Only for us here.');
@@ -166,6 +167,17 @@ export async function thread(): Promise<void> {
   await reply('One more: the default stays 30 s.');
   await until(() => text('.chat-thread .chat-log').includes(`Not posted on GitHub: ${REFUSED}`), 'GitHub’s refusal, with why');
   assert(text('.chat-thread .chat-log').includes('One more: the default stays 30 s.') && did.filter(action => action.kind === 'posted').length === 1, 'The chat message stays, and nobody is told it’s on GitHub');
+
+  // Who wrote the message moves its link to the same numbers in another repository, and back: the tick was for the first alone.
+  assert(element<HTMLInputElement>('.chat-also input').checked, 'The tick stays from reply to reply');
+  for (const repo of ['other/place', 'harbor/mirror']) {
+    await tell({ kind: 'messages', conversation: GENERAL, messages: [{ ...REVIEW, change: ++number, text: REVIEW.text.replace('harbor/mirror', repo) }], gap: false });
+    await until(() => document.querySelector('.chat-also')?.textContent?.endsWith(`on ${repo}#482`) === true, `The box names ${repo}`);
+    assert(!element<HTMLInputElement>('.chat-also input').checked, `The tick was not for ${repo}`);
+    const here = await reply('This one is for us here.', false);
+    await tell({ kind: 'messages', conversation: GENERAL, messages: [here], gap: false });
+    assert(posted.at(2) === undefined, `Nothing more goes to GitHub: ${JSON.stringify(posted.at(2))}`);
+  }
 }
 
 /** With little room the thread takes the chat's place. */

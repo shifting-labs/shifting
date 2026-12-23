@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import type { ChatMessage } from '@shifting/remote/contracts';
 import { shortSha } from '@shifting/ui/displayText';
 import { parseGitHubReference, type GitHubReference } from '../githubReference';
 
@@ -23,7 +24,7 @@ export type ChatLink = { key: string; href: string } & (
 /** A web address, or `owner/repo#12`, which never starts inside an address or a word. */
 const LINK = /https?:\/\/[^\s<>()\]]*[^\s<>()\].,!?;:'"*]|(?<![\p{L}\p{N}_&/.-])[a-z0-9][a-z0-9-]*\/[a-z0-9_.-]+#[1-9][0-9]*(?![\p{L}\p{N}_])/giu;
 // ponytail: fenced and inline code only; a link in code indented by four spaces still counts as one.
-const CODE = /^ {0,3}(`{3,}|~{3,})[^\n]*(?:\n[^]*?(?:^ {0,3}\1[`~]*[ \t]*$|(?![^]))|$)|(`+)(?!`)[^]*?(?<!`)\2(?!`)/gm;
+const CODE = /^ {0,3}(`{3,}|~{3,})[^\n]*(?:\n[^]*?(?:^ {0,3}\1[`~]*[ \t]*$|(?![^]))|$)|(?<!`)(`+)(?!`)[^]*?(?<!`)\2(?!`)/gm;
 
 /** What a message links, in order and each once, leaving out what stands in code. */
 export function chatLinks(text: string): ChatLink[] {
@@ -33,6 +34,15 @@ export function chatLinks(text: string): ChatLink[] {
     if (link !== null && !links.has(link.key)) links.set(link.key, link);
   }
   return [...links.values()];
+}
+
+const held = new WeakMap<ChatMessage, ChatLink[]>();
+
+/** What a message links, looked for once: a changed one is another object, and a chat holds thousands as each new one comes. */
+export function linksOf(message: ChatMessage): ChatLink[] {
+  const links = held.get(message) ?? (message.deleted ? [] : chatLinks(message.text));
+  held.set(message, links);
+  return links;
 }
 
 const linkOf = (found: string): ChatLink | null => /^https?:/i.test(found) ? pageLink(found) : itemLink(`https://github.com/${found.replace('#', '/issues/')}`);

@@ -37,7 +37,7 @@ const PULLS: Record<number, PullRequestDetailDto> = {
     additions: 27, deletions: 3, changedFiles: 2, approvalCount: 1, checkRuns: [check('successful', 1)], recentActivity: [timelineActivity({}, { path: 'src/net/retry.ts', line: 41, originalLine: 41, side: 'RIGHT', resolved: false,
         diffHunk: '@@ -38,3 +38,5 @@ export async function get(url: string) {\n   const response = await fetch(url);\n-  if (!response.ok) throw new Error(url);\n+  if (response.ok) return response;\n+  const wait = Number(response.headers.get(\'Retry-After\'));\n+  await sleep(wait * 1000);',
         comments: [timelineComment({ remoteId: 77, actor: 'kim-example', timestamp: '2026-12-21T16:58:00Z',
-          body: 'This waits as long as the server says. A bad mirror can send `Retry-After: 86400` and we hang for a day. Cap it at 30 s?' })] })] }),
+          body: 'This waits as long as the server says. A bad mirror can send `Retry-After: 86400` and we hang for a day. Cap it at 30 s?\n\n![Shot](https://evil.example/shot.png)' })] })] }),
 };
 const LINES = '3f2a91c0'.repeat(5);
 const say = (number: number, from: typeof KIM, minutesAgo: number, text: string): ChatMessage => ({ id: `message-${number}`, number, change: number, from, text, sentAt: NOON - minutesAgo * 60_000, deleted: false, reaches: [], reactions: [] });
@@ -90,6 +90,7 @@ export async function run(): Promise<{ passed: true }> {
   const cards = [...host.querySelectorAll('.chat-embed')].map(card => card.textContent ?? '');
   assert(cards.length === 5 && cards.filter(card => card === '').length === 1, `The unreadable one draws nothing: ${JSON.stringify(cards)}`);
   assert(/retry\.ts:41.*#482.*await sleep.*kim-example.*Cap it at 30 s/s.test(cards[0]), `The review comment has its lines and words: ${cards[0]}`);
+  assert(host.querySelector('.chat-embed a[href="https://evil.example/shot.png"]')?.textContent === 'Shot' && host.querySelector('img[src*="evil.example"]') === null, 'A picture in it is a link, as loading it would tell its writer who reads this');
   assert(/Cap the retry wait.*#482.*Checks passed.*1 approval/s.test(cards[1]) && cards[1].startsWith('Merged'), `A number that is a pull request draws as one: ${cards[1]}`);
   assert(/Downloads never retry.*#455.*Open/s.test(cards[2]), `The issue: ${cards[2]}`);
   assert(/^Draft.*3 files.*1 running/s.test(cards[3]), `The draft with a check running: ${cards[3]}`);

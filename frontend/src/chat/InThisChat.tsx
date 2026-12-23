@@ -21,7 +21,7 @@ import { CheckCounts } from '../pulls/PrChips';
 import { PullRequestStateIcon } from '../pulls/PullRequestStateIcon';
 import { useChat } from './chatStore';
 import { IssueIcon, linkedComment, pullState, stateWord } from './LinkCards';
-import { chatLinks, type ChatLink } from './links';
+import { linksOf, type ChatLink } from './links';
 import { usePreview, usePreviews } from './previews';
 
 /** A group longer than this folds. */
@@ -33,7 +33,7 @@ export default function InThisChat({ conversation }: { conversation: ChatConvers
   const links = useMemo(() => {
     const newest = new Map<string, ChatLink>();
     for (const message of [...conversation.messages].reverse()) {
-      if (!message.deleted && hiddenBy(people, conversation, message) === null) for (const link of chatLinks(message.text)) if (!newest.has(link.key)) newest.set(link.key, link);
+      if (hiddenBy(people, conversation, message) === null) for (const link of linksOf(message)) if (!newest.has(link.key)) newest.set(link.key, link);
     }
     return [...newest.values()];
   }, [conversation, people]);

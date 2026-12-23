@@ -318,10 +318,12 @@ function htmlProseToMarkdown(value: string) {
       const source = tag.match(/\ssrc=["']([^"']+)["']/i)?.[1];
       return source ? `![${tag.match(/\salt=["']([^"']*)["']/i)?.[1] ?? ''}](${source})` : '';
     })
-    .replace(/<a\s+[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi,
-      (_match, href: string, label: string) => `[${stripHtml(label)}](${href})`)
+    .replace(/<a\s([^<>]*)>((?:(?!<a\s)[^])*?)<\/a>/gi, (link, attributes: string, label: string) => {
+      const href = attributes.match(/(?:^|\s)href=["']([^"']+)["']/i)?.[1];
+      return href === undefined ? link : `[${stripHtml(label)}](${href})`;
+    })
     // Block parsing needs quote markers on the new lines too, including inside alerts.
-    .replace(/(?:^|\n)(?:>[ \t]?)+|\n|<br\s*\/?\s*>|<\/(?:p|div|li|tr|table)>/gi, part => {
+    .replace(/(?:^|\n)(?:>[ \t]?)+|\n|<br\s*(?:\/\s*)?>|<\/(?:p|div|li|tr|table)>/gi, part => {
       if (part.startsWith('<')) return `\n${quotePrefix}`;
       quotePrefix = part.trimStart();
       return part;
@@ -362,10 +364,12 @@ export function tableAlignments(line: string) {
   });
 }
 
-const LINK_DESTINATION = /<[^<>\r\n]+>|[^)]+/.source;
-const IMAGE_ALT = /[^\]]*/.source;
+// Each character can be read in one way only, since a second way for every link doubles the time. What stands in brackets holds no other "["
+// and an address no "](", so a text of thousands of them isn't read to its end from each one.
+const LINK_DESTINATION = /<[^<>\r\n]+>|[^)<\]][^)\]]*(?:\](?!\()[^)\]]*)*/.source;
+const IMAGE_ALT = /[^[\]]*/.source;
 const IMAGE_TOKEN = String.raw`!\[${IMAGE_ALT}\]\((?:${LINK_DESTINATION})\)`;
-const LINK_LABEL = String.raw`(?:${IMAGE_TOKEN}|\\.|[^\]\\])+`;
+const LINK_LABEL = String.raw`(?:${IMAGE_TOKEN}|\\.|[^[\]\\])+`;
 const IMAGE = new RegExp(String.raw`^!\[(${IMAGE_ALT})\]\((${LINK_DESTINATION})\)$`);
 const DIRECT_LINK = new RegExp(String.raw`^\[(${LINK_LABEL})\]\((${LINK_DESTINATION})\)$`);
 
@@ -377,7 +381,7 @@ const INLINE_TOKEN = new RegExp([
   /(?<=^|[\s\p{P}\p{S}])_(?!\s)(?:\\.|[^_\\]|(?<=[^\s\p{P}\p{S}])_(?=[^\s\p{P}\p{S}]))+?(?<!\s)_(?=$|[\s\p{P}\p{S}])/u.source,
   /(?<!`)(?<ticks>`+)(?!`)(?:(?!\n[ \t]*\n)[^])*?(?<!`)\k<ticks>(?!`)/.source,
   String.raw`\[${LINK_LABEL}\]\((?:${LINK_DESTINATION})\)`,
-  /\[[^\]]+\]\[[^\]]*\]|\[[^\]]+\]/.source,
+  /\[[^[\]]+\]\[[^[\]]*\]|\[[^[\]]+\]/.source,
   /https?:\/\/[^\s<>()\]]*[^\s<>()\].,!?;:'"]|@[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?/.source,
   /<(?<tag>strong|sub)>[^]*?<\/\k<tag>>/.source,
 ].join('|'), 'gu');
@@ -586,6 +590,22 @@ function linkDestination(value: string) {
   return value.startsWith('<') && value.endsWith('>') ? value.slice(1, -1) : value;
 }
 
+// ponytail: with neither https:// nor a path only these endings count, since `README.md` and `main.rs` name files; add an ending once it's used to mislead.
+const ADDRESS = /https?:\/\/\S*|^(?:[\p{L}\p{N}-]+\.)+(?:\p{L}{2,}\/|(?:com|org|net|edu|gov|io|dev|app|ai|co|eu|uk|de|fr|nl|jp|cn)(?=[:?#]|[^\p{L}\p{N}]*$))/iu;
+
+function hostOf(address: string): string | null {
+  try { return new URL(/^https?:/i.test(address) ? address : `https://${address}`).hostname.replace(/^www\./, ''); }
+  catch { return null; }
+}
+
+/** The words of a link, or where it goes when they are the address of another site: whoever wrote it chose both. */
+function linkWords(text: string, href: string): string {
+  // As it reads once drawn: a picture as its description, and without marks and characters that don't show.
+  const address = text.normalize('NFKC').replace(/!\[([^[\]]*)\]\([^)]*\)/g, '$1').replace(/<\/?(?:strong|sub)>|[\\*_`\p{Default_Ignorable_Code_Point}]/gu, '').replace(/^[^\p{L}\p{N}]+/u, '').match(ADDRESS)?.[0];
+  const host = address === undefined ? undefined : hostOf(address);
+  return host === undefined || host !== null && host === hostOf(href) ? text : href;
+}
+
 type WebLinkResolver = (href: string) => string | null;
 
 function openMarkdownLink(href: string, resolveWebLink?: WebLinkResolver) {
@@ -625,7 +645,7 @@ export function inline(
       if (!href || !src) return <span key={key}>{linkedImage[1]} ({linkDestination(linkedImage[2])})</span>;
       return <a className="md-image-link" key={key} href={href} onClick={event => {
         event.preventDefault(); void openMarkdownLink(href, resolveWebLink);
-      }}><Picture src={src} alt={linkedImage[1]} linked /></a>;
+      }}><Picture src={src} alt={linkedImage[1]} to={href} /></a>;
     }
     const image = part.match(IMAGE);
     if (image) {
@@ -650,16 +670,17 @@ export function inline(
       if (localFile || (agent && !/^https?:\/\//i.test(linkHref))) return <code key={key} title={linkHref}>{linkText}</code>;
       const href = resolveWebLink === undefined ? linkHref.startsWith('/') ? `https://github.com${linkHref}` : linkHref : resolveWebLink(linkHref);
       if (!href) return <span key={key}>{linkText} ({linkHref})</span>;
-      const reference = linkText.match(/^(.*) (#\d+)$/);
+      const words = linkWords(linkText, href);
+      const reference = words.match(/^(.*) (#\d+)$/);
       // The native PR view opens the pull request without scrolling to a GitHub discussion.
       const githubReference = resolveWebLink === undefined && !/#discussion_r\d+$/.test(href) ? parseGitHubReference(href) : null;
-      const showTitle = /^https?:\/\//i.test(linkText) || (agent && /#\d+$/.test(linkText));
-      const mention = linkText.startsWith('@') && /^https:\/\/[a-z0-9-]+\.atlassian\.net\/jira\/people\/[^/?#]+$/i.test(href);
+      const showTitle = /^https?:\/\//i.test(words) || (agent && /#\d+$/.test(words));
+      const mention = words.startsWith('@') && /^https:\/\/[a-z0-9-]+\.atlassian\.net\/jira\/people\/[^/?#]+$/i.test(href);
       // The label is already inside a link, so its own #numbers stay text.
       const label = mention || (showTitle && !githubReference)
-        ? linkText.replace(/\\([!-/:-@[-`{-~])/g, '$1')
-        : /^https?:\/\//i.test(linkText) && githubReference ? <>{githubReference.owner}/{githubReference.repo} <small>#{githubReference.number}</small></>
-          : !agent && reference ? <>{reference[1]} <small>{reference[2]}</small></> : inline(linkText, `${key}-link`, definitions, undefined, agent, resolveWebLink);
+        ? words.replace(/\\([!-/:-@[-`{-~])/g, '$1')
+        : /^https?:\/\//i.test(words) && githubReference ? <>{githubReference.owner}/{githubReference.repo} <small>#{githubReference.number}</small></>
+          : !agent && reference ? <>{reference[1]} <small>{reference[2]}</small></> : inline(words, `${key}-link`, definitions, undefined, agent, resolveWebLink);
       if (githubReference) return (
         <ReferenceLink key={key} reference={githubReference} showTitle={showTitle}>{label}</ReferenceLink>
       );
@@ -721,17 +742,19 @@ function loadCodeSnippet(reference: GitHubCodePermalink) {
 function CodeReferenceBlock({ reference }: { reference: GitHubCodePermalink }) {
   const [snippet, setSnippet] = useState<GitHubCodeSnippetDto | null | undefined>();
   const { href, owner, repo, commit, path, startLine, endLine } = reference;
+  const early = useReadEarly(href, true);
 
   useEffect(() => {
+    if (!early) return;
     let current = true;
     setSnippet(undefined);
     void loadCodeSnippet({ href, owner, repo, commit, path, startLine, endLine }).then(value => {
       if (current) setSnippet(value);
     });
     return () => { current = false; };
-  }, [commit, endLine, href, owner, path, repo, startLine]);
+  }, [commit, early, endLine, href, owner, path, repo, startLine]);
 
-  return <CodeReferenceCard reference={reference} snippet={snippet} />;
+  return <CodeReferenceCard reference={reference} snippet={early ? snippet : null} />;
 }
 
 function dedentCodeReferenceLines(lines: GitHubCodeSnippetDto['lines']) {
@@ -786,7 +809,8 @@ type ReferencePreview = GitHubReferencePreview;
 
 const previewRequests = new Map<string, Promise<ReferencePreview | null>>();
 
-const ISSUE_NUMBER = /((?<![\p{L}\p{N}_&/])(?:[a-z0-9][a-z0-9-]*\/[a-z0-9_.-]+)?#[1-9][0-9]*(?![\p{L}\p{N}_]))/iu;
+// GitHub's names are no longer than this, and without an end a long row of dashes is read again from each one.
+const ISSUE_NUMBER = /((?<![\p{L}\p{N}_&/])(?:[a-z0-9][a-z0-9-]{0,38}\/[a-z0-9_.-]{1,100})?#[1-9][0-9]*(?![\p{L}\p{N}_]))/iu;
 
 /**
  * Text with every `#1234` linked, with its hover card, to that issue or pull request in `repository`.
@@ -807,16 +831,18 @@ export function linkIssueNumbers(text: string, repository: string | null | undef
     const referenceRepo = fullPath.slice(slash + 1);
     return (
       // GitHub answers /issues/{number} for pull requests too, so the preview settles which one it is.
-      <HostingReferenceLink key={`${index}:${referenceOwner}/${referenceRepo}#${number}`} compact={compact} reference={{
+      <HostingReferenceLink key={`${index}:${referenceOwner}/${referenceRepo}#${number}`} icon={!compact} showTitle={!compact && index < 2 * MOST_EARLY} reference={{
         kind: 'issue', owner: referenceOwner, repo: referenceRepo, number, href: `https://github.com/${referenceOwner}/${referenceRepo}/issues/${number}`,
       }}>{part}</HostingReferenceLink>
     );
   });
 }
 
-function HostingReferenceLink({ reference, compact, children }: { reference: GitHubReference; compact: boolean; children: ReactNode }) {
+function HostingReferenceLink({ reference, icon, showTitle, children }: { reference: GitHubReference; icon: boolean; showTitle: boolean; children: ReactNode }) {
   const { server } = useHostingPresentation();
-  if (server?.provider !== 'GITLAB') return <ReferenceLink reference={reference} icon={!compact} showTitle={!compact}>{children}</ReferenceLink>;
+  // In a chat it's read once it's pointed at, so until then nothing says whether the number is an issue's or a pull request's.
+  const inChat = useContext(FromChat);
+  if (server?.provider !== 'GITLAB') return <ReferenceLink reference={reference} icon={icon && !inChat} showTitle={showTitle}>{children}</ReferenceLink>;
   const href = `${server.webBaseUrl}/${reference.owner}/${reference.repo}/-/issues/${reference.number}`;
   return <a className="md-link" href={href} onClick={event => { event.preventDefault(); void window.bridge.openInAppBrowser(href); }}>{children}</a>;
 }
@@ -915,9 +941,9 @@ export function ReferenceLink({ reference, showTitle = false, icon = true, child
   const hover = useHoverCard();
   const open = hover.anchor !== null;
   const fromChat = useContext(FromChat);
-  // A reference the reader passed over is never fetched; the hover delay and the shown title are the two reasons to. In a chat only
-  // whether an issue's number is a pull request's shows.
-  const preview = useReferencePreview(reference, open || showTitle && !(fromChat && reference.kind === 'pull'), open);
+  const titled = useReadEarly(referenceKey(reference), showTitle && !fromChat);
+  // A reference the reader passed over is never fetched; the hover delay and the shown title are the two reasons to.
+  const preview = useReferencePreview(reference, open || titled, open);
 
   const kind = preview?.kind ?? reference.kind;
   const href = referenceHref(reference, kind);
@@ -946,7 +972,7 @@ export function ReferenceLink({ reference, showTitle = false, icon = true, child
       }}
     >
       {icon && <ReferenceIcon pull={kind === 'pull'} />}
-      {showTitle && title && !fromChat ? <>{title} <small>#{reference.number}</small></> : children}
+      {titled && title ? <>{title} <small>#{reference.number}</small></> : children}
     </a>
     <ReferencePreviewCard id={previewId} hover={hover} reference={reference} preview={preview}
       actions={<button className="sh-button" type="button" onClick={event => { event.stopPropagation(); openReference(); }}>
@@ -1013,8 +1039,29 @@ function SuggestedChange({ base, text }: { base: SuggestionBase; text: string })
   );
 }
 
-/** Whether the words come from a chat: a picture is a link, and a reference leaves its title to the card under the message. */
-const FromChat = createContext(false);
+/**
+ * Whether the words stand in a chat, or in a card there: a picture is a link and a diagram its code, since drawing them would tell their
+ * writer who reads them, and a reference is read once it's pointed at, its title left to the card under the message.
+ */
+export const FromChat = createContext(false);
+
+/** What one text has read from GitHub before anyone points at it. */
+const ReadEarly = createContext<Set<string> | null>(null);
+/** Each read is made as the reader, and a text can name hundreds: this many are read as it's drawn. A chat shows no more cards than this for a message either. */
+const MOST_EARLY = 20;
+const MOST_EARLY_IN_CHAT = 3;
+
+/** Whether this one, when `wanted`, is among the first its text names. */
+function useReadEarly(key: string, wanted: boolean): boolean {
+  const read = useContext(ReadEarly);
+  const most = useContext(FromChat) ? MOST_EARLY_IN_CHAT : MOST_EARLY;
+  if (!wanted || read === null) return wanted;
+  if (read.size < most) read.add(key);
+  return read.has(key);
+}
+
+/** A text can nest thousands of quotes or details, too deep for a page to draw: past this many the rest is words. */
+const DEEPEST = 10;
 
 /** In a group's chat, the usernames there, in lowercase, and the reader's own: an `@` before one of them names that person. */
 export const PeopleInChat = createContext<{ names: ReadonlySet<string>; you: string } | null>(null);
@@ -1027,10 +1074,12 @@ function Named({ text, inWord }: { text: string; inWord: boolean }) {
   return people === null ? <span className="md-link">{text}</span> : <>{text}</>;
 }
 
-function Picture({ src, alt, linked = false }: { src: string; alt: string; linked?: boolean }) {
-  if (!useContext(FromChat)) return <img className={linked ? undefined : 'md-image'} src={src} alt={alt} />;
-  if (linked) return <>{alt || src}</>;
-  return <a href={src} onClick={event => { event.preventDefault(); void openMarkdownLink(src); }}>{alt || src}</a>;
+/** `to` is where the link it stands in goes. */
+function Picture({ src, alt, to }: { src: string; alt: string; to?: string }) {
+  if (!useContext(FromChat)) return <img className={to === undefined ? 'md-image' : undefined} src={src} alt={to === undefined ? alt : linkWords(alt, to)} />;
+  const words = linkWords(alt || src, to ?? src);
+  if (to !== undefined) return <>{words}</>;
+  return <a href={src} onClick={event => { event.preventDefault(); void openMarkdownLink(src); }}>{words}</a>;
 }
 
 export default function MarkdownBody({ body, className = '', repository, resolveWebLink, suggestion, onTaskToggle, tasksDisabled = false, typed = false }: {
@@ -1044,8 +1093,8 @@ export default function MarkdownBody({ body, className = '', repository, resolve
   onTaskToggle?: (taskIndex: number, checked: boolean) => void;
   tasksDisabled?: boolean;
   /**
-   * Words from a chat: `List<String>` stays as typed instead of reading as HTML, a picture is a link, since loading it would tell its server
-   * who read them, and `owner/repo#12` and code links work for any repository.
+   * Words from a chat, drawn as {@link FromChat} says: `List<String>` stays as typed instead of reading as HTML, and `owner/repo#12` and code
+   * links work for any repository.
    */
   typed?: boolean;
 }) {
@@ -1072,18 +1121,19 @@ export default function MarkdownBody({ body, className = '', repository, resolve
   // Parsing and highlighting cost far more than the render, and a long thread re-renders on every keystroke and poll.
   const blocks = useMemo(() => {
     const document = extractHttpLinkDefinitions(fenceIndentedCode(body));
-    return <MarkdownBlocks markdown={typed ? document.body : htmlToMarkdown(document.body)} definitions={document.definitions} repository={referenceRepository} resolveWebLink={resolveWebLink}
+    return <ReadEarly.Provider value={new Set()}><MarkdownBlocks markdown={typed ? document.body : htmlToMarkdown(document.body)} definitions={document.definitions} repository={referenceRepository} resolveWebLink={resolveWebLink}
       suggestion={suggestionKey === undefined ? undefined : JSON.parse(suggestionKey) as SuggestionBase}
-      tasksInteractive={tasksInteractive} tasksDisabled={tasksDisabled} />;
+      tasksInteractive={tasksInteractive} tasksDisabled={tasksDisabled} /></ReadEarly.Provider>;
   }, [body, typed, referenceRepository, resolveWebLink, suggestionKey, tasksInteractive, tasksDisabled]);
+  const inChat = useContext(FromChat);
   return (
     <div className={`markdown-body ${className}`.trim()} onChange={toggleTask}>
-      <FromChat.Provider value={typed}>{blocks}</FromChat.Provider>
+      <FromChat.Provider value={typed || inChat}>{blocks}</FromChat.Provider>
     </div>
   );
 }
 
-function MarkdownBlocks({ markdown, definitions, repository, resolveWebLink, suggestion, tasksInteractive, tasksDisabled }: {
+function MarkdownBlocks({ markdown, definitions, repository, resolveWebLink, suggestion, tasksInteractive, tasksDisabled, depth = 0 }: {
   markdown: string;
   definitions: ReadonlyMap<string, string>;
   repository?: string;
@@ -1091,8 +1141,11 @@ function MarkdownBlocks({ markdown, definitions, repository, resolveWebLink, sug
   suggestion?: SuggestionBase;
   tasksInteractive: boolean;
   tasksDisabled: boolean;
+  /** How many quotes, alerts and details it stands in. */
+  depth?: number;
 }) {
-  const blocks = markdownBlocks(markdown, repository);
+  const inChat = useContext(FromChat);
+  const blocks: Block[] = depth < DEEPEST ? markdownBlocks(markdown, repository) : [{ kind: 'paragraph', text: markdown }];
   return <>
       {blocks.map((block, index) => {
         const key = `${block.kind}-${index}`;
@@ -1108,7 +1161,7 @@ function MarkdownBlocks({ markdown, definitions, repository, resolveWebLink, sug
             onChange={tasksInteractive ? () => {} : undefined} /> {inline(block.text, key, definitions, repository, false, resolveWebLink)}</label></p>
         );
         if (block.kind === 'code') {
-          if (block.language.toLowerCase() === 'mermaid') return <MermaidDiagram source={block.text} key={key} />;
+          if (!inChat && block.language.toLowerCase() === 'mermaid') return <MermaidDiagram source={block.text} key={key} />;
           if (suggestion && block.language.toLowerCase() === 'suggestion') return <SuggestedChange base={suggestion} text={block.text} key={key} />;
           const isMarkdown = /^(?:md|markdown)$/i.test(block.language);
           return (
@@ -1127,7 +1180,7 @@ function MarkdownBlocks({ markdown, definitions, repository, resolveWebLink, sug
             <aside className={`md-alert is-${label}`} key={key}>
               <strong><Icon size={16} aria-hidden="true" />{block.label[0]}{label.slice(1)}</strong>
               <MarkdownBlocks markdown={fenceIndentedCode(block.text)} definitions={definitions} repository={repository} resolveWebLink={resolveWebLink}
-                tasksInteractive={false} tasksDisabled={tasksDisabled} />
+                tasksInteractive={false} tasksDisabled={tasksDisabled} depth={depth + 1} />
             </aside>
           );
         }
@@ -1136,7 +1189,7 @@ function MarkdownBlocks({ markdown, definitions, repository, resolveWebLink, sug
             <summary>{inline(block.summary, key, definitions, repository, false, resolveWebLink)}</summary>
             <div className="markdown-body">
               <MarkdownBlocks markdown={block.text} definitions={definitions} repository={repository} resolveWebLink={resolveWebLink}
-                suggestion={suggestion} tasksInteractive={tasksInteractive} tasksDisabled={tasksDisabled} />
+                suggestion={suggestion} tasksInteractive={tasksInteractive} tasksDisabled={tasksDisabled} depth={depth + 1} />
             </div>
           </details>
         );
@@ -1156,7 +1209,7 @@ function MarkdownBlocks({ markdown, definitions, repository, resolveWebLink, sug
         );
         if (block.kind === 'quote') return (
           <blockquote key={key}><MarkdownBlocks markdown={fenceIndentedCode(block.text)} definitions={definitions} repository={repository} resolveWebLink={resolveWebLink}
-            tasksInteractive={false} tasksDisabled={tasksDisabled} /></blockquote>
+            tasksInteractive={false} tasksDisabled={tasksDisabled} depth={depth + 1} /></blockquote>
         );
         if (block.kind === 'rule') return <hr key={key} />;
         const List = block.ordered ? 'ol' : 'ul';

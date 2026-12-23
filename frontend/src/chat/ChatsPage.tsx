@@ -15,6 +15,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { MessageSquare } from 'lucide-react';
 import type { RemoteServerStatus } from '@shifting/remote/contracts';
 import { Button } from '@shifting/ui/slate';
+import { FromChat } from '../pulls/MarkdownBody';
 import { usePoll } from '../resources/live';
 import { settingsRoute } from '../settings/routes';
 import { useHash } from '../useHash';
@@ -43,7 +44,7 @@ export default function ChatsPage() {
   if (link === 'unsupported') return <p className="chat-none">Your server is too old for chat. Its admin updates it to the latest version.</p>;
   if (link === 'suspended') return <Suspended />;
   if (unnamed) return <Unnamed />;
-  return <div className="chat-page">
+  return <FromChat.Provider value><div className="chat-page">
     <ChatList target={target} onAdd={() => setAsking('friend')} onNewGroup={() => setAsking('group')} onJoin={() => setAsking('link')} />
     {target === undefined ? <ChatPane label="Chat"><p className="chat-none"><MessageSquare size={20} aria-hidden="true" />Pick a chat</p></ChatPane>
       : target === 'requests' ? <Requests /> : target === 'reports' ? <Reports /> : target.startsWith('topic/') ? <GroupChat topicID={target.slice('topic/'.length)} />
@@ -51,7 +52,7 @@ export default function ChatsPage() {
     {asking === 'friend' && <AddFriend onClose={close} />}
     {asking === 'group' && <NewGroup onClose={close} />}
     {asking === 'link' && <JoinWithLink onClose={close} />}
-  </div>;
+  </div></FromChat.Provider>;
 }
 
 /** An admin keeps this account off the server: whom to write to, and another try once they let it back in. */

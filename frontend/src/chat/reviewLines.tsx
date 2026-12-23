@@ -19,7 +19,7 @@ import type { GitHubReference, GitHubReferencePreview } from '../githubReference
 import { ReferenceLink } from '../pulls/MarkdownBody';
 import { PullRequestStateIcon } from '../pulls/PullRequestStateIcon';
 import { pullState } from './LinkCards';
-import { chatLinks, itemKey, topicAbout } from './links';
+import { itemKey, linksOf, topicAbout } from './links';
 
 /**
  * Someone approved, asked for changes on or merged a pull request the chat mentions. Each app adds these itself from what it reads on
@@ -39,8 +39,8 @@ export function mentions(messages: readonly ChatMessage[], topic?: string): Map<
   const found = new Map<string, { reference: GitHubReference; since: number }>();
   const about = topic === undefined ? null : topicAbout(topic);
   if (about !== null && messages.length > 0) found.set(itemKey(about.reference), { reference: about.reference, since: messages[0].sentAt });
-  for (const { text, sentAt } of messages) {
-    for (const link of chatLinks(text)) if (link.kind !== 'page' && !found.has(itemKey(link.reference))) found.set(itemKey(link.reference), { reference: link.reference, since: sentAt });
+  for (const message of messages) {
+    for (const link of linksOf(message)) if (link.kind !== 'page' && !found.has(itemKey(link.reference))) found.set(itemKey(link.reference), { reference: link.reference, since: message.sentAt });
   }
   return found;
 }

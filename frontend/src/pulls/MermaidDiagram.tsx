@@ -24,11 +24,34 @@ const escapeSequenceSemicolons = (source: string) => /^\s*sequenceDiagram\b/m.te
   ? source.replace(/^([^:\n]*:)(.*)$/gm, (_, head: string, text: string) => head + text.replaceAll(';', '#59;'))
   : source;
 
+/**
+ * Whether a diagram may be drawn. Mermaid draws in the app's own page, so a picture in the source loads from the address its writer chose
+ * and tells them who reads it, and a count that is too long keeps the window busy. Such a diagram stays code.
+ */
+export function mayBeDrawn(source: string): boolean {
+  // Mermaid takes a directive out of the middle of a word, and a style or a setting may write a letter by its number: both hide what is there.
+  if (/\S%%\{|\\[xu]?0*[2-7][\da-f]/i.test(source)) return false;
+  const text = source.replace(/\\\s*/g, '').toLowerCase();
+  const has = (...words: string[]) => words.every(word => text.includes(word));
+  return !(/url\(|image-set\(|<[a-z][^\s/<>]*[\s/][^<>]*=/.test(text) || has('@{', 'img') || has('@{', 'icon') || has('sequencediagram', 'properties', 'icon')
+    // Each block that stands in another doubles the time.
+    || has('gantt', 'excludes') || has('block') && (/space:\d{3}/.test(text) || text.split(/\bblock\b/).length > 16));
+}
+
+/** The names of Mermaid's own settings that end up in a style, where a value could do more than its name says. */
+const styleSettings = (settings: object): string[] => Object.entries(settings).flatMap(([name, value]) =>
+  /fontFamily|(?<!multi)colou?r|fill|stroke$|css|themeVariables|htmlLabels|dompurify/i.test(name) ? name
+    : value !== null && typeof value === 'object' ? styleSettings(value as object) : []);
+
 export default function MermaidDiagram({ source }: { source: string }) {
   const id = `mermaid-${useId().replace(/[^a-zA-Z0-9-]/g, '')}`;
   const [diagram, setDiagram] = useState<Diagram>();
 
   useEffect(() => {
+    if (!mayBeDrawn(source)) {
+      setDiagram({ source });
+      return;
+    }
     let cancelled = false;
     let revision = 0;
     let drawnDark: boolean | undefined;
@@ -44,15 +67,17 @@ export default function MermaidDiagram({ source }: { source: string }) {
         if (cancelled || current !== revision) return;
         // Measure outside collapsed <details>, where SVG text otherwise has zero-sized bounds. Fixed, so the
         // diagram can't make the page scroll: a page scrollbar narrows the window for the length of the draw.
+        // Transparent and inert, which no style inside it can undo.
         const host = document.createElement('div');
-        host.style.cssText = 'position: fixed; top: 0; left: 0; visibility: hidden; pointer-events: none;';
+        host.style.cssText = 'position: fixed; top: 0; left: 0; opacity: 0;';
+        host.inert = true;
         document.body.append(host);
         try {
           const { default: mermaid } = await import('mermaid');
           // Mermaid wraps an HTML label only when its measured width equals the limit exactly, which page zoom
           // breaks and clips long labels; SVG text labels wrap by their measured length instead.
           mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', suppressErrorRendering: true, htmlLabels: false,
-            theme: dark ? 'dark' : 'neutral' });
+            theme: dark ? 'dark' : 'neutral', secure: styleSettings(mermaid.mermaidAPI.defaultConfig) });
           const draw = (text: string) => mermaid.render(id, text, host);
           const { svg } = await draw(source).catch((error: unknown) => {
             const escaped = escapeSequenceSemicolons(source);

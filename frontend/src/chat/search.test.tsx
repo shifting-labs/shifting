@@ -33,6 +33,16 @@ it('marks each word of a search, as it’s typed, and starts a long message near
   expect(excerpt(say(1, `${'x'.repeat(80)}backoff`), 'backoff', 20)).toBe('…backoff');
 });
 
+it('looks through each message for links once, however many come after it', () => {
+  const read: number[] = [];
+  const counted = (number: number, text: string): ChatMessage => ({ ...say(number, ''), get text() { read.push(number); return text; } });
+  const one = counted(1, 'See harbor/mirror#481');
+  expect([...mentions([one, counted(2, 'And harbor/mirror#482')]).keys()]).toEqual(['harbor/mirror#481', 'harbor/mirror#482']);
+  // An edited one is another object.
+  expect([...mentions([one, counted(2, 'No, harbor/mirror#483'), counted(3, 'Right')]).keys()]).toEqual(['harbor/mirror#481', 'harbor/mirror#483']);
+  expect(read).toEqual([1, 2, 2, 3]);
+});
+
 it('tells what happened to a pull request after the chat first mentioned it', () => {
   const messages = [say(10, 'Morning'), say(20, 'See harbor/mirror#482'), say(30, 'And https://github.com/harbor/mirror/pull/482 again, `harbor/mirror#9` not')];
   const review = (at: number, actor: string, state: string, more = {}) => timelineActivity({ eventType: 'reviewed', actor, timestamp: new Date(at * 1000).toISOString() }, { state, ...more });
