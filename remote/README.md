@@ -174,8 +174,9 @@ says who may write to you, what notifies you, and turns chat off.
   admins, who find it under **Reports** in their Chats on the Mac: a copy of the
   message and of up to 5 before it, and who reported it. They delete the message,
   suspend whoever wrote it, or dismiss the report. The copy goes once they have
-  decided, and the rest of the report after 90 days. Nobody is told that they
-  were reported, and an admin sees no report about themself.
+  decided. After 90 days the rest goes too, or only who reported it while the
+  account is still suspended. Nobody is told that they were reported, and an
+  admin sees no report about themself.
 - **Suspend** keeps someone off the server on all their devices, until an admin
   lets them back in from the same page. On the server, that's
   `docker compose exec server shifting-server suspend them@example.com`, and
