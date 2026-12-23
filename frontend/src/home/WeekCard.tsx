@@ -57,7 +57,7 @@ export default function WeekCard({ today, recap, onGrowth, onOpen, onReport }: {
   onReport: (week: string) => void;
 }) {
   const { growth } = useGrowth();
-  const ask = useCardAsk({ id: 'week', itemRef: 'week', visible: 'week', agents: [], about: { label: 'This week', tip: 'Where your week’s work went' } });
+  const ask = useCardAsk({ id: 'week', itemRef: 'week', visible: 'week', agents: [], about: 'this week' });
   const week = recap?.week ?? recap?.thisWeek ?? null;
   const shares = week === null ? [] : areaShares(week).slice(0, AREAS);
   const name = areaNames([...shares.map(each => each.area), ...week?.milestones.map(each => each.area) ?? []]);

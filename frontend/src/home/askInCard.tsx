@@ -410,7 +410,7 @@ export type CardAsk = {
 export function useCardAsk({ id, itemRef, about, agents, visible, reviewer }: {
   id: string;
   itemRef: string;
-  about: { label: string; tip: string };
+  about: string;
   agents: CardAgent[];
   /** The card as the Assistant knows it. */
   visible: string;

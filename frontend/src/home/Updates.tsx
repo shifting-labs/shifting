@@ -132,7 +132,7 @@ export default function UpdatesCard({ attention, skip, viewerLogin, marking, fin
   const [menu, setMenu] = useState<Menu | null>(null);
   const [approvedOpen, setApprovedOpen] = useState(false);
   const ask = useCardAsk({ id: 'updates', itemRef: 'updates', visible: 'updates', agents: [],
-    about: { label: 'Updates', tip: 'What moved on the items that involve you' } });
+    about: 'these updates' });
   const { items, more, approved } = useMemo(() => {
     const at = Math.max(clock, Date.now());
     const team = { directories: directories ?? [], viewerLogin };

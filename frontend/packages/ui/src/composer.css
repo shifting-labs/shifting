@@ -7,8 +7,9 @@
  */
 
 /*
- * The app's two composers. Thin answers something on the page: a line for the words ending in Send, with every other button under it. Fat starts
- * something: a box that also holds what acts on the message, over the buttons for where it runs.
+ * The app's two composers. Thin answers something on the page: a line for the words ending in Send, with every other button under it, or with
+ * who answers in the line and nothing under it. Fat starts something: a box that also holds what acts on the message, over the buttons for
+ * where it runs.
  */
 .agt-compose { position: relative; display: grid; width: 100%; max-width: 760px; min-width: 0; box-sizing: border-box; margin: 0 auto; font-size: var(--ui-font-size); line-height: 20px; }
 .agt-compose.is-thin { --field-pad-y: 9px; --field-pad-x: 13px; gap: var(--space-1-5); container: thin / inline-size; }
@@ -24,7 +25,7 @@
 /* All four lines: an absolutely placed mirror's missing end line is the field's edge, not one cell, and it would wrap wider than the words. */
 .agt-compose__field > :is(.agt-compose__highlights, .agt-compose__input) { grid-area: 1 / 1 / 2 / 2; }
 /* A thin composer's Send ends its line, and stays by the last line as the words wrap. */
-.agt-compose__send { grid-area: 1 / 2; align-self: end; display: flex; padding: 0 7px 7px 0; }
+.agt-compose__send { grid-area: 1 / 2; align-self: end; display: flex; min-width: 0; align-items: center; gap: var(--space-1); padding: 0 7px 7px 0; }
 .agt-compose__highlights,
 .agt-compose__input {
   display: block;

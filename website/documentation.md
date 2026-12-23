@@ -709,14 +709,15 @@ what changed.
 
 ### Ask about a card
 
-Home's message box asks about the card above it, as its **About** tag says.
-**+** adds [files or photos](#assistant-files), or a pull request, issue, ticket
-or work item, to your words; the **Reviewer** takes no files. Under the box are
-how far a new task goes on its own and the model that answers; both change the
-same choices in **Settings → Agents**.
+Home's message box is one line under the card it asks about, and grows with your
+words. **+** adds [files or photos](#assistant-files), or a pull request, issue,
+ticket or work item, to them; the **Reviewer** takes no files.
 
-1. Choose who answers: the **Assistant**, or the card's **Reviewer** or
-   **Dev agent** where it has one.
+1. The button at the end of the line names who answers. Click it to choose the
+   **Assistant**, or the card's **Reviewer** or **Dev agent** where it has one,
+   or start your words with `@reviewer` or `@dev`. Its list also has the model
+   that answers and how far a new task goes on its own; both change the same
+   choices in **Settings → Agents**.
 2. Type your question and press **Enter**. To ask about one comment, failed
    check, or prepared reply, click the question mark beside it first.
 3. Read the answer in the card, and keep asking there. The card's buttons stay

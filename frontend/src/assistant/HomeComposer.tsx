@@ -11,15 +11,16 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
-import { CornerDownRight, MessageSquareText, X } from 'lucide-react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { Check, CornerDownRight, SlidersHorizontal, Workflow, X } from 'lucide-react';
+import { usePopoverDismiss } from '@shifting/ui/usePopoverDismiss';
 import AddWork from '../agents/AddWork';
 import DefaultAutomation from '../agents/DefaultAutomation';
 import RoleModel from '../agents/RoleModel';
 import { SharePanel, ShareButton, sharedIds } from '../agents/SharedTalk';
+import { Chevron } from '../Chevron';
 import Composer, { StopButton } from '../Composer';
-import { ContextChip } from '../ContextChip';
-import { ASSISTANT, AskPeople, askText, namedFirst, talkAgentOf, useAsk, withoutName } from '../home/askInCard';
+import { ASSISTANT, REVIEWER, askText, namedFirst, talkAgentOf, useAsk, withoutName, type Answerer, type CardAgent } from '../home/askInCard';
 import { askDraft, focusComposer, keepDraft, returnWords, useAskDraft, useShownTarget, type AskTarget } from '../home/askTarget';
 import { usePickedDraft } from '../agents/usePickedDraft';
 import { useTaskSuggestions } from '../agents/useTaskSuggestions';
@@ -88,7 +89,7 @@ function AskBox({ target, caret }: {
   const picked = agents.find(agent => agent.mention === (named ?? draft.to)) ?? null;
   const first = target.answerer;
   const who = picked?.who ?? first;
-  const people = [{ mention: null, who: first, detail: `Ask the ${first.name}` }, ...agents];
+  const people: Person[] = [{ mention: null, who: first, detail: `Ask the ${first.name}` }, ...agents];
   const asked = talkAgentOf(who);
   const offer = target.sharing?.offers.find(each => each.to === asked) ?? null;
   const startsReview = asked === 'REVIEWER' && target.sharing?.startsReview === true;
@@ -109,7 +110,6 @@ function AskBox({ target, caret }: {
       if (sent || !returnWords(id, words, line, alone, added)) dropFiles(added);
     });
   };
-  const placeholder = `Ask the ${who === ASSISTANT ? who.name : who.name.toLowerCase()} about ${about.label}`;
   const stop = draft.text.trim() === '' ? target.onStop : undefined;
   return (
     <div ref={root} className="assistant-home" data-ask={id}
@@ -119,11 +119,10 @@ function AskBox({ target, caret }: {
         setSharing(false);
       }}>
       <div className="assistant-home__box">
-        <Composer {...suggestions.inputProps} variant="fat" inputRef={input} aria-label={placeholder} placeholder={placeholder}
+        <Composer {...suggestions.inputProps} variant="thin" inputRef={input} aria-label={`Ask the ${who === ASSISTANT ? who.name : who.name.toLowerCase()} about ${about}`} placeholder={`Ask about ${about}`}
           value={picks.text} inlineHighlights={picks.highlights} maxLength={16 * 1024} busy={target.busy} onDictating={setDictating}
           onPaste={files.paste} onSubmit={() => send(draft.text)} submitEnabled={draft.text.trim() !== '' && !target.busy && !refusesFiles} showSubmit={stop === undefined}
           header={<>
-            <div className="ctx-chips"><ContextChip icon={<MessageSquareText size={14} aria-hidden="true" />} name={`About ${about.label}`} title={`About ${about.tip}`} /></div>
             {draft.line !== '' && <AskedLine text={draft.line} label="Ask about the whole card" onRemove={() => { keepDraft(id, { line: '' }); focusComposer(); }} />}
             {files.chips}
             {suggestions.list}
@@ -139,16 +138,48 @@ function AskBox({ target, caret }: {
           }}
           submitLabel={`Send to the ${who.name}`} submitTitle="Send (Enter) · Shift+Enter for a new line"
           trailingActions={stop !== undefined && <StopButton variant="fat" label="Stop this reply" onStop={stop} />}
-          under={<DefaultAutomation />}
-          end={<RoleModel key={asked} type={asked === 'REVIEWER' ? 'REVIEW' : 'DEVELOPMENT'} />}>
-          <AddWork draft={picks.text} inputRef={input} onDraftChange={picks.change} onAttach={asked === 'REVIEWER' ? undefined : files.attach} disabled={target.busy} />
-          <AskPeople people={people} who={who}
-            onPick={({ mention }) => { keepDraft(id, { to: mention, text: named === null ? draft.text : withoutName(draft.text) }); focusComposer(); }} />
-          {offer !== null && <ShareButton offer={offer} off={draft.alone} open={sharing} onToggle={() => setSharing(now => !now)} />}
-        </Composer>
+          add={<AddWork draft={picks.text} inputRef={input} onDraftChange={picks.change} onAttach={asked === 'REVIEWER' ? undefined : files.attach} disabled={target.busy} />}
+          who={<WhoAnswers people={people} who={who}
+            onPick={({ mention }) => { keepDraft(id, { to: mention, text: named === null ? draft.text : withoutName(draft.text) }); focusComposer(); }} />}
+          end={offer !== null && offer.total > 0 && <ShareButton offer={offer} off={draft.alone} open={sharing} onToggle={() => setSharing(now => !now)} />} />
         {sharing && offer !== null && offer.messages.length > 0
           && <SharePanel offer={offer} off={draft.alone} onOff={alone => keepDraft(id, { alone })} onClose={() => setSharing(false)} />}
       </div>
+    </div>
+  );
+}
+
+type Person = { mention: CardAgent['mention'] | null; who: Answerer; detail: string };
+
+/** Who answers, as one button. Its list also holds what the app keeps for every message: the model it runs on, and how far a new task goes on its own. */
+function WhoAnswers({ people, who, onPick }: { people: readonly Person[]; who: Answerer; onPick: (person: Person) => void }) {
+  const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const list = usePopoverDismiss(event => {
+    setOpen(false);
+    if (event.type === 'keydown') trigger.current?.focus();
+  }, true, open);
+  const id = useId();
+  useEffect(() => { if (open) list.current?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus(); }, [open, list]);
+  const type = who === REVIEWER ? 'REVIEW' : 'DEVELOPMENT';
+  return (
+    <div className="agt-picker">
+      <button ref={trigger} type="button" className={`agt-compose__chip is-${who.tone}`} aria-label={`Who to ask: ${who.name}`} title="Who to ask" aria-haspopup="dialog"
+        aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => setOpen(now => !now)}>
+        <who.icon size={16} aria-hidden="true" /><span className="agt-compose__word is-last">{who.name}</span><Chevron open size={12} />
+      </button>
+      {open && <div ref={list} id={id} className="agt-picker__card home-ask__who" role="dialog" aria-label="Who to ask">
+        {people.map(person => (
+          <button key={person.who.name} type="button" className="agt-picker__row" aria-pressed={person.who === who} title={person.detail}
+            onClick={() => { setOpen(false); onPick(person); }}>
+            <person.who.icon size={16} aria-hidden="true" /><span>{person.who.name}</span>
+            {person.mention !== null && <span className="agt-picker__value">@{person.mention}</span>}
+            {person.who === who && <Check size={14} className="agt-picker__check" aria-hidden="true" />}
+          </button>
+        ))}
+        <div className="home-ask__run"><SlidersHorizontal size={16} aria-hidden="true" /><span>Model</span><RoleModel key={type} type={type} /></div>
+        <div className="home-ask__run"><Workflow size={16} aria-hidden="true" /><span>New tasks</span><DefaultAutomation /></div>
+      </div>}
     </div>
   );
 }

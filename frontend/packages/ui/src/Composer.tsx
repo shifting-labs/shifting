@@ -27,6 +27,8 @@ export type ComposerProps = Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'c
   notice?: ReactNode;
   /** The + at the left end of a thin composer's line; a fat one's is the first of its buttons. */
   add?: ReactNode;
+  /** Who answers, in a thin composer's line before Send. The mic and Stop then sit in the line too, so nothing has to go under it. */
+  who?: ReactNode;
   /** The buttons: in a fat box, or under a thin one's line. */
   children?: ReactNode;
   /** Under a fat box: where the message runs. */
@@ -53,7 +55,7 @@ export type InlineHighlight = { start: number; end: number; className: string; t
 
 /** Shared message entry, keyboard submission and controls; hosts own drafts and delivery. */
 export default function Composer({
-  variant, className = '', inputRef, destination, header, notice, add, children, under, end, mic, trailingActions, busy = false,
+  variant, className = '', inputRef, destination, header, notice, add, who, children, under, end, mic, trailingActions, busy = false,
   onSubmit, submitEnabled, showSubmit = true, submitLabel = 'Send message', submitTitle = submitLabel,
   submitContent, submitShortcut = 'enter', inlineHighlights = [], onKeyDown, onCompositionStart, onCompositionEnd, onChange, onScroll, rows = 1, ...input
 }: ComposerProps) {
@@ -84,6 +86,7 @@ export default function Composer({
     disabled={!submitEnabled} onClick={submit}>
     {worded ? submitContent : <ArrowUp size={16} aria-hidden="true" />}
   </button>;
+  const inLine = variant === 'thin' && Boolean(who);
   return <div className={`agt-compose is-${variant} ${className}`.trim()} aria-busy={busy}>
     {destination && <div className="agt-compose__to">{destination}</div>}
     <div className="agt-compose__box" onMouseDown={toField}>
@@ -124,13 +127,14 @@ export default function Composer({
             event.preventDefault();
             submit();
           }} />
-        {variant === 'thin' && send && <div className="agt-compose__send">{send}</div>}
+        {variant === 'thin' && (inLine || send) && <div className="agt-compose__send">{inLine && <>{who}{mic}{trailingActions}</>}{send}</div>}
       </div>
       {variant === 'fat' && <div className="agt-compose__row">{children}<div className="agt-compose__end">{mic}{send}{trailingActions}</div></div>}
     </div>
     {notice}
     {variant === 'thin'
-      ? (trailingActions || children || end || mic) && <div className="agt-compose__row">{trailingActions}{children}{(end || mic) && <div className="agt-compose__end">{end}{mic}</div>}</div>
+      ? (children || end || (!inLine && (trailingActions || mic))) && <div className="agt-compose__row">{!inLine && trailingActions}{children}
+        {(end || (!inLine && mic)) && <div className="agt-compose__end">{end}{!inLine && mic}</div>}</div>
       : (under || end) && <div className="agt-compose__under">{under}{end && <div className="agt-compose__end">{end}</div>}</div>}
   </div>;
 }

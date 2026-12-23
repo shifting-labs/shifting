@@ -1033,8 +1033,7 @@ function DecisionCard({ card, today, onHold, onPart, failed, acting }: {
     // The whole review has no revisions, so the number sent is not checked.
     reviewer: reviewId === null ? undefined
       : words => window.bridge.askAgentReview(reviewId, null, 1, words, `review-ask:${crypto.randomUUID()}`).then(() => true, () => false),
-    about: { label: pull?.target.number != null ? `#${pull.target.number}` : notice.kind === 'QUESTION' ? 'this question' : notice.kind === 'APPROVAL' ? 'this approval' : 'this task',
-      tip: [pull?.key ?? notice.repository.slice(notice.repository.lastIndexOf('/') + 1), notice.pullRequestTitle ?? notice.title].join(' · ') } });
+    about: pull?.target.number != null ? `#${pull.target.number}` : notice.kind === 'QUESTION' ? 'this question' : notice.kind === 'APPROVAL' ? 'this approval' : 'this task' });
   const hold = onHold(card, refs);
   const open = () => HOST.openNotice(notice.id);
   const { event } = card;
@@ -1273,8 +1272,7 @@ const pickTitle = (item: AgendaItemDto) => item.title;
 const pickShort = (item: AgendaItemDto, key: string): string => item.target.repo !== null && item.target.number !== null ? repoKey(item.target.repo, item.target.number) : key;
 
 /** What the composer's About tag says of an item: its number, or its whole key when it has none. */
-const aboutItem = (item: AgendaItemDto, key: string) =>
-  ({ label: item.target.number === null ? key : `#${item.target.number}`, tip: `${key} · ${item.title}` });
+const aboutItem = (item: AgendaItemDto, key: string) => item.target.number === null ? key : `#${item.target.number}`;
 
 /** Today's finished picks, folded at the card's end. */
 function DoneFold({ date, picks }: { date: string; picks: AgendaItemDto[] }) {

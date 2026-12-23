@@ -21,8 +21,8 @@ import { createListeners } from '../listeners';
 export type AskTarget = {
   /** The card, which its unsent words are kept under. */
   id: string;
-  /** What the About tag names, and in full. */
-  about: { label: string; tip: string };
+  /** What the empty box says it asks about. */
+  about: string;
   /** Who answers unless one of the agents is picked or named first. */
   answerer: Answerer;
   agents: CardAgent[];

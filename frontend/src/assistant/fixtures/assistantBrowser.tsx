@@ -2300,8 +2300,8 @@ async function centersTheSendArrow(): Promise<void> {
     const box = send.getBoundingClientRect();
     const arrow = element<SVGElement>('svg', send, 'The send button draws its arrow').getBoundingClientRect();
     const off = Math.max(Math.abs(arrow.left + arrow.width / 2 - box.left - box.width / 2), Math.abs(arrow.top + arrow.height / 2 - box.top - box.height / 2));
-    assert(!send.disabled && box.width === 28 && box.height === 28 && off <= 0.5,
-      `The send is a 28px square with its arrow centered: ${box.width}×${box.height}, arrow off by ${off}px`);
+    assert(!send.disabled && box.width === 24 && box.height === 24 && off <= 0.5,
+      `The send is a 24px square with its arrow centered: ${box.width}×${box.height}, arrow off by ${off}px`);
     // A highlighted @word shows the keyword layer under the draft, which must take the draft's own box or the caret leaves the text.
     changeInput(input, '@dev sas');
     await settle();
@@ -2315,9 +2315,24 @@ async function centersTheSendArrow(): Promise<void> {
 
 /** Home's composer, what it asks about, and who it asks. */
 const askInput = (host: ParentNode) => element<HTMLTextAreaElement>('.assistant-home textarea', host, 'Home has its composer');
-const askAbout = (host: ParentNode) => host.querySelector('.assistant-home .ctx-chip__name')?.textContent ?? null;
-const askPeople = (host: ParentNode) => [...host.querySelectorAll<HTMLButtonElement>('.home-ask__people > button')];
-const askWho = (host: ParentNode) => askPeople(host).filter(person => person.getAttribute('aria-pressed') === 'true').map(person => person.textContent).join();
+const askAbout = (host: ParentNode) => askInput(host).placeholder;
+/** Home's composer names who answers on one button, and the others in its list; a thread's desk shows them all. */
+const whoButton = (host: ParentNode) => host.querySelector<HTMLButtonElement>('[aria-label^="Who to ask: "]');
+const askPeople = (host: ParentNode) => {
+  const button = whoButton(host);
+  if (button === null) return [...host.querySelectorAll<HTMLButtonElement>('.home-ask__people > button')];
+  if (button.getAttribute('aria-expanded') === 'false') flushSync(() => button.click());
+  return [...host.querySelectorAll<HTMLButtonElement>('.home-ask__who > .agt-picker__row')];
+};
+const personName = (person: HTMLElement) => (person.querySelector('span') ?? person).textContent;
+const askNames = (host: ParentNode) => {
+  const names = askPeople(host).map(personName).join();
+  const button = whoButton(host);
+  if (button !== null) flushSync(() => button.click());
+  return names;
+};
+const askWho = (host: ParentNode) => whoButton(host)?.textContent
+  ?? askPeople(host).filter(person => person.getAttribute('aria-pressed') === 'true').map(personName).join();
 
 /**
  * Card conversations on a bridge that keeps every send. A send waits for `deliver`, or fails with its reason when that returns one; what it
@@ -2361,14 +2376,13 @@ async function keepsEachCardsWords(): Promise<void> {
   try {
     await settle();
     await settle();
-    assert(shown() === 'Words one' && askAbout(view.host) === 'About #5101' && askWho(view.host) === 'Assistant', `The composer is about the card shown: ${shown()} ${askAbout(view.host)}`);
+    assert(shown() === 'Words one' && askAbout(view.host) === 'Ask about #5101' && askWho(view.host) === 'Assistant', `The composer is about the card shown: ${shown()} ${askAbout(view.host)}`);
     changeInput(askInput(view.host), 'This one fails');
-    const picked = askPeople(view.host).find(person => person.textContent === 'Reviewer');
-    picked?.click();
+    pickAgent(view.host, 'Reviewer');
     await settle();
     assert(askWho(view.host) === 'Reviewer' && document.activeElement === askInput(view.host), `The reviewer is picked, and the caret is back in the words: ${askWho(view.host)}`);
     await step('Next card');
-    assert(shown() === 'Words two' && askAbout(view.host) === 'About #5102' && askInput(view.host).value === '' && askWho(view.host) === 'Assistant',
+    assert(shown() === 'Words two' && askAbout(view.host) === 'Ask about #5102' && askInput(view.host).value === '' && askWho(view.host) === 'Assistant',
       `The next card starts with its own words and answerer: "${askInput(view.host).value}" ${askWho(view.host)}`);
     changeInput(askInput(view.host), 'Words for two');
     await step('Previous card');
@@ -2432,14 +2446,14 @@ async function neverMovesWordsToAnotherCard(): Promise<void> {
     const before = askInput(view.host);
     view.queue([second]);
     await settle();
-    assert(askAbout(view.host) === 'About #5202' && askInput(view.host) !== before && document.activeElement === askInput(view.host),
+    assert(askAbout(view.host) === 'Ask about #5202' && askInput(view.host) !== before && document.activeElement === askInput(view.host),
       `With nothing typed the caret goes on to the next card's own box: ${askAbout(view.host)}`);
     view.queue([first, second]);
     await settle();
     changeInput(askInput(view.host), 'About the merge');
     view.queue([first]);
     await settle();
-    assert(askAbout(view.host) === 'About #5201' && askInput(view.host).value === '' && document.activeElement !== askInput(view.host) && sent.length === 0,
+    assert(askAbout(view.host) === 'Ask about #5201' && askInput(view.host).value === '' && document.activeElement !== askInput(view.host) && sent.length === 0,
       `The next card has an empty box without the caret: ${askAbout(view.host)} "${askInput(view.host).value}"`);
     view.queue([second]);
     await settle();
@@ -2456,12 +2470,12 @@ async function offersOnlyACardsOwnAgents(): Promise<void> {
   const mine = { ...QUEUE_MERGE, item: { ...QUEUE_MERGE.item, ref: 'pr:owner/repository#5302', title: 'Your own', target: target('PULL', { repo: 'owner/repository', number: 5302 }) } };
   const view = upFrontFixture({ question: false, waiting: [theirs, mine] });
   const { sent } = askBridge(async text => text.startsWith('@dev') ? '@dev works on your own pull requests; on someone else’s, use @reviewer' : null);
-  const names = () => askPeople(view.host).map(person => person.textContent).join();
+  const names = () => askNames(view.host);
   try {
     await settle();
     await settle();
-    assert(names() === 'Assistant,Reviewer', `Someone else's pull request offers only its reviewer: ${names()}`);
     assert(document.activeElement === askInput(view.host), 'Home puts the caret in the composer');
+    assert(names() === 'Assistant,Reviewer', `Someone else's pull request offers only its reviewer: ${names()}`);
     changeInput(askInput(view.host), '@dev fix it');
     await settle();
     enter(askInput(view.host));
@@ -2475,7 +2489,7 @@ async function offersOnlyACardsOwnAgents(): Promise<void> {
     changeInput(askInput(view.host), '@reviewer why?');
     await settle();
     assert(askWho(view.host) === 'Reviewer', `A name typed first is who answers: ${askWho(view.host)}`);
-    askPeople(view.host)[1].click();
+    pickAgent(view.host, 'Dev agent');
     await settle();
     assert(askWho(view.host) === 'Dev agent' && askInput(view.host).value === 'why?', `Picking another takes the typed name out: ${askWho(view.host)} "${askInput(view.host).value}"`);
     changeInput(askInput(view.host), '');
@@ -2585,7 +2599,7 @@ async function keepsWhatTheButtonsSendInView(): Promise<void> {
     element<HTMLButtonElement>('.card-thread', view.host, 'The conversation shows').scrollTop = 0;
     keepDraft('question:keeps-answer', { line: `Failed check: ${long}` });
     await settle();
-    for (const part of ['.upfront__body', '.card-thread', '.assistant-home__box', '.assistant-home .agt-compose__row', '.home-ask__line']) {
+    for (const part of ['.upfront__body', '.card-thread', '.assistant-home__box', '.assistant-home .agt-compose__send', '.home-ask__line']) {
       const box = element<HTMLElement>(part, view.host, `The narrow window has ${part}`);
       const edge = box.getBoundingClientRect().right;
       const past = [...box.querySelectorAll<HTMLElement>('*')].filter(node => node.getClientRects().length > 0 && node.getBoundingClientRect().right > edge + 1
@@ -3207,9 +3221,9 @@ async function talksAThreadOver(): Promise<void> {
       `In the pull request page's card, over its code: ${JSON.stringify(posts)} ${thread?.querySelector('.lrc__title')?.textContent} ${code()}`);
     await until(() => starter(view.host)?.disabled === false, 'Its reviewer can be asked');
     await until(() => document.activeElement === deskInput(view.host), 'The caret is in the question');
-    assert(deskInput(view.host).placeholder === 'Ask the reviewer about this thread' && desk()?.querySelector('.home-ask__private') !== null && view.host.querySelectorAll('.home-ask__people').length === 1
+    assert(deskInput(view.host).placeholder === 'Ask the reviewer about this thread' && desk()?.querySelector('.home-ask__private') !== null && view.host.querySelector('.home-ask__people') === null
       && buttonIn(view.host, 'Fix') === undefined, 'Someone else’s pull request has only its reviewer, and no fix');
-    assert(askWho(view.host) === 'Assistant' && askInput(view.host).placeholder.startsWith('Ask the Assistant about'), `Home's composer stays the Assistant's: ${askWho(view.host)}`);
+    assert(askWho(view.host) === 'Assistant' && askInput(view.host).getAttribute('aria-label')?.startsWith('Ask the Assistant about') === true, `Home's composer stays the Assistant's: ${askWho(view.host)}`);
 
     changeInput(deskInput(view.host), 'Send this reply now: put that in my words');
     await settle();
@@ -3265,7 +3279,7 @@ async function asksEitherAgentAboutAThread(): Promise<void> {
   try {
     await until(() => buttonIn(view.host, 'Talk it over') !== undefined, 'The reply’s thread can be talked over');
     buttonIn(view.host, 'Talk it over')?.click();
-    await until(() => view.desk() !== null && askPeople(desk()).map(each => each.textContent).join() === 'Dev agent,Reviewer' && starter(view.host)?.disabled === false, 'Both can be asked');
+    await until(() => view.desk() !== null && askNames(desk()) === 'Dev agent,Reviewer' && starter(view.host)?.disabled === false, 'Both can be asked');
     assert(askWho(desk()) === 'Dev agent' && note() === null, `Its task answers unless the user picks the reviewer: ${askWho(desk())} ${note()}`);
     buttonIn(view.host, 'Is this right?')?.click();
     await until(() => answers() === 'Dev agent', `The dev agent answers: ${answers()}`);
@@ -3490,13 +3504,15 @@ async function keepsDictationWithItsCard(): Promise<void> {
     await settle();
     voice({ enabled: true, spoken: null, written: null });
     await settle();
+    const box = element<HTMLElement>('.assistant-home', view.host, 'Home has its composer').getBoundingClientRect();
+    assert(box.height <= 42, `With the mic it is still one line: ${box.height}`);
     element<HTMLButtonElement>('.assistant-home [aria-label^="Dictate"]', view.host, 'The composer takes spoken words').click();
     await until(() => view.host.querySelector('.assistant-home [aria-label="Stop dictation"]') !== null, 'It listens');
     element<HTMLButtonElement>('[aria-label="Next card"]', view.host, 'The window has a next card').click();
     await settle();
     for (const listener of [...heard]) listener({ type: 'done', id: 'spoken-1', text: 'Approve it' });
     await settle();
-    assert(askAbout(view.host) === 'About #5602' && askInput(view.host).value === '' && JSON.stringify(cancelled) === '["spoken-1"]' && sent.length === 0,
+    assert(askAbout(view.host) === 'Ask about #5602' && askInput(view.host).value === '' && JSON.stringify(cancelled) === '["spoken-1"]' && sent.length === 0,
       `Moving on drops the words being spoken: "${askInput(view.host).value}" ${JSON.stringify(cancelled)}`);
     element<HTMLButtonElement>('.assistant-home [aria-label^="Dictate"]', view.host, 'The next card’s box takes spoken words too').click();
     await until(() => view.host.querySelector('.assistant-home [aria-label="Stop dictation"]') !== null, 'It listens again');
@@ -3589,8 +3605,8 @@ const sharePanel = (host: ParentNode) => host.querySelector<HTMLElement>('.share
 const sharedLines = (list: ParentNode | null) => [...list?.querySelectorAll('[role="listitem"]') ?? []].map(line =>
   [line.querySelector('.shared-talk__who')?.textContent, line.querySelector('.shared-talk__text')?.textContent]);
 const pickAgent = (host: ParentNode, name: string) => {
-  const person = askPeople(host).find(each => each.textContent === name);
-  assert(person !== undefined, `${name} can be asked: ${askPeople(host).map(each => each.textContent).join()} ${host.querySelector('.upfront-pick')?.getAttribute('aria-label')}`);
+  const person = askPeople(host).find(each => personName(each) === name);
+  assert(person !== undefined, `${name} can be asked: ${askPeople(host).map(personName).join()} ${host.querySelector('.upfront-pick')?.getAttribute('aria-label')}`);
   person.click();
 };
 
@@ -3682,7 +3698,7 @@ async function sharesACardsTalk(): Promise<void> {
     changeInput(askInput(view.host), 'Do you agree?');
     await settle();
     await step('Previous card');
-    assert(askPeople(view.host).map(each => each.textContent).join() === 'Assistant,Reviewer', `Someone else's pull request has one agent: ${askPeople(view.host).map(each => each.textContent).join()}`);
+    assert(askNames(view.host) === 'Assistant,Reviewer', `Someone else's pull request has one agent: ${askNames(view.host)}`);
     pickAgent(view.host, 'Reviewer');
     await settle();
     assert(note() === null, `With one agent there is nothing to say about sharing: ${note()}`);
@@ -3965,11 +3981,7 @@ async function growsForAnOpenFold(): Promise<void> {
     const box = element<HTMLElement>('.slate-tl-quote-box', opened(), 'The description has its box').getBoundingClientRect();
     assert(box.right <= main.getBoundingClientRect().right + 1, `The description stays inside the card: ${Math.round(box.right)} of ${Math.round(main.getBoundingClientRect().right)}`);
     const input = askInput(view.host);
-    const about = element<HTMLElement>('.assistant-home .ctx-chip__name', view.host, 'The composer names its subject');
-    const draftStyle = getComputedStyle(input);
-    const aboutStyle = getComputedStyle(about);
-    assert(Number(getComputedStyle(input, '::placeholder').fontWeight) < Number(draftStyle.fontWeight), 'The prompt is lighter than a draft');
-    assert(aboutStyle.fontWeight === draftStyle.fontWeight, 'The subject is as regular as the draft');
+    assert(Number(getComputedStyle(input, '::placeholder').fontWeight) < Number(getComputedStyle(input).fontWeight), 'The prompt is lighter than a draft');
     const actions = () => element<HTMLElement>('.upfront-pick .decision-answer .assistant-actions', view.host, 'The card has its actions').getBoundingClientRect();
     const composer = () => element<HTMLElement>('.assistant-home__box', view.host, 'Home has its composer').getBoundingClientRect();
     assert(frame().height > innerHeight && text.scrollHeight <= text.clientHeight + 1 && main.scrollHeight <= main.clientHeight + 1 && getComputedStyle(main).overflowY === 'visible',
@@ -4065,7 +4077,7 @@ async function sendsThePickedAnswerAfterItsUndo(): Promise<void> {
     const answers = () => [...shown().querySelectorAll<HTMLButtonElement>('.slate-choice')];
     assert(buttonIn(shown(), 'Send choice') === undefined && buttonIn(shown(), 'Send answer')?.classList.contains('is-primary') === true
       && buttonIn(shown(), 'Dismiss') !== undefined, `The first answer starts picked, and the main button sends it: ${shown().textContent}`);
-    assert(shown().querySelector('.upfront-ask, textarea:not(.own-answer)') === null && askAbout(view.host) === 'About #58', `Home's one composer asks about it: ${askAbout(view.host)}`);
+    assert(shown().querySelector('.upfront-ask, textarea:not(.own-answer)') === null && askAbout(view.host) === 'Ask about #58', `Home's one composer asks about it: ${askAbout(view.host)}`);
     answers()[1].click();
     await settle();
     assert(view.words.length === 0 && barUndo(view.host) === null && answers()[1].getAttribute('aria-checked') === 'true' && buttonIn(shown(), 'Send answer') !== undefined,
@@ -4968,6 +4980,63 @@ async function addsFilesOnACard(): Promise<void> {
   finally { view.dispose(); }
 }
 
+/** One card of the user's own, with a model to run on. */
+function cardWithModels(number: number) {
+  const own: WaitingDto = { ...QUEUE_MERGE, item: { ...QUEUE_MERGE.item, ref: `pr:owner/repository#${number}`, title: 'One line', target: target('PULL', { repo: 'owner/repository', number }) } };
+  const base = window.bridge;
+  const view = upFrontFixture({ question: false, waiting: [own] });
+  const agent = (type: string) => ({ type, configId: 'claude', model: 'opus', effort: 'max', explicit: false });
+  // The card's composer reads these only when its list opens.
+  window.bridge = { ...window.bridge, getModelSettings: async () => ({ agents: [agent('DEVELOPMENT'), agent('REVIEW')], apiKeys: [], keyProviders: [], providers: [{ id: 'claude', label: 'Claude Code',
+    readiness: 'READY', diagnostic: '', selectedModel: 'opus', selectedEffort: 'max', models: [{ id: 'opus', name: 'Opus', description: '', efforts: ['high', 'max'] }] }] }) } as unknown as Bridge;
+  view.host.className = 'home-main is-window';
+  return { ...view, dispose: () => { view.dispose(); window.bridge = base; } };
+}
+
+/** Home's composer is one line. Who answers, the model and new tasks' automation are one button in it, whose list stays inside the window at any width. */
+async function picksWhoAnswersInTheLine(): Promise<void> {
+  const view = cardWithModels(6401);
+  const box = () => element<HTMLElement>('.assistant-home', view.host, 'Home has its composer').getBoundingClientRect();
+  const list = () => view.host.querySelector<HTMLElement>('.home-ask__who');
+  const button = () => whoButton(view.host) as HTMLButtonElement;
+  try {
+    await settle();
+    await settle();
+    const line = box().height;
+    assert(line <= 42, `With no words it is one line: ${line}`);
+    changeInput(askInput(view.host), 'why?');
+    await settle();
+    assert(box().height === line, `The first words move nothing: ${box().height}`);
+
+    for (const width of ['1136px', '440px']) {
+      view.host.style.maxWidth = width;
+      await settle();
+      button().click();
+      await until(() => list()?.querySelectorAll('.home-ask__run .agt-compose__chip').length === 3, 'The list has the provider, the model and the automation');
+      const rows = [...list()?.children ?? []].map(row => Math.round(row.getBoundingClientRect().top));
+      assert(document.activeElement?.getAttribute('aria-pressed') === 'true' && personName(document.activeElement as HTMLElement) === 'Assistant', 'It opens on the one who answers');
+      for (const name of ['Provider: ', 'Model and effort', 'Automation: ']) {
+        element<HTMLButtonElement>(`.home-ask__run [aria-label^="${name}"]`, view.host, `The list has ${name}`).click();
+        await settle();
+        const card = element<HTMLElement>('.home-ask__run :is(.agt-picker__card, .agt-auto-card)', view.host, `${name} opens its choices`).getBoundingClientRect();
+        const edge = view.host.getBoundingClientRect();
+        assert(card.left >= edge.left && card.right <= edge.right && card.top >= 0 && card.height > 40, `${width}: ${name} stays inside: ${[card.left, card.right, card.top, edge.left, edge.right].map(Math.round).join()}`);
+        assert([...list()?.children ?? []].map(row => Math.round(row.getBoundingClientRect().top)).join() === rows.join(), 'The list does not move for it');
+      }
+      button().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      await settle();
+      assert(list() === null && document.activeElement === button(), 'Esc closes it and goes back to its button');
+    }
+    pickAgent(view.host, 'Reviewer');
+    await settle();
+    assert(list() === null && askWho(view.host) === 'Reviewer' && document.activeElement === askInput(view.host) && askInput(view.host).value === 'why?', 'Picking closes it, and the caret is back in the words');
+    button().click();
+    await until(() => view.host.querySelector('.home-ask__run [aria-label="Model and effort for reviews"]') !== null, 'The model is the one its reviews run on');
+    changeInput(askInput(view.host), '');
+  }
+  finally { view.dispose(); }
+}
+
 export async function run(): Promise<{ name: string; error?: string }[]> {
   return runScenarios([
     ['asks from the bar', asksFromTheBar], ['offers what Enter does', offersWhatEnterDoes], ['follows tasks from pills', followsTasksFromPills],
@@ -4988,7 +5057,7 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     ['sends the picked answer after its Undo', sendsThePickedAnswerAfterItsUndo],
     ['goes ahead with the one answer', goesAheadWithTheOneAnswer], ['sends the user’s own words', sendsTheUsersOwnWords], ['keeps the card frame in place', keepsTheCardFrameInPlace], ['grows for an open fold', growsForAnOpenFold], ['centers the send arrow', centersTheSendArrow],
     ['shares a card’s talk between two agents', sharesACardsTalk], ['fits what is shared', fitsWhatIsShared], ['sends straight to a card’s agent', sendsStraightToACardsAgent], ['keeps each card’s words', keepsEachCardsWords],
-    ['comes back on the card it showed', comesBackOnTheCardItShowed], ['never moves words to another card', neverMovesWordsToAnotherCard], ['offers only a card’s own agents', offersOnlyACardsOwnAgents],
+    ['comes back on the card it showed', comesBackOnTheCardItShowed], ['never moves words to another card', neverMovesWordsToAnotherCard], ['offers only a card’s own agents', offersOnlyACardsOwnAgents], ['picks who answers in the line', picksWhoAnswersInTheLine],
     ['asks about one line', asksAboutOneLine], ['keeps what the buttons send in view', keepsWhatTheButtonsSendInView], ['keeps an open report whole while asking', keepsAnOpenReportWholeWhileAsking],
     ['shows what a question is about', showsWhatAQuestionIsAbout],
     ['keeps dictation with its card', keepsDictationWithItsCard], ['shows a comment’s code', showsACommentsCode], ['moves a thread to its latest reply', movesAThreadToItsLatestReply],
@@ -5096,7 +5165,7 @@ export async function showListPreview(style: AssistantListStyle | 'tasks' | 'dra
   await new Promise(resolve => setTimeout(resolve, 150));
 }
 
-export async function showViewPreview(name: 'files-bar' | 'files-sent' | 'files-card' | 'landing' | 'medal' | 'running' | 'upfront' | 'upfront-today' | 'upfront-approval' | 'upfront-moveup' | 'upfront-delivered' | 'upfront-stuck' | 'upfront-checks' | 'upfront-request' | 'upfront-week' | 'upfront-aside' | 'upfront-ask' | 'upfront-queue' | 'upfront-reply' | 'upfront-history' | 'upfront-timeline' | 'upfront-merged' | 'upfront-chore' | 'upfront-finished' | 'ask-approval' | 'ask-reply' | 'ask-line' | 'code-reply' | 'code-changes' | 'comment-list' | 'comment-open' | 'comment-talk' | 'comment-evidence' | 'comment-narrow' | 'thread-open' | 'thread-narrow' | 'share-note' | 'share-off' | 'share-sent' | 'share-narrow' | 'share-fresh' | 'share-thread' | 'updates' | 'upfront-caught' | 'upfront-changes' | 'upfront-moved'): Promise<void> {
+export async function showViewPreview(name: 'files-bar' | 'files-sent' | 'files-card' | 'landing' | 'medal' | 'running' | 'upfront' | 'upfront-today' | 'upfront-approval' | 'upfront-moveup' | 'upfront-delivered' | 'upfront-stuck' | 'upfront-checks' | 'upfront-request' | 'upfront-week' | 'upfront-aside' | 'upfront-ask' | 'upfront-queue' | 'upfront-reply' | 'upfront-history' | 'upfront-timeline' | 'upfront-merged' | 'upfront-chore' | 'upfront-finished' | 'ask-who' | 'ask-automation' | 'ask-narrow' | 'ask-approval' | 'ask-reply' | 'ask-line' | 'code-reply' | 'code-changes' | 'comment-list' | 'comment-open' | 'comment-talk' | 'comment-evidence' | 'comment-narrow' | 'thread-open' | 'thread-narrow' | 'share-note' | 'share-off' | 'share-sent' | 'share-narrow' | 'share-fresh' | 'share-thread' | 'updates' | 'upfront-caught' | 'upfront-changes' | 'upfront-moved'): Promise<void> {
   if (name === 'updates') {
     // Updates with the newest in full, on its own.
     preview?.dispose();
@@ -5149,6 +5218,21 @@ export async function showViewPreview(name: 'files-bar' | 'files-sent' | 'files-
     await until(() => fileChips(card.host).length === 2, 'The files show');
     changeInput(askInput(card.host), 'Does this log explain it?');
     await new Promise(resolve => setTimeout(resolve, 400));
+    return;
+  }
+  if (name === 'ask-who' || name === 'ask-automation' || name === 'ask-narrow') {
+    // Who answers, with its list open: alone, with the automation beside it, or over it in a narrow window.
+    preview?.dispose();
+    document.body.style.margin = '0';
+    document.body.style.background = 'var(--background)';
+    const card = cardWithModels(6402);
+    preview = card;
+    card.host.style.maxWidth = name === 'ask-narrow' ? '440px' : '1136px';
+    await until(() => whoButton(card.host) !== null, 'The composer is there');
+    whoButton(card.host)?.click();
+    await until(() => card.host.querySelectorAll('.home-ask__run .agt-compose__chip').length === 3, 'The list is read');
+    if (name !== 'ask-who') card.host.querySelector<HTMLButtonElement>('.home-ask__run [aria-label^="Automation: "]')?.click();
+    await new Promise(resolve => setTimeout(resolve, 200));
     return;
   }
   if (name === 'share-thread') {

@@ -1586,11 +1586,26 @@
 .assistant-talk { line-height: 20px; }
 
 /* What the words are about within the card: a line of it, or one of its comments. */
-.home-ask__line { display: flex; min-width: 0; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-2-5) 0 var(--space-4); color: var(--muted-foreground); font-size: var(--ui-font-size); line-height: 20px; }
+.home-ask__line { display: flex; min-width: 0; align-items: center; gap: var(--space-2-5); padding: var(--space-2) 7px 0 11px; color: var(--muted-foreground); font-size: var(--ui-font-size); line-height: 20px; }
 .home-ask__line > svg { flex: none; }
 .home-ask__line > span { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .home-ask__people { display: flex; min-width: 0; flex-wrap: wrap; gap: var(--space-1); }
+
+/* Who answers, and under a line what runs for every message. Its rows keep their height while their choices are read, so none moves under
+   the pointer. */
+.agt-compose .home-ask__who { --list-width: 320px; max-height: none; overflow: visible; }
+.home-ask__who > .agt-picker__row { gap: var(--space-2-5); }
+.home-ask__who .agt-picker__value + .agt-picker__check { margin-left: 0; }
+.home-ask__run { display: flex; min-width: 0; min-height: 36px; align-items: center; justify-content: flex-end; padding-left: var(--space-3); color: var(--foreground); font: var(--menu-font); }
+.home-ask__run > svg { flex: none; color: var(--muted-foreground); }
+.home-ask__run > span { flex: 1; margin-left: var(--space-2-5); white-space: nowrap; }
+.agt-picker__row + .home-ask__run { margin-top: var(--space-1); border-top: 1px solid var(--border); padding-top: var(--space-1); }
+/* A choice opens beside the list, or over it where there is no room beside it. */
+.agt-compose .home-ask__run :is(.agt-picker__card, .agt-auto-card) { right: calc(100% + var(--space-1-5)); bottom: -1px; left: auto; max-width: none; }
+@container thin (max-width: 680px) {
+  .agt-compose .home-ask__run :is(.agt-picker__card, .agt-auto-card) { right: -1px; bottom: calc(100% + var(--space-1-5)); width: calc(100% + 2px); }
+}
 
 .agt-compose__chip.is-assistant > svg { color: var(--brand-text); }
 .home-ask__fresh { margin: 0; color: var(--muted-foreground); font-size: var(--ui-font-size); line-height: 22px; text-align: right; }
