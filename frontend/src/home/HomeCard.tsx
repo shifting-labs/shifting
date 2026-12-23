@@ -437,8 +437,8 @@ export function Answers({ options, label, value, recommended, disabled, who, onP
 export function MoveUp({ now, yes, then }: { now: string; yes: string; then: string }) {
   return (
     <dl className="home-levels">
-      <div><dt>Now</dt><dd>{now}</dd></div>
-      <div className="is-next"><dt>{yes}</dt><dd>{then}</dd></div>
+      <dt>Now</dt><dd>{now}</dd>
+      <dt>{yes}</dt><dd>{then}</dd>
     </dl>
   );
 }
