@@ -103,12 +103,16 @@ export const NOTICE_ACTIONS: Record<NoticeKind, string> = {
   TURN_FINISHED: 'View result', QUESTION: 'Reply', APPROVAL: 'Review request', FAILURE: 'View log', RECOVERY: 'Inspect task', STUCK: 'View task',
   QUEUE_PAUSED: 'View queue', CI_ATTENTION: 'View task', NEXT_WORK: 'Open work', REMINDER: 'Open day',
 };
+/** Why a finish that leaves the user nothing still tells them, in the backend's own words. */
+const TOLD: readonly string[] = ['You asked to be told.', 'You asked to be told about work like this.'];
+/** A finish that tells the user only because they asked to hear of its task, or of work like it. */
+export const toldFinish = (notice: AppNotice): boolean => notice.kind === 'TURN_FINISHED' && TOLD.includes(notice.deliveryReason);
 /** A finish the Assistant could not read may hold anything, so its alert asks for a look rather than calling it delivered. */
 export const unreadFinish = (notice: AppNotice): boolean => notice.kind === 'TURN_FINISHED' && notice.report?.state === 'ATTENTION';
 export const noticeLabel = (notice: AppNotice): string => notice.id.startsWith(RULE_NOTICE) || notice.id.startsWith(DECIDE_NOTICE) ? 'Move up?'
   : notice.id.startsWith(RULE_RESULT_NOTICE) ? 'Check suggestion'
     : notice.id.startsWith(REPLIES_NOTICE) ? notice.expiresAt === undefined ? 'Replies ready' : 'Posting replies'
-    : notice.reviewId === null ? NOTICE_LABELS[unreadFinish(notice) ? 'RECOVERY' : notice.kind]
+    : notice.reviewId === null ? toldFinish(notice) ? 'Task finished' : NOTICE_LABELS[unreadFinish(notice) ? 'RECOVERY' : notice.kind]
       : notice.kind === 'TURN_FINISHED' ? 'Review finished' : notice.kind === 'FAILURE' ? 'Review failed' : NOTICE_LABELS[notice.kind];
 /** What an alert's button says: a card answered in Decide says Answer; a rule's finished work opens. */
 export const noticeAction = (notice: AppNotice): string => notice.id.startsWith(APPROVAL_NOTICE) || notice.id.startsWith(RULE_NOTICE)

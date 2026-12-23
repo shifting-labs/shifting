@@ -13,11 +13,11 @@
  */
 import { plural } from '@shifting/ui/displayText';
 import { moveTab } from '../tabNavigation';
-import { Button, TimelineItem, TimelineQuote } from '@shifting/ui/slate';
+import { Button, TimelineQuote } from '@shifting/ui/slate';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import {
-  AlarmClock, ArrowRight, ArrowUpRight, AtSign, Bot, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleArrowRight, CircleCheck, CircleDot, CircleMinus,
+  AlarmClock, ArrowRight, ArrowUpRight, AtSign, Bell, Bot, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleArrowRight, CircleCheck, CircleDot, CircleMinus,
   CirclePause, CircleX, Clock, Eye, EyeOff, FileDiff, FileSearch, FileText, GitMerge, GitPullRequest, GitPullRequestDraft, Info, Link, ListChecks, ListTodo, LoaderCircle,
   MessageCircleQuestion, MessageSquareReply, MessagesSquare, PackageCheck, RotateCcw, Scale, Send, ShieldAlert, Sparkle, SquareKanban, TriangleAlert, Undo2, Wrench,
   type LucideIcon } from 'lucide-react';
@@ -29,12 +29,12 @@ import { decisionOrder, waitingCards, type WaitingCard } from '../assistant/mode
 import { headMoved } from '../assistant/results';
 import { IconButton } from '../cards/Card';
 import { RuleHistoryPanel, type RuleHistory } from '../cards/RuleSource';
-import { AssistantRows } from '../assistant/AssistantRows';
+import AssistantLine, { AssistantRows, splitWeek } from '../assistant/AssistantLine';
 import { useDigests } from '../assistant/useDigests';
 import { GrowthPage } from '../assistant/Growth';
-import { APPROVAL_NOTICE, noticeLabel, type AppNotice } from '../notices/contracts';
+import { APPROVAL_NOTICE, noticeLabel, toldFinish, type AppNotice } from '../notices/contracts';
 import type {
-  AgendaItemDto, AgendaTargetDto, AssistantFinishedDto, EventReadDto, HomeDecisionDto, MedalKind, PullDecisionDto, PullRequestDto, RecapDto, SlackCardDto, WaitingDto } from '../types';
+  AgendaItemDto, AgendaTargetDto, AssistantWeekDto, EventReadDto, HomeDecisionDto, MedalKind, PullDecisionDto, PullRequestDto, RecapDto, SlackCardDto, WaitingDto } from '../types';
 import { pollVisible } from '../ide/pollVisible';
 import { useAsyncAction } from '../useAsyncAction';
 import { useNow } from '../useNow';
@@ -60,7 +60,7 @@ import { useReminder, useReviews } from '../reviews/useReviews';
 import { BACK_MS, HOLD_MS, HoldContext, LINGER_MS, Stopped, actingOf, holdState, shownHolds, undoSeconds, useHolds, useKept, type Acting, type Held, type HoldScope, type HoldSubject, type HoldWords,
   type PartHold } from './hold';
 import WeekCard from './WeekCard';
-import UpdatesCard from './Updates';
+import UpdatesCard, { happened } from './Updates';
 import { fixStep, preparedStep } from './ownSteps';
 import { requestAsk } from './requestAsk';
 import { CoversLine, OpenQuestion } from './PullCovers';
@@ -145,7 +145,7 @@ export function decideQueue(cards: WaitingCard[]): WaitingCard[] {
 }
 
 /** An item of the queue the agenda holds: a person's ask, or the user's own pull request whose next step is theirs. */
-export type AgendaCard = Trigger & { group: WaitingDto['group']; at: number; entry: WaitingDto; fyi: boolean };
+export type AgendaCard = Trigger & { group: WaitingDto['group']; at: number; entry: WaitingDto };
 
 /** A Slack thread or DM conversation with messages for the user; a person waits, so it queues with people's asks. */
 export type SlackQueueCard = { key: string; at: number; slack: SlackCardDto };
@@ -167,7 +167,7 @@ export const isCloseCard = (card: QueueCard): card is CloseQueueCard => 'close' 
 
 /** One live ask keeps the whole card in Decide, even when the user selects its FYI result. */
 function sourceFyi(card: Source): boolean {
-  return isAgendaCard(card) ? card.fyi : isSlackCard(card) || isCloseCard(card) ? false : decideGroup(card) === 'fyi';
+  return !isAgendaCard(card) && !isSlackCard(card) && !isCloseCard(card) && decideGroup(card) === 'fyi';
 }
 
 export const sourcesOf = (card: QueueCard): Source[] => card.sources ?? [card];
@@ -187,19 +187,17 @@ export function upFrontQueue(cards: WaitingCard[], waiting: WaitingDto[], decisi
   slack: readonly SlackCardDto[] = [], closing: readonly WorkItemDto[] = [], links = linkedPulls(cards, [], []), reads: Record<string, EventReadDto> = {}): QueueCard[] {
   const agents = decideQueue(cards).map(card => ({ ...card, event: 'notice' in card ? noticeEvent(card.notice, links) : undefined }));
   const items = waiting.map(entry => {
-    const card: AgendaCard = { key: `wait:${entry.item.ref}`, group: entry.group, at: entry.item.at === null ? Number.MAX_SAFE_INTEGER : Date.parse(entry.item.at),
-      entry, fyi: entry.item.status === 'fyi' };
+    const card: AgendaCard = { key: `wait:${entry.item.ref}`, group: entry.group, at: entry.item.at === null ? Number.MAX_SAFE_INTEGER : Date.parse(entry.item.at), entry };
     return { ...card, event: agendaEvent(entry, queueKind(card).label, reads[entry.item.ref], links) };
   });
-  const open = (group: AgendaCard['group']) => items.filter(card => !card.fyi && card.group === group).sort((left, right) => left.at - right.at);
+  const open = (group: AgendaCard['group']) => items.filter(card => card.group === group).sort((left, right) => left.at - right.at);
   // A hand-off that needs the user, answered or could not start brings its card back to the front.
   const back: SlackQueueCard[] = slack.filter(card => handoffBack(card.handoff)).map(card => ({ key: card.key, at: slackSince(card), slack: card }));
   const people: (AgendaCard | SlackQueueCard)[] = [...open('people'),
     ...slack.filter(card => !handoffBack(card.handoff)).map(card => ({ key: card.key, at: slackSince(card), slack: card }))];
   // A close the user asked to decide is a next step: after people and agents, before the user's own pull requests.
   const closes: CloseQueueCard[] = closing.map(work => ({ key: `close:${work.id}`, at: Date.parse(work.updatedAt), close: work }));
-  const ordered = [...back, ...people.sort((left, right) => left.at - right.at), ...agents.filter(card => !isFyi(card)), ...closes, ...open('work'),
-    ...agents.filter(isFyi), ...items.filter(card => card.fyi)];
+  const ordered = [...back, ...people.sort((left, right) => left.at - right.at), ...agents.filter(card => !isFyi(card)), ...closes, ...open('work'), ...agents.filter(isFyi)];
   const groups = new Map<string, Source[]>();
   for (const source of ordered) {
     const key = workKey(source);
@@ -412,17 +410,19 @@ function useDecisions(): FinishedDecision[] {
   return useMemo(() => rows.filter(row => !row.card.startsWith('pick:')).map(finishedOf), [rows]);
 }
 
-/** What the Assistant did on its own in the last day, read with Finished's other rows. */
-function useAssistantFinished(): AssistantFinishedDto[] {
-  const [rows, setRows] = useState<AssistantFinishedDto[]>([]);
+const NO_WEEK: AssistantWeekDto = { did: [], quiet: [] };
+
+/** What the Assistant handled in the last week, for its line under the card and for Finished. */
+function useAssistantWeek(): AssistantWeekDto {
+  const [week, setWeek] = useState(NO_WEEK);
   const load = useCallback(async () => {
     const read = window.bridge.assistantFinished;
     if (read === undefined) return;
-    try { setRows(await read()); }
+    try { setWeek(await read()); }
     catch { /* The rows on screen stay until the next read. */ }
   }, []);
   useEffect(() => pollVisible(load, 60_000), [load]);
-  return rows;
+  return week;
 }
 
 const NO_NOTICES: AppNotice[] = [];
@@ -517,13 +517,17 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
   const reviews = useReviews({ agenda: today.agenda, prs, cards, tasks, viewer: login });
   const reminder = useReminder(reviews.asked);
   const decide = useMemo(() => withoutReviews(cards, waiting, reviews.asked, reminder), [cards, waiting, reviews.asked, reminder]);
-  // Updates leaves out the user's own work, which My work lists, as Needs attention did, and what waits in Decide or in the reviews line.
+  const week = useAssistantWeek();
+  // What waits on the user in Decide or in the reviews line.
+  const waits = useMemo(() => new Set([...decide.waiting.flatMap(entry => targetKey(entry.item.target) ?? []), ...reviews.asked.map(each => each.key)]), [decide.waiting, reviews.asked]);
+  // Updates leaves out the user's own work, which My work lists, as Needs attention did, what waits here already, and what the Assistant's
+  // line says needed nothing, until something newer happens on it or when the user asked to be told of it.
   const skipUpdate = useCallback((item: AttentionItem) => {
     const listed = new Set(work.flatMap(each => each.keys));
-    const decided = new Set([...decide.waiting.map(entry => targetKey(entry.item.target)), ...reviews.asked.map(each => each.key)]);
     const key = updateKey(item);
-    return isOwnWork(item, login) || listed.has(item.key.toLowerCase()) || key !== null && decided.has(key);
-  }, [work, login, decide.waiting, reviews.asked]);
+    return isOwnWork(item, login) || listed.has(item.key.toLowerCase())
+      || key !== null && (waits.has(key) || item.pr?.monitoredAt == null && week.quiet.some(row => targetKey(row.target) === key && Date.parse(row.at) >= Date.parse(happened(item))));
+  }, [work, login, waits, week.quiet]);
   const heldNotices = new Set(today.agenda?.heldNotices);
   // Group before applying holds so a snoozed review also covers the request that prompted it.
   // A Slack card whose question an agent works on leaves Decide once the user moves on; its chip in the bar brings it back.
@@ -591,6 +595,10 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
   const before = ordered === natural ? 0 : passed.filter(key => natural.some(card => contains(card, key) && !isFyi(card))).length;
   const position = queue[0] === undefined || (count === 1 && fyi === 0) ? null : isFyi(queue[0]) ? `${fyi} to read` : count === 0 ? null : `${Math.min(before + 1, count)} of ${count}`;
   const clock = Date.now();
+  // What still waits here needs the user, so the Assistant's line does not say it needed nothing.
+  const carded = new Set(natural.flatMap(requestsOf).flatMap(source => 'notice' in source ? [source.notice.taskId] : []));
+  const { day, earlier } = splitWeek({ did: week.did, quiet: week.quiet.filter(({ target }) =>
+    target.kind === 'TASK' ? !carded.has(target.id ?? '') : !waits.has(targetKey(target) ?? '')) }, clock);
   // The one Decide asks about is that card, not also a line; once answered it is gone from both.
   const lined = reviews.asked.filter(({ key, ref }) => key !== reminder || !ran(`wait:${ref}`) && !natural.some(card => contains(card, `wait:${ref}`)));
   const now = useNow(holds.some(each => holdState(each, clock) !== 'gone') || state.back !== null);
@@ -654,8 +662,10 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
     return () => window.clearTimeout(timer);
   }, [state.settling, count, decisionInProgress]);
   // Decide picked by hand, or by an alert or a "to read" line, has nothing to release it once it empties some other way than the
-  // user's last answer here (answered elsewhere, closed by the reads, taken by an agent), so an empty Decide hands over to Today too.
-  const empty = loaded && tab === 'decide' && !state.settling && queue.length === 0 && !decisionInProgress;
+  // user's last answer here (answered elsewhere, closed by the reads, taken by an agent), so an empty Decide hands over to Today too. With
+  // something the Assistant handled to look at, it stays.
+  const free = loaded && queue.length === 0 && !state.settling && !decisionInProgress;
+  const empty = tab === 'decide' && free && day.did.length + day.quiet.length === 0;
   useEffect(() => {
     if (!empty) return;
     const timer = window.setTimeout(() => setState(current => ({ ...current, tab: current.tab === 'decide' ? null : current.tab })), 1400);
@@ -850,7 +860,7 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
         </>}
         {tab === 'updates' && failedUpdate && <FailTile why={failedOf(`${UPDATE_START}${failedUpdate.key}`) ?? 'Task could not start'}
           onRetry={() => setUpdate(failedUpdate)} />}
-        {tab === 'updates' && <UpdatesCard attention={attention} skip={skipUpdate} viewerLogin={login} marking={markingNow} finished={<><TimelineList /><FinishedFold today={today} cards={cards} /></>}
+        {tab === 'updates' && <UpdatesCard attention={attention} skip={skipUpdate} viewerLogin={login} marking={markingNow} finished={<><TimelineList /><FinishedFold today={today} cards={cards} day={day} /></>}
           onOpen={item => onOpenUpdate?.(item)}
           onStart={setUpdate} onMarkRead={(items, words, run) => {
             const key = `${UPDATES_HOLD}read:${Date.now()}:${items[0]}`;
@@ -865,6 +875,7 @@ export default function UpFront({ notices, today, recap, rate, work, attention =
           async () => { await window.bridge.writeReport('week', week); })} />}
       </div>
       </div>
+      {tab === 'decide' && <AssistantLine day={day} earlier={earlier} now={clock} free={free} />}
       {update !== null && <StartItemDialog itemRef={update.key} title={update.title} onCancel={() => setUpdate(null)} onStart={choice => {
         setUpdate(null);
         hold(`${UPDATE_START}${update.key}`, { pending: 'Starting task', done: 'Task started', icon: Bot, tone: 'link' },
@@ -995,7 +1006,7 @@ function peekKind(card: NoticeItem | AgendaCard | SlackQueueCard | CloseQueueCar
   const { notice } = card;
   const group = decideGroup(card);
   return notice.kind === 'FAILURE' ? { label: noticeLabel(notice), icon: TriangleAlert } : notice.kind === 'QUESTION' ? { label: 'Question', icon: MessageCircleQuestion }
-    : notice.kind === 'APPROVAL' ? { label: 'Approval', icon: ShieldAlert } : group === 'fyi' ? { label: 'FYI', icon: Info }
+    : notice.kind === 'APPROVAL' ? { label: 'Approval', icon: ShieldAlert } : group === 'fyi' ? toldFinish(notice) ? { label: noticeLabel(notice), icon: Bell } : { label: 'FYI', icon: Info }
       : group === 'results' ? notice.reviewId === null ? { label: 'Work delivered', icon: PackageCheck } : { label: 'Review finished', icon: FileSearch }
         : group === 'next' ? { label: 'Next step', icon: CircleArrowRight } : { label: noticeLabel(notice), icon: CirclePause };
 }
@@ -1149,7 +1160,6 @@ const NOT_INTERESTED: HoldWords = { pending: 'Not interested', done: 'Not intere
  */
 function queueKind(card: AgendaCard, drafted = false): { label: string; icon: LucideIcon; tone: DecisionAsk['tone'] } {
   const { item } = card.entry;
-  if (card.fyi) return { label: 'FYI', icon: Info, tone: 'muted' };
   if (item.action === 'start') return { label: 'Assigned to you', icon: item.target.kind === 'JIRA' ? SquareKanban : CircleDot, tone: 'needs' };
   if (card.group === 'people') {
     return item.action === 'review' ? { label: 'Review request', icon: Eye, tone: 'needs' } : { label: drafted ? 'Reply' : 'Mention', icon: AtSign, tone: 'needs' };
@@ -1196,9 +1206,6 @@ function markOf(target: AgendaTargetDto, action: AgendaItemDto['action']): { ico
     default: return { icon: ListChecks, label: 'Task' };
   }
 }
-
-/** Got it on an FYI card: out until something newer happens on it. */
-const GOT_IT: HoldWords = { pending: 'Marking read', done: 'Got it', icon: Check, tone: 'muted' };
 
 /**
  * A person's ask, or the user's own pull request, at the head of Decide, as a decision card: what it is about and the ask in its head, the
@@ -1363,7 +1370,6 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, acting, attenti
   const asked = changesAsked(threads, viewer?.login);
   // The request itself, by its kind: what was asked, on the code where it was, or what the step needs, as stored.
   const content: PinnedRequest['item'] = own => {
-    if (card.fyi) return own === undefined ? null : <EventBody event={own.event} {...own.drawing} />;
     if (draft !== null) return quote;
     if (card.group === 'people') return item.action === 'review' ? null : quote;
     if (item.action === 'rerun') return <FailedChecks checks={row?.failingChecks ?? []} onAsk={ask.quote} onLog={open} />;
@@ -1382,9 +1388,8 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, acting, attenti
     return quote;
   };
   // The pull request's event the request stands for, which leaves the rail: the review that asked for changes, the review request, the
-  // approval a merge waits on, the comment a person asks in, or what an FYI tells, its newest.
+  // approval a merge waits on, or the comment a person asks in.
   const ownEvent = (events: PullEvent[]): PullEvent | undefined => {
-    if (card.fyi) return events.find(each => each.kind !== 'opened');
     if (card.group === 'work' && item.reason === 'asked') return events.find(each => isReview(each, 'CHANGES_REQUESTED'));
     if (item.action === 'review') {
       return events.find(each => each.kind === 'group' && each.activities.some(({ payload }) => payload.requestedReviewer != null
@@ -1411,7 +1416,7 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, acting, attenti
         reread();
       }} /> };
   };
-  const field = card.fyi || editingReply || prepared !== null ? null
+  const field = editingReply || prepared !== null ? null
     : fixFirst ? `Anything ${number === null ? 'its' : `#${number}’s`} task should know? (optional)`
       : item.action === 'start' && !step.opens ? 'Add to the brief (optional)' : null;
   const busy = acting !== undefined;
@@ -1449,11 +1454,7 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, acting, attenti
   };
   const buttons = review !== undefined ? <LateReview card={card.key} review={review} viewer={viewer?.login ?? null} acting={acting} later={later} more={more} end={opener} onTell={cannotReview} /> : (
     <AnswerButtons acting={acting} end={opener}>
-      {card.fyi ? (
-        <Button size="sm" type="button" className="upfront-button is-primary" title="Nothing for you to do; it comes back if someone writes again" onClick={() => gotIt(GOT_IT)}>
-          <Check size={14} aria-hidden="true" />Got it
-        </Button>
-      ) : prepared !== null ? !editingReply && (
+      {prepared !== null ? !editingReply && (
         <Button size="sm" type="button" className="upfront-button is-primary" disabled={draft !== null && reply.trim() === ''} title={prepared.title} onClick={prepared.run}>
           <Primary size={14} aria-hidden="true" />{prepared.label}
         </Button>
@@ -1472,14 +1473,14 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, acting, attenti
           <MessagesSquare size={14} aria-hidden="true" />Talk it over
         </Button>
       )}
-      {!card.fyi && fixable && !fixFirst && (
+      {fixable && !fixFirst && (
         <Button variant="ghost" size="sm" type="button" className="upfront-button" title="Have the pull request's task find the cause and fix it" onClick={fix}>
           <Wrench size={14} aria-hidden="true" />Fix it
         </Button>
       )}
       {later}
       {/* Only an ask or the user's own pull request is read again, so only there can Dismiss or Done promise the card comes back. */}
-      {card.fyi ? null : item.reason === 'asked' ? (
+      {item.reason === 'asked' ? (
         <Button variant="ghost" size="sm" type="button" className="upfront-button" title="Nothing for you to do; it comes back if someone writes again"
           onClick={dismiss}>
           <EyeOff size={14} aria-hidden="true" />Dismiss
@@ -1493,7 +1494,7 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, acting, attenti
       {more}
     </AnswerButtons>
   );
-  const asks = requestAsk(card.entry, { fyi: card.fyi, drafted: draft !== null, inThread: answering !== null && replyTo !== null, from: saidThere?.login });
+  const asks = requestAsk(card.entry, { drafted: draft !== null, inThread: answering !== null && replyTo !== null, from: saidThere?.login });
   const pinned: PinnedRequest['item'] = own => {
     const Icon = kind.icon;
     const at = item.at ?? card.event?.at;
@@ -1520,7 +1521,7 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, acting, attenti
         </div>
       </div>
     ) };
-    return card.fyi ? <TimelineItem {...says} /> : <WaitingItem {...says} since={item.at} now={now} />;
+    return <WaitingItem {...says} since={item.at} now={now} />;
   };
   const sheetCard = (
     <div ref={sheet} className={`upfront-pick is-sheet is-request${step.working ? ' is-working' : ''}${ask.active ? ' is-asking' : ''}`} role="group" aria-label={item.title}>
@@ -1537,7 +1538,7 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, acting, attenti
       <DecisionHead mark={mark.icon} kind={mark.label} yours={card.group === 'work' && item.target.kind === 'PULL'} title={item.title} tip={key}
         open={{ label: number === null ? 'Open it here' : `Open #${number}`, run: open }} side={ask.back}
         facts={<><ItemFacts target={item.target} text={key} author={item.author} viewer={viewer?.login} />{card.entry.chore && <ChoreMark action={item.action} />}</>}
-        ask={{ icon: kind.icon, tone: kind.tone, text: happening }} needs={card.fyi || !read?.why ? undefined : read.why} people={people} />
+        ask={{ icon: kind.icon, tone: kind.tone, text: happening }} needs={read?.why || undefined} people={people} />
       {failed !== undefined && <FailTile why={failed} onRetry={threadFailed || review !== undefined ? undefined : prepared?.run ?? (fixFirst ? fix : primary)} />}
       <div className="upfront-pick__main">
         {about !== '' && about !== happening && <AiSummary>{named(about)}</AiSummary>}
@@ -1548,7 +1549,7 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, acting, attenti
             request={{ own: ownEvent, shown, item: pinned, open: deskThread !== null }} />
           : <ActivitySection pinned={pinned(undefined)} />}
       </div>
-      {answer.jump(card.fyi ? undefined : { icon: kind.icon, text: asks })}
+      {answer.jump({ icon: kind.icon, text: asks })}
     </div>
   );
   return <PullParts target={item.target} desk={desk}>{sheetCard}</PullParts>;
@@ -1556,20 +1557,19 @@ function QueueItemCard({ card, today, now, hold, onPart, failed, acting, attenti
 
 const SHOWN_WORK = 3;
 
-/** What was finished in the last day: today's picks the user handled, their decisions and submitted reviews, and what the Assistant did. */
-function useFinishedRows(today: TodayAgenda, cards: WaitingCard[]): { picks: AgendaItemDto[]; decisions: FinishedDecision[]; assistant: AssistantFinishedDto[]; now: number } {
+/** What the user finished in the last day: today's picks they handled, and their decisions and submitted reviews. */
+function useFinishedRows(today: TodayAgenda, cards: WaitingCard[]): { picks: AgendaItemDto[]; decisions: FinishedDecision[]; now: number } {
   const now = useNow(true);
   const decisions = [...useDecisions(), ...submittedReviewRows(cards, now)].sort((left, right) => right.at - left.at);
-  const assistant = useAssistantFinished();
   const picks = (today.agenda?.items ?? []).filter(item => item.status === 'done' || item.status === 'tomorrow' || item.status === 'less');
-  return { picks, decisions, assistant, now };
+  return { picks, decisions, now };
 }
 
 /** Updates' last fold: what was finished in the last day, counted when folded and listed when open; nothing when there is none. */
-function FinishedFold({ today, cards }: { today: TodayAgenda; cards: WaitingCard[] }) {
+function FinishedFold({ today, cards, day }: { today: TodayAgenda; cards: WaitingCard[]; day: AssistantWeekDto }) {
   const rows = useFinishedRows(today, cards);
   const [open, setOpen] = useState(false);
-  const count = rows.picks.length + rows.decisions.length + rows.assistant.length;
+  const count = rows.picks.length + rows.decisions.length + day.did.length + day.quiet.length;
   if (count === 0) return null;
   return <>
     <button type="button" className="home-updates__finished" aria-expanded={open} onClick={() => setOpen(shown => !shown)}
@@ -1577,15 +1577,15 @@ function FinishedFold({ today, cards }: { today: TodayAgenda; cards: WaitingCard
       <span>Finished</span><span className="home-updates__count">{count}</span><span className="upfront__spacer" />
       {open ? <ChevronUp size={14} aria-hidden="true" /> : <ChevronDown size={14} aria-hidden="true" />}
     </button>
-    {open && <div className="home-updates__finished-list"><Finished {...rows} /></div>}
+    {open && <div className="home-updates__finished-list"><Finished {...rows} day={day} /></div>}
   </>;
 }
 
 /**
- * Finished: today's picks the user handled, newest first, then the decisions of the last day, then what the Assistant did on its own; each
- * row opens to what it was.
+ * Finished: today's picks the user handled, newest first, then the decisions of the last day, then what the Assistant handled; each row
+ * opens to what it was.
  */
-function Finished({ picks, decisions, assistant, now }: { picks: AgendaItemDto[]; decisions: FinishedDecision[]; assistant: AssistantFinishedDto[]; now: number }) {
+function Finished({ picks, decisions, day, now }: { picks: AgendaItemDto[]; decisions: FinishedDecision[]; day: AssistantWeekDto; now: number }) {
   const [all, setAll] = useState(false);
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const flip = (key: string) => setOpen(current => {
@@ -1597,7 +1597,8 @@ function Finished({ picks, decisions, assistant, now }: { picks: AgendaItemDto[]
   const shownWork = all ? work : work.slice(0, SHOWN_WORK);
   const when = (at: number | null) => at === null ? 'earlier today' : now - at < 60_000 ? 'now' : `${Math.floor((now - at) / 60_000)}m`;
   const ago = (at: number) => now - at < 60_000 ? 'now' : now - at < 3_600_000 ? `${Math.floor((now - at) / 60_000)}m` : `${Math.floor((now - at) / 3_600_000)}h`;
-  if (work.length === 0 && decisions.length === 0 && assistant.length === 0) return <div className="upfront-note" role="status">Nothing finished in the last day.</div>;
+  const handled = day.did.length + day.quiet.length;
+  if (work.length === 0 && decisions.length === 0 && handled === 0) return <div className="upfront-note" role="status">Nothing finished in the last day.</div>;
   return <>
     {work.length > 0 && <>
       <div className="upfront-group"><span className="upfront-group__label">Today’s work</span><span className="upfront-group__count">{work.length}</span></div>
@@ -1648,9 +1649,9 @@ function Finished({ picks, decisions, assistant, now }: { picks: AgendaItemDto[]
         ))}
       </div>
     </>}
-    {assistant.length > 0 && <>
-      <div className="upfront-group"><span className="upfront-group__label">The Assistant</span><span className="upfront-group__count">{assistant.length}</span></div>
-      <AssistantRows rows={assistant} label="Done by the Assistant in the last 24 hours" now={now} />
+    {handled > 0 && <>
+      <div className="upfront-group"><span className="upfront-group__label">The Assistant</span><span className="upfront-group__count">{handled}</span></div>
+      <div className="upfront-list handled"><AssistantRows day={day} now={now} /></div>
     </>}
   </>;
 }

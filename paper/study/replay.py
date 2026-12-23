@@ -45,7 +45,7 @@ EVIDENCE_CHARACTERS = 24_000
 PAGE_EVENTS, PAGE_BYTES = 1000, 2 * 1024 * 1024  # the one page of the task's log the read draws on
 LIMIT, TRIES = 300, 2  # the seconds assess() gives a read, and how often it asks for a valid answer
 POLICIES = ("every", "no_model", "full")
-ATTENTION = ("NONE", "DECISION", "RISK", "REQUESTED_NOTIFICATION")
+ATTENTION = ("NONE", "DECISION", "RISK", "REQUESTED_NOTIFICATION", "TELL")
 NEXT_STEP = ("NONE", "SAFE_CONTINUE")
 HAND_BACK = ("NONE", "PUSH", "CLOSE", "OTHER")
 # No policy's call on a question, or on delivered work, depends on a read: neither is read. ponytail: the app also reads
@@ -110,16 +110,17 @@ MIRRORED = {
     ],
     CALL: ["public static final Duration BACKGROUND_RUNTIME = Duration.ofMinutes(5);"],
     "backend/core/src/main/java/io/github/shiftinglabs/shifting/core/domain/AssistantRead.java": [
-        "public enum Attention { NONE, DECISION, RISK, REQUESTED_NOTIFICATION }", "public enum HandBack { NONE, PUSH, CLOSE, OTHER }"],
+        "public enum Attention { NONE, DECISION, RISK, REQUESTED_NOTIFICATION, TELL }", "public enum HandBack { NONE, PUSH, CLOSE, OTHER }"],
     AGENT + "AgentEventPayload.java": ["record DevelopmentResult(boolean readyForDelivery, Optional<String> message)"],
     "backend/core/src/main/java/io/github/shiftinglabs/shifting/core/domain/AssistantRuleAction.java": [
         "public record AssistantRuleAction(String ruleId, String ruleName, long ruleVersion, String outcome, String detail)"],
     NOTICES: [
         "boolean delivered = notice.delivery() == AssistantReport.Delivery.ANNOUNCE;",
-        "boolean toldOnce = !delivered && notice.id().startsWith(FINISHED_NOTICE) && !assistant.permissions().quietFinishes();",
+        "Optional<String> told = delivered || !notice.id().startsWith(FINISHED_NOTICE) ? Optional.empty() : told(notice);",
         "return Optional.of(assessed.delivered(AssistantReport.Delivery.ANNOUNCE, notice.deliveryReason()));",
         "if (open && report.delivery() == AssistantReport.Delivery.INTERRUPT && notice.reviewId().isEmpty() && notice.turnId().isPresent()) {",
-        "return Optional.of(toldOnce ? assessed.delivered(AssistantReport.Delivery.ANNOUNCE, QUIET_FINISHES_OFF) : assessed);",
+        "return Optional.of(told.map(why -> assessed.delivered(AssistantReport.Delivery.ANNOUNCE, why)).orElse(assessed));",
+        ": assistant.permissions().quietFinishes() ? Optional.empty() : Optional.of(QUIET_FINISHES_OFF);",
     ],
     CONTEXT: [
         "return ellipsize(oneLine(text), maximumLength);",
@@ -545,7 +546,7 @@ def self_test():
     assert interpret(json.dumps({**good, "summary": "😀" * 2000})) is not None and interpret(json.dumps({**good, "summary": "😀" * 2001})) is None
     # Jackson's reading of each field's type, as the app's Interpretation record declares it
     for broken in ({**good, "checked": [{"check": "Unit tests", "result": "pass"}]}, {**good, "options": [["a"]]}, {**good, "handBack": ""},
-                   {**good, "attention": "01"}, {**good, "attention": 4}, {**good, "attention": True}, {**good, "attention": " "}, {**good, "summary": None}):
+                   {**good, "attention": "01"}, {**good, "attention": 5}, {**good, "attention": True}, {**good, "attention": " "}, {**good, "summary": None}):
         assert interpret(json.dumps(broken)) is None, broken
     for loose, attention in ((" DECISION ", "DECISION"), (1, "DECISION"), ("1", "DECISION"), ("\tRISK\n", "RISK")):
         assert interpret(json.dumps({**good, "attention": loose}))["attention"] == attention, loose

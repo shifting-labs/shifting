@@ -27,7 +27,7 @@ export function useReviews({ agenda, prs, cards, tasks, viewer }: {
   viewer: string | null;
 }): Reviews {
   return useMemo(() => agenda === null ? NO_REVIEWS
-    : reviewsOf({ waiting: agenda.waiting ?? [], reads: agenda.reads, prs: prs ?? [], cards, tasks, viewer, now: Date.now() }), [agenda, prs, cards, tasks, viewer]);
+    : reviewsOf({ waiting: agenda.waiting ?? [], prs: prs ?? [], cards, tasks, viewer, now: Date.now() }), [agenda, prs, cards, tasks, viewer]);
 }
 
 /** Each day's reminder, by the local day; only the last day's is kept. */

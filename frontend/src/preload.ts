@@ -679,6 +679,7 @@ const bridge: Bridge = {
   decisionTimelines: invoke('home:timelines'),
   pullDecisions: invoke('home:pull-decisions'),
   assistantFinished: invoke('home:assistant-finished'),
+  tellTask: invoke('home:told-task'),
   recordHomeDecision: invoke('home:decided'),
   cardThread: invoke('home:card-thread'),
   savePicks: invoke('agenda:picks:save'),

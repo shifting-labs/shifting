@@ -124,7 +124,7 @@ window.bridge = new Proxy({
   decisionTimeline: async () => [],
   readAgentHistory: async () => ({ events: [], firstSequence: null, lastSequence: null, beforeCursor: null, afterCursor: null, latestSequence: 0 }),
   recordHomeDecision: async () => {},
-  assistantFinished: async () => [],
+  assistantFinished: async () => ({ did: [], quiet: [] }),
   commentPr: async (_repo: string, _number: number, text: string) => { sent.push(text); return {}; },
   gotItPick: async (ref: string) => without(ref),
   // The task takes the answer and works on; the app then drops its question.

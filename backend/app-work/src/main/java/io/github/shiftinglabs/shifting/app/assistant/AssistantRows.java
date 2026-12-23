@@ -71,6 +71,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -179,10 +180,22 @@ class AssistantRows
     Map<String, AssistantRow> rows(Collection<String> refs)
     {
         Shared shared = new Shared();
+        return resolved(refs, ref -> row(ref, shared));
+    }
+
+    /** The same for a list that shows only titles and states: a pull request's stored activity, the long part of its row, is not read. */
+    Map<String, AssistantRow> titles(Collection<String> refs)
+    {
+        Shared shared = new Shared();
+        return resolved(refs, ref -> AgendaRefs.kind(ref) == AgendaRefs.Kind.PR ? pull(ref).map(pr -> title(pr).build()) : row(ref, shared));
+    }
+
+    private static Map<String, AssistantRow> resolved(Collection<String> refs, Function<String, Optional<AssistantRow>> read)
+    {
         Map<String, AssistantRow> rows = new LinkedHashMap<>();
         for (String ref : ImmutableSet.copyOf(refs)) {
             try {
-                row(ref, shared).ifPresent(row -> rows.put(ref, row));
+                read.apply(ref).ifPresent(row -> rows.put(ref, row));
             }
             catch (RuntimeException failure) {
                 log.warn("The assistant could not read {}: {}", ref, failure.getMessage());
@@ -204,8 +217,7 @@ class AssistantRows
     private Optional<AssistantRow> row(String ref, Shared shared)
     {
         return switch (AgendaRefs.kind(ref)) {
-            case PR -> AgendaRefs.numbered(ref).flatMap(number -> pullRequests.findIdByRepoAndNumber(number.repo(), number.number())).flatMap(pullRequests::findById)
-                    .map(this::pullRequest);
+            case PR -> pull(ref).map(this::pullRequest);
             case ISSUE -> AgendaRefs.numbered(ref).flatMap(number -> AgendaRefs.issueWorkspace(number, workspaces)
                     .flatMap(workspace -> issues.find(workspaces, workspace, number.number()).map(issue -> issue(workspace, issue))));
             case JIRA -> Optional.of(Splitter.on(':').limit(2).splitToList(AgendaRefs.id(ref))).filter(parts -> parts.size() == 2)
@@ -218,6 +230,18 @@ class AssistantRows
         };
     }
 
+    private Optional<PullRequest> pull(String ref)
+    {
+        return AgendaRefs.numbered(ref).flatMap(number -> pullRequests.findIdByRepoAndNumber(number.repo(), number.number())).flatMap(pullRequests::findById);
+    }
+
+    private AssistantRow.Draft title(PullRequest pr)
+    {
+        return AssistantRow.row(AgendaRefs.pull(pr.repo(), pr.number()), Kind.PULL, pr.title(), AgendaTarget.pull(pr.id(), pr.repo(), pr.number(), workspace(pr)))
+                .key(Optional.of("#" + pr.number()))
+                .state(Optional.of(state(pr)));
+    }
+
     private AssistantRow pullRequest(PullRequest pr)
     {
         Optional<String> viewer = credentials.cachedLogin();
@@ -228,9 +252,7 @@ class AssistantRows
         Optional<Integer> approvals = detail.map(stored -> approving.size());
         boolean youApproved = viewer.filter(login -> approving.stream().anyMatch(review -> login.equalsIgnoreCase(review.login()))).isPresent();
         Optional<Latest> latest = Optional.ofNullable(details.findLatestActivities(ImmutableSet.of(pr.id())).get(pr.id())).map(activity -> latest(activity, viewer));
-        return AssistantRow.row(AgendaRefs.pull(pr.repo(), pr.number()), Kind.PULL, pr.title(), AgendaTarget.pull(pr.id(), pr.repo(), pr.number(), workspace(pr)))
-                .key(Optional.of("#" + pr.number()))
-                .state(Optional.of(state(pr)))
+        return title(pr)
                 .ci(Optional.ofNullable(pr.ciStatus()).filter(ci -> ci != PullRequestDetail.CiStatus.NONE).map(ci -> lower(ci.name())))
                 .review(Optional.ofNullable(pr.reviewDecision()).map(AssistantRows::lower))
                 .approvals(approvals)

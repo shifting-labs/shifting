@@ -41,7 +41,7 @@ const finding = (id: string, severity: string | null): DigestFinding => ({ id, l
 /** The filled button with these words, after its icon. */
 const primary = (label: string) => new RegExp(`assistant-button is-primary"[^>]*>(?:<svg.*?</svg>)?${label}</button>`);
 
-const onHome = (card: AppNotice, result: ResultDigest, lane: 'next' | 'decide' = 'next') => renderToStaticMarkup(
+const onHome = (card: AppNotice, result: ResultDigest, lane: 'next' | 'decide' | 'fyi' = 'next') => renderToStaticMarkup(
   <HoldContext.Provider value={{ hold: () => {}, holdButton: <button type="button">Later</button> }}>
     <ResultCard notice={card} lane={lane} digest={result} host={{ show: () => {}, openNotice: () => {}, openUrl: () => {} }} />
   </HoldContext.Provider>);
@@ -76,6 +76,17 @@ describe('A finished task on Home', () => {
     expect(order.every(index => index > -1)).toBe(true);
     expect(order).toEqual(order.toSorted((left, right) => left - right));
     expect(html).not.toMatch(/font-weight|<b>|<strong>/);
+  });
+
+  it('says the user asked to hear of it, and takes Got it or Stop telling me for an answer', () => {
+    const told = notice({ delivery: 'ANNOUNCE', deliveryReason: 'You asked to be told.', pullRequest: null, message: 'All ten runs passed.' });
+    const html = onHome(told, digest(), 'fyi');
+    expect(html).toMatch(primary('Got it'));
+    expect(words(html)).toContain('You asked to be told.');
+    expect(words(html)).toContain('Stop telling me');
+    expect(words(html)).not.toContain('Dismiss');
+    // Any other news has no such answer.
+    expect(words(onHome({ ...told, deliveryReason: 'Quiet finishes are off.' }, digest(), 'fyi'))).not.toContain('Stop telling me');
   });
 
   it('says which checks failed, and asks to let Shifting fix them', () => {

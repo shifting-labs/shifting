@@ -2263,6 +2263,8 @@ function registerIpc(): void {
   ipcMain.handle('home:timelines', () => backendJson(`${backendBase()}/api/home/timelines`, { headers: agentHeaders() }));
   ipcMain.handle('home:pull-decisions', sharedRead(() => backendJson(`${backendBase()}/api/home/pull-decisions`, { headers: agentHeaders() })));
   ipcMain.handle('home:assistant-finished', () => backendJson(`${backendBase()}/api/home/assistant-finished`, { headers: agentHeaders() }));
+  ipcMain.handle('home:told-task', (_event, task: unknown, told: unknown) =>
+    backendJson(`${backendBase()}/api/home/told-tasks`, jsonInit('POST', { task, told: told === true }, agentHeaders())));
   ipcMain.handle('home:decided', (_event, decision: unknown) => backendJson(`${backendBase()}/api/home/decisions`, jsonInit('POST', decision, agentHeaders())));
   ipcMain.handle('home:card-thread', async (_event, card: unknown, create: unknown) => {
     if (typeof card !== 'string' || card === '') throw new Error('Invalid card.');

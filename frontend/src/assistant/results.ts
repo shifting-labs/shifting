@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { QUESTION_NOTICE, RULE_NOTICE, RULE_RESULT_NOTICE, type AppNotice } from '../notices/contracts';
+import { QUESTION_NOTICE, RULE_NOTICE, RULE_RESULT_NOTICE, toldFinish, type AppNotice } from '../notices/contracts';
 import { flag, list, object, oneOf, optionalCount, optionalText, text } from '../pulls/wireParse';
 
 /*
@@ -207,7 +207,8 @@ export function laneOf(notice: AppNotice, digest: ResultDigest | undefined): Lan
   if (notice.ruleRun?.outcome === 'MERGED') return 'done';
   if (notice.kind === 'NEXT_WORK' || notice.ruleRun?.outcome === 'QUEUED' || notice.report?.state === 'PROGRESS') return 'fyi';
   const pull = digest?.pull ?? null;
-  if (pull !== null && pull.state !== 'open') return 'done';
+  // Work on a closed pull request is news only to a user who asked to hear of it.
+  if (pull !== null && pull.state !== 'open' && !toldFinish(notice)) return 'done';
   const review = digest?.review ?? null;
   if (review !== null && !headMoved(review)) {
     if (review.submittedAt != null) return 'done';

@@ -14,12 +14,12 @@
 import { Button, TimelineQuote } from '@shifting/ui/slate';
 import { useMemo, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, ChevronDown, ChevronRight, ChevronUp, CircleCheck, CircleX, EyeOff, FileSearch, FlaskConical, GitCommitHorizontal, GitMerge, GitPullRequest, GitPullRequestArrow, GitPullRequestClosed, GitPullRequestDraft, ListChecks, ListTodo, LoaderCircle, MessageCircleQuestion, MessageSquare, MessageSquareReply, PackageCheck, RotateCw, ShieldCheck, ShieldX, Terminal, TriangleAlert, Wrench, X, type LucideIcon } from 'lucide-react';
+import { Bell, BellOff, Check, ChevronDown, ChevronRight, ChevronUp, CircleCheck, CircleX, EyeOff, FileSearch, FlaskConical, GitCommitHorizontal, GitMerge, GitPullRequest, GitPullRequestArrow, GitPullRequestClosed, GitPullRequestDraft, ListChecks, ListTodo, LoaderCircle, MessageCircleQuestion, MessageSquare, MessageSquareReply, PackageCheck, RotateCw, ShieldCheck, ShieldX, Terminal, TriangleAlert, Wrench, X, type LucideIcon } from 'lucide-react';
 import { renderMarkdown } from '../agents/markdown';
 import { AnswerField, Delivered, FailedChecks, MergeFacts, RepoName, type DecisionAsk } from '../home/HomeCard';
 import { ItemFacts } from '../home/RefChips';
 import { requestTaskFix } from '../agents/taskFix';
-import { RULE_RESULT_NOTICE, noticeLabel, type AppNotice } from '../notices/contracts';
+import { RULE_RESULT_NOTICE, noticeLabel, toldFinish, type AppNotice } from '../notices/contracts';
 import { PullRequestWorkspaceProvider, routedPullRequestBridge } from '../pulls/PullRequestWorkspace';
 import { ReviewDialog } from '../pulls/PullsScreen';
 import { PendingReviewCards } from '../pulls/PullChanges';
@@ -683,6 +683,13 @@ function TaskResultCard({ notice, lane, digest, host, children }: CardProps) {
   // A small card has the box for more work in it, and the words in it are what its button sends.
   const more: CardAction | null = next.trim() === '' ? null : { id: 'send', label: 'Send', icon: MessageSquareReply, run: words(next.trim(), 'Sent your words') };
   const main = small ? more ?? primary : primary ?? (!ended ? continueWork : pull !== null ? openPull : null);
+  // One the user only asked to hear of asks nothing, so reading it is enough.
+  const told = home && !small && toldFinish(notice);
+  const gotIt: CardAction = { id: 'read', label: 'Got it', icon: Check, run: async () => clearCard(notice) };
+  const stopTelling: CardAction = { id: 'stop-telling', label: 'Stop telling me', icon: BellOff, run: async () => {
+    await window.bridge.tellTask(notice.taskId, false);
+    clearCard(notice);
+  } };
   const facts = pull !== null ? <>
     <Chip icon={pull.draft ? <GitPullRequestDraft size={12} aria-hidden="true" /> : <GitPullRequest size={12} aria-hidden="true" />} title={pull.draft ? 'Draft pull request' : 'Ready for review'}>
       {pull.draft ? 'Draft' : 'Ready'}
@@ -695,12 +702,12 @@ function TaskResultCard({ notice, lane, digest, host, children }: CardProps) {
   </Chip> : undefined;
   const delivered = <Delivered changed={facts} checked={notice.report?.checked ?? []} notChecked={notice.report?.notChecked ?? []} onAsk={quote} />;
   const who = useAgentName(notice);
-  const Mark = recommended === 'fix-ci' ? CircleX : recommended === 'merge' ? GitMerge : small ? CircleCheck : PackageCheck;
+  const Mark = recommended === 'fix-ci' ? CircleX : recommended === 'merge' ? GitMerge : small ? CircleCheck : told ? Bell : PackageCheck;
   const request: AgentRequest = { mark: ListChecks, kind: 'Task', title: notice.title, open: { label: 'Open task', run: () => host.openNotice(notice.id) },
     facts: <TaskFacts notice={notice} who={who} when={`finished ${ago(notice.occurredAt)}`} />,
     ask: recommended === 'fix-ci' && pull !== null ? { icon: CircleX, tone: 'bad', text: `${plural(failing.length, 'check')} failed on #${pull.number}.` }
       : { icon: Mark, tone: recommended === null && !small ? 'muted' : 'good', text: verdict },
-    needs: recommended === null ? undefined : NEXT_STEPS[recommended],
+    needs: recommended !== null ? NEXT_STEPS[recommended] : told ? notice.deliveryReason : undefined,
     event: { icon: Mark, actor: who, action: 'finished', at: notice.occurredAt, body: <>
       <FailedChecks checks={failing.map(check => check.name)} onAsk={quote} onLog={check => {
         const url = failing.find(each => each.name === check)?.url ?? null;
@@ -718,9 +725,10 @@ function TaskResultCard({ notice, lane, digest, host, children }: CardProps) {
       source={taskSource(notice, pull === null ? notice.branch === undefined ? null : `branch ${notice.branch}` : `PR #${pull.number}`)} agent={notice.laneId}
       subject={<NoticeSubject notice={notice} />} state={<ResultPill lane={lane} recommended={recommended} />} side={<Age at={notice.occurredAt} />}
       evidence={facts}
-      actions={home
+      actions={told && recommended === null ? <ActionBar primary={gotIt} secondary={[stopTelling, openTask]} more={pull === null ? [] : [openPull]} />
+        : home
         ? <ActionBar primary={main} secondary={[...!ended && !small && main !== continueWork ? [continueWork] : [], openTask]}
-          more={pull === null || main?.id === 'open-pr' ? [] : [recommended === 'fix-ci' ? openChecks : openPull]} onClear={() => clearCard(notice)} />
+          more={[...pull === null || main?.id === 'open-pr' ? [] : [recommended === 'fix-ci' ? openChecks : openPull], ...told ? [stopTelling] : []]} onClear={() => clearCard(notice)} />
         : <ActionBar primary={primary} secondary={secondary} onClear={() => clearCard(notice)} />}>
       {!home && report !== null && report.trim() !== verdict && <ContextDrawer label="Report" text={report} headline={verdict} repository={notice.repository} />}
       {children}

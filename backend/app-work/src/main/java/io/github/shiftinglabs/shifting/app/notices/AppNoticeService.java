@@ -145,6 +145,7 @@ public class AppNoticeService
     private final ObjectProvider<AssistantDecisions> decisions;
     private final WriteVersion writes;
     private final AssistantSettings assistant;
+    private final ToldTasks toldTasks;
     // Each review's is kept until that review's own runs or findings are written.
     private final Map<String, HeldVerdict> verdicts = new ConcurrentHashMap<>();
 
@@ -167,7 +168,8 @@ public class AppNoticeService
             ReviewFixService reviewFixes,
             ObjectProvider<AssistantDecisions> decisions,
             WriteVersion writes,
-            AssistantSettings assistant)
+            AssistantSettings assistant,
+            ToldTasks toldTasks)
     {
         this.tasks = requireNonNull(tasks, "tasks is null");
         this.turns = requireNonNull(turns, "turns is null");
@@ -188,6 +190,7 @@ public class AppNoticeService
         this.decisions = requireNonNull(decisions, "decisions is null");
         this.writes = requireNonNull(writes, "writes is null");
         this.assistant = requireNonNull(assistant, "assistant is null");
+        this.toldTasks = requireNonNull(toldTasks, "toldTasks is null");
     }
 
     /** Keeps a waiting card out of the notices while the Assistant reads it for the user. */
@@ -323,8 +326,8 @@ public class AppNoticeService
     {
         String sourceLine = notice.summaryLine();
         boolean delivered = notice.delivery() == AssistantReport.Delivery.ANNOUNCE;
-        // With quiet finishes off, a finished turn that delivered nothing tells the user once; one the Assistant found needs them still asks them.
-        boolean toldOnce = !delivered && notice.id().startsWith(FINISHED_NOTICE) && !assistant.permissions().quietFinishes();
+        // A finished turn that delivered nothing may still tell the user once; one the Assistant found needs them asks them all the same.
+        Optional<String> told = delivered || !notice.id().startsWith(FINISHED_NOTICE) ? Optional.empty() : told(notice);
         Optional<AssistantAssessment> result = follows.result(notice.taskId(), notice.id(), sourceLine);
         if (result.filter(job -> job.state() == AssistantAssessment.State.PUBLISHED || job.state() == AssistantAssessment.State.QUIET).isPresent()) {
             AssistantReport report = result.orElseThrow().report();
@@ -333,8 +336,8 @@ public class AppNoticeService
             if (delivered) {
                 return Optional.of(assessed.delivered(AssistantReport.Delivery.ANNOUNCE, notice.deliveryReason()));
             }
-            // Only a finish the Assistant could not read is saved to tell the user once, so its alert asks them to check the task.
-            if (report.delivery() == AssistantReport.Delivery.ANNOUNCE) {
+            // A finish saved to tell the user once is like one they asked about, or could not be read: only that one's alert asks them to check the task.
+            if (report.delivery() == AssistantReport.Delivery.ANNOUNCE && report.assessment().isEmpty()) {
                 return Optional.of(assessed.withReport(new AssistantReport(AssistantReport.State.ATTENTION, report.noticeId(), report.target(), report.sourceTurnId(),
                         report.assessment(), report.evidence(), report.ruleActions(), report.outcome()).delivered(report.delivery(), report.deliveryReason())));
             }
@@ -345,18 +348,25 @@ public class AppNoticeService
                 }
                 return Optional.of(asking(assessed, report));
             }
-            return Optional.of(toldOnce ? assessed.delivered(AssistantReport.Delivery.ANNOUNCE, QUIET_FINISHES_OFF) : assessed);
+            return Optional.of(told.map(why -> assessed.delivered(AssistantReport.Delivery.ANNOUNCE, why)).orElse(assessed));
         }
         boolean automaticReview = notice.reviewId().isPresent() && notice.ruleRun().flatMap(RuleRun::authorization).isPresent();
-        if (!delivered && !toldOnce && (follows.followsTask(notice.taskId()) || automaticReview)) {
+        if (!delivered && told.isEmpty() && (follows.followsTask(notice.taskId()) || automaticReview)) {
             AssistantReport source = report(notice);
             AssistantReport pending = new AssistantReport(AssistantReport.State.PROGRESS, source.noticeId(), source.target(), source.sourceTurnId(), Optional.empty(),
                     source.evidence(), source.ruleActions(), Optional.empty())
                     .delivered(AssistantReport.Delivery.PASSIVE, "The result is saved while the Assistant prepares its summary.");
             return Optional.of(notice.withMessage("Reviewing the result in the background").withReport(pending));
         }
-        AppNotice told = toldOnce ? notice.delivered(AssistantReport.Delivery.ANNOUNCE, QUIET_FINISHES_OFF) : notice;
-        return Optional.of(told.withReport(report(told)));
+        AppNotice shown = told.map(why -> notice.delivered(AssistantReport.Delivery.ANNOUNCE, why)).orElse(notice);
+        return Optional.of(shown.withReport(report(shown)));
+    }
+
+    /** Why a finished turn tells the user though nothing calls for it: they asked to hear about this task, or quiet finishes are off. */
+    private Optional<String> told(AppNotice notice)
+    {
+        return toldTasks.tells(notice.taskId(), notice.occurredAt()) ? Optional.of(ToldTasks.ASKED)
+                : assistant.permissions().quietFinishes() ? Optional.empty() : Optional.of(QUIET_FINISHES_OFF);
     }
 
     /** An ended task's result: it waits on no one, and offers nothing to send the task; delivered work still tells the user once. */

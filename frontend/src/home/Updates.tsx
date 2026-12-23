@@ -99,7 +99,7 @@ function UpdateRow({ item, viewerLogin, asks, buttons, asked, onOpen }: {
 }
 
 /** When the update itself happened, which a pull request's or ticket's latest event says; otherwise when the item last moved. */
-const happened = (item: AttentionItem): string => item.pr?.latestActivity?.timestamp ?? item.jira?.latestActivity?.at ?? attentionTime(item);
+export const happened = (item: AttentionItem): string => item.pr?.latestActivity?.timestamp ?? item.jira?.latestActivity?.at ?? attentionTime(item);
 
 type Menu = { item: AttentionItem; anchor: DOMRect };
 type Choice = { id: string; label: string; icon: React.ReactNode; run: () => void };

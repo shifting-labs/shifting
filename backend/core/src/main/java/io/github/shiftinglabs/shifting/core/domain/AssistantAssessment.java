@@ -33,6 +33,8 @@ import static java.util.Objects.requireNonNull;
 public record AssistantAssessment(String id, Optional<String> conversationId, String taskId, String fingerprint, Instant at, String sourceLine,
         AssistantReport report, String context, boolean interpret, boolean requested, State state, Optional<AssistantRead> read, Optional<String> facts)
 {
+    private static final String FINISHED = "finished:";
+
     public enum State { QUEUED, PUBLISHED, QUIET, SUPERSEDED }
 
     public AssistantAssessment
@@ -95,6 +97,12 @@ public record AssistantAssessment(String id, Optional<String> conversationId, St
     public boolean shown()
     {
         return !requested && (state == State.PUBLISHED || state == State.QUIET);
+    }
+
+    /** The turn whose finish the app read here by itself, once it was read. A finish is read again whenever its card's line changes. */
+    public Optional<String> finishedTurn()
+    {
+        return shown() && interpret && report.noticeId().startsWith(FINISHED) ? Optional.of(report.noticeId().substring(FINISHED.length())) : Optional.empty();
     }
 
     public boolean ruleReceipt()

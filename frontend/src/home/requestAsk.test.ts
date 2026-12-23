@@ -27,7 +27,6 @@ describe('What a request card asks', () => {
     expect(requestAsk(card('people', 'reply'), { drafted: true, from: 'riley' })).toBe('Send this reply to riley? You can change it first.');
     expect(requestAsk(card('people', 'reply'), { inThread: true, from: 'riley' })).toBe('Write a reply to riley.');
     expect(requestAsk(card('people', 'reply'))).toBe('Open it and reply.');
-    expect(requestAsk(card('people', 'reply'), { fyi: true })).toBe('You don’t need to do anything.');
   });
 
   it('offers an agent’s fix only where the card has the button', () => {

@@ -124,6 +124,8 @@ describe('the one recommended action and where a result sits', () => {
       offer: 'PUSH' } });
     expect(recommend(offered, digest())).toBe('push');
     expect(laneOf(notice(), digest({ pull: pull({ state: 'merged' }) }))).toBe('done');
+    // Unless the user asked to hear of it.
+    expect(laneOf(notice({ deliveryReason: 'You asked to be told.' }), digest({ pull: pull({ state: 'merged' }) }))).toBe('fyi');
     // An ended task takes no new turn, so its failing checks are not its to fix.
     const ended = notice({ report: offered.report === null ? null : { ...offered.report, state: 'COMPLETED', offer: null } });
     expect(taskEnded(ended)).toBe(true);

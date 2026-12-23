@@ -17,8 +17,7 @@ import type { WaitingDto } from '../types';
  * What a request card asks the user, as one plain question or step that its main button answers. It follows the button: a step that
  * starts an agent asks whether an agent should, and one that only opens the item says what to do there.
  */
-export function requestAsk({ item, group, fixable }: WaitingDto, { fyi = false, drafted = false, inThread = false, from = null }: {
-  fyi?: boolean;
+export function requestAsk({ item, group, fixable }: WaitingDto, { drafted = false, inThread = false, from = null }: {
   /** Its button sends a reply the Assistant drafted. */
   drafted?: boolean;
   /** Its button opens the thread that waits for the user's words. */
@@ -26,7 +25,6 @@ export function requestAsk({ item, group, fixable }: WaitingDto, { fyi = false, 
   /** Who wrote the words a reply answers. */
   from?: string | null;
 } = {}): string {
-  if (fyi) return 'You don’t need to do anything.';
   const to = from === null ? '' : ` to ${from}`;
   if (drafted) return `Send this reply${to}? You can change it first.`;
   if (inThread) return `Write a reply${to}.`;

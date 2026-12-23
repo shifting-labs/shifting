@@ -12,13 +12,13 @@
  * limitations under the License.
  */
 
-import { CalendarDays, Mail, X } from 'lucide-react';
+import { CalendarDays, CircleDot, CodeXml, GitPullRequest, Mail, X } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { SlackMark } from './slack/SlackMark';
 import './css/context-chip.css';
 
 /** What a message is about, shown in its composer as a chip; its words go in front of the message only when it is sent. */
-export type About = { kind: 'mail' | 'event' | 'slack'; name: string; detail: string; words: string };
+export type About = { kind: 'mail' | 'event' | 'slack' | 'pull' | 'issue' | 'task'; name: string; detail: string; words: string };
 
 /** The message to send: the chip's words, then what the user typed. */
 export const withAbout = (about: About | null, typed: string): string => about === null ? typed : `${about.words}${typed}`;
@@ -55,6 +55,9 @@ const ICONS: Record<About['kind'], ReactNode> = {
   mail: <Mail size={14} aria-hidden="true" />,
   event: <CalendarDays size={14} aria-hidden="true" />,
   slack: <SlackMark size={14} />,
+  pull: <GitPullRequest size={14} aria-hidden="true" />,
+  issue: <CircleDot size={14} aria-hidden="true" />,
+  task: <CodeXml size={14} aria-hidden="true" />,
 };
 
 /** The chip of what a message is about, in a row of its own above the words. */

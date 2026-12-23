@@ -51,6 +51,8 @@ class TestSqliteEventReadStore
         assertThat(store.find(ImmutableList.of("pr:owner/repo#12", "pr:owner/repo#34", "pr:owner/repo#56")))
                 .containsExactlyInAnyOrderEntriesOf(ImmutableMap.of("pr:owner/repo#12", newer, "pr:owner/repo#34", other));
         assertThat(store.countAfter(MONDAY.plusSeconds(1800))).isEqualTo(2);
+        assertThat(store.findAfter(MONDAY.plusSeconds(1800))).containsExactlyInAnyOrder(newer, other);
+        assertThat(store.findAfter(MONDAY.plusSeconds(3600))).containsExactly(other);
         store.deleteBefore(MONDAY.plusSeconds(5400));
         assertThat(store.find(ImmutableList.of("pr:owner/repo#12", "pr:owner/repo#34"))).containsOnlyKeys("pr:owner/repo#34");
         store.delete(ImmutableList.of("pr:owner/repo#34", "pr:owner/repo#56"));

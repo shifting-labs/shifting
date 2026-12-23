@@ -21,8 +21,7 @@ import type { AppNotice } from '../notices/contracts';
 import { Delivered, FailedChecks, MergeFacts } from './HomeCard';
 import { handoffChip } from './SlackHandoffTalk';
 import { BACK_MS, HOLD_MS, HoldContext, LINGER_MS, holdState, shownHolds, undoSeconds, type Held } from './hold';
-import type { AgendaItemDto, AgentRuleRunDto, AssistantFinishedDto, EventReadDto, PullDecisionDto, SlackCardDto, SlackHandoffDto, WaitingDto } from '../types';
-import { finishedHistory, minutesText } from '../assistant/AssistantRows';
+import type { AgendaItemDto, AgentRuleRunDto, EventReadDto, PullDecisionDto, SlackCardDto, SlackHandoffDto, WaitingDto } from '../types';
 import { ruleRunHistory } from '../assistant/ResultCards';
 import { pickHistory } from './PickParts';
 import { areaFolder } from './today';
@@ -65,11 +64,11 @@ describe('Decide queue', () => {
   });
 });
 
-const ask = (number: number, group: WaitingDto['group'], action: AgendaItemDto['action'], at: string | null, status: AgendaItemDto['status'] = 'open'): WaitingDto => ({
+const ask = (number: number, group: WaitingDto['group'], action: AgendaItemDto['action'], at: string | null): WaitingDto => ({
   group, checks: 'failing', fixable: false, chore: group === 'work' && action !== 'reply', item: {
     ref: `pr:owner/repo#${number}`, reason: group === 'people' ? 'asked' : 'unfinished', action, title: `Change ${number}`, why: 'riley asked for your review', at,
     workspaceId: 'ws', target: { kind: 'PULL', workspaceId: 'ws', repo: 'owner/repo', number, id: null, connectionId: null, cloudId: null }, where: null, area: null,
-    size: 'S', upNextOf: null, explore: null, status, byYou: false, doneText: null, doneAt: null, finish: null,
+    size: 'S', upNextOf: null, explore: null, status: 'open', byYou: false, doneText: null, doneAt: null, finish: null,
   },
 });
 
@@ -98,15 +97,14 @@ describe('Decide and Updates', () => {
 describe('The whole queue', () => {
   const keys = (cards: ReturnType<typeof upFrontQueue>) => cards.map(card => card.key);
 
-  it('puts people first, then the agents, then the user\'s own pull requests, then FYI lines, each the longest waiting first', () => {
+  it('puts people first, then the agents, then the user\'s own pull requests, then the agents\' news, each the longest waiting first', () => {
     const waiting = [
       ask(12, 'work', 'merge', '2026-11-24T07:00:00Z'),
       ask(34, 'people', 'review', '2026-11-24T09:00:00Z'),
       ask(35, 'people', 're_review', '2026-11-23T09:00:00Z'),
-      ask(9, 'people', 'reply', '2026-11-24T06:00:00Z', 'fyi'),
     ];
     const queue = upFrontQueue([result('fyi', 1, 'fyi'), decision('question', 2)], waiting);
-    expect(keys(queue)).toEqual(['wait:pr:owner/repo#35', 'wait:pr:owner/repo#34', 'question', 'wait:pr:owner/repo#12', 'fyi', 'wait:pr:owner/repo#9']);
+    expect(keys(queue)).toEqual(['wait:pr:owner/repo#35', 'wait:pr:owner/repo#34', 'question', 'wait:pr:owner/repo#12', 'fyi']);
     expect(queue.filter(card => !isFyi(card)).length).toBe(4);
   });
 
@@ -560,36 +558,5 @@ describe('The rule behind a card', () => {
       'Merge when ready');
     expect(acted.level).toBe('Act');
     expect(acted.steps.map(step => step.label)).toEqual(['What happened', 'Why', 'What it did']);
-  });
-});
-
-describe('What the Assistant did, in Finished', () => {
-  const decided: AssistantFinishedDto = {
-    id: 'approval-push', kind: 'DONE', rule: 'Decide for me', level: 'Act', did: 'Allowed the push', what: 'Rename the retry setting', key: 'owner/repo#4021',
-    because: 'You asked to push once the tests pass.', answer: null, at: '2026-11-24T09:00:00Z', decided: true, wrong: false, waitRemovedSeconds: 360,
-  };
-
-  it('says what happened, why, what it did, and whether the user marked a decision wrong', () => {
-    expect(finishedHistory(decided)).toEqual({ rule: 'Decide for me', level: 'Act', steps: [
-      { label: 'What happened', text: 'Rename the retry setting · owner/repo#4021' },
-      { label: 'Why', text: 'You asked to push once the tests pass.' },
-      { label: 'What it did', text: 'Allowed the push' },
-      { label: 'Your answer', text: 'Not marked wrong' },
-    ] });
-    expect(finishedHistory({ ...decided, wrong: true }).steps.at(-1)).toEqual({ label: 'Your answer', text: 'You marked it wrong' });
-  });
-
-  it('says a wait in minutes, or hours and minutes', () => {
-    expect([minutesText(20), minutesText(960), minutesText(4500)]).toEqual(['under a minute', '16 min', '1 h 15 min']);
-  });
-
-  it('explains a rule’s work by its level, with nothing to mark wrong', () => {
-    const prepared = { ...decided, id: 'builtin-prepare-reviews:pr:7', rule: 'Prepare reviews', level: 'Suggest' as const, did: 'Prepared a review', key: null, because: null,
-      decided: false };
-    expect(finishedHistory(prepared).steps).toEqual([
-      { label: 'What happened', text: 'Rename the retry setting' },
-      { label: 'Why', text: 'It prepares the work for you to check' },
-      { label: 'What it did', text: 'Prepared a review' },
-    ]);
   });
 });

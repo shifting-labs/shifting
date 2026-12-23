@@ -80,7 +80,7 @@ const refOf = ({ repo, number }: Change) => `pr:${repo}#${number}`;
 const waitingOf = (change: Change): WaitingDto => ({ group: 'people', checks: 'passing', fixable: false, chore: false,
   item: { ref: refOf(change), reason: 'asked', action: change.action, title: change.title, why: change.action === 'review' ? `${change.author} asked for your review` : `${change.author} pushed since your review`,
     at: hoursAgo(change.asked ?? 9), workspaceId: workspaceOf(change.repo), target: targetOf(change), where: null, area: null, size: null, upNextOf: null, explore: null, status: change.number === 477 ? 'fyi' : 'open',
-    byYou: false, doneText: null, doneAt: null, finish: null, author: change.author } });
+    byYou: false, doneText: change.number === 477 ? 'Rebased, same change' : null, doneAt: null, finish: null, author: change.author } });
 const rowOf = (change: Change): PullRequestDto => pr({ id: change.number, repo: change.repo, number: change.number, title: change.title, author: change.author, origin: 'REVIEW_REQUESTED',
   requestedReviewers: change.action === 'review' ? [VIEWER] : [], htmlUrl: `https://github.com/${change.repo}/pull/${change.number}`, additions: change.additions, deletions: change.deletions, headRef: change.branch,
   headPushedAt: hoursAgo(8), createdAt: hoursAgo(120), updatedAt: hoursAgo(change.asked ?? 9), ...change.row });
@@ -140,8 +140,7 @@ export function reviewsBridge({ late = false, reading = true }: { /** The first 
   const detail = (number: number) => details.get(number) ?? prDetail({ id: number, repo: TEAM.repo, number, title: TEAM.title, author: TEAM.author, htmlUrl: TEAM.htmlUrl, headSha: `head-${number}` });
   const drop = (ref: string) => { waiting = waiting.filter(each => each.item.ref !== ref); };
   const draft = (repo: string, number: number) => drafts.get(number) ?? reviewDraftFixture({ id: `${repo}#${number}`, repo, number });
-  const agenda = (): AgendaDto => ({ day: new Date().toISOString().slice(0, 10), generatedAt: new Date().toISOString(), items: [], stepUp: null, lesson: null, lessons: {}, stories: {}, calendar: null, waiting,
-    reads: { [refOf(CHANGES[6])]: { subject: '', newest: hoursAgo(9), at: hoursAgo(9), needsYou: false, happening: 'Rebased, same change', why: '', actions: [] } } });
+  const agenda = (): AgendaDto => ({ day: new Date().toISOString().slice(0, 10), generatedAt: new Date().toISOString(), items: [], stepUp: null, lesson: null, lessons: {}, stories: {}, calendar: null, waiting, reads: {} });
   const answered = async (name: string, ref: string, ...rest: unknown[]) => { calls.push([name, ref, ...rest]); drop(ref); return agenda(); };
   const review = { value: reviewOf503() };
   const stubs: Partial<Bridge> & Record<string, unknown> = {
@@ -153,7 +152,7 @@ export function reviewsBridge({ late = false, reading = true }: { /** The first 
     getWorkspace: async (id: string) => workspaces.find(each => each.id === id) ?? workspaces[0],
     fetchRecent: async () => ({ day: null, rows: [], nextCursor: null, endOfWindow: true, activeDays: [], retentionDays: 14 }),
     getUserProfile: async () => ({ login: VIEWER, name: 'Jordan Lee', avatarUrl: null }) as unknown as UserProfileDto, getWorkspaceHostingViewer: async () => VIEWER, getRepositoryAvatar: async () => null,
-    getAgendaToday: async () => agenda(), pullDecisions: async () => [], homeDecisions: async () => [], assistantFinished: async () => [], decisionTimeline: async () => [], decisionTimelines: async () => [],
+    getAgendaToday: async () => agenda(), pullDecisions: async () => [], homeDecisions: async () => [], assistantFinished: async () => ({ did: [], quiet: [] }), decisionTimeline: async () => [], decisionTimelines: async () => [],
     saveDecisionEvents: async () => {}, recordHomeDecision: async () => {}, fetchAuthoredIssues: async () => [], listWorkItems: async () => [], fetchWorkspaceIssueAttention: async () => ({ etag: null, snapshot: null }),
     fetchAttentionPrs: async () => ({ etag: null, prs: [...rows.values()] }), readAppNotices: async () => ({ notices: [NOTICE], popupIds: [], viewedIds: [], active: true, maxHeight: 0 }),
     readNoticeDigests: async (asked: { noticeId: string }[]) => asked.some(each => each.noticeId === NOTICE.id) ? [DIGEST] : [], listRunningTasks: async () => tasks,

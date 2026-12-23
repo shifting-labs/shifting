@@ -37,15 +37,14 @@ const finding = (id: string, outdated = false) => ({ id, outdated }) as DigestRe
 const digest = (id: string, review: Partial<DigestReview>): ResultDigest => ({ noticeId: id, host: 'GitHub', pull: null, report: null, options: [], asked: null, answer: null,
   review: { reviewedHead: 'a', currentHead: 'a', filesRead: 1, filesChanged: 1, complete: true, omissions: [], warnings: [], commands: [], findings: [], handled: 0, fixTask: null, ...review } });
 const cardsOf = (...found: [AppNotice, ResultDigest?][]) => waitingCards(found.map(([each]) => each), [], new Map(found.flatMap(([each, read]) => read === undefined ? [] : [[each.id, read]])));
-const reviews = (input: Partial<Parameters<typeof reviewsOf>[0]>) => reviewsOf({ waiting: [], reads: {}, prs: [], cards: [], tasks: [], viewer: 'you', now: NOW, ...input });
+const reviews = (input: Partial<Parameters<typeof reviewsOf>[0]>) => reviewsOf({ waiting: [], prs: [], cards: [], tasks: [], viewer: 'you', now: NOW, ...input });
 const review = (number: number, fields: Partial<Review> = {}): Review => ({ key: `owner/repo#${number}`, ref: `pr:owner/repo#${number}`, repo: 'owner/repo', number, title: `Change ${number}`,
   author: 'sam', workspaceId: 'ws', at: hoursAgo(5), again: false, commits: 0, unasked: null, followed: false, ready: null, reading: false, result: null, pr: row(number), ...fields });
 
 describe('Who asks for a review', () => {
   it('counts a request by name, and leaves new commits nobody asked about apart with their reason', () => {
     const { asked, unasked } = reviews({
-      waiting: [asks(1, 'review', hoursAgo(30)), asks(2, 're_review', hoursAgo(5)), asks(3, 're_review', hoursAgo(4), { status: 'fyi' }), asks(4, 'reply', hoursAgo(3))],
-      reads: { 'pr:owner/repo#3': { happening: 'Rebased, same change' } as never },
+      waiting: [asks(1, 'review', hoursAgo(30)), asks(2, 're_review', hoursAgo(5)), asks(3, 're_review', hoursAgo(4), { status: 'fyi', doneText: 'Rebased, same change' }), asks(4, 'reply', hoursAgo(3))],
       prs: [row(1), row(2, { reviewedAt: hoursAgo(50), commitsSinceReview: [1, 2, 3].map(sha => ({ sha: `${sha}`, message: '', actor: null, committedAt: hoursAgo(5) })) }), row(3, { reviewedAt: hoursAgo(50) })],
     });
     expect(asked.map(each => each.number)).toEqual([1]);

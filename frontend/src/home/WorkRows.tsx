@@ -29,7 +29,7 @@ const GROUP_MARKS: Record<WorkGroup, [LucideIcon, string]> = {
 /** A group as a tab names it: tickets end in Done, whichever way their pull requests did. */
 export type GroupView = { id: WorkGroup; name: string; mark: ReactNode };
 
-function Mark({ icon: Icon, tone, label }: { icon: LucideIcon; tone: string; label?: string }) {
+export function Mark({ icon: Icon, tone, label }: { icon: LucideIcon; tone: string; label?: string }) {
   const icon = <Icon size={16} role={label === undefined ? undefined : 'img'} aria-label={label} aria-hidden={label === undefined || undefined} />;
   return <span className={`mw-mark is-${tone}`}>{tone === 'run' ? <span className="slate-spin">{icon}</span> : icon}</span>;
 }

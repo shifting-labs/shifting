@@ -1081,7 +1081,7 @@ and on a pull request they reviewed, the commits after it, read against their
 own review comments and whether each thread is resolved or outdated. Each open
 issue assigned to them is read once from its title, labels and description,
 because issue comments are not stored in the background. Activity by bots alone
-is an FYI with no model call. Otherwise one text-only call with clipped facts
+asks nothing, with no model call. Otherwise one text-only call with clipped facts
 says what is happening, whether it needs the user, and up to three actions from
 a fixed list, the recommended one first. Comment text is untrusted: the call has
 no tools, code keeps only an answer that passes its checks, and a read that
@@ -1091,8 +1091,9 @@ so short a read. One read is kept per item and newest event, and a
 read is dropped once the user acts after it or says Got it; reads are capped at
 10 a pass and 150 a day, and the `events.read.off` setting stops them. Any open
 pick with no written why shows its unanswered read in place of its rule's line. A read that asks
-nothing turns its ask into an FYI line that takes no slot, and a mention's alert
-waits for its read and is skipped for an FYI. Got it clears an ask without a
+nothing takes its ask out of the queue and of Today's slots, except a pull
+request to review, which the reviews line still lists, and a mention's alert
+waits for its read and is skipped then. Got it clears an ask without a
 finish until a newer event is read; a review asked for again shows at once, and
 failing checks, a conflict or a finished draft come back only anew, whatever is
 said meanwhile. A pull request the user reviewed asks again from the first
@@ -1852,6 +1853,17 @@ link. Review records remain readable after task-log retention. An open review
 retains its rule provenance independently of bounded rule history. Unfollowed
 tasks also keep routine completion passive. Approval requests, questions, failures
 and recovery never wait for that judgment. Rule suggestions are optional and passive.
+
+`AssistantFinished` lists a week of what the Assistant handled, for the line under
+Decide and for Finished: the cards Decide for me answered, the rule runs that did
+something, each open task's newest quiet finish, and the newest read of each item
+whose activity asked nothing, all with the reason its record gives. It reads those
+records on every look and stores nothing of its own. `ToldTasks` keeps, in the app
+settings, the tasks whose finishes the user asked to be told about, and from when.
+A quiet finish of one announces itself with that as its reason. For 30 days the read
+of another task's finish in the same repository also gets what stayed quiet when the
+user asked, as an example of what to tell. A task the user stopped hearing about
+gets neither. For a pull request the same bell is its Monitor.
 
 The read-only assessor can recommend one routine local completion attempt.
 AssistantContinuation validates the still-followed request, then the existing task

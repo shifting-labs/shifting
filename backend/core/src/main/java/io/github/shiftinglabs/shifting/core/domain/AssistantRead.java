@@ -43,7 +43,8 @@ public record AssistantRead(Instant at, Outcome outcome, Optional<String> model,
     /** {@code UNREADABLE}: the model answered, but not with the JSON it was asked for. {@code FAILED}: it gave no answer. */
     public enum Outcome { ANSWERED, UNREADABLE, FAILED }
 
-    public enum Attention { NONE, DECISION, RISK, REQUESTED_NOTIFICATION }
+    /** {@code TELL}: nothing is left for the user, but they asked to be told about work like this. */
+    public enum Attention { NONE, DECISION, RISK, REQUESTED_NOTIFICATION, TELL }
 
     public enum HandBack { NONE, PUSH, CLOSE, OTHER }
 

@@ -13,12 +13,14 @@
  */
 package io.github.shiftinglabs.shifting.app.web;
 
+import io.github.shiftinglabs.shifting.agent.core.TaskId;
 import io.github.shiftinglabs.shifting.app.assistant.AssistantFinished;
 import io.github.shiftinglabs.shifting.app.home.CardThreads;
 import io.github.shiftinglabs.shifting.app.home.DecisionHistory;
 import io.github.shiftinglabs.shifting.app.home.DecisionTimelines;
 import io.github.shiftinglabs.shifting.app.home.HomeDecisions;
 import io.github.shiftinglabs.shifting.app.home.PullDecisions;
+import io.github.shiftinglabs.shifting.app.notices.ToldTasks;
 import io.github.shiftinglabs.shifting.core.domain.DecisionEvent;
 import io.github.shiftinglabs.shifting.core.domain.HomeDecision;
 import org.springframework.http.HttpStatus;
@@ -49,24 +51,37 @@ public class HomeController
     private final PullDecisions pulls;
     private final CardThreads threads;
     private final AssistantFinished finished;
+    private final ToldTasks toldTasks;
     private final Clock clock;
 
-    public HomeController(HomeDecisions decisions, DecisionTimelines timelines, PullDecisions pulls, CardThreads threads, AssistantFinished finished, Clock clock)
+    public HomeController(HomeDecisions decisions, DecisionTimelines timelines, PullDecisions pulls, CardThreads threads, AssistantFinished finished,
+            ToldTasks toldTasks, Clock clock)
     {
         this.decisions = requireNonNull(decisions, "decisions is null");
         this.timelines = requireNonNull(timelines, "timelines is null");
         this.pulls = requireNonNull(pulls, "pulls is null");
         this.threads = requireNonNull(threads, "threads is null");
         this.finished = requireNonNull(finished, "finished is null");
+        this.toldTasks = requireNonNull(toldTasks, "toldTasks is null");
         this.clock = requireNonNull(clock, "clock is null");
     }
 
-    /** What the Assistant did without being asked in the last day, for Home's Finished. */
+    /** What the Assistant did without being asked in the last week, and what it read that needed nothing from the user. */
     @GetMapping("/assistant-finished")
-    public List<AssistantFinished.Item> assistantFinished()
+    public AssistantFinished.Week assistantFinished()
     {
-        return finished.lastDay();
+        return finished.lastWeek();
     }
+
+    /** The user's Tell me next time on a task, or their Stop telling me. */
+    @PostMapping("/told-tasks")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void tell(@RequestBody ToldRequest request)
+    {
+        toldTasks.change(TaskId.valueOf(checkText(request.task(), "task")), request.told());
+    }
+
+    public record ToldRequest(String task, boolean told) {}
 
     @GetMapping("/decisions")
     public List<HomeDecision> decisions()

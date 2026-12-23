@@ -2655,18 +2655,36 @@ export type AssistantDecisionRecordDto = {
   /** The user's last five answers since they last moved this kind agreed, and it can move up. */
   ready: boolean;
 };
-/**
- * One thing the Assistant did without being asked: done for the user, work prepared for them to check, a pick shown on a card they answered,
- * or what a watching rule or kind of decision would have done. A card Decide for me answered can be marked wrong by its id.
- */
-export type AssistantFinishedDto = {
-  id: string; kind: 'DONE' | 'PREPARED'; rule: string; level: 'Suggest' | 'Act'; did: string; what: string; key: string | null;
-  because: string | null;
-  /** What the user then did with prepared work, as the rule's record judges it. */
-  answer: string | null;
-  at: string; decided: boolean; wrong: boolean;
+/** What the Assistant handled in the last week, each list newest first. */
+export type AssistantWeekDto = { did: AssistantDidDto[]; quiet: AssistantQuietDto[] };
+/** One thing the Assistant did without being asked, under Decide for me or a rule. A card Decide for me answered can be marked wrong by its id. */
+export type AssistantDidDto = {
+  id: string; title: string;
+  /** The pull request or issue as owner/repo#number, a ticket's key, or a task's repository. */
+  key: string;
+  /** What it did and, once known, what came of it. */
+  why: string; steps: { at: string; text: string }[]; at: string; target: AgendaTargetDto | null; rule: string; level: 'Suggest' | 'Act';
+  /** The rule's id while it still acts without asking, which the user can take back. */
+  acts: string | null;
+  decided: boolean; wrong: boolean;
   /** For a card Decide for me answered, how long the user takes to answer that kind themselves: the wait it removed. */
   waitRemovedSeconds: number | null;
+};
+/** One thing the Assistant read that needed nothing from the user: a task's newest finish, or a pull request's or issue's newest activity. */
+export type AssistantQuietDto = {
+  /** The ref of the task, pull request or issue. */
+  id: string; title: string;
+  /** The pull request or issue as owner/repo#number, or the task's repository. */
+  key: string;
+  /** A pull request's open, draft, merged or closed, the task's own included; an issue's status; null for a task without a pull request. */
+  state: string | null;
+  /** Why it needed nothing, and what it came to. */
+  why: string; what: string;
+  checked: string[]; notChecked: string[]; at: string; target: AgendaTargetDto;
+  /** Only bots wrote it. */
+  bots: boolean;
+  /** The user is told the next time this task finishes. A pull request's own bell says that of its updates. */
+  told: boolean;
 };
 /** What the Assistant would pick for a card or question that waits on the user. */
 export type AssistantSuggestionDto = { pick: 'ALLOW' | 'ANSWER'; answers: Record<string, string>; because: string };
@@ -3562,8 +3580,10 @@ export type Bridge = WorkItemBridge & JiraBridge & GoogleBridge & RemoteBridge &
   decisionTimelines: () => Promise<DecisionEventDto[]>;
   /** Which request of each pull request reaches the user, and which ones it stands for. */
   pullDecisions: () => Promise<PullDecisionDto[]>;
-  /** What the Assistant did without being asked in the last day, which Home's Finished lists apart from the user's own. */
-  assistantFinished?: () => Promise<AssistantFinishedDto[]>;
+  /** What the Assistant did by itself in the last week, and what it read that needed nothing from the user. */
+  assistantFinished?: () => Promise<AssistantWeekDto>;
+  /** Whether to tell the user the next time this task finishes, though nothing is left for them. */
+  tellTask: (task: string, told: boolean) => Promise<void>;
   /** Keeps a decision this Mac's Home made for both Finished tabs. */
   recordHomeDecision: (decision: HomeDecisionRecord) => Promise<void>;
   /** The Assistant conversation a Home card's asks go to, shared with the phone; begun now when `create` and it has none. */

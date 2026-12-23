@@ -22,8 +22,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 
+import static com.google.common.collect.ImmutableList.toImmutableList;
 import static com.google.common.collect.ImmutableMap.toImmutableMap;
 import static java.util.Objects.requireNonNull;
 
@@ -49,6 +51,12 @@ public class SqliteEventReadStore
     public Map<String, EventRead> find(Collection<String> subjects)
     {
         return reads.findAllById(subjects).stream().map(EventReadEntity::toDomain).collect(toImmutableMap(EventRead::subject, read -> read));
+    }
+
+    @Override
+    public List<EventRead> findAfter(Instant since)
+    {
+        return reads.findByReadAtAfter(since).stream().map(EventReadEntity::toDomain).collect(toImmutableList());
     }
 
     @Override

@@ -18,7 +18,7 @@ import type { WaitingCard } from '../assistant/model';
 import { headMoved, openFindings } from '../assistant/results';
 import { answeredIn, threadStart, type StoredThread } from '../home/storedThreads';
 import type { AppNotice } from '../notices/contracts';
-import type { EventReadDto, PullRequestDto, WaitingDto } from '../types';
+import type { PullRequestDto, WaitingDto } from '../types';
 
 /** Decide asks about a review only once its author has waited this long; until then the reviews line holds it. */
 const OVERDUE_MS = 2 * 86_400_000;
@@ -96,9 +96,8 @@ export const readingNow = (tasks: readonly RunningTask[]): Set<string> => new Se
  * Other people's pull requests, by whether someone asked the user for a review: by name and not answered since, the longest waiting first,
  * or not at all, such as commits after the user's review or a request of their team.
  */
-export function reviewsOf({ waiting, reads, prs, cards, tasks, viewer, now }: {
+export function reviewsOf({ waiting, prs, cards, tasks, viewer, now }: {
   waiting: readonly WaitingDto[];
-  reads: Record<string, EventReadDto>;
   prs: readonly PullRequestDto[];
   cards: readonly WaitingCard[];
   tasks: readonly RunningTask[];
@@ -123,7 +122,8 @@ export function reviewsOf({ waiting, reads, prs, cards, tasks, viewer, now }: {
     const pushedAt = pr?.headPushedAt ?? null;
     const followed = item.action === 're_review' && pr?.monitoredAt != null && pushedAt !== null && Date.parse(pushedAt) > Date.parse(pr.monitoredAt);
     const wanted = item.action === 'review' || followed;
-    const happening = item.status === 'fyi' ? reads[item.ref]?.happening ?? '' : '';
+    // What its newest activity says, once that asks nothing.
+    const happening = item.status === 'fyi' ? item.doneText ?? '' : '';
     (wanted ? asked : unasked).push({
       key, ref: item.ref, repo: repo ?? '', number: number ?? 0, title: item.title, author: item.author ?? pr?.author ?? null,
       ...workspaceId !== null && { workspaceId }, ...accountId != null && { accountId }, at: followed ? pushedAt : wanted ? item.at : null,

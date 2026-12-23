@@ -39,7 +39,7 @@ import { usePointTarget, type PointTarget } from '../pointTargets';
 import type { AgentEventEnvelope } from '../../agents/events';
 import type { RunningTask } from '../../agents/runningTaskModel';
 import type { AppNotice } from '../../notices/contracts';
-import type { AgendaDto, AgendaItemDto, AgendaTargetDto, AgentHistoryPageDto, EventReadDto, AgentPendingApprovalDto, AssistantFinishedDto, AssistantItemDto, AssistantListStyle, AssistantReceiptDto, AssistantReportDto, AssistantRowDto, AssistantSummaryDto, AssistantViewDto, Bridge, CardTalkDto, GrowthDto, LatelyDto, PullDecisionDto, PullRequestDto, PullTimelineCommentDto, RecapDayDto, RecapDto, RecapWeekDto, WaitingDto, PullTimelinePayloadDto } from '../../types';
+import type { AgendaDto, AgendaItemDto, AgendaTargetDto, AgentHistoryPageDto, EventReadDto, AgentPendingApprovalDto, AssistantItemDto, AssistantListStyle, AssistantReceiptDto, AssistantReportDto, AssistantQuietDto, AssistantRowDto, AssistantSummaryDto, AssistantViewDto, AssistantWeekDto, Bridge, CardTalkDto, GrowthDto, LatelyDto, PullDecisionDto, PullRequestDto, PullTimelineCommentDto, RecapDayDto, RecapDto, RecapWeekDto, WaitingDto, PullTimelinePayloadDto } from '../../types';
 import { useMedalMoment } from '../Growth';
 import { useGrowth } from '../useGrowth';
 import { forgetCached } from '../../dataCache';
@@ -50,7 +50,7 @@ import type { WorkItem } from '../../home/work';
 import HomeComposer from '../HomeComposer';
 import { SmallCards } from '../SmallCard';
 import TaskPills from '../TaskPills';
-import { dayLabel, localDay, openAssistant, type AssistantRequest } from '../model';
+import { dayLabel, localDay, onOpenAssistant, openAssistant, type AssistantRequest } from '../model';
 import type { DigestPull, DigestRequest, DigestReview, ResultDigest } from '../results';
 
 function assert(condition: unknown, message: string): asserts condition {
@@ -1621,12 +1621,12 @@ async function enterTalk(host: HTMLElement): Promise<void> {
  * @param login who the user is
  * @param pulls which request of each pull request reaches the user
  */
-function upFrontFixture({ waiting = [], id = 'question:turn-up', reads = {}, question = true, loading = false, done = [], notices = [], items = AGENDA.items,
+function upFrontFixture({ waiting = [], id = 'question:turn-up', reads = {}, question = true, loading = false, week = { did: [], quiet: [] }, notices = [], items = AGENDA.items,
   running = [], work = [], recap = null, lately = null, attention = [], results = {}, enabled = true, login = null,
   pulls = async () => [] }: {
   pulls?: Bridge['pullDecisions'];
   /** With the panel's Finished beside the window. */
-  enabled?: boolean; login?: string | null; waiting?: WaitingDto[]; id?: string; reads?: Record<string, EventReadDto>; question?: boolean; loading?: boolean; done?: AssistantFinishedDto[];
+  enabled?: boolean; login?: string | null; waiting?: WaitingDto[]; id?: string; reads?: Record<string, EventReadDto>; question?: boolean; loading?: boolean; week?: AssistantWeekDto;
   notices?: AppNotice[]; items?: AgendaDto['items']; running?: RunningTask[]; work?: WorkItem[]; recap?: RecapDto | null; lately?: LatelyDto | null;
   attention?: AttentionItem[]; results?: Record<string, ResultDigest> } = {}): {
   host: HTMLElement; asked: AppNotice; words: unknown[][]; marks: unknown[][]; held: unknown[][]; wrongs: unknown[];
@@ -1647,7 +1647,7 @@ function upFrontFixture({ waiting = [], id = 'question:turn-up', reads = {}, que
     sendWordsToTask: async (...args: unknown[]) => { words.push(args); return { queued: false }; }, listRunningTasks: async () => running,
     homeDecisions: async () => [], recordHomeDecision: async () => {}, getAgentTask: async (taskId: string, workspaceId: string) => previewTask(workspaceId, taskId),
     saveDecisionEvents: async () => {}, decisionTimelines: async () => [], decisionTimeline: async () => [], pullDecisions: pulls,
-    ...lately === null ? {} : { getLately: async () => lately }, fixAgendaItem: async () => AGENDA, gotItPick: async () => AGENDA, commentPr: async () => ({}), assistantFinished: async () => done,
+    ...lately === null ? {} : { getLately: async () => lately }, fixAgendaItem: async () => AGENDA, gotItPick: async () => AGENDA, commentPr: async () => ({}), assistantFinished: async () => week,
     markAssistantDecisionWrong: async (target: unknown) => { wrongs.push(target); } } as unknown as Bridge;
   let today: TodayAgenda = { agenda: loading ? null : { ...AGENDA, items, waiting, reads }, error: null, mark: (...args) => { marks.push(args); }, gotIt: () => {}, start: async () => {},
     hold: async (...args) => {
@@ -1946,8 +1946,7 @@ async function putsPeopleFirstInDecide(): Promise<void> {
     await settle();
     const shown = () => element<HTMLElement>('.upfront__body', view.host, 'Decide shows').textContent ?? '';
     assert(view.host.querySelector('.upfront-pick') === null && shown().includes('Keep max_retries working'), `Decide shows the agent’s question: ${shown()}`);
-    view.queue([QUEUE_MERGE, QUEUE_REVIEW, { ...QUEUE_MERGE, item: { ...QUEUE_MERGE.item, ref: 'pr:owner/repository#4024', status: 'fyi', title: 'Bump the driver',
-      target: target('PULL', { repo: 'owner/repository', number: 4024 }) } }]);
+    view.queue([QUEUE_MERGE, QUEUE_REVIEW]);
     await settle();
     assert(view.host.querySelector('.upfront-pick') === null && shown().includes('Keep max_retries working'),
       `The question on screen stays while new items arrive: ${shown()}`);
@@ -1956,7 +1955,7 @@ async function putsPeopleFirstInDecide(): Promise<void> {
     const count = element<HTMLElement>('.upfront__tab.is-decide .upfront__tab-count', view.host, 'Decide counts what waits').textContent;
     assert(count === '3', `Decide counts the review request, the question and the user's change: ${count}`);
     const position = element<HTMLElement>('.upfront__position', view.host, 'The bar says where the open card stands');
-    assert(position.textContent === '1 of 3' && position.title.includes('1 to read'), `The bar counts what Decide counts and names the FYI apart on hover: ${position.textContent} · ${position.title}`);
+    assert(position.textContent === '1 of 3', `The bar counts what Decide counts: ${position.textContent}`);
   }
   finally { view.dispose(); }
 
@@ -2242,45 +2241,224 @@ async function namesTheRuleBehindEachCard(): Promise<void> {
 
 const minutesAgo = (minutes: number): string => new Date(Date.now() - minutes * 60_000).toISOString();
 
-/** What the Assistant did on its own in the last day: Decide for me's answer to a push, and a review Prepare reviews prepared. */
-const ASSISTANT_DONE: AssistantFinishedDto[] = [
-  { id: 'approval-push', kind: 'DONE', rule: 'Decide for me', level: 'Act', did: 'Allowed the push', what: 'Rename the retry setting', key: 'owner/repository#4021',
-    because: 'You asked to push once the tests pass.', answer: null, at: minutesAgo(20), decided: true, wrong: false,
-    waitRemovedSeconds: 360 },
-  { id: 'builtin-prepare-reviews:pr:4022:requested:0', kind: 'PREPARED', rule: 'Prepare reviews', level: 'Suggest', did: 'Prepared a review',
-    what: 'Cache tag lookups per connection', key: 'owner/repository#4022', because: null, answer: 'Waiting for you', at: minutesAgo(110), decided: false, wrong: false, waitRemovedSeconds: null },
-];
+const quietRow = (fields: Pick<AssistantQuietDto, 'id' | 'title' | 'key' | 'target' | 'at'> & Partial<AssistantQuietDto>): AssistantQuietDto =>
+  ({ state: null, why: 'Nothing is left for you.', what: 'It ran the tests.', checked: [], notChecked: [], bots: false, told: false, ...fields });
+const quietPull = (number: number, title: string, minutes: number, fields: Partial<AssistantQuietDto> = {}): AssistantQuietDto => quietRow({ id: `pr:owner/repository#${number}`, title,
+  key: `owner/repository#${number}`, state: 'open', target: target('PULL', { repo: 'owner/repository', number }), at: minutesAgo(minutes), ...fields });
 
-/**
- * Finished lists what the Assistant did on its own apart from the user's own work and decisions; each row names its rule, opens to why,
- * and Decide for me's answer offers Wrong.
- */
-async function listsWhatTheAssistantDidInFinished(): Promise<void> {
-  const view = upFrontFixture({ question: false, done: ASSISTANT_DONE });
-  try {
-    await openFinished(view.host);
-    const list = element<HTMLElement>('[aria-label="Done by the Assistant in the last 24 hours"]', view.host, 'Finished lists the Assistant’s own work');
-    const rows = [...list.querySelectorAll<HTMLElement>('.upfront-list__row')];
-    assert(rows.length === 2 && rows[0].textContent?.includes('Allowed the push') === true && rows[1].textContent?.includes('Prepared a review') === true,
-      `Each thing it did is a row: ${rows.map(row => row.textContent).join(' | ')}`);
-    assert(element<HTMLButtonElement>('.rule-source', rows[0], 'The row names its rule').textContent === 'Decide for me · Act'
-      && element<HTMLButtonElement>('.rule-source', rows[1], 'The row names its rule').textContent === 'Prepare reviews · Suggest', 'Each row names its rule and level');
-    assert(list.querySelector('.agt-wrong') === null, 'Wrong waits in the opened row');
-    rows[0].click();
-    await settle();
-    const item = rows[0].parentElement ?? list;
-    assert(item.textContent?.includes('You asked to push once the tests pass.') === true, `The opened row says why: ${item.textContent}`);
-    element<HTMLButtonElement>('.agt-wrong', item, 'Decide for me’s answer offers Wrong').click();
-    await settle();
-    assert(JSON.stringify(view.wrongs) === JSON.stringify([{ approvalId: 'approval-push' }]), `Wrong names the card: ${JSON.stringify(view.wrongs)}`);
-    rows[1].click();
-    await settle();
-    assert((rows[1].parentElement ?? list).querySelector('.agt-wrong') === null, 'A rule’s own work has no Wrong; its record judges it');
-  }
-  finally { view.dispose(); }
+/** What the Assistant handled: a failed check it sent to its task and a push Decide for me allowed, then what needed nothing from the user, today and earlier. */
+const HANDLED: AssistantWeekDto = {
+  did: [
+    { id: 'builtin-hand-off-chores:chore:4031', title: 'Recover matches outside the filter', key: 'owner/repository#4031', why: 'Sent its failed check to the task. The fix is pushed, and checks pass.',
+      steps: [{ at: minutesAgo(44), text: 'A check failed on your last push' }, { at: minutesAgo(43), text: 'The Assistant asked the task to fix it' }, { at: minutesAgo(25), text: 'The fix is pushed, and checks pass' }],
+      at: minutesAgo(25), target: target('PULL', { repo: 'owner/repository', number: 4031 }), rule: 'Hand off chores', level: 'Act', acts: 'builtin-hand-off-chores', decided: false,
+      wrong: false, waitRemovedSeconds: null },
+    { id: 'approval-push', title: 'Cache tag lookups per connection', key: 'owner/repository', why: 'Allowed the push. You asked to push once the tests pass.',
+      steps: [{ at: minutesAgo(80), text: 'Allowed the push' }], at: minutesAgo(80), target: target('TASK', { id: 'task-tags' }), rule: 'Decide for me', level: 'Act', acts: null, decided: true,
+      wrong: false, waitRemovedSeconds: 360 },
+  ],
+  quiet: [
+    quietRow({ id: 'task:task-files', title: 'Group small files before a compaction', key: 'owner/repository#4032', state: 'draft', why: 'The rebase added nothing new, so nothing was pushed. Checks pass.',
+      what: 'The task rebased its branch on main and got the same files that the pull request already has.', checked: ['Unit tests pass', 'Merges cleanly'], notChecked: ['Slow tests did not run'],
+      target: target('TASK', { id: 'task-files' }), at: minutesAgo(40) }),
+    quietPull(4795, 'Move region size helpers', 62, { why: 'riley only thanked you for your review.', what: 'riley thanked you.' }),
+    quietPull(4033, 'Close the writer once', 70, { why: 'Only coverage.', what: 'Coverage stayed at 81%', bots: true }),
+    quietRow({ id: 'task:task-ten', title: 'Run the slow tests ten times', key: 'owner/repository', why: 'All ten runs passed, so there was nothing to change.', what: 'All ten runs passed, so there was nothing to change.',
+      target: target('TASK', { id: 'task-ten' }), at: minutesAgo(125) }),
+    quietPull(4034, 'Read the footer once', 300, { why: 'Only coverage.', what: 'Coverage rose to 84%', bots: true }),
+    // Its question waits in Decide, and #4021 waits there to be merged.
+    quietRow({ id: 'task:task-up', title: 'Asks in Decide', key: 'owner/repository#58', state: 'open', target: target('TASK', { id: 'task-up' }), at: minutesAgo(310) }),
+    quietPull(4021, 'Waits in Decide', 320),
+    ...[1, 2, 3, 4].map(day => quietPull(4040 + day, `Earlier change ${day}`, day * 24 * 60 + 60)),
+  ],
+};
+
+/** Decide over what the Assistant handled, with every change it asks for written down; `waiting` puts a question and a merge in Decide. */
+function handledHome({ waiting = true } = {}) {
+  const calls: unknown[][] = [];
+  const base = window.bridge;
+  const said: StoredThread = { actor: 'riley', eventType: 'commented', timestamp: minutesAgo(64), body: 'Thanks for the careful look. The empty region was a real bug.', remoteId: 1, payload: EMPTY_TIMELINE_PAYLOAD };
+  window.bridge = { ...base, ...STORED_ROWS, findStoredPullRequest: async (repo: string, number: number) => pr({ id: number, repo, number, author: 'riley' }), findStoredActivity: async () => [said],
+    tellTask: async (...args: unknown[]) => { calls.push(['tell', ...args]); }, setPrMonitored: async (...args: unknown[]) => { calls.push(['monitor', ...args]); return pr({ id: 4795, repo: 'owner/repository', number: 4795 }); },
+    setAgentRuleLevel: async (...args: unknown[]) => { calls.push(['level', ...args]); return [{ id: 'builtin-hand-off-chores', version: 7 }]; },
+    activateAgentRule: async (...args: unknown[]) => { calls.push(['activate', ...args]); return []; } } as unknown as Bridge;
+  const view = upFrontFixture({ question: waiting, waiting: waiting ? [QUEUE_MERGE] : [], week: HANDLED, login: 'alex' });
+  const line = () => element<HTMLElement>('section[aria-label="What the Assistant handled"]', view.host, 'The Assistant’s line is under the card');
+  const row = (title: string) => {
+    const found = [...line().querySelectorAll<HTMLElement>('.handled__item')].find(each => each.querySelector('.handled__title > span')?.textContent === title);
+    assert(found !== undefined, `The list has “${title}”: ${line().textContent}`);
+    return found;
+  };
+  return { ...view, calls, line, row, open: async (title: string) => { element<HTMLButtonElement>('.handled__hit', row(title), 'A row opens').click(); await settle(); },
+    dispose: () => { view.dispose(); window.bridge = base; } };
 }
 
-/** Opens Updates and its Finished fold, where what the Assistant did is listed. */
+/**
+ * What the Assistant did, and what needed nothing from the user, is one line under Decide's card. It opens to a row each, with the reason;
+ * what still waits in Decide is never in it. A row's bell asks to be told the next time, and what the Assistant did can go back to asking.
+ */
+async function listsWhatTheAssistantHandled(): Promise<void> {
+  const view = handledHome();
+  const asked: AssistantRequest[] = [];
+  const stop = onOpenAssistant(request => asked.push(request));
+  const said = (title: string) => view.row(title).querySelector('.handled__said')?.textContent ?? null;
+  const last = () => JSON.stringify(view.calls.at(-1));
+  try {
+    await until(() => view.host.querySelector('.rv-line__first') !== null, 'The line shows folded while something waits');
+    assert(view.line().textContent === 'Assistant2done for you5needed nothing from youRecover matches outside the filter: Sent its failed check to the task. The fix is pushed, and checks pass.Show',
+      `It counts the last day and names the newest with its reason: ${view.line().textContent}`);
+    element<HTMLButtonElement>('.rv-line__first', view.line(), 'The line opens where it is clicked').click();
+    await settle();
+    const titles = [...view.line().querySelectorAll('.handled__title > span')].map(each => each.textContent);
+    assert(JSON.stringify(titles) === JSON.stringify(['Recover matches outside the filter', 'Cache tag lookups per connection', 'Group small files before a compaction', 'Move region size helpers',
+      '2 updates by bots', 'Run the slow tests ten times']), `What it did comes first, bots share a row, and what waits in Decide is not in it: ${titles.join(' | ')}`);
+
+    await view.open('Recover matches outside the filter');
+    const chore = () => view.row('Recover matches outside the filter');
+    assert([...chore().querySelectorAll('.handled__lines dd')].map(each => each.textContent).join('. ') === 'A check failed on your last push. The Assistant asked the task to fix it. The fix is pushed, and checks pass',
+      `It says what happened in order: ${chore().textContent}`);
+    buttonIn(chore(), 'Ask me next time')?.click();
+    await until(() => said('Recover matches outside the filter') !== null, 'It says what changes');
+    assert(last() === '["level","builtin-hand-off-chores","WATCH"]' && said('Recover matches outside the filter')?.startsWith('The next failed check or conflict comes to you, with Fix on its card.') === true,
+      `The rule goes back to Watch: ${last()} ${said('Recover matches outside the filter')}`);
+    buttonIn(chore(), 'Undo')?.click();
+    await until(() => said('Recover matches outside the filter') === null, 'Undo takes it back');
+    assert(last() === '["activate","builtin-hand-off-chores",7]', `Undo turns the rule on again as it was: ${last()}`);
+
+    await view.open('Cache tag lookups per connection');
+    const push = view.row('Cache tag lookups per connection');
+    assert(push.textContent?.includes('You usually take 6 min to answer these yourself.') === true && buttonIn(push, 'Ask me next time') === undefined, `Decide for me’s answer says the wait it took away: ${push.textContent}`);
+    element<HTMLButtonElement>('.agt-wrong', push, 'Decide for me’s answer offers Wrong').click();
+    await settle();
+    assert(JSON.stringify(view.wrongs) === JSON.stringify([{ approvalId: 'approval-push' }]), `Wrong names the card: ${JSON.stringify(view.wrongs)}`);
+
+    const bell = (title: string) => element<HTMLButtonElement>('.handled__bell button', view.row(title), 'A row has a bell');
+    bell('Group small files before a compaction').click();
+    await until(() => said('Group small files before a compaction') !== null, 'The bell opens its row on what it did');
+    const files = view.row('Group small files before a compaction');
+    assert(last() === '["tell","task-files",true]' && files.textContent?.includes('You will be told each time this task finishes.') === true && files.textContent.includes('Slow tests did not run')
+      && bell('Group small files before a compaction').title.startsWith('You will be told'), `A task tells each finish from now on: ${last()} ${files.textContent}`);
+    buttonIn(files, 'Undo')?.click();
+    await until(() => said('Group small files before a compaction') === null, 'Undo takes it back');
+    assert(last() === '["tell","task-files",false]' && buttonIn(files, 'Tell me next time') !== undefined, `Undo stops it: ${last()}`);
+
+    let watched = 0;
+    const count = () => { watched++; };
+    window.addEventListener('shifting:pr-monitor-changed', count);
+    bell('Move region size helpers').click();
+    await until(() => said('Move region size helpers') !== null, 'A pull request is watched');
+    window.removeEventListener('shifting:pr-monitor-changed', count);
+    assert(last() === '["monitor",4795,true,"ws1"]' && watched === 1 && said('Move region size helpers') === 'You will be told about new activity on #4795.', `It tells new activity: ${last()} ${said('Move region size helpers')}`);
+    await until(() => view.row('Move region size helpers').textContent?.includes('The empty region was a real bug.') === true, 'The opened row shows what was said');
+
+    const bots = view.row('2 updates by bots');
+    assert(bots.querySelector('.handled__bell button') === null && bots.textContent?.includes('repository #4033, repository #4034') === true, `Bots’ row names where: ${bots.textContent}`);
+    await view.open('2 updates by bots');
+    assert(bots.textContent?.includes('Coverage rose to 84%') === true, `It opens to what each said: ${bots.textContent}`);
+
+    element<HTMLButtonElement>('[aria-label="Ask about this"]', files, 'A row can be asked about').click();
+    assert(asked[0]?.about?.words === 'About the task “Group small files before a compaction” (owner/repository#4032), which you said needs nothing from me: ', `The question starts from the row: ${JSON.stringify(asked[0])}`);
+
+    const earlier = element<HTMLButtonElement>('.home-fold__row', view.line(), 'The days before are behind a fold');
+    earlier.click();
+    await settle();
+    const before = () => view.line().querySelectorAll('[aria-label="Handled by the Assistant earlier this week"] > .handled__item').length;
+    assert(earlier.textContent === 'Earlier this week4' && before() === 3, `The fold counts them and starts with three: ${earlier.textContent} ${before()}`);
+    buttonIn(view.line(), 'Show 1 more')?.click();
+    await settle();
+    assert(before() === 4, 'The rest shows on request');
+    element<HTMLButtonElement>('.rv-line__fold', view.line(), 'The line folds again').click();
+    await settle();
+    assert(view.line().querySelector('.handled__item') === null, 'Folded, it is one line');
+
+    // Finished counts and lists the same rows.
+    await openFinished(view.host);
+    const finished = element<HTMLElement>('.home-updates__finished-list [aria-label="Handled by the Assistant in the last 24 hours"]', view.host, 'Finished lists what the Assistant handled');
+    assert(finished.querySelectorAll('.handled__item').length === 6, `Finished has the same rows: ${finished.textContent}`);
+  }
+  finally {
+    stop();
+    view.dispose();
+  }
+}
+
+/** With nothing waiting on the user, Decide opens the Assistant's list by itself and stays on it. */
+async function staysOnWhatTheAssistantHandled(): Promise<void> {
+  const timers = controlTimers(1400);
+  const view = handledHome({ waiting: false });
+  try {
+    await settle();
+    element<HTMLButtonElement>('.upfront__tab.is-decide', view.host, 'The window has a Decide tab').click();
+    await until(() => view.host.querySelectorAll('.handled__item').length > 0, 'The list is open by itself');
+    assert(view.host.querySelector('[aria-label="All caught up"]') !== null && view.line().textContent?.includes('Hide') === true, 'It is under the card that says so');
+    assert(timers.tick() === 0 && view.host.querySelector('.upfront__tab.is-decide.is-on') !== null, 'Decide does not hand over to Today while there is something to read');
+    element<HTMLButtonElement>('.rv-line__fold', view.line(), 'It can be hidden').click();
+    await settle();
+    assert(view.line().querySelector('.handled__item') === null, 'Hidden, it is one line');
+  }
+  finally {
+    view.dispose();
+    timers.restore();
+  }
+}
+
+/** A finish the user only asked to hear of says so, takes Got it, and Stop telling me turns that off after its Undo. */
+async function stopsTellingAboutATask(): Promise<void> {
+  const clock = Date.now;
+  let now = clock();
+  Date.now = () => now;
+  const timers = controlTimers(HOLD_MS);
+  const told: string[][] = [];
+  const base = window.bridge;
+  window.bridge = { ...base, tellTask: async (...args: unknown[]) => { told.push(args.map(String)); } } as unknown as Bridge;
+  const view = upFrontFixture({ question: false, notices: [TOLD] });
+  try {
+    await settle();
+    // News alone does not take the window from Today; its alert opens it here.
+    showDecide(TOLD.id);
+    await settle();
+    const card = element<HTMLElement>('.upfront__body .assistant-card', view.host, 'The finish has a card');
+    assert(card.textContent?.includes('You asked to be told.') === true && buttonIn(card, 'Got it')?.classList.contains('is-primary') === true, `It says why it is here: ${card.textContent}`);
+    buttonIn(card, 'Stop telling me')?.click();
+    await settle();
+    assert(told.length === 0 && barNote(view.host)?.startsWith('Turning this off') === true, `Nothing changes for five seconds: ${barNote(view.host)}`);
+    now += HOLD_MS;
+    assert(timers.tick() > 0, 'It runs after its hold');
+    await until(() => told.length === 1, 'The task goes quiet again');
+    assert(told[0].join() === 'task-ten,false', `It names its task: ${told[0].join()}`);
+  }
+  finally {
+    view.dispose();
+    window.bridge = base;
+    timers.restore();
+    Date.now = clock;
+  }
+}
+
+/** Updates leaves out what the Assistant's line says needed nothing, but never a pull request whose bell the user set. */
+async function keepsWatchedPullRequestsInUpdates(): Promise<void> {
+  const [watched, other] = updateRows(Date.now()).slice(2, 4).map((item, index): AttentionItem => index > 0 || item.pr == null ? item
+    : { ...item, pr: { ...item.pr, monitoredAt: minutesAgo(600) } });
+  const base = window.bridge;
+  window.bridge = { ...base, ...STORED_ROWS } as unknown as Bridge;
+  const view = upFrontFixture({ question: false, attention: [watched, other], login: 'alex', week: { did: [], quiet: [watched, other].map(item => quietPull(item.number, item.title, 1)) } });
+  try {
+    await settle();
+    element<HTMLButtonElement>('.upfront__tab.is-updates', view.host, 'The window has an Updates tab').click();
+    await until(() => view.host.querySelector('.home-updates')?.textContent?.includes(watched.title) === true, 'The watched one shows');
+    assert(view.host.querySelector('.home-updates')?.textContent?.includes(other.title) === false, 'The other is only in the Assistant’s list');
+  }
+  finally {
+    view.dispose();
+    window.bridge = base;
+  }
+}
+
+/** The next finish of a task the user asked to be told about. */
+const TOLD: AppNotice = { ...notice('finished:turn-ten', 'TURN_FINISHED', 'task-ten', 'Run the slow tests ten times'), delivery: 'ANNOUNCE', deliveryReason: 'You asked to be told.',
+  message: 'All ten runs passed again, so there was nothing to change.' };
+
+/** Opens Updates and its Finished fold, where what the Assistant handled is listed. */
 async function openFinished(host: HTMLElement): Promise<void> {
   await settle();
   element<HTMLButtonElement>('.upfront__tab.is-updates', host, 'The window has an Updates tab').click();
@@ -4373,19 +4551,16 @@ async function sendsTheUsersOwnWords(): Promise<void> {
 }
 
 /**
- * A step that starts an agent takes the user's words in the card's one-line field: the fix's task gets them after what it is asked to
- * fix. An FYI asks nothing, so it has no field and its main button is Got it.
+ * A step that starts an agent takes the user's words in the card's one-line field: the fix's task gets them after what it is asked to fix.
  */
 async function sendsWordsWithAStep(): Promise<void> {
   const clock = Date.now;
   let now = clock();
   Date.now = () => now;
   const timers = controlTimers(HOLD_MS);
-  const fyi: WaitingDto = { ...QUEUE_REVIEW, item: { ...QUEUE_MERGE.item, ref: 'pr:owner/repository#4024', reason: 'asked', status: 'fyi', title: 'Bump the driver',
-    why: 'riley merged the driver bump', target: target('PULL', { repo: 'owner/repository', number: 4024 }) } };
-  const view = upFrontFixture({ question: false, waiting: [QUEUE_CHANGES, fyi] });
-  const [fixed, cleared]: unknown[][][] = [[], []];
-  window.bridge = { ...window.bridge, fixAgendaItem: async (...args: unknown[]) => { fixed.push(args); return AGENDA; }, gotItPick: async (...args: unknown[]) => { cleared.push(args); return AGENDA; } } as unknown as Bridge;
+  const view = upFrontFixture({ question: false, waiting: [QUEUE_CHANGES] });
+  const fixed: unknown[][] = [];
+  window.bridge = { ...window.bridge, fixAgendaItem: async (...args: unknown[]) => { fixed.push(args); return AGENDA; } } as unknown as Bridge;
   const card = () => element<HTMLElement>('.upfront-pick', view.host, 'Decide shows a card');
   const field = () => element<HTMLTextAreaElement>('.decision-answer .answer-field textarea', card(), 'The card takes words for its step');
   const run = async (label: string) => {
@@ -4404,14 +4579,6 @@ async function sendsWordsWithAStep(): Promise<void> {
     await run('Fix it');
     await until(() => fixed.length === 1, 'The fix starts');
     assert(JSON.stringify(fixed[0]) === JSON.stringify([QUEUE_CHANGES.item.ref, 'Keep the old tag order']), `The fix's task gets the words: ${JSON.stringify(fixed[0])}`);
-
-    await until(() => card().getAttribute('aria-label') === 'Bump the driver', 'The FYI comes last');
-    assert(buttonIn(card(), 'Got it')?.classList.contains('is-primary') === true && buttonIn(card(), 'Dismiss') === undefined
-      && card().querySelector('.answer-field') === null && card().querySelector('.decision-card__ask-icon.is-muted') !== null
-      && card().querySelector('.slate-tl-node[data-tone="needs"], .decision-waiting') === null, `Nothing on an FYI is amber, and Got it is its main button: ${card().textContent}`);
-    await run('Got it');
-    await until(() => cleared.length === 1, 'Got it clears it');
-    assert(cleared[0][0] === fyi.item.ref, `It clears the FYI until something newer happens: ${JSON.stringify(cleared)}`);
   }
   finally {
     view.dispose();
@@ -5072,7 +5239,9 @@ export async function run(): Promise<{ name: string; error?: string }[]> {
     ['unifies requests and their timeline', unifiesDecisionRequests], ['settles a pull request with one click', settlesAPullRequestWithOneClick],
     ['checks an answer before it is sent', checksAnAnswerBeforeItIsSent], ['asks again from Finished', asksAgainFromFinished], ['holds agent cards in Decide', holdsAgentCardsInDecide],
     ['prepares the step of each queue item', preparesTheStepOfEachQueueItem], ['opens on Decide when the queue loads late', opensOnDecideWhenTheQueueLoadsLate],
-    ['names the rule behind each card', namesTheRuleBehindEachCard], ['lists what the Assistant did in Finished', listsWhatTheAssistantDidInFinished]]);
+    ['names the rule behind each card', namesTheRuleBehindEachCard], ['lists what the Assistant handled', listsWhatTheAssistantHandled],
+    ['stays on what the Assistant handled', staysOnWhatTheAssistantHandled], ['stops telling about a task', stopsTellingAboutATask],
+    ['keeps watched pull requests in Updates', keepsWatchedPullRequestsInUpdates]]);
 }
 
 const receiptsView = (): AssistantViewDto => {
@@ -5169,7 +5338,7 @@ export async function showListPreview(style: AssistantListStyle | 'tasks' | 'dra
   await new Promise(resolve => setTimeout(resolve, 150));
 }
 
-export async function showViewPreview(name: 'files-bar' | 'files-sent' | 'files-card' | 'landing' | 'medal' | 'running' | 'upfront' | 'upfront-today' | 'upfront-approval' | 'upfront-moveup' | 'upfront-delivered' | 'upfront-stuck' | 'upfront-checks' | 'upfront-request' | 'upfront-week' | 'upfront-aside' | 'upfront-ask' | 'upfront-queue' | 'upfront-reply' | 'upfront-history' | 'upfront-timeline' | 'upfront-merged' | 'upfront-chore' | 'upfront-finished' | 'ask-who' | 'ask-automation' | 'ask-narrow' | 'ask-approval' | 'ask-reply' | 'ask-line' | 'code-reply' | 'code-changes' | 'comment-list' | 'comment-open' | 'comment-talk' | 'comment-evidence' | 'comment-narrow' | 'thread-open' | 'thread-narrow' | 'share-note' | 'share-off' | 'share-sent' | 'share-narrow' | 'share-fresh' | 'share-thread' | 'updates' | 'upfront-caught' | 'upfront-changes' | 'upfront-moved'): Promise<void> {
+export async function showViewPreview(name: 'files-bar' | 'files-sent' | 'files-card' | 'landing' | 'medal' | 'running' | 'upfront' | 'upfront-today' | 'upfront-approval' | 'upfront-moveup' | 'upfront-delivered' | 'upfront-stuck' | 'upfront-checks' | 'upfront-request' | 'upfront-week' | 'upfront-aside' | 'upfront-ask' | 'upfront-queue' | 'upfront-reply' | 'upfront-history' | 'upfront-timeline' | 'upfront-merged' | 'upfront-chore' | 'upfront-finished' | 'ask-who' | 'ask-automation' | 'ask-narrow' | 'ask-approval' | 'ask-reply' | 'ask-line' | 'code-reply' | 'code-changes' | 'comment-list' | 'comment-open' | 'comment-talk' | 'comment-evidence' | 'comment-narrow' | 'thread-open' | 'thread-narrow' | 'share-note' | 'share-off' | 'share-sent' | 'share-narrow' | 'share-fresh' | 'share-thread' | 'updates' | 'upfront-caught' | 'handled-line' | 'handled-open' | 'handled-narrow' | 'handled-free' | 'handled-told' | 'upfront-changes' | 'upfront-moved'): Promise<void> {
   if (name === 'updates') {
     // Updates with the newest in full, on its own.
     preview?.dispose();
@@ -5396,17 +5565,45 @@ export async function showViewPreview(name: 'files-bar' | 'files-sent' | 'files-
     return;
   }
   if (name === 'upfront-finished') {
-    // Finished with a card Shifting took back, opened, and what the Assistant did on its own, Decide for me's answer opened to why and Wrong.
+    // Finished with a card Shifting took back, opened, and what the Assistant handled, the first of it opened.
     document.body.style.margin = '0';
     document.body.style.background = 'var(--background)';
-    const view = upFrontFixture({ question: false, done: ASSISTANT_DONE });
+    const view = upFrontFixture({ question: false, week: HANDLED });
     preview = view;
     window.bridge = { ...window.bridge, homeDecisions: async () => [{ ...TAKEN_BACK, at: new Date(Date.now() - 240_000).toISOString() }] } as unknown as Bridge;
     window.dispatchEvent(new Event('shifting:home-decisions'));
     await openFinished(view.host);
     element<HTMLElement>('[aria-label="Decided in the last 24 hours"] .upfront-list__row', view.host, 'Finished lists the card Shifting took back').click();
-    element<HTMLElement>('[aria-label="Done by the Assistant in the last 24 hours"] .upfront-list__row', view.host, 'Finished lists the Assistant’s work').click();
+    element<HTMLElement>('.home-updates__finished-list .handled__hit', view.host, 'Finished lists what the Assistant handled').click();
     await new Promise(resolve => setTimeout(resolve, 300));
+    return;
+  }
+  if (name === 'handled-line' || name === 'handled-open' || name === 'handled-narrow' || name === 'handled-free' || name === 'handled-told') {
+    // The Assistant's line under a question, folded, opened with four rows open, or in a narrow window; open by itself while nothing waits; and the next finish of a task told about.
+    preview?.dispose();
+    document.body.style.margin = '0';
+    document.body.style.background = 'var(--background)';
+    if (name === 'handled-told') {
+      preview = upFrontFixture({ question: false, notices: [TOLD] });
+      showDecide(TOLD.id);
+      await new Promise(resolve => setTimeout(resolve, 400));
+      return;
+    }
+    const view = handledHome({ waiting: name !== 'handled-free' });
+    preview = view;
+    view.host.style.maxWidth = name === 'handled-narrow' ? '440px' : '980px';
+    await new Promise(resolve => setTimeout(resolve, 300));
+    if (name === 'handled-free') element<HTMLButtonElement>('.upfront__tab.is-decide', view.host, 'The window has a Decide tab').click();
+    if (name === 'handled-open' || name === 'handled-narrow') {
+      element<HTMLButtonElement>('.rv-line__fold', view.line(), 'The line opens').click();
+      await settle();
+      await view.open('Recover matches outside the filter');
+      await view.open('Move region size helpers');
+      await view.open('2 updates by bots');
+      element<HTMLButtonElement>('.handled__bell button', view.row('Group small files before a compaction'), 'A row has a bell').click();
+      element<HTMLButtonElement>('.home-fold__row', view.line(), 'The days before are behind a fold').click();
+    }
+    await new Promise(resolve => setTimeout(resolve, 400));
     return;
   }
   if (name === 'upfront-caught' || name === 'upfront-changes') {

@@ -511,7 +511,9 @@ public class AgendaService
     /**
      * What waits on the user besides the agents, read fresh on each look and never held to a slot: people's asks, then the user's own pull
      * requests whose next step is theirs, the longest waiting first in each. People's asks include the issues and tickets assigned to the user.
-     * Closed, cleared, held and Not interested items stay out, and so does one nobody touched in {@link Picks#IDLE}; an FYI keeps its line.
+     * Closed, cleared, held and Not interested items stay out, and so does one nobody touched in {@link Picks#IDLE}, or one whose newest activity
+     * asks nothing of the user, which {@link io.github.shiftinglabs.shifting.app.assistant.AssistantFinished} lists. An FYI on a pull request to
+     * review keeps its line: words that ask nothing do not take a request back.
      */
     private Queue queue()
     {
@@ -609,7 +611,7 @@ public class AgendaService
         Map<String, EventRead> read = reads.find(entries.stream().map(entry -> entry.item().ref()).collect(toImmutableSet()));
         return entries.stream()
                 .map(entry -> entry.with(done.waiting(entry.item(), settings, Optional.ofNullable(read.get(entry.item().ref())))))
-                .filter(entry -> entry.status().open() || entry.status().state() == AgendaDone.Status.State.FYI)
+                .filter(entry -> entry.status().open() || entry.status().state() == AgendaDone.Status.State.FYI && reviews(entry.item()))
                 .sorted(Comparator.comparing((Queued entry) -> !entry.group().equals(PEOPLE)).thenComparing(entry -> entry.item().at().orElse(Instant.MAX)))
                 .collect(toImmutableList());
     }
@@ -627,6 +629,11 @@ public class AgendaService
             case PUSH -> pull.map(PullRequest::headPushedAt).filter(pushed -> pushed.isAfter(hold.at())).isEmpty();
             case CHECKS -> pull.filter(row -> row.ciStatus() == PullRequestDetail.CiStatus.PASSING).isEmpty();
         };
+    }
+
+    private static boolean reviews(AgendaItem item)
+    {
+        return item.action() == AgendaItem.Action.REVIEW || item.action() == AgendaItem.Action.RE_REVIEW;
     }
 
     /** One item of the queue, with its group, its stored pull request, its state, and what else the same fix takes care of. */

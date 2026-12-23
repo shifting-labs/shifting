@@ -310,18 +310,30 @@ class TestAgendaService
     }
 
     @Test
-    void aQueueItemWhoseNewestActivityAsksNothingIsAnFyiLine()
+    void aQueueItemWhoseNewestActivityAsksNothingLeavesTheQueue()
     {
-        stored(new EventRead("pr:owner/repo#34", MORNING.minusSeconds(60), MORNING, false, "riley thanked you for the review.", "Only thanks; nothing is asked of you.",
-                ImmutableList.of(), 1, Optional.empty()));
+        assigned.add(new Ask(ISSUE, "assigned_issue", "Cache tag lookups per connection", Optional.of("sam"), false, Optional.of(MORNING.minus(Duration.ofDays(1))),
+                Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty()));
+        stored(new EventRead(ISSUE, MORNING.minusSeconds(60), MORNING, false, "sam thanked you.", "Only thanks; nothing is asked of you.", ImmutableList.of(), 1,
+                Optional.empty()));
 
         AgendaView view = agenda.today(Optional.empty());
 
-        assertThat(view.waiting()).filteredOn(waiting -> waiting.item().ref().equals("pr:owner/repo#34")).singleElement().satisfies(waiting -> {
-            assertThat(waiting.item().status()).isEqualTo("fyi");
-            assertThat(waiting.item().doneText()).contains("riley thanked you for the review.");
-        });
+        assertThat(view.waiting()).extracting(waiting -> waiting.item().ref()).containsExactly("pr:owner/repo#34", "pr:owner/gateway#612");
         assertThat(view.reads()).isEmpty();
+    }
+
+    @Test
+    void aPullRequestToReviewStaysInTheQueueWhenItsNewestActivityAsksNothing()
+    {
+        stored(new EventRead("pr:owner/repo#34", MORNING.minusSeconds(60), MORNING, false, "Rebased, same change", "Nobody asks you to look again.", ImmutableList.of(), 1,
+                Optional.empty()));
+
+        assertThat(agenda.today(Optional.empty()).waiting().getFirst().item()).satisfies(item -> {
+            assertThat(item.ref()).isEqualTo("pr:owner/repo#34");
+            assertThat(item.status()).isEqualTo("fyi");
+            assertThat(item.doneText()).contains("Rebased, same change");
+        });
     }
 
     @Test

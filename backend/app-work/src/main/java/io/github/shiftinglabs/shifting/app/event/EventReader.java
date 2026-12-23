@@ -115,6 +115,7 @@ public class EventReader
     // Enough to say what a change does and why; the rest of the room stays for the new activity.
     private static final int PULL_DESCRIPTION_CHARACTERS = 2000;
     private static final String COMMIT = "committed";
+    private static final String BOTS_ONLY = "Only automated comments; nothing is asked of you.";
     private static final int FACT_CHARACTERS = 12_000;
     private static final Duration KEPT = Duration.ofDays(30);
     private static final Duration DAY = Duration.ofDays(1);
@@ -487,8 +488,14 @@ public class EventReader
     {
         List<String> bots = due.fresh().stream().map(Entry::actor).distinct().collect(toImmutableList());
         String happening = bots.size() == 1 ? bots.getFirst() + " posted an automated update." : String.join(", ", bots) + " posted automated updates.";
-        return new EventRead(due.subject(), newest, now, false, clip(happening, HAPPENING_CHARACTERS), "Only automated comments; nothing is asked of you.", ImmutableList.of(),
+        return new EventRead(due.subject(), newest, now, false, clip(happening, HAPPENING_CHARACTERS), BOTS_ONLY, ImmutableList.of(),
                 RULES, Optional.empty());
+    }
+
+    /** Whether only bots wrote what this read covers. */
+    public static boolean botsOnly(EventRead read)
+    {
+        return read.why().equals(BOTS_ONLY);
     }
 
     /** The open issues assigned to the user in the watched workspaces that have no read yet, or an outdated one. */

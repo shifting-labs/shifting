@@ -165,7 +165,7 @@
   :is(.card, .card-row, .item-row, .assistant-card, .upfront, .lrc, .merge-box, .jira-detail, .pr-events) [data-slot]:not([data-slot='button']),
   .assistant-items [data-slot] { font-weight: var(--font-weight-regular) !important; }
   /* A Decide card, My work and a task's corner card have no bold buttons. */
-  :is(.is-decision, .is-request, .mw-page, .task-pop) [data-slot='button'] { font-weight: var(--font-weight-regular) !important; }
+  :is(.is-decision, .is-request, .mw-page, .task-pop, .handled) [data-slot='button'] { font-weight: var(--font-weight-regular) !important; }
 
   [data-slot] { font-family: var(--font-sans); }
   /* A component's own icon, never one inside running text, where a block would break the line. */

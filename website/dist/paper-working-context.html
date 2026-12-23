@@ -534,7 +534,7 @@ whenever a turn, task or pull request changes:
               whose why the read replaces (section 8.5).
               Once the user acts after a read on a pull request, the read is dropped, so the queue never repeats a
               question already answered. A thank-you, or a mention that only refers to the user's earlier work, needs
-              nothing; it becomes an FYI line after the queue and sends no alert. A pull request the user chose to
+              nothing; it leaves the queue, sends no alert, and is listed with the read's reason. A pull request the user chose to
               watch alerts on any activity. The read also suggests up to three actions from a fixed list, the one most
               likely to finish it first. A drafted reply among them is the reply section 5.4 offers for a person's ask;
               feedback on the user's own pull request offers Fix instead, which sends it to the pull request's task.
@@ -586,8 +586,8 @@ whenever a turn, task or pull request changes:
                   </tr>
                   <tr>
                     <td>FYI</td>
-                    <td>Delivered results with no step left, and activity that asks nothing; listed after the groups and not counted as waiting</td>
-                    <td>riley thanked you on owner/repo#9</td>
+                    <td>Delivered results with no step left; listed after the groups and not counted as waiting</td>
+                    <td>Opened owner/repo#9; its checks still run</td>
                   </tr>
                 </tbody>
               </table>

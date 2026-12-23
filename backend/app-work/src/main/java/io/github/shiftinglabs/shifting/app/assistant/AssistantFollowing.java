@@ -42,6 +42,7 @@ import io.github.shiftinglabs.shifting.app.config.WriteVersion;
 import io.github.shiftinglabs.shifting.app.notices.AppNotice;
 import io.github.shiftinglabs.shifting.app.notices.AppNoticeService;
 import io.github.shiftinglabs.shifting.app.notices.PullFacts;
+import io.github.shiftinglabs.shifting.app.notices.ToldTasks;
 import io.github.shiftinglabs.shifting.app.notices.WaitingCards;
 import io.github.shiftinglabs.shifting.app.service.ai.TextOnlyHelper;
 import io.github.shiftinglabs.shifting.app.service.settings.SetupSettingsService;
@@ -120,6 +121,8 @@ class AssistantFollowing
             Evidence is bounded; say when a conclusion cannot be established from it.
             Return only JSON {"summary":"short plain Markdown without links","options":[],"attention":"NONE","reason":"why this delivery is appropriate",
             "nextStep":"NONE","handBack":"NONE","checked":[],"notChecked":[]}.
+            reason is shown to the user with the result: one plain sentence of at most 20 words that speaks to them as "you" and says why
+            nothing needs them, or what does.
             checked lists up to four checks the evidence shows ran, each with its result, such as "Unit tests for the parser pass".
             notChecked lists up to four things the user would expect checked that the evidence does not show were, such as "Not run on Windows".
             Each line is plain words in at most 120 characters. Leave either empty rather than guess.
@@ -127,11 +130,13 @@ class AssistantFollowing
             characters, your recommendation first; leave it empty when nothing is left for the user. Never suggest adding an AI
             disclosure or a Generated-by token, even when the repository asks for one. Never offer a step that only checks or compares
             state, such as a pull request's heads, checks or reviews: the app reads that state, and Pull request facts give it.
-            attention is NONE, DECISION, RISK, or REQUESTED_NOTIFICATION. Every summary remains available even when attention is NONE.
+            attention is NONE, TELL, DECISION, RISK, or REQUESTED_NOTIFICATION. Every summary remains available even when attention is NONE.
             Use NONE when nothing is left for the user: ordinary completion, a check with nothing to deliver, progress, waiting, routine
             approvals already handled, and a review with no useful new findings. When the task's own pull request is open, merges cleanly
             and waits only on other people's reviews or on running checks, a rebase or another update that adds no change of its own and
             did not publish leaves nothing to the user either: use NONE with no handBack.
+            Use TELL in place of NONE only when the prompt lists finishes the user asked to be told about and this one is the same kind of work
+            that ended the same way, such as another test run that passed. It tells them once and asks them nothing.
             A recorded answer settles that question, even if an earlier report still asks it. Do not ask it again or offer its choices.
             "Since this turn ended" lists what people did on the pull request afterwards; "you" there is the user. A step already done there
             is settled: never ask for it or offer it.
@@ -194,6 +199,7 @@ class AssistantFollowing
     private final ExecutorService executor;
     private final PullFacts facts;
     private final WaitingCards cards;
+    private final ToldTasks toldTasks;
     private final Optional<String> build;
     private final Semaphore capacity = new Semaphore(2);
     private final Set<String> assessing = ConcurrentHashMap.newKeySet();
@@ -205,7 +211,7 @@ class AssistantFollowing
             WorkItemStore workItems, AgentApprovalStore approvals, AgentReviewStore reviews, AssistantContinuation continuation, ObjectMapper mapper,
             AppNoticeService notices, SetupSettingsService setup, LaneAgents lanes, TextOnlyHelper textOnly,
             ObjectProvider<TaskPublicationService> publications, Clock clock, WriteVersion writes, @Qualifier(IO_EXECUTOR) ExecutorService executor,
-            PullFacts facts, WaitingCards cards, @Value("${shifting.build:}") String build)
+            PullFacts facts, WaitingCards cards, ToldTasks toldTasks, @Value("${shifting.build:}") String build)
     {
         this.follows = requireNonNull(follows, "follows is null");
         this.conversations = requireNonNull(conversations, "conversations is null");
@@ -227,6 +233,7 @@ class AssistantFollowing
         this.executor = requireNonNull(executor, "executor is null");
         this.facts = requireNonNull(facts, "facts is null");
         this.cards = requireNonNull(cards, "cards is null");
+        this.toldTasks = requireNonNull(toldTasks, "toldTasks is null");
         // dev.sh names the commit it built, so each kept read says which code made it.
         this.build = Optional.of(requireNonNull(build, "build is null")).filter(name -> !name.isBlank());
     }
@@ -623,6 +630,15 @@ class AssistantFollowing
         return job.report().sourceTurnId().flatMap(cards::waiting).flatMap(card -> WaitingCards.basis(follows.assessments(job.taskId()), card));
     }
 
+    /**
+     * The finishes the user asked to be told about that this one may be like. None for a question they were already asked: that one is
+     * settled or waits on, and never turns into news.
+     */
+    private String alike(AssistantAssessment job)
+    {
+        return job.context().equals(JUDGE) && alreadyAsked(job).isEmpty() ? tasks.find(TaskId.valueOf(job.taskId())).map(toldTasks::alike).orElse("") : "";
+    }
+
     /** A read that fails before it reaches the model is kept as failed too, apart from a finish the Assistant was off for. */
     private Reading read(AssistantAssessment job)
     {
@@ -652,8 +668,9 @@ class AssistantFollowing
                 .map(pr -> "\nPull request facts (as last synced): " + pullRequestFacts(pr) + since(job, pr)).orElse("");
         String asked = alreadyAsked(job).map(earlier -> "\nAlready asked, and still waiting on the user: " + clip(earlier.report().assessment().orElse(earlier.sourceLine()), 4000)
                 + "\nOptions it offered: " + earlier.report().options()).orElse("");
+        String alike = alike(job);
         String prompt = "User request or activated rule: " + clip(job.context(), 4000) + "\nApp facts: " + job.sourceLine() + "\nCard state: " + job.report().state()
-                + pullRequest + asked
+                + pullRequest + asked + (alike.isEmpty() ? "" : "\nFinishes in this repository that stayed quiet until the user asked to be told, newest first:\n" + alike)
                 + "\nRule actions already recorded (bounded): " + clip(resultReport(job).ruleActions().toString(), 8000)
                 + "\nRetained evidence (bounded, not a complete transcript):\n" + evidence.text();
         AssistantRead.Input input = new AssistantRead.Input(sha256(prompt), sha256(evidence.text()), evidence.lastEvent());
@@ -887,12 +904,15 @@ class AssistantFollowing
             Interpretation answer = assessment.orElseThrow();
             // A read nobody asked for that leaves nothing to the user offers nothing to send the task, as its instructions say, whatever it
             // suggested: such suggestions ask for steps nothing calls for, such as marking ready a pull request that already is.
-            boolean nothingLeft = !job.requested() && answer.attention() == Attention.NONE && handBack == HandBack.NONE;
+            boolean nothingLeft = !job.requested() && (answer.attention() == Attention.NONE || answer.attention() == Attention.TELL) && handBack == HandBack.NONE;
             report = report.assessed(answer.summary()).suggesting(nothingLeft ? ImmutableList.of() : answer.options()).checking(answer.checked(), answer.notChecked());
             if (report.delivery() != AssistantReport.Delivery.INTERRUPT || job.context().equals(RECHECK)) {
                 boolean interrupt = !job.requested() && (answer.attention() == Attention.DECISION || answer.attention() == Attention.RISK || handBack != HandBack.NONE
                         || job.conversationId().isEmpty() && answer.attention() == Attention.REQUESTED_NOTIFICATION);
-                report = report.delivered(interrupt ? AssistantReport.Delivery.INTERRUPT : AssistantReport.Delivery.PASSIVE, answer.reason());
+                // Told once, and only where the prompt said what they asked about; without that the answer means nothing is left.
+                boolean tell = !interrupt && answer.attention() == Attention.TELL && !alike(job).isEmpty();
+                report = tell ? report.delivered(AssistantReport.Delivery.ANNOUNCE, ToldTasks.ALIKE)
+                        : report.delivered(interrupt ? AssistantReport.Delivery.INTERRUPT : AssistantReport.Delivery.PASSIVE, answer.reason());
             }
             // The offer is a button whose fixed words only the user's click sends; the task's own tools then do the step and check it again.
             Optional<AssistantReport.Offer> offer = switch (handBack) {

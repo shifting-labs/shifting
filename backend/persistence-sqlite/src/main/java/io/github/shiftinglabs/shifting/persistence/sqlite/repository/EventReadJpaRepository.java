@@ -20,10 +20,13 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.Instant;
+import java.util.List;
 
 public interface EventReadJpaRepository
         extends JpaRepository<EventReadEntity, String>
 {
+    List<EventReadEntity> findByReadAtAfter(Instant since);
+
     long countByReadAtAfter(Instant since);
 
     @Modifying

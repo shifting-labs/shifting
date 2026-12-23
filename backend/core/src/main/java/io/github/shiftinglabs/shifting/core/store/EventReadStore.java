@@ -17,6 +17,7 @@ import io.github.shiftinglabs.shifting.core.domain.EventRead;
 
 import java.time.Instant;
 import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 
 public interface EventReadStore
@@ -26,6 +27,9 @@ public interface EventReadStore
 
     /** The reads of the subjects that have one, by subject. */
     Map<String, EventRead> find(Collection<String> subjects);
+
+    /** The reads made after {@code since}, one per subject. */
+    List<EventRead> findAfter(Instant since);
 
     /** How many reads were made after {@code since}, for the daily cap. */
     long countAfter(Instant since);

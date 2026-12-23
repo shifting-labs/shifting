@@ -118,6 +118,7 @@ import static java.util.Comparator.comparing;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anySet;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.MockMakers.INLINE;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -155,8 +156,9 @@ class TestAppNoticeService
     // The stores are mocks, so a test that changes a review's runs or findings moves their version as the store's write would.
     private final WriteVersion writes = new WriteVersion();
     private final AssistantSettings assistant = new AssistantSettings(new InMemoryAppSettingsStore(), new ObjectMapper());
+    private final ToldTasks toldTasks = new ToldTasks(new InMemoryAppSettingsStore(), tasks, follows, Clock.fixed(NOW, ZoneOffset.UTC));
     private final AppNoticeService service = new AppNoticeService(tasks, turns, approvals, queues, reviews, pullRequests, ownership, ciRuns, next, artifacts, workspaces,
-            watchdog, rules, ruleWork, follows, reviewFixes, decided, writes, assistant);
+            watchdog, rules, ruleWork, follows, reviewFixes, decided, writes, assistant, toldTasks);
     private final AgentTask task = created(TaskId.random(), Optional.of("workspace"), true, "Fix recovery", new AgentLaneId("codex"),
             new RepositoryIdentity("owner", "repo"), Path.of("/tmp/notice-worktree"), AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO), NOW);
 
@@ -350,7 +352,7 @@ class TestAppNoticeService
         when(retainedRules.recentRuns()).thenReturn(ImmutableList.of());
         when(retainedRules.pendingRuns()).thenReturn(ImmutableList.of(pending));
         AppNoticeService retained = new AppNoticeService(tasks, turns, approvals, queues, reviews, pullRequests, ownership, ciRuns, next, artifacts, workspaces,
-                watchdog, retainedRules, ruleWork, follows, reviewFixes, decided, writes, assistant);
+                watchdog, retainedRules, ruleWork, follows, reviewFixes, decided, writes, assistant, toldTasks);
 
         assertThat(retained.alerts()).singleElement().satisfies(notice -> {
             assertThat(notice.kind()).isEqualTo(AppNotice.Kind.FAILURE);
@@ -786,6 +788,56 @@ class TestAppNoticeService
             assertThat(alert.kind()).isEqualTo(AppNotice.Kind.TURN_FINISHED);
             assertThat(alert.delivery()).isEqualTo(AssistantReport.Delivery.ANNOUNCE);
             assertThat(alert.message()).isEqualTo("The description still shows the first benchmark numbers.");
+        });
+    }
+
+    @Test
+    void aFinishTheUserAskedToHearAboutTellsThemOnceWithItsSummary()
+    {
+        AgentTurn passed = turn().withDevelopmentResult(new DevelopmentResultReport(false, Optional.of("Every test passed.")))
+                .finish(TurnState.COMPLETED, AgentMetrics.empty(), Optional.empty(), NOW.plusSeconds(10));
+        show(task, passed);
+        when(follows.followsTask(task.id().toString())).thenReturn(true);
+        assertThat(service.alerts()).singleElement().extracting(AppNotice::delivery).isEqualTo(AssistantReport.Delivery.PASSIVE);
+        AppNotice notice = service.current().getFirst();
+        AssistantReport report = new AssistantReport(AssistantReport.State.RESULT_READY, "finished:" + passed.id(),
+                AgendaTarget.of(AgendaTarget.Kind.TASK, "workspace", task.id().toString()), Optional.empty(), Optional.empty(), ImmutableList.of(), ImmutableList.of(),
+                Optional.empty()).assessed("The nightly tests all passed.").delivered(AssistantReport.Delivery.PASSIVE, "Nothing is left for you.");
+        AssistantAssessment read = new AssistantAssessment("read", Optional.empty(), task.id().toString(), "fingerprint", NOW.plusSeconds(12), "Every test passed.", report, "",
+                true, false, AssistantAssessment.State.QUIET);
+
+        toldTasks.change(task.id(), true);
+        // Told at once, with the task's own words until the Assistant's are in.
+        assertThat(service.alerts()).singleElement().satisfies(alert -> {
+            assertThat(alert.id()).isEqualTo("finished:" + passed.id());
+            assertThat(alert.delivery()).isEqualTo(AssistantReport.Delivery.ANNOUNCE);
+            assertThat(alert.deliveryReason()).isEqualTo("You asked to be told.");
+            assertThat(alert.message()).isEqualTo("Every test passed.");
+        });
+        when(follows.result(eq(task.id().toString()), eq(notice.id()), any())).thenReturn(Optional.of(read));
+        assertThat(service.alerts()).singleElement().satisfies(alert -> {
+            assertThat(alert.kind()).isEqualTo(AppNotice.Kind.TURN_FINISHED);
+            assertThat(alert.deliveryReason()).isEqualTo("You asked to be told.");
+            assertThat(alert.message()).isEqualTo("The nightly tests all passed.");
+            assertThat(alert.report().orElseThrow().state()).isEqualTo(AssistantReport.State.RESULT_READY);
+        });
+    }
+
+    @Test
+    void aFinishLikeOneTheyAskedToHearAboutTellsThemWithoutAskingForACheck()
+    {
+        AgentTurn passed = turn().withDevelopmentResult(new DevelopmentResultReport(false, Optional.of("Every test passed.")))
+                .finish(TurnState.COMPLETED, AgentMetrics.empty(), Optional.empty(), NOW.plusSeconds(10));
+        show(task, passed);
+        AssistantReport report = new AssistantReport(AssistantReport.State.RESULT_READY, "finished:" + passed.id(),
+                AgendaTarget.of(AgendaTarget.Kind.TASK, "workspace", task.id().toString()), Optional.empty(), Optional.empty(), ImmutableList.of(), ImmutableList.of(),
+                Optional.empty()).assessed("The weekly tests all passed.").delivered(AssistantReport.Delivery.ANNOUNCE, ToldTasks.ALIKE);
+        when(follows.result(any(), any(), any())).thenReturn(Optional.of(new AssistantAssessment("read", Optional.empty(), task.id().toString(), "fingerprint",
+                NOW.plusSeconds(12), "Every test passed.", report, "", true, false, AssistantAssessment.State.PUBLISHED)));
+        assertThat(service.alerts()).singleElement().satisfies(alert -> {
+            assertThat(alert.deliveryReason()).isEqualTo("You asked to be told about work like this.");
+            assertThat(alert.message()).isEqualTo("The weekly tests all passed.");
+            assertThat(alert.report().orElseThrow().state()).isEqualTo(AssistantReport.State.RESULT_READY);
         });
     }
 

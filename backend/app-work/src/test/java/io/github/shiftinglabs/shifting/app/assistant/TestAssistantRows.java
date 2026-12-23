@@ -83,6 +83,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.withSettings;
@@ -181,6 +182,16 @@ class TestAssistantRows
         when(agenda.epicSource(any(), anyString())).thenReturn(Optional.empty());
         when(agenda.epicSource(WORKSPACE, "LOCAL:w1"))
                 .thenReturn(Optional.of(new AgendaReader.EpicSource("Warehouse write path", AgendaTarget.of(AgendaTarget.Kind.WORK, "ws1", "w1"))));
+    }
+
+    @Test
+    void readsNoActivityForAListThatShowsOnlyTitlesAndStates()
+    {
+        Map<String, AssistantRow> read = rows.titles(ImmutableList.of("pr:owner/repository#31402", "issue:ws1:owner/repository#77", "pr:owner/repository#1"));
+        assertThat(read).containsOnlyKeys("pr:owner/repository#31402", "issue:ws1:owner/repository#77");
+        assertThat(read.get("pr:owner/repository#31402")).isEqualTo(AssistantRow.row("pr:owner/repository#31402", Kind.PULL, "Retry Warehouse commit on conflict",
+                AgendaTarget.pull(7, "owner/repository", 31402, Optional.of("ws1"))).key(Optional.of("#31402")).state(Optional.of("open")).build());
+        verifyNoInteractions(details);
     }
 
     @Test

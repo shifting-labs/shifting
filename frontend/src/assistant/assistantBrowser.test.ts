@@ -47,7 +47,7 @@ it('asks from the bar at the top right, picks items and repositories, queues and
             { name: 'prefers-reduced-motion', value: 'reduce' }] });
           await window.webContents.executeJavaScript('AssistantTests.showPreview()');
           await writeFile(join(screenshots, 'assistant-' + theme + '.png'), (await window.webContents.capturePage()).toPNG());
-          for (const name of ['files-bar', 'files-sent', 'files-card', 'landing', 'medal', 'running', 'upfront', 'upfront-today', 'upfront-approval', 'upfront-moveup', 'upfront-delivered', 'upfront-stuck', 'upfront-checks', 'upfront-request', 'upfront-week', 'upfront-aside', 'upfront-ask', 'upfront-queue', 'upfront-reply', 'upfront-history', 'upfront-timeline', 'upfront-merged', 'upfront-chore', 'upfront-finished', 'ask-who', 'ask-automation', 'ask-narrow', 'ask-approval', 'ask-reply', 'ask-line', 'code-reply', 'code-changes', 'comment-list', 'comment-open', 'comment-talk', 'comment-evidence', 'comment-narrow', 'thread-open', 'thread-narrow', 'share-note', 'share-off', 'share-sent', 'share-narrow', 'share-fresh', 'share-thread', 'updates', 'upfront-caught', 'upfront-changes', 'upfront-moved']) {
+          for (const name of ['files-bar', 'files-sent', 'files-card', 'landing', 'medal', 'running', 'upfront', 'upfront-today', 'upfront-approval', 'upfront-moveup', 'upfront-delivered', 'upfront-stuck', 'upfront-checks', 'upfront-request', 'upfront-week', 'upfront-aside', 'upfront-ask', 'upfront-queue', 'upfront-reply', 'upfront-history', 'upfront-timeline', 'upfront-merged', 'upfront-chore', 'upfront-finished', 'ask-who', 'ask-automation', 'ask-narrow', 'ask-approval', 'ask-reply', 'ask-line', 'code-reply', 'code-changes', 'comment-list', 'comment-open', 'comment-talk', 'comment-evidence', 'comment-narrow', 'thread-open', 'thread-narrow', 'share-note', 'share-off', 'share-sent', 'share-narrow', 'share-fresh', 'share-thread', 'updates', 'upfront-caught', 'handled-line', 'handled-open', 'handled-narrow', 'handled-free', 'handled-told', 'upfront-changes', 'upfront-moved']) {
             await window.webContents.executeJavaScript('AssistantTests.showViewPreview(' + JSON.stringify(name) + ')');
             await writeFile(join(screenshots, 'assistant-view-' + name + '-' + theme + '.png'), (await window.webContents.capturePage()).toPNG());
           }
@@ -62,5 +62,5 @@ it('asks from the bar at the top right, picks items and repositories, queues and
     `,
   });
   expect(results.filter(result => result.error !== undefined)).toEqual([]);
-  expect(results).toHaveLength(70);
+  expect(results).toHaveLength(73);
 }, deadline(SCREENSHOTS ? 180_000 : 80_000));

@@ -30,6 +30,7 @@ import io.github.shiftinglabs.shifting.agent.core.ApprovalDecision;
 import io.github.shiftinglabs.shifting.agent.core.ApprovalId;
 import io.github.shiftinglabs.shifting.agent.core.ApprovalRequest;
 import io.github.shiftinglabs.shifting.agent.core.EventId;
+import io.github.shiftinglabs.shifting.agent.core.RepositoryIdentity;
 import io.github.shiftinglabs.shifting.agent.core.TaskId;
 import io.github.shiftinglabs.shifting.agent.core.TaskState;
 import io.github.shiftinglabs.shifting.agent.core.TurnId;
@@ -52,12 +53,14 @@ import io.github.shiftinglabs.shifting.app.notices.AppNotice;
 import io.github.shiftinglabs.shifting.app.notices.AppNoticeService;
 import io.github.shiftinglabs.shifting.app.notices.HomeNotices;
 import io.github.shiftinglabs.shifting.app.notices.PullFacts;
+import io.github.shiftinglabs.shifting.app.notices.ToldTasks;
 import io.github.shiftinglabs.shifting.app.notices.WaitingCards;
 import io.github.shiftinglabs.shifting.app.service.InMemoryAppSettingsStore;
 import io.github.shiftinglabs.shifting.app.service.ai.TextOnlyHelper;
 import io.github.shiftinglabs.shifting.app.service.settings.SetupPreferences;
 import io.github.shiftinglabs.shifting.app.service.settings.SetupSettingsService;
 import io.github.shiftinglabs.shifting.app.workspace.TaskPullRequestOwnership;
+import io.github.shiftinglabs.shifting.core.domain.AgendaTarget;
 import io.github.shiftinglabs.shifting.core.domain.AssistantAssessment;
 import io.github.shiftinglabs.shifting.core.domain.AssistantConversation;
 import io.github.shiftinglabs.shifting.core.domain.AssistantFollow;
@@ -104,6 +107,7 @@ import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
+import static io.github.shiftinglabs.shifting.agent.core.AgentTaskFixtures.created;
 import static io.github.shiftinglabs.shifting.app.service.ai.TextOnlyHelper.BACKGROUND_RUNTIME;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.Comparator.comparing;
@@ -161,6 +165,7 @@ class TestAssistantFollowing
     private final List<Runnable> queued = new ArrayList<>();
     private final AgentTask task = mock(AgentTask.class, withSettings().mockMaker(INLINE));
     private final AgentTurn turn = mock(AgentTurn.class, withSettings().mockMaker(INLINE));
+    private final ToldTasks toldTasks = new ToldTasks(new InMemoryAppSettingsStore(), tasks, follows, clock);
     private AssistantFollowing following;
 
     @TempDir
@@ -198,7 +203,7 @@ class TestAssistantFollowing
     private AssistantFollowing create()
     {
         return new AssistantFollowing(follows, conversations, tasks, turns, logs, workItems, approvals, reviews, continuation, new ObjectMapper(), notices, setup,
-                lanes, textOnly, publications, clock, writes, executor, facts, cards, BUILD);
+                lanes, textOnly, publications, clock, writes, executor, facts, cards, toldTasks, BUILD);
     }
 
     private AssistantRead.Input given()
@@ -422,6 +427,54 @@ class TestAssistantFollowing
         following.request(CONVERSATION, "task:" + TASK, "What could I send it next?", conversations::add);
         queued.removeFirst().run();
         assertThat(conversations.items(CONVERSATION).getLast().report().orElseThrow().options()).containsExactly("Mark the pull request ready for review");
+    }
+
+    @Test
+    void tellsTheUserOfAFinishLikeOneTheyAskedToHearAbout()
+    {
+        follows.remove(CONVERSATION, TASK.toString());
+        when(task.interactive()).thenReturn(true);
+        when(task.archivedAt()).thenReturn(Optional.empty());
+        when(task.repository()).thenReturn(new RepositoryIdentity("owner", "repo"));
+        when(tasks.listRecent(20)).thenReturn(ImmutableList.of(task));
+        when(notices.current(anyCollection())).thenReturn(ImmutableList.of(finished("The weekly tests passed.", NOW)));
+        answering("{\"summary\":\"Every weekly test passed.\",\"options\":[\"Run them again\"],\"attention\":\"TELL\",\"reason\":\"Nothing is left for you.\","
+                + "\"nextStep\":\"NONE\"}");
+        following.poll(conversations::add);
+        queued.removeFirst().run();
+        // They asked to hear about nothing, so the answer only means nothing is left.
+        assertThat(follows.jobs.values()).singleElement().satisfies(job -> {
+            assertThat(job.state()).isEqualTo(AssistantAssessment.State.QUIET);
+            assertThat(job.report().deliveryReason()).isEqualTo("Nothing is left for you.");
+        });
+
+        // They asked for the next finish of another task of the repository, on a finish that had stayed quiet.
+        AgentTask nightly = created(TaskId.random(), Optional.of("workspace"), true, "Run the nightly tests", new AgentLaneId("claude"),
+                new RepositoryIdentity("owner", "repo"), directory, AgentTaskDefaults.forPermission(AgentPermissionPolicy.AUTO), NOW);
+        when(tasks.find(nightly.id())).thenReturn(Optional.of(nightly));
+        AssistantReport passed = new AssistantReport(AssistantReport.State.RESULT_READY, "finished:nightly", AgendaTarget.of(AgendaTarget.Kind.TASK, "workspace", "nightly"),
+                Optional.of("nightly"), Optional.empty(), ImmutableList.of(), ImmutableList.of(), Optional.empty()).assessed("Every nightly test passed.")
+                .delivered(AssistantReport.Delivery.PASSIVE, "Nothing is left for you.");
+        follows.jobs.clear();
+        follows.save(new AssistantAssessment("nightly", Optional.empty(), nightly.id().toString(), "fingerprint", NOW, "Tests passed", passed, "", true, false,
+                AssistantAssessment.State.QUIET));
+        toldTasks.change(nightly.id(), true);
+        create().poll(conversations::add);
+        queued.removeFirst().run();
+
+        ArgumentCaptor<String> prompt = ArgumentCaptor.forClass(String.class);
+        verify(textOnly, times(2)).answer(any(), any(), any(), prompt.capture(), any(), any(), any());
+        String asked = "Finishes in this repository that stayed quiet until the user asked to be told, newest first:\n"
+                + "- “Run the nightly tests”: Every nightly test passed. It stayed quiet because: Nothing is left for you.\n";
+        assertThat(prompt.getAllValues().getFirst()).doesNotContain("until the user asked to be told");
+        assertThat(prompt.getAllValues().getLast()).contains(asked);
+        assertThat(follows.assessments(TASK.toString())).singleElement().satisfies(job -> {
+            assertThat(job.state()).isEqualTo(AssistantAssessment.State.PUBLISHED);
+            assertThat(job.report().delivery()).isEqualTo(AssistantReport.Delivery.ANNOUNCE);
+            assertThat(job.report().deliveryReason()).isEqualTo("You asked to be told about work like this.");
+            assertThat(job.report().assessment()).contains("Every weekly test passed.");
+            assertThat(job.report().options()).isEmpty();
+        });
     }
 
     @Test
