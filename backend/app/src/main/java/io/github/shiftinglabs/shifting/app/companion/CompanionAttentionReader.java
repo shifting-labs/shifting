@@ -109,23 +109,32 @@ public class CompanionAttentionReader
                         .thenComparing(comparing(Entry::occurredAt, reverseOrder())).thenComparing(Entry::kind).thenComparing(Entry::id)).toList();
         List<Entry> selected = new ArrayList<>();
         boolean truncated = decisions.size() == MAX_ENTRIES + 1 || results.size() == MAX_ENTRIES + 1;
+        // An entry adds its own bytes and, after the first, a comma; encoding the whole list again for each entry made a snapshot quadratic in them.
+        int size = encodedSize(ImmutableList.of());
         for (Entry row : ordered) {
             if (selected.size() >= MAX_ENTRIES) {
                 truncated = true;
                 continue;
             }
+            int added = encodedSize(row) + (selected.isEmpty() ? 0 : 1);
+            if (size + added > MAX_BYTES) {
+                truncated = true;
+                continue;
+            }
             selected.add(row);
-            try {
-                if (mapper.writeValueAsBytes(selected).length > MAX_BYTES) {
-                    selected.removeLast();
-                    truncated = true;
-                }
-            }
-            catch (JsonProcessingException impossible) {
-                throw new IllegalStateException("Could not encode companion attention metadata", impossible);
-            }
+            size += added;
         }
         return new Index(selected, truncated);
+    }
+
+    private int encodedSize(Object value)
+    {
+        try {
+            return mapper.writeValueAsBytes(value).length;
+        }
+        catch (JsonProcessingException impossible) {
+            throw new IllegalStateException("Could not encode companion attention metadata", impossible);
+        }
     }
 
     /** A lone question the phone can show whole; other cards wait for the task read, which the phone answers only one question from anyway. */

@@ -60,9 +60,12 @@ import static io.github.shiftinglabs.shifting.app.companion.TestCompanionCatalog
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.withSettings;
@@ -78,6 +81,7 @@ class TestCompanionAttentionReader
     private final PullDecisions pullDecisions = mock(PullDecisions.class);
     private final CompanionHomeTaskCards taskCards = mock(CompanionHomeTaskCards.class);
     private final InMemoryAppSettingsStore settings = new InMemoryAppSettingsStore();
+    private final ObjectMapper mapper = spy(MAPPER);
 
     @Test
     void usesOnlyWatchedSourceScopeAndAuthoritativeDecisionTimes()
@@ -205,6 +209,20 @@ class TestCompanionAttentionReader
     }
 
     @Test
+    void fillsTheBoundEncodingEachEntryOnce()
+            throws Exception
+    {
+        when(source.decisions(any(), any(), any(), eq(201))).thenReturn(ImmutableList.of());
+        when(source.results(any(), any(), eq(201))).thenReturn(IntStream.range(0, 201)
+                .mapToObj(index -> result("\u0001".repeat(256), Optional.empty())).collect(toImmutableList()));
+        List<Entry> entries = reader().current().entries();
+        // Entries of one size: as many as fit are kept, and one more would not fit.
+        assertThat(MAPPER.writeValueAsBytes(entries)).hasSizeLessThanOrEqualTo(CompanionAttentionReader.MAX_BYTES);
+        assertThat(MAPPER.writeValueAsBytes(ImmutableList.builder().addAll(entries).add(entries.getLast()).build())).hasSizeGreaterThan(CompanionAttentionReader.MAX_BYTES);
+        verify(mapper, never()).writeValueAsBytes(argThat(value -> value instanceof List<?> list && !list.isEmpty()));
+    }
+
+    @Test
     void sendsOnlyResultsThatReachTheUserOnTheMac()
     {
         AgentAttention delivered = result("Opened a pull request", Optional.empty());
@@ -284,7 +302,7 @@ class TestCompanionAttentionReader
                 .when(notices).taskAlerts(any());
         when(pullDecisions.quiet(any())).thenAnswer(call -> call.getArgument(0));
         return new CompanionAttentionReader(source, approvals, workspaces, notices,
-                new HomeNotices(notices, settings, mock(PullFacts.class), Clock.fixed(NOW, ZoneOffset.UTC)), taskCards, pullDecisions, MAPPER,
+                new HomeNotices(notices, settings, mock(PullFacts.class), Clock.fixed(NOW, ZoneOffset.UTC)), taskCards, pullDecisions, mapper,
                 Clock.fixed(NOW, ZoneOffset.UTC));
     }
 

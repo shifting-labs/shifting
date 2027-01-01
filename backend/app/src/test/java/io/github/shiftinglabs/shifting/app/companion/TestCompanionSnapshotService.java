@@ -19,6 +19,7 @@ import io.github.shiftinglabs.shifting.app.agent.RunningTask;
 import io.github.shiftinglabs.shifting.app.agent.RunningTaskReader;
 import io.github.shiftinglabs.shifting.app.calendar.ReminderService;
 import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.Snapshot;
+import io.github.shiftinglabs.shifting.app.companion.CompanionHttpContract.Task;
 import io.github.shiftinglabs.shifting.core.domain.Reminder;
 import org.junit.jupiter.api.Test;
 
@@ -32,7 +33,10 @@ import java.util.stream.IntStream;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -142,6 +146,25 @@ class TestCompanionSnapshotService
         assertThat(snapshot.attentionTruncated()).isTrue();
         assertThat(snapshot.truncated()).isTrue();
         assertThat(MAPPER.writeValueAsBytes(snapshot)).hasSizeLessThanOrEqualTo(CompanionSnapshotService.MAX_BYTES);
+    }
+
+    @Test
+    void fillsTheBudgetEncodingEachCardOnce()
+            throws Exception
+    {
+        ObjectMapper mapper = spy(MAPPER);
+        RunningTaskReader reader = mock(RunningTaskReader.class);
+        when(reader.current()).thenReturn(IntStream.range(0, 100)
+                .mapToObj(index -> task("task-%03d".formatted(index), "\u0001".repeat(2000), "example/project", RunningTask.Status.RUNNING)).collect(toImmutableList()));
+        CompanionAttentionReader attention = mock(CompanionAttentionReader.class);
+        when(attention.current()).thenReturn(new CompanionAttentionContract.Index(ImmutableList.of(), false));
+        List<Task> cards = new CompanionSnapshotService(reader, mapper, attention, mock(ReminderService.class)).current().tasks();
+        // Cards of one size: as many as fit are kept, and one more would not fit.
+        List<Task> more = ImmutableList.<Task>builder().addAll(cards).add(cards.getLast()).build();
+        int bound = CompanionSnapshotService.MAX_BYTES;
+        assertThat(MAPPER.writeValueAsBytes(new Snapshot(1, cards, false, ImmutableList.of(), false, ImmutableList.of()))).hasSizeLessThanOrEqualTo(bound);
+        assertThat(MAPPER.writeValueAsBytes(new Snapshot(1, more, false, ImmutableList.of(), false, ImmutableList.of()))).hasSizeGreaterThan(bound);
+        verify(mapper, never()).writeValueAsBytes(argThat(value -> value instanceof Snapshot encoded && !encoded.tasks().isEmpty()));
     }
 
     private static Snapshot snapshot(List<RunningTask> rows)

@@ -15,6 +15,7 @@ package io.github.shiftinglabs.shifting.app.companion;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.google.common.collect.ImmutableList;
 import io.github.shiftinglabs.shifting.app.agent.RunningTask;
 import io.github.shiftinglabs.shifting.app.agent.RunningTaskReader;
 import io.github.shiftinglabs.shifting.app.calendar.ReminderService;
@@ -71,6 +72,9 @@ public class CompanionSnapshotService
         List<Ringing> ringing = ringing();
         List<Task> selected = new ArrayList<>();
         boolean truncated = false;
+        // false is one byte longer than true; reserve the larger envelope while selecting cards. A card adds its own bytes and, after the first,
+        // a comma; encoding the whole snapshot again for each card made selection quadratic in them.
+        int size = encodedSize(new Snapshot(1, ImmutableList.of(), false, index.entries(), false, ringing));
         List<RunningTask> ordered = tasks.current().stream().sorted(comparingInt(CompanionSnapshotService::priority)
                 .thenComparing(comparing(RunningTask::startedAt, reverseOrder())).thenComparing(RunningTask::id)).collect(toImmutableList());
         for (RunningTask task : ordered) {
@@ -81,22 +85,24 @@ public class CompanionSnapshotService
             String title = CompanionReadBounds.text(task.title(), 2000);
             String repository = CompanionReadBounds.text(task.repository(), 1600);
             truncated |= !title.equals(task.title()) || !repository.equals(task.repository());
-            selected.add(new Task(task.id(), task.workspaceId(), title, repository, task.kind().name(), task.targetId(), task.status().name(),
+            Task card = new Task(task.id(), task.workspaceId(), title, repository, task.kind().name(), task.targetId(), task.status().name(),
                     task.startedAt().toEpochMilli(), task.expiresAt().map(value -> value.toEpochMilli()),
-                    task.pullRequestNumber().isPresent() ? Optional.of(task.pullRequestNumber().getAsInt()) : Optional.empty(), task.agent()));
-            // false is one byte longer than true; reserve the larger envelope while selecting cards.
-            if (encodedSize(new Snapshot(1, selected, false, index.entries(), false, ringing)) > MAX_BYTES) {
-                selected.removeLast();
+                    task.pullRequestNumber().isPresent() ? Optional.of(task.pullRequestNumber().getAsInt()) : Optional.empty(), task.agent());
+            int added = encodedSize(card) + (selected.isEmpty() ? 0 : 1);
+            if (size + added > MAX_BYTES) {
                 truncated = true;
+                continue;
             }
+            selected.add(card);
+            size += added;
         }
         return new Snapshot(1, selected, truncated, index.entries(), index.truncated(), ringing);
     }
 
-    private int encodedSize(Snapshot snapshot)
+    private int encodedSize(Object value)
     {
         try {
-            return mapper.writeValueAsBytes(snapshot).length;
+            return mapper.writeValueAsBytes(value).length;
         }
         catch (JsonProcessingException impossible) {
             throw new IllegalStateException("Could not encode companion task status", impossible);
