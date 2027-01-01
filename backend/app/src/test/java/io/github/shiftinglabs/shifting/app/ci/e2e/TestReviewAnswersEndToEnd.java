@@ -53,6 +53,7 @@ import io.github.shiftinglabs.shifting.app.service.rules.RuleTally;
 import io.github.shiftinglabs.shifting.app.service.settings.AgentModelSetting;
 import io.github.shiftinglabs.shifting.app.service.settings.AgentModelType;
 import io.github.shiftinglabs.shifting.app.service.settings.ModelSettingsService;
+import io.github.shiftinglabs.shifting.app.utils.BackgroundWorker;
 import io.github.shiftinglabs.shifting.app.web.agent.AgentController;
 import io.github.shiftinglabs.shifting.app.workspace.WorkspaceHostingService;
 import io.github.shiftinglabs.shifting.app.workspace.WorkspaceMetadataService;
@@ -94,6 +95,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.io.IOException;
@@ -109,10 +111,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 
 import static com.google.common.collect.MoreCollectors.onlyElement;
 import static io.github.shiftinglabs.shifting.agent.core.SentWords.typed;
+import static java.util.Objects.requireNonNull;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -240,7 +245,12 @@ class TestReviewAnswersEndToEnd
     void setUp(@Autowired CiAutofixService ciAutofix, @Autowired WorkflowMonitorJob monitor, @Autowired ScriptedPullRequestCi ci, @Autowired AgentEventService events,
             @Autowired AgentResourceService resources, @Autowired HostingCredentialStore credentials, @Autowired HostingRepositoryJpaRepository repositories,
             @Autowired WorkspacePaths paths)
+            throws InterruptedException
     {
+        // The rules are checked on a thread of their own. A check the last test left running would take up a stub below that's half made.
+        CountDownLatch checked = new CountDownLatch(1);
+        ((BackgroundWorker) requireNonNull(ReflectionTestUtils.getField(observer, "worker"))).run("The last check didn't end", checked::countDown);
+        assertThat(checked.await(30, TimeUnit.SECONDS)).isTrue();
         agent.reset();
         // A rule starts only so often in a day, and the tests share its record.
         clock.advance(Duration.ofDays(1));
