@@ -45,7 +45,7 @@
         <guava.version>33.8.0-jre</guava.version>
         <lombok.version>1.18.46</lombok.version>
         <sqlite-jdbc.version>3.55.0.0</sqlite-jdbc.version>
-        <shifting-codej.version>0.179.0-5</shifting-codej.version>
+        <shifting-codej.version>0.179.0-6</shifting-codej.version>
         <httpclient5.version>5.6.6</httpclient5.version>
         <jackson-2-bom.version>2.21.10</jackson-2-bom.version>
     </properties>
