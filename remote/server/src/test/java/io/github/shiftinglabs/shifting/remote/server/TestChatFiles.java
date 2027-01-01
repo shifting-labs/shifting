@@ -482,9 +482,9 @@ class TestChatFiles
         // A second size for the same file isn't more of it.
         assertThat(jane.put(first.id(), 700, 0, new byte[0]).statusCode()).isEqualTo(404);
 
-        // However small they are, there are only so many of a person.
-        jdbc.batchUpdate("INSERT INTO chat_file (id, account_id, size, small_size, started_at, place) VALUES (?, ?, 1, 0, 0, 0)",
-                IntStream.range(2, ChatFiles.MOST_OF_PERSON).mapToObj(index -> new Object[] {UUID.randomUUID().toString(), sam.id}).toList());
+        // However small they are, there are only so many of a person. Started now, as the server's own tidying takes old ones at any moment.
+        jdbc.batchUpdate("INSERT INTO chat_file (id, account_id, size, small_size, started_at, place) VALUES (?, ?, 1, 0, ?, 0)",
+                IntStream.range(2, ChatFiles.MOST_OF_PERSON).mapToObj(index -> new Object[] {UUID.randomUUID().toString(), sam.id, clock.millis()}).toList());
         assertThat(sam.put(UUID.randomUUID(), 1, 0, new byte[0]).statusCode()).isEqualTo(200);
         assertThat(sam.put(UUID.randomUUID(), 1, 0, new byte[0]).statusCode()).isEqualTo(413);
 
