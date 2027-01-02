@@ -22,21 +22,27 @@ import io.github.shiftinglabs.shifting.app.git.command.SequenceState.ConflictedP
 import io.github.shiftinglabs.shifting.app.git.command.SequenceState.Kind;
 import org.springframework.stereotype.Component;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static io.github.shiftinglabs.shifting.app.git.command.SequenceState.completed;
 import static io.github.shiftinglabs.shifting.app.git.command.SequenceState.unsafe;
+import static java.nio.charset.StandardCharsets.ISO_8859_1;
 import static java.util.Objects.requireNonNull;
 
 /** Runs guarded rebase commands and reports only observable Git state. */
 @Component
 public final class RebaseSequencerDriver
 {
+    private static final Pattern COMMAND = Pattern.compile("\\s*(exec|x)(\\s|$)");
     private static final Set<String> UNMERGED_CODES = ImmutableSet.of("DD", "AU", "UD", "UA", "DU", "AA", "UU");
 
     private final GitCommandRunner git;
@@ -107,6 +113,9 @@ public final class RebaseSequencerDriver
                 || !before.stoppedCommit().filter(expectedStoppedCommit::equals).isPresent()) {
             return unsafe(before.head(), "Rebase resolution changed before continue");
         }
+        if (runsCommand(worktree)) {
+            return unsafe(before.head(), "The rest of the rebase would run a command that Shifting didn't put there");
+        }
         git.run(worktree, ImmutableList.of("-c", "core.editor=true", "-c", "commit.gpgSign=false", "rebase", "--continue"));
         return observe(worktree);
     }
@@ -120,8 +129,29 @@ public final class RebaseSequencerDriver
                 || !before.stoppedCommit().filter(expectedStoppedCommit::equals).isPresent()) {
             return unsafe(before.head(), "Rebase is not stopped empty at the recorded commit");
         }
+        if (runsCommand(worktree)) {
+            return unsafe(before.head(), "The rest of the rebase would run a command that Shifting didn't put there");
+        }
         git.run(worktree, "rebase", "--skip");
         return observe(worktree);
+    }
+
+    /**
+     * Whether what's left of a rebase has a command in it. An agent that resolves a conflict can write the list of what's left, and Git would run the
+     * command outside its sandbox.
+     */
+    private boolean runsCommand(Path worktree)
+    {
+        // The older way of rebasing, which keeps its state elsewhere, has no such list.
+        for (Path list : git.gitPaths(worktree, ImmutableList.of("rebase-merge/git-rebase-todo"))) {
+            try {
+                return Files.exists(list, LinkOption.NOFOLLOW_LINKS) && Files.readString(list, ISO_8859_1).lines().anyMatch(line -> COMMAND.matcher(line).lookingAt());
+            }
+            catch (IOException unreadable) {
+                return true;
+            }
+        }
+        return true;
     }
 
     /** Aborts only an open rebase and proves the original work tip was restored. */

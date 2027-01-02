@@ -13,6 +13,7 @@
  */
 package io.github.shiftinglabs.shifting.app.git;
 
+import com.google.common.collect.ImmutableList;
 import io.github.shiftinglabs.shifting.app.git.command.GitCommandRunner;
 import io.github.shiftinglabs.shifting.app.git.command.SequenceState;
 import io.github.shiftinglabs.shifting.app.git.command.SequenceState.Kind;
@@ -123,6 +124,29 @@ class TestRebaseSequencerDriver
         assertThat(completed.kind()).isEqualTo(Kind.COMPLETED);
         assertThat(git(repository, "merge-base", "--is-ancestor", conflict.baseTip(), completed.head()))
                 .isEmpty();
+    }
+
+    @Test
+    void neverRunsACommandThatSomebodyAddedToTheRest()
+            throws IOException
+    {
+        Path ran = repository.resolveSibling("ran");
+        Conflict conflict = conflict("file.txt");
+        driver.begin(repository, conflict.originalTip(), conflict.baseTip());
+        write(repository, "file.txt", "resolved\n");
+        git(repository, "add", "file.txt");
+        String head = head(repository);
+        Path rest = repository.resolve(".git/rebase-merge/git-rebase-todo");
+        for (String command : ImmutableList.of("exec touch ", "  x touch ", "exec\ttouch ")) {
+            write(rest, command + ran + "\n");
+            SequenceState refused = driver.continueRebase(repository, head, conflict.sourceCommit());
+            assertThat(refused.kind()).isEqualTo(Kind.UNSAFE);
+            assertThat(refused.diagnostics()).contains("would run a command");
+        }
+        git(repository, "checkout", "HEAD", "--", "file.txt");
+        assertThat(driver.skipEmpty(repository, head, conflict.sourceCommit()).diagnostics()).contains("would run a command");
+        assertThat(ran).doesNotExist();
+        assertThat(driver.abort(repository, conflict.originalTip()).kind()).isEqualTo(Kind.COMPLETED);
     }
 
     @Test
