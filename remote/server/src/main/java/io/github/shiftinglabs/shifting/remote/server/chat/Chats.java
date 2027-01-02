@@ -188,10 +188,10 @@ public class Chats
 
     /**
      * What one chat frame leads to: answers for the device that sent it, frames for every chat device of some people, what some
-     * people's devices then {@link #catchUp catch up} on, pushes for their phones, and the people whose {@link ChatFrame.State} may
-     * have changed.
+     * people's devices then {@link #catchUp catch up} on, pushes for their phones, the people whose {@link ChatFrame.State} may
+     * have changed, and how many people its message reached.
      */
-    public record Handled(List<ChatFrame> answers, List<Tell> tells, ListMultimap<String, UUID> brings, List<Alert> alerts, Set<String> changed)
+    public record Handled(List<ChatFrame> answers, List<Tell> tells, ListMultimap<String, UUID> brings, List<Alert> alerts, Set<String> changed, int reached)
     {
         public Handled
         {
@@ -249,10 +249,11 @@ public class Chats
         final ImmutableListMultimap.Builder<String, UUID> brings = ImmutableListMultimap.builder();
         final ImmutableList.Builder<Alert> alerts = ImmutableList.builder();
         final ImmutableSet.Builder<String> changed = ImmutableSet.builder();
+        int reached;
 
         Handled handled()
         {
-            return new Handled(answers.build(), tells.build(), brings.build(), alerts.build(), changed.build());
+            return new Handled(answers.build(), tells.build(), brings.build(), alerts.build(), changed.build(), reached);
         }
     }
 

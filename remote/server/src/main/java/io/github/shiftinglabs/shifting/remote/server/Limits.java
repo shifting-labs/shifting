@@ -77,6 +77,8 @@ public class Limits
     /** What a person's chat may take of a processor a minute, and their files again, a tenth of one: on a small machine two dozen of the slowest searches. */
     static final Duration CHAT_WORK_A_MINUTE = Duration.ofSeconds(6);
     static final long CHAT_BYTES_A_DAY = 5L * 1024 * 1024;
+    /** What the database keeps for each person that a message reaches. */
+    static final int REACHED_BYTES = 400;
     /** What a person's devices may say of how far their work is: an app says it every half a minute at most, but for what matters. */
     static final int WORK_A_MINUTE = 60;
     static final int WORK_A_DAY = 4_000;
@@ -240,11 +242,17 @@ public class Limits
 
     /**
      * What something a person does in chat counts against. Their files have a share of their own beside the rest: apps ask what files there
-     * are because of what others send, who could use up with that what the person may write. So has how far their work is, which nobody types.
+     * are because of what others send, who could use up with that what the person may write. So has how far their work is, which nobody types,
+     * and what they catch up on, which others wrote: with long pages those could keep the person from writing, and from leaving or blocking them.
      */
     static String share(String accountId, ChatFrame frame)
     {
-        return frame instanceof ChatFrame.ListFiles ? files(accountId) : frame instanceof ChatFrame.Share ? accountId + " work" : accountId;
+        return switch (frame) {
+            case ChatFrame.ListFiles ignored -> files(accountId);
+            case ChatFrame.Share ignored -> accountId + " work";
+            case ChatFrame.CatchUp ignored -> accountId + " catching up";
+            default -> accountId;
+        };
     }
 
     private static String files(String accountId)
@@ -298,10 +306,16 @@ public class Limits
         within(worked, share, time.toNanos(), CHAT_WORK_A_MINUTE.toNanos(), "kept the server busy in chat");
     }
 
-    /** Counts a chat that comes to a device because of a person; false when it has to wait for their next minute, as so many came, or so much with them. */
-    public boolean mayCatchUp(String accountId)
+    /** Counts a chat that comes to a device, against a {@link #share}; false when it has to wait for the next minute, as so many came, or so much with them. */
+    public boolean mayCatchUp(String share)
     {
-        return mayBeTold(accountId) && chatsCaughtUp.add(accountId, 1) <= CHATS_CAUGHT_UP_A_MINUTE;
+        return mayBeTold(share) && chatsCaughtUp.add(share, 1) <= CHATS_CAUGHT_UP_A_MINUTE;
+    }
+
+    /** Counts whom a person's message reached as what they wrote: a short one that names fifty people keeps a line for each. */
+    public void reachedInChat(String accountId, int people)
+    {
+        within(chatBytes, accountId, (long) people * REACHED_BYTES, CHAT_BYTES_A_DAY, "wrote too much in chat today");
     }
 
     /** Counts the characters that went out because of what a person did in chat, against their {@link #share}. */

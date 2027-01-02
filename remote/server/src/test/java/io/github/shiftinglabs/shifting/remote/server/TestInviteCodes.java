@@ -849,7 +849,7 @@ class TestInviteCodes
     /** What turning chat on leads to with nobody to meet. */
     private static Chats.Handled onlyTheirMemo(String accountId)
     {
-        return new Chats.Handled(ImmutableList.of(), ImmutableList.of(), ImmutableListMultimap.of(), ImmutableList.of(), ImmutableSet.of(accountId));
+        return new Chats.Handled(ImmutableList.of(), ImmutableList.of(), ImmutableListMultimap.of(), ImmutableList.of(), ImmutableSet.of(accountId), 0);
     }
 
     @Test

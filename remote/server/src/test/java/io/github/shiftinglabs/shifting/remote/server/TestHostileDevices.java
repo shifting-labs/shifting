@@ -1434,14 +1434,47 @@ class TestHostileDevices
         assertThat(jane.talk(ChatFrame.CaughtUp.class, any -> true)).isNotNull();
 
         // So many with so much in them, or more of them than a person's devices may hear in a minute, wait until it's over.
-        limits.toldInChat(account(1002), Limits.CHAT_TOLD_A_MINUTE);
-        assertThat(limits.mayCatchUp(account(1002))).isFalse();
+        String share = Limits.share(account(1002), new ChatFrame.CatchUp(ImmutableList.of()));
+        limits.toldInChat(share, Limits.CHAT_TOLD_A_MINUTE);
+        assertThat(limits.mayCatchUp(share)).isFalse();
+        // What others wrote is no reason to keep them from writing, or from leaving and blocking those who did.
+        assertThat(limits.mayChat(account(1002), new ChatFrame.Block(1003), 100)).isTrue();
         aMinutePasses(jane, sam);
-        IntStream.range(0, Limits.CHATS_CAUGHT_UP_A_MINUTE).forEach(ignored -> limits.mayCatchUp(account(1002)));
+        IntStream.range(0, Limits.CHATS_CAUGHT_UP_A_MINUTE).forEach(ignored -> limits.mayCatchUp(share));
         jane.send(new Chat(new ChatFrame.CatchUp(ImmutableList.of())));
         assertThat(jane.pollTalk(300)).isNull();
         aMinutePasses(jane, sam);
         assertThat(jane.talk(ChatFrame.CaughtUp.class, any -> true)).isNotNull();
+    }
+
+    @Test
+    void catchingUpCountsAsWorkAndNamesAsWords()
+            throws Exception
+    {
+        clock.advance(Duration.ofMillis(3_600_000 - clock.millis() % 3_600_000));
+        TestDevice jane = chatter(JANE, "jane-example", 1002);
+        TestDevice sam = chatter(SAM, "sam-example", 1003);
+        befriend(account(1002), account(1003));
+        talk(account(1002), account(1003));
+        // All but a moment of what it may take a minute is gone, so her chats wait. What she writes doesn't.
+        limits.workedInChat(Limits.share(account(1002), new ChatFrame.CatchUp(ImmutableList.of())), Limits.CHAT_WORK_A_MINUTE.minusNanos(1));
+        jane.send(new Chat(new ChatFrame.CatchUp(ImmutableList.of())));
+        jane.send(new Chat(send(1003, "Are you there?")));
+        assertThat(sam.talk(ChatFrame.Messages.class, heard -> heard.messages().getLast().text().equals("Are you there?"))).isNotNull();
+        for (ChatFrame heard = jane.pollTalk(300); heard != null; heard = jane.pollTalk(300)) {
+            assertThat(heard).isNotInstanceOf(ChatFrame.CaughtUp.class);
+        }
+        aMinutePasses(jane, sam);
+        assertThat(jane.talk(ChatFrame.CaughtUp.class, any -> true)).isNotNull();
+
+        // Each person whom a message reaches takes room here, as words do.
+        UUID group = UUID.randomUUID();
+        chats.handle(account(1002), new ChatFrame.NewGroup(group, "example/harbor", ImmutableList.of(1003L)));
+        ChatFrame.Send named = send(UUID.fromString(jdbc.queryForObject("SELECT general_id FROM chat_group", String.class)), "@sam-example look");
+        assertThat(chats.handle(account(1002), named).reached()).isEqualTo(1);
+        assertThat(limits.mayChat(account(1002), named, 100)).isTrue();
+        limits.reachedInChat(account(1002), (int) (Limits.CHAT_BYTES_A_DAY / Limits.REACHED_BYTES));
+        assertThat(limits.mayChat(account(1002), named, 100)).isFalse();
     }
 
     @Test

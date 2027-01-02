@@ -547,6 +547,7 @@ class ChatGroups
         Set<String> blockers = talk.blockers(ImmutableSet.of(accountId)).get(accountId);
         reached.removeIf(id -> !logins.containsKey(id) || blockers.contains(id));
         reached.forEach(id -> reaches.save(new ChatReachEntity(kept.getId(), id)));
+        out.reached = reached.size();
 
         tellViews(topic, seats, out);
         if (first.isPresent() && !back.isEmpty()) {

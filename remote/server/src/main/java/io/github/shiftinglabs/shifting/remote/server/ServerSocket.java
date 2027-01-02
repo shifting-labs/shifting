@@ -357,8 +357,11 @@ public class ServerSocket
         }
     }
 
-    /** The chats a device still has to hear as they stand because of this person, and the change it holds of each; {@code asked} when it waits to hear that those were all. */
-    private record CatchingUp(String accountId, Iterator<UUID> left, Map<UUID, Long> seen, boolean asked) {}
+    /**
+     * The chats a device still has to hear as they stand, the change it holds of each, and the {@link Limits#share} they count against; {@code asked}
+     * when it waits to hear that those were all.
+     */
+    private record CatchingUp(String share, Iterator<UUID> left, Map<UUID, Long> seen, boolean asked) {}
 
     /** Whether a connection from this address may open. Asked before it does: an open one costs memory until its other side has answered the close. */
     boolean mayOpen(Optional<String> address)
@@ -1053,7 +1056,7 @@ public class ServerSocket
                 Set<UUID> theirs = ImmutableSet.copyOf(ids);
                 Map<UUID, Long> seen = asked.seen().stream().filter(chat -> theirs.contains(chat.conversation()))
                         .collect(toImmutableMap(ChatFrame.CatchUp.Seen::conversation, ChatFrame.CatchUp.Seen::change, Math::max));
-                CatchingUp all = new CatchingUp(accountId, ids.iterator(), seen, true);
+                CatchingUp all = new CatchingUp(Limits.share(accountId, frame), ids.iterator(), seen, true);
                 connection.catchingUp.set(all);
                 connection.outgoing.execute(() -> catchUp(connection, all));
             });
@@ -1090,6 +1093,7 @@ public class ServerSocket
     {
         String accountId = sender.accountId();
         limits.toldInChat(Limits.share(accountId, frame), answered + tell(accountId, handled));
+        limits.reachedInChat(accountId, handled.reached());
         handled.alerts().stream().filter(alert -> limits.mayRing(accountId, alert.accountId())).forEach(alert -> chatPush(accountId, alert, () -> limits.mayPush(sender)));
     }
 
@@ -1149,7 +1153,7 @@ public class ServerSocket
             }
             return;
         }
-        if (!limits.mayCatchUp(chats.accountId())) {
+        if (!limits.mayCatchUp(chats.share())) {
             delayedExecutor(1, SECONDS, connection.outgoing).execute(() -> catchUp(connection, chats));
             return;
         }
@@ -1157,15 +1161,32 @@ public class ServerSocket
             UUID id = chats.left().next();
             long told = 0;
             Admitted recipient = connection.device;
-            for (ChatFrame frame : asCurrentMember(recipient, () -> this.chats.catchUp(recipient.accountId(), id, Optional.ofNullable(chats.seen().get(id))))) {
+            for (ChatFrame frame : working(recipient, chats.share(), () -> this.chats.catchUp(recipient.accountId(), id, Optional.ofNullable(chats.seen().get(id))))) {
                 String text = text(new Chat(frame));
                 if (!writeNow(connection, text)) {
                     return;
                 }
                 told += text.length();
             }
-            limits.toldInChat(chats.accountId(), told);
+            limits.toldInChat(chats.share(), told);
             connection.outgoing.execute(() -> catchUp(connection, chats));
+        });
+    }
+
+    /**
+     * Reads for a device on its own queue, and counts how long that kept the database, which has one connection for everyone. By the clock, from when
+     * it has the connection: the threads of these queues don't say how long they had the processor.
+     */
+    private <T> T working(Admitted recipient, String share, Supplier<T> read)
+    {
+        return asCurrentMember(recipient, () -> {
+            long before = System.nanoTime();
+            try {
+                return read.get();
+            }
+            finally {
+                limits.workedInChat(share, Duration.ofNanos(System.nanoTime() - before));
+            }
         });
     }
 

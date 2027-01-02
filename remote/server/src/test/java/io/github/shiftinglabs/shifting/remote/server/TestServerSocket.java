@@ -3522,7 +3522,7 @@ class TestServerSocket
         return new Chats.Handled(chats.toCatchUp(accountId).orElseThrow().stream()
                 .map(id -> chats.catchUp(accountId, id, Stream.of(seen).filter(held -> held.conversation().equals(id)).map(ChatFrame.CatchUp.Seen::change).findFirst()))
                 .flatMap(List::stream)
-                .toList(), ImmutableList.of(), ImmutableListMultimap.of(), ImmutableList.of(), ImmutableSet.of());
+                .toList(), ImmutableList.of(), ImmutableListMultimap.of(), ImmutableList.of(), ImmutableSet.of(), 0);
     }
 
     /** The one answer of this kind. */
