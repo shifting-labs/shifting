@@ -107,6 +107,17 @@ public final class GitTestSupport
         return head(repository);
     }
 
+    /** Puts a commit on top with exactly these words, this name and this time zone, as anybody can write one; {@code git commit} tidies or refuses some. */
+    public static String rawCommit(Path repository, String author, String zone, String message)
+    {
+        String who = author + " <someone@example.com> 1767000000 " + zone;
+        Path commit = repository.resolve(".git/raw-commit");
+        write(commit, "tree " + git(repository, "rev-parse", "HEAD^{tree}") + "\nparent " + head(repository) + "\nauthor " + who + "\ncommitter " + who + "\n\n" + message);
+        String sha = git(repository, "hash-object", "-t", "commit", "-w", commit.toString());
+        git(repository, "reset", "--quiet", "--hard", sha);
+        return sha;
+    }
+
     public static String head(Path repository)
     {
         return git(repository, "rev-parse", "HEAD");

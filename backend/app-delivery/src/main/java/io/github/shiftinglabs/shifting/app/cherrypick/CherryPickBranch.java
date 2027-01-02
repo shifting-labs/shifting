@@ -16,6 +16,7 @@ package io.github.shiftinglabs.shifting.app.cherrypick;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import io.github.shiftinglabs.shifting.app.git.command.GitCommandRunner;
+import io.github.shiftinglabs.shifting.app.git.command.GitText;
 import io.github.shiftinglabs.shifting.core.cherrypick.CherryPickExecution;
 import io.github.shiftinglabs.shifting.core.cherrypick.CherryPickItem;
 import io.github.shiftinglabs.shifting.core.cherrypick.CherryPickLifecycle.BranchCommit;
@@ -46,8 +47,6 @@ final class CherryPickBranch
 {
     static final String FIXUP_PREFIX = "fixup! ";
     private static final String ORIGIN_PREFIX = "(cherry picked from commit ";
-    private static final String FIELD = "\u001f";
-    private static final String RECORD = "\u001e";
     private static final int MAX_SUBJECT_CHARACTERS = 1000;
     private static final Duration SQUASH_TIMEOUT = Duration.ofMinutes(5);
 
@@ -159,22 +158,17 @@ final class CherryPickBranch
 
     Optional<List<Commit>> readCommits(Path worktree, String baseSha, String tipSha)
     {
-        GitCommandRunner.Result read = git.run(worktree, "log", "--reverse", "--format=" + RECORD + "%H" + FIELD + "%s" + FIELD + "%B", baseSha + ".." + tipSha);
+        GitCommandRunner.Result read = git.run(worktree, "log", "--reverse", GitText.format("%H", "%s", "%B"), baseSha + ".." + tipSha);
         if (!read.successful() || read.truncated()) {
             return Optional.empty();
         }
-        ImmutableList.Builder<Commit> commits = ImmutableList.builder();
-        for (String record : read.output().split(RECORD)) {
-            if (record.isBlank()) {
-                continue;
-            }
-            String[] fields = record.split(FIELD, 3);
-            if (fields.length < 3) {
-                return Optional.empty();
-            }
-            commits.add(new Commit(fields[0].strip(), fields[1].strip(), originSha(fields[2])));
+        try {
+            return Optional.of(GitText.commits(read.output(), 3).stream().map(fields -> new Commit(fields.get(0), fields.get(1).strip(), originSha(fields.get(2))))
+                    .collect(toImmutableList()));
         }
-        return Optional.of(commits.build());
+        catch (IllegalStateException incomplete) {
+            return Optional.empty();
+        }
     }
 
     /**

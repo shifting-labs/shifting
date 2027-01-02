@@ -19,6 +19,7 @@ import io.github.shiftinglabs.shifting.agent.core.TaskWorktree;
 import io.github.shiftinglabs.shifting.agent.core.WorktreeService;
 import io.github.shiftinglabs.shifting.app.agent.runtime.WorkflowAgentTasks;
 import io.github.shiftinglabs.shifting.app.git.command.GitCommandRunner;
+import io.github.shiftinglabs.shifting.app.git.command.GitText;
 import io.github.shiftinglabs.shifting.app.service.credentials.CredentialService;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestRead;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestRefreshService;
@@ -107,17 +108,15 @@ final class ReviewSnapshots
         }
         String baseSha = resolve(repositoryPath, "refs/remotes/" + remote + "/" + baseRef);
         String mergeBase = resolve(repositoryPath, headSha, baseSha);
-        GitCommandRunner.Result log = git.run(repositoryPath, "log", "--reverse", "--format=%H%x1f%an%x1f%s", mergeBase + ".." + headSha);
+        GitCommandRunner.Result log = git.run(repositoryPath, "log", "--reverse", GitText.format("%H", "%an", "%s"), mergeBase + ".." + headSha);
         if (log.truncated()) {
             throw new ReviewConflictException("Cannot list the pull request commits: Git output was truncated");
         }
         if (!log.successful()) {
             throw new ReviewConflictException("Cannot list the pull request commits: " + log.output().strip());
         }
-        List<ReviewCommit> commits = log.output().lines()
-                .filter(line -> !line.isBlank())
-                .map(line -> line.split("\\u001f", 3))
-                .map(parts -> new ReviewCommit(parts[0], parts.length > 2 ? parts[2] : "", parts.length > 1 ? parts[1] : ""))
+        List<ReviewCommit> commits = GitText.commits(log.output(), 3).stream()
+                .map(fields -> new ReviewCommit(fields.get(0), fields.get(2).strip(), fields.get(1)))
                 .collect(toImmutableList());
         return new Snapshot(OptionalLong.of(detail.id()), headSha, Optional.empty(), baseRef, baseSha, mergeBase, commits, validatedDiff(route, headSha));
     }

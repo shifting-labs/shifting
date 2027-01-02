@@ -72,6 +72,7 @@ import io.github.shiftinglabs.shifting.app.context.QuestionFiles;
 import io.github.shiftinglabs.shifting.app.discussion.TaskDiscussionService;
 import io.github.shiftinglabs.shifting.app.git.ReviewExperiments;
 import io.github.shiftinglabs.shifting.app.git.command.GitCommandRunner;
+import io.github.shiftinglabs.shifting.app.git.command.GitText;
 import io.github.shiftinglabs.shifting.app.memory.MemoryDelivery;
 import io.github.shiftinglabs.shifting.app.service.credentials.CredentialService;
 import io.github.shiftinglabs.shifting.app.service.hosting.HostingReadSession;
@@ -225,7 +226,7 @@ class TestAgentReviewService
     private static final TurnId TURN_TWO = TurnId.valueOf("33333333-3333-4333-8333-333333333333");
     private static final QueuedInputId QUEUED_INPUT = QueuedInputId.valueOf("44444444-4444-4444-8444-444444444444");
     /** The unit separator the commit log format puts between fields. */
-    private static final String FIELD = "\u001f";
+    private static final String FIELD = "\0";
     private static final AgentTaskDefaults DEFAULTS = new AgentTaskDefaults(Optional.of("gpt-5-codex"), Optional.of("medium"), AgentPermissionPolicy.AUTO, Optional.empty());
     private static final AgentTurnSettings SETTINGS = new AgentTurnSettings(
             Optional.of("gpt-5-codex"),
@@ -266,8 +267,8 @@ class TestAgentReviewService
     @Test
     void truncatedPullRequestCommitLogCannotStartAReview()
     {
-        when(fixture.git.run(REPOSITORY, "log", "--reverse", "--format=%H%x1f%an%x1f%s", MERGE_BASE + ".." + HEAD))
-                .thenReturn(new GitCommandRunner.Result(0, HEAD + FIELD + "Alice" + FIELD + "Fix the parser\n", true));
+        when(fixture.git.run(REPOSITORY, "log", "--reverse", GitText.format("%H", "%an", "%s"), MERGE_BASE + ".." + HEAD))
+                .thenReturn(new GitCommandRunner.Result(0, FIELD + HEAD + FIELD + "Alice" + FIELD + "Fix the parser\n", true));
 
         assertThatThrownBy(() -> fixture.service.start(WORKSPACE, REPO, NUMBER, ImmutableList.of(), Optional.empty()))
                 .isInstanceOf(ReviewConflictException.class).hasMessage("Cannot list the pull request commits: Git output was truncated");
@@ -1019,8 +1020,8 @@ class TestAgentReviewService
         when(fixture.credentials.gitAuthenticationEnvironment(WORKSPACE, ImmutableList.of(repository.httpCloneUrl().toString()))).thenReturn(authentication);
         when(fixture.git.run(REPOSITORY, "rev-parse", "--verify", "refs/shifting/review/7^{commit}")).thenReturn(ok(NEW_HEAD));
         when(fixture.git.run(REPOSITORY, "merge-base", NEW_HEAD, BASE_SHA)).thenReturn(ok(MERGE_BASE));
-        when(fixture.git.run(REPOSITORY, "log", "--reverse", "--format=%H%x1f%an%x1f%s", MERGE_BASE + ".." + NEW_HEAD))
-                .thenReturn(ok(NEW_HEAD + FIELD + "Alice" + FIELD + "Fix the parser\n"));
+        when(fixture.git.run(REPOSITORY, "log", "--reverse", GitText.format("%H", "%an", "%s"), MERGE_BASE + ".." + NEW_HEAD))
+                .thenReturn(ok(FIELD + NEW_HEAD + FIELD + "Alice" + FIELD + "Fix the parser\n"));
         when(fixture.pullRequests.getValidatedPullRequestDiffFiles(route, NEW_HEAD)).thenReturn(ImmutableList.of());
         when(fixture.tasks.prepare(any(CreateAgentTaskCommand.class))).thenReturn(idleTask());
 
@@ -2662,8 +2663,8 @@ class TestAgentReviewService
         when(fixture.pullRequests.findHeadSha(fixture.route)).thenReturn(Optional.of(NEW_HEAD));
         when(fixture.git.run(REPOSITORY, "rev-parse", "--verify", "refs/shifting/review/" + NUMBER + "^{commit}")).thenReturn(ok(NEW_HEAD));
         when(fixture.git.run(REPOSITORY, "merge-base", NEW_HEAD, BASE_SHA)).thenReturn(ok(MERGE_BASE));
-        when(fixture.git.run(REPOSITORY, "log", "--reverse", "--format=%H%x1f%an%x1f%s", MERGE_BASE + ".." + NEW_HEAD))
-                .thenReturn(ok(NEW_HEAD + FIELD + "Alice" + FIELD + "Address review\n"));
+        when(fixture.git.run(REPOSITORY, "log", "--reverse", GitText.format("%H", "%an", "%s"), MERGE_BASE + ".." + NEW_HEAD))
+                .thenReturn(ok(FIELD + NEW_HEAD + FIELD + "Alice" + FIELD + "Address review\n"));
         when(fixture.git.run(REPOSITORY, "merge-base", "--is-ancestor", HEAD, NEW_HEAD)).thenReturn(ok(""));
         when(fixture.worktrees.inspect(taskWorktree())).thenReturn(new WorktreeSnapshot(taskWorktree(), NEW_HEAD, false, false, false));
         when(fixture.pullRequests.getValidatedPullRequestDiffFiles(fixture.route, NEW_HEAD))
@@ -2737,8 +2738,8 @@ class TestAgentReviewService
         String rewrittenMergeBase = "4".repeat(40);
         when(fixture.git.run(REPOSITORY, "rev-parse", "--verify", "refs/remotes/origin/main^{commit}")).thenReturn(ok(newerBase));
         when(fixture.git.run(REPOSITORY, "merge-base", HEAD, newerBase)).thenReturn(ok(rewrittenMergeBase));
-        when(fixture.git.run(REPOSITORY, "log", "--reverse", "--format=%H%x1f%an%x1f%s", rewrittenMergeBase + ".." + HEAD))
-                .thenReturn(ok(HEAD + FIELD + "Alice" + FIELD + "Fix the parser\n"));
+        when(fixture.git.run(REPOSITORY, "log", "--reverse", GitText.format("%H", "%an", "%s"), rewrittenMergeBase + ".." + HEAD))
+                .thenReturn(ok(FIELD + HEAD + FIELD + "Alice" + FIELD + "Fix the parser\n"));
 
         fixture.service.update(reviewId);
         ReviewRun second = fixture.store.listRuns(reviewId).getLast();
@@ -4348,9 +4349,9 @@ class TestAgentReviewService
     /** The hosting provider and the fetched pull request ref both report the given head. */
     private static void threeCommits(Fixture fixture)
     {
-        when(fixture.git.run(REPOSITORY, "log", "--reverse", "--format=%H%x1f%an%x1f%s", MERGE_BASE + ".." + HEAD)).thenReturn(ok(
-                FIRST_COMMIT + FIELD + "Alice" + FIELD + "Add the parser\n" + SECOND_COMMIT + FIELD + "Alice" + FIELD + "Reset the parser\n"
-                        + HEAD + FIELD + "Alice" + FIELD + "Fix the parser\n"));
+        when(fixture.git.run(REPOSITORY, "log", "--reverse", GitText.format("%H", "%an", "%s"), MERGE_BASE + ".." + HEAD)).thenReturn(ok(
+                FIELD + FIRST_COMMIT + FIELD + "Alice" + FIELD + "Add the parser\n" + FIELD + SECOND_COMMIT + FIELD + "Alice" + FIELD + "Reset the parser\n"
+                        + FIELD + HEAD + FIELD + "Alice" + FIELD + "Fix the parser\n"));
     }
 
     private static void pushHead(Fixture fixture, String head)
@@ -4358,8 +4359,8 @@ class TestAgentReviewService
         when(fixture.pullRequests.findHeadSha(fixture.route)).thenReturn(Optional.of(head));
         when(fixture.git.run(REPOSITORY, "rev-parse", "--verify", "refs/shifting/review/" + NUMBER + "^{commit}")).thenReturn(ok(head));
         when(fixture.git.run(REPOSITORY, "merge-base", head, BASE_SHA)).thenReturn(ok(MERGE_BASE));
-        when(fixture.git.run(REPOSITORY, "log", "--reverse", "--format=%H%x1f%an%x1f%s", MERGE_BASE + ".." + head))
-                .thenReturn(ok(head + FIELD + "Alice" + FIELD + "Fix the parser\n"));
+        when(fixture.git.run(REPOSITORY, "log", "--reverse", GitText.format("%H", "%an", "%s"), MERGE_BASE + ".." + head))
+                .thenReturn(ok(FIELD + head + FIELD + "Alice" + FIELD + "Fix the parser\n"));
     }
 
     /** The given head adds this many lines that no other head has, and the working copy has caught up with it. */
@@ -4795,8 +4796,8 @@ class TestAgentReviewService
             when(git.run(REPOSITORY, "rev-parse", "--verify", "refs/shifting/review/" + NUMBER + "^{commit}")).thenReturn(ok(HEAD));
             when(git.run(REPOSITORY, "rev-parse", "--verify", "refs/remotes/origin/main^{commit}")).thenReturn(ok(BASE_SHA));
             when(git.run(REPOSITORY, "merge-base", HEAD, BASE_SHA)).thenReturn(ok(MERGE_BASE));
-            when(git.run(REPOSITORY, "log", "--reverse", "--format=%H%x1f%an%x1f%s", MERGE_BASE + ".." + HEAD))
-                    .thenReturn(ok(HEAD + FIELD + "Alice" + FIELD + "Fix the parser\n"));
+            when(git.run(REPOSITORY, "log", "--reverse", GitText.format("%H", "%an", "%s"), MERGE_BASE + ".." + HEAD))
+                    .thenReturn(ok(FIELD + HEAD + FIELD + "Alice" + FIELD + "Fix the parser\n"));
         }
     }
 }

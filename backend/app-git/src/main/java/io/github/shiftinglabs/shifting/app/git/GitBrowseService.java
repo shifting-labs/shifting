@@ -18,6 +18,7 @@ import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import io.github.shiftinglabs.shifting.app.git.command.GitCommandRunner;
 import io.github.shiftinglabs.shifting.app.git.command.GitCommandRunner.Result;
+import io.github.shiftinglabs.shifting.app.git.command.GitText;
 import org.springframework.stereotype.Component;
 
 import java.nio.file.Path;
@@ -45,10 +46,8 @@ import static java.util.Objects.requireNonNull;
 @Component
 public class GitBrowseService
 {
-    private static final Pattern PULL_REQUEST_SUFFIX = Pattern.compile("\\(#(\\d+)\\)\\s*$");
-    private static final char FIELD = '\u001f';
-    private static final char RECORD = '\u001e';
-    private static final String LOG_FORMAT = "--format=%H" + FIELD + "%an" + FIELD + "%cn" + FIELD + "%aI" + FIELD + "%cI" + FIELD + "%s" + FIELD + "%b" + RECORD;
+    private static final Pattern PULL_REQUEST_SUFFIX = Pattern.compile("\\(#([1-9]\\d{0,8})\\)\\s*$");
+    private static final String LOG_FORMAT = GitText.format("%H", "%an", "%cn", "%at", "%ct", "%s", "%b");
     private static final int MAXIMUM_UNTRACKED_PATCHES = 50;
 
     private final GitCommandRunner git;
@@ -105,25 +104,17 @@ public class GitBrowseService
     private static List<Commit> parseCommits(String output)
     {
         ImmutableList.Builder<Commit> commits = ImmutableList.builder();
-        for (String record : output.split(String.valueOf(RECORD))) {
-            String entry = record.strip();
-            if (entry.isEmpty()) {
-                continue;
-            }
-            String[] fields = entry.split(String.valueOf(FIELD), 7);
-            if (fields.length < 6) {
-                continue;
-            }
-            String title = fields[5];
+        for (List<String> fields : GitText.commits(output, 7)) {
+            String title = fields.get(5);
             Matcher pullRequest = PULL_REQUEST_SUFFIX.matcher(title);
             commits.add(new Commit(
-                    fields[0],
+                    fields.get(0),
                     title,
-                    fields.length > 6 ? fields[6].strip() : "",
-                    fields[1],
-                    fields[2],
-                    fields[3],
-                    fields[4],
+                    fields.get(6).strip(),
+                    fields.get(1),
+                    fields.get(2),
+                    GitText.time(fields.get(3)).toString(),
+                    GitText.time(fields.get(4)).toString(),
                     pullRequest.find() ? Optional.of(Integer.parseInt(pullRequest.group(1))) : Optional.empty()));
         }
         return commits.build();
@@ -247,10 +238,8 @@ public class GitBrowseService
     private String replacementCommit(Path repository, String tipSha, String baseSha, String message)
     {
         checkText(message, "message");
-        String[] author = require(repository, "log", "-1", "--format=%an" + FIELD + "%ae" + FIELD + "%aI", tipSha)
-                .strip()
-                .split(String.valueOf(FIELD), 3);
-        Map<String, String> environment = ImmutableMap.of("GIT_AUTHOR_NAME", author[0], "GIT_AUTHOR_EMAIL", author[1], "GIT_AUTHOR_DATE", author[2]);
+        List<String> author = GitText.commits(require(repository, "log", "-1", "--date=raw", GitText.format("%an", "%ae", "%ad"), tipSha), 3).getFirst();
+        Map<String, String> environment = ImmutableMap.of("GIT_AUTHOR_NAME", author.get(0), "GIT_AUTHOR_EMAIL", author.get(1), "GIT_AUTHOR_DATE", author.get(2).strip());
         Result created = git.run(repository, Duration.ofSeconds(60), environment, ImmutableList.of("commit-tree", tipSha + "^{tree}", "-p", baseSha + "^", "-m", message));
         checkArgument(created.successful(), "Git failed: %s", created.output().strip());
         return created.output().strip();

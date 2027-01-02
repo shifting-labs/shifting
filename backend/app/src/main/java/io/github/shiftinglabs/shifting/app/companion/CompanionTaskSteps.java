@@ -25,6 +25,7 @@ import io.github.shiftinglabs.shifting.agent.core.AgentEventPayload.ApprovalOutc
 import io.github.shiftinglabs.shifting.agent.core.AgentEventPayload.LifecyclePhase;
 import io.github.shiftinglabs.shifting.agent.core.TurnId;
 import io.github.shiftinglabs.shifting.app.companion.CompanionTaskTurnContract.Step;
+import io.github.shiftinglabs.shifting.app.git.command.GitText;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -296,7 +297,7 @@ final class CompanionTaskSteps
     {
         int added = 0;
         int removed = 0;
-        for (String line : diff.lines().toList()) {
+        for (String line : GitText.lines(diff)) {
             if (line.startsWith("+") && !line.startsWith("+++")) {
                 added++;
             }

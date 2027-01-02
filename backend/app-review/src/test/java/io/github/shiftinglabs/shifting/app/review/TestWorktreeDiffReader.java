@@ -20,10 +20,14 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
+import static io.github.shiftinglabs.shifting.app.git.GitTestSupport.commitFile;
 import static io.github.shiftinglabs.shifting.app.git.GitTestSupport.configureUser;
+import static io.github.shiftinglabs.shifting.app.git.GitTestSupport.initRepository;
+import static io.github.shiftinglabs.shifting.app.git.GitTestSupport.rawCommit;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class TestWorktreeDiffReader
@@ -102,5 +106,23 @@ class TestWorktreeDiffReader
         GitCommandRunner.Result result = git.run(repository, arguments);
         assertThat(result.successful()).as(result.output()).isTrue();
         return result.output();
+    }
+
+    @Test
+    void readsACommitWithATimeZoneThatJavaDoesNotKnow()
+            throws Exception
+    {
+        initRepository(repository);
+        String base = commitFile(repository, "a.txt", "one", "First");
+        String odd = rawCommit(repository, "Somebody", "+9959", "Odd zone\n");
+
+        assertThat(reader.history(repository, base, odd).commits()).singleElement().satisfies(commit -> {
+            assertThat(commit.sha()).isEqualTo(odd);
+            assertThat(commit.parentSha()).isEqualTo(base);
+            assertThat(commit.message()).isEqualTo("Odd zone");
+            assertThat(commit.authoredAt()).isEqualTo(Instant.ofEpochSecond(1_767_000_000));
+        });
+        assertThat(reader.historyPage(repository, odd, Optional.empty(), 0).commits()).hasSize(2);
+        assertThat(reader.historyCommit(repository, odd, Optional.empty()).commit().sha()).isEqualTo(odd);
     }
 }

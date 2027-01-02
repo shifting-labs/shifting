@@ -18,6 +18,7 @@ import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import io.github.shiftinglabs.shifting.app.answers.AnswersView.Change;
 import io.github.shiftinglabs.shifting.app.git.GitBrowseService.DiffFile;
+import io.github.shiftinglabs.shifting.app.git.command.GitText;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -72,7 +73,7 @@ record AnswerChanges(Map<Long, Change> byComment, List<Change> others)
 
     private static Change change(String path, int additions, int deletions, List<String> hunks)
     {
-        List<String> lines = hunks.stream().flatMap(String::lines).collect(toImmutableList());
+        List<String> lines = hunks.stream().flatMap(hunk -> GitText.lines(hunk).stream()).collect(toImmutableList());
         return new Change(path, additions, deletions, String.join("\n", lines.subList(0, Math.min(lines.size(), LINES))), lines.size() > LINES);
     }
 
@@ -92,6 +93,6 @@ record AnswerChanges(Map<Long, Change> byComment, List<Change> others)
 
     private static int count(List<String> hunks, char kind)
     {
-        return (int) hunks.stream().flatMap(hunk -> hunk.lines().skip(1)).filter(line -> !line.isEmpty() && line.charAt(0) == kind).count();
+        return (int) hunks.stream().flatMap(hunk -> GitText.lines(hunk).stream().skip(1)).filter(line -> !line.isEmpty() && line.charAt(0) == kind).count();
     }
 }

@@ -18,6 +18,7 @@ import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import io.github.shiftinglabs.shifting.app.git.command.GitCommandRunner;
 import io.github.shiftinglabs.shifting.app.git.command.GitCommandRunner.Result;
+import io.github.shiftinglabs.shifting.app.git.command.GitText;
 import io.github.shiftinglabs.shifting.core.domain.DiffCommit;
 import io.github.shiftinglabs.shifting.core.domain.DiffFile;
 import io.github.shiftinglabs.shifting.core.review.ReviewConflictException;
@@ -28,7 +29,6 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -46,6 +46,7 @@ import static java.util.Objects.requireNonNull;
 public class WorktreeDiffReader
 {
     private static final int MAXIMUM_COMMITS = 500;
+    private static final String COMMIT = GitText.format("%H", "%P", "%an", "%at", "%B");
     private static final List<String> DIFF_OPTIONS = ImmutableList.of(
             "--no-color", "--no-ext-diff", "--no-textconv", "--submodule=short", "-M", "--src-prefix=a/", "--dst-prefix=b/");
     private final GitCommandRunner git;
@@ -108,14 +109,11 @@ public class WorktreeDiffReader
 
     public History history(Path checkout, String base, String head)
     {
-        String output = require(checkout, "log", "--no-show-signature", "--format=%H%x00%P%x00%an%x00%aI%x00%B%x00", "-n", "501", base + ".." + head, "--");
-        List<String> fields = Splitter.on('\0').splitToList(output);
-        ImmutableList.Builder<DiffCommit> commits = ImmutableList.builder();
-        for (int index = 0; index + 4 < fields.size() && index / 5 < MAXIMUM_COMMITS; index += 5) {
-            String parent = Splitter.on(' ').splitToList(fields.get(index + 1)).getFirst();
-            commits.add(new DiffCommit(fields.get(index).strip(), parent, fields.get(index + 4).strip(), fields.get(index + 2), Instant.parse(fields.get(index + 3))));
-        }
-        return new History(commits.build(), fields.size() / 5 > MAXIMUM_COMMITS);
+        String output = require(checkout, "log", "--no-show-signature", COMMIT, "-n", "501", base + ".." + head, "--");
+        List<CodeHistory.Commit> commits = historyCommits(output);
+        return new History(commits.stream().limit(MAXIMUM_COMMITS)
+                .map(commit -> new DiffCommit(commit.sha(), commit.parents().stream().findFirst().orElse(""), commit.message(), commit.author(), commit.authoredAt()))
+                .collect(ImmutableList.toImmutableList()), commits.size() > MAXIMUM_COMMITS);
     }
 
     public CodeHistory historyPage(Path checkout, String revision, Optional<String> path, int offset)
@@ -123,7 +121,7 @@ public class WorktreeDiffReader
         checkArgument(offset >= 0 && offset <= 1_000_000, "Invalid history offset");
         path.ifPresent(WorkingCopyFiles::checkPath);
         String output = require(checkout, ImmutableList.<String>builder()
-                .add("log", "--no-show-signature", "--no-ext-diff", "--no-textconv", "--date-order", "--format=%H%x00%P%x00%an%x00%aI%x00%B%x00")
+                .add("log", "--no-show-signature", "--no-ext-diff", "--no-textconv", "--date-order", COMMIT)
                 .add("--skip=" + offset, "-n", "101").addAll(path.isPresent() ? ImmutableList.of("--follow") : ImmutableList.of())
                 .add(revision, "--").addAll(path.stream().iterator()).build().toArray(String[]::new));
         List<CodeHistory.Commit> commits = historyCommits(output);
@@ -133,8 +131,7 @@ public class WorktreeDiffReader
 
     public CodeHistory.Comparison historyCommit(Path checkout, String revision, Optional<String> requestedParent)
     {
-        CodeHistory.Commit commit = historyCommits(require(checkout, "show", "--no-patch", "--no-show-signature",
-                "--format=%H%x00%P%x00%an%x00%aI%x00%B%x00", revision, "--")).getFirst();
+        CodeHistory.Commit commit = historyCommits(require(checkout, "show", "--no-patch", "--no-show-signature", COMMIT, revision, "--")).getFirst();
         Optional<String> parent = requestedParent.or(() -> commit.parents().stream().findFirst());
         checkArgument(parent.isEmpty() || commit.parents().contains(parent.orElseThrow()), "The selected revision is not a parent of this commit");
         List<String> args = parent.isPresent()
@@ -163,13 +160,10 @@ public class WorktreeDiffReader
 
     private static List<CodeHistory.Commit> historyCommits(String output)
     {
-        List<String> fields = Splitter.on('\0').splitToList(output);
-        ImmutableList.Builder<CodeHistory.Commit> commits = ImmutableList.builder();
-        for (int index = 0; index + 4 < fields.size(); index += 5) {
-            commits.add(new CodeHistory.Commit(fields.get(index).strip(), Splitter.on(' ').omitEmptyStrings().splitToList(fields.get(index + 1)),
-                    fields.get(index + 2), Instant.parse(fields.get(index + 3)), fields.get(index + 4).strip()));
-        }
-        return commits.build();
+        return GitText.commits(output, 5).stream()
+                .map(fields -> new CodeHistory.Commit(fields.get(0), Splitter.on(' ').omitEmptyStrings().splitToList(fields.get(1)), fields.get(2),
+                        GitText.time(fields.get(3)), fields.get(4).strip()))
+                .collect(ImmutableList.toImmutableList());
     }
 
     Diff fileStatuses(Path checkout, String base, String head)
@@ -278,8 +272,8 @@ public class WorktreeDiffReader
         if (hunks.isEmpty()) {
             return new DiffFile(path, status, 0, 0, null);
         }
-        int additions = (int) hunks.lines().filter(line -> line.startsWith("+")).count();
-        int deletions = (int) hunks.lines().filter(line -> line.startsWith("-")).count();
+        int additions = (int) kept.build().stream().filter(line -> line.startsWith("+")).count();
+        int deletions = (int) kept.build().stream().filter(line -> line.startsWith("-")).count();
         return new DiffFile(path, status, additions, deletions, hunks);
     }
 

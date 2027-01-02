@@ -16,6 +16,7 @@ package io.github.shiftinglabs.shifting.integration.gitlab.impl;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.google.common.base.Splitter;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
@@ -376,8 +377,8 @@ public final class GitLabPullRequestContentReader
         }
         return mapped("changed file", () -> new Diff(files.stream().map(file -> {
             String patch = file.collapsed() || file.tooLarge() ? null : file.diff();
-            int additions = patch == null ? 0 : (int) patch.lines().filter(line -> line.startsWith("+")).count();
-            int deletions = patch == null ? 0 : (int) patch.lines().filter(line -> line.startsWith("-")).count();
+            int additions = patch == null ? 0 : (int) Splitter.on('\n').splitToStream(patch).filter(line -> line.startsWith("+")).count();
+            int deletions = patch == null ? 0 : (int) Splitter.on('\n').splitToStream(patch).filter(line -> line.startsWith("-")).count();
             return new DiffFile(file.newPath(), file.newFile() ? "added" : file.deletedFile() ? "removed" : file.renamedFile() ? "renamed" : "modified",
                     additions, deletions, patch);
         }).collect(toImmutableList()), commits, PrDiffEtags.none()));

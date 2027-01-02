@@ -171,4 +171,12 @@ class TestRuleLineOwnership
         assertThat(RuleLineOwnership.attributed(blame, ImmutableSet.of(1), "", "view")).isFalse();
         assertThat(RuleLineOwnership.attributed(blame.replace("123+viewer", "viewer"), ImmutableSet.of(1), "", "VIEWER")).isTrue();
     }
+
+    @Test
+    void aCarriageReturnBringsNoLineOrAuthorAlong()
+    {
+        assertThat(RuleLineOwnership.removedLines("@@ -9 +9 @@\n-old\n+new\r@@ -1 +1 @@\r-mine\n")).containsExactly(9);
+        String blame = BASE + " 9 9 1\nauthor-mail <someone@example.com>\nsummary Tidy\rauthor-mail <me@example.com>\n\told\rauthor-mail <me@example.com>\n";
+        assertThat(RuleLineOwnership.attributed(blame, ImmutableSet.of(9), "me@example.com", "viewer")).isFalse();
+    }
 }

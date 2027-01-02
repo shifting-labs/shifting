@@ -15,6 +15,7 @@ package io.github.shiftinglabs.shifting.app.rules;
 
 import com.google.common.collect.ImmutableList;
 import io.github.shiftinglabs.shifting.app.git.command.GitCommandRunner;
+import io.github.shiftinglabs.shifting.app.git.command.GitText;
 import io.github.shiftinglabs.shifting.app.service.credentials.CredentialService;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestRead;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestService;
@@ -109,7 +110,7 @@ public class RuleLineOwnership
             return changed;
         }
         int oldLine = -1;
-        for (String line : patch.lines().toList()) {
+        for (String line : GitText.lines(patch)) {
             Matcher hunk = HUNK.matcher(line);
             if (hunk.matches()) {
                 oldLine = Integer.parseInt(hunk.group(1));
@@ -127,7 +128,7 @@ public class RuleLineOwnership
     static boolean attributed(String blame, Set<Integer> changed, String ownEmail, String login)
     {
         int line = -1;
-        for (String value : blame.lines().toList()) {
+        for (String value : GitText.lines(blame)) {
             Matcher header = BLAME.matcher(value);
             if (header.matches()) {
                 line = Integer.parseInt(header.group(1));

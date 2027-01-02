@@ -18,6 +18,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.google.common.base.Ascii;
 import com.google.common.collect.ImmutableMap;
 import io.github.shiftinglabs.shifting.app.git.command.GitCommandRunner;
+import io.github.shiftinglabs.shifting.app.git.command.GitText;
 import io.github.shiftinglabs.shifting.app.workspace.WorkspaceRepositoryService;
 import io.github.shiftinglabs.shifting.core.domain.DiffFile;
 import io.github.shiftinglabs.shifting.core.review.ReviewInvalidRequestException;
@@ -104,7 +105,7 @@ final class ReviewCodeContext
         if (shown.truncated()) {
             throw new ReviewInvalidRequestException("path: the frozen source exceeds the Git output limit; no source evidence was retained");
         }
-        List<String> all = shown.output().lines().toList();
+        List<String> all = GitText.lines(shown.output());
         if (startLine > all.size()) {
             throw new ReviewInvalidRequestException("startLine: the file has " + all.size() + " lines");
         }

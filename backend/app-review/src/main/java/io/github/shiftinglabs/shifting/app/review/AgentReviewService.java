@@ -50,6 +50,7 @@ import io.github.shiftinglabs.shifting.app.agent.runtime.WorkflowAgentTasks;
 import io.github.shiftinglabs.shifting.app.discussion.TaskDiscussionService;
 import io.github.shiftinglabs.shifting.app.git.ReviewExperiments;
 import io.github.shiftinglabs.shifting.app.git.command.GitCommandRunner;
+import io.github.shiftinglabs.shifting.app.git.command.GitText;
 import io.github.shiftinglabs.shifting.app.review.ReviewSnapshots.Snapshot;
 import io.github.shiftinglabs.shifting.app.service.credentials.CredentialService;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestRead;
@@ -1696,7 +1697,7 @@ public class AgentReviewService
     private static Optional<String> change(GitCommandRunner git, Path repository, String mergeBaseSha, String headSha)
     {
         GitCommandRunner.Result messages = git.runLocalBoundedStdout(repository, Duration.ofSeconds(30), 32 * 1024 * 1024,
-                ImmutableList.of("log", "--no-merges", "--reverse", "--format=%B%x1e", mergeBaseSha + ".." + headSha));
+                ImmutableList.of("log", "--no-merges", "--reverse", GitText.format("%B"), mergeBaseSha + ".." + headSha));
         GitCommandRunner.Result patch = git.runLocalBoundedStdout(repository, Duration.ofSeconds(30), 32 * 1024 * 1024,
                 ImmutableList.of("diff", "--binary", "--no-color", "--no-ext-diff", "--no-textconv", mergeBaseSha, headSha));
         if (!messages.successful() || messages.truncated() || !patch.successful() || patch.truncated()) {

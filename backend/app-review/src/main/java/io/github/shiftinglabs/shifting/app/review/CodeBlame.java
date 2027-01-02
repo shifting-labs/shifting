@@ -15,6 +15,7 @@ package io.github.shiftinglabs.shifting.app.review;
 
 import com.google.common.base.Splitter;
 import com.google.common.collect.ImmutableList;
+import io.github.shiftinglabs.shifting.app.git.command.GitText;
 
 import java.time.Instant;
 import java.util.Comparator;
@@ -64,7 +65,7 @@ public record CodeBlame(String path, String revision, String contentHash, List<S
                 if (key.equals("filename")) {
                     checkState(metadata.containsKey("author") && metadata.containsKey("author-time") && metadata.containsKey("summary"), "Incomplete blame commit metadata");
                     String path = value.startsWith("\"") && value.endsWith("\"") ? WorkingCopyFiles.unquote(value) : value;
-                    spans.add(new Span(line, count, original, commit, metadata.get("author"), Instant.ofEpochSecond(Long.parseLong(metadata.get("author-time"))),
+                    spans.add(new Span(line, count, original, commit, metadata.get("author"), GitText.time(metadata.get("author-time")),
                             metadata.get("summary"), path));
                     commit = "";
                 }

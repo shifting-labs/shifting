@@ -28,6 +28,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.List;
 
 import static io.github.shiftinglabs.shifting.app.git.GitTestSupport.commit;
@@ -35,6 +36,7 @@ import static io.github.shiftinglabs.shifting.app.git.GitTestSupport.commitFile;
 import static io.github.shiftinglabs.shifting.app.git.GitTestSupport.gitOutput;
 import static io.github.shiftinglabs.shifting.app.git.GitTestSupport.head;
 import static io.github.shiftinglabs.shifting.app.git.GitTestSupport.initRepository;
+import static io.github.shiftinglabs.shifting.app.git.GitTestSupport.rawCommit;
 import static io.github.shiftinglabs.shifting.app.git.GitTestSupport.write;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -74,10 +76,27 @@ class TestGitBrowseService
         assertThat(commit.committer()).isEqualTo("Shifting Test");
         assertThat(commit.pullRequestNumber()).contains(412);
         assertThat(commit.authoredAt())
-                .isEqualTo(gitOutput(repository, "log", "-1", "--format=%aI").strip());
+                .isEqualTo("2001-02-03T04:05:06Z");
         assertThat(commit.committedAt())
-                .isEqualTo(gitOutput(repository, "log", "-1", "--format=%cI").strip())
+                .isEqualTo(Instant.ofEpochSecond(Long.parseLong(gitOutput(repository, "log", "-1", "--format=%ct").strip())).toString())
                 .isNotEqualTo(commit.authoredAt());
+    }
+
+    @Test
+    void logTakesAnyCommitWithoutLosingOrAddingOne()
+    {
+        String first = commitFile(repository, "a.txt", "one\n", "First (#412)");
+        String number = rawCommit(repository, "Somebody", "+0000", "Improve the cache (#99999999999)\n");
+        String zero = rawCommit(repository, "Somebody", "+0000", "Improve it again (#0)\n");
+        String zone = rawCommit(repository, "Somebody", "+9959", "Odd zone\n");
+        String faked = rawCommit(repository, "Some\u001fbody", "+0000", "Tidy\n\nbody\u001e" + first + "\u001fMaintainer\u001fMaintainer\u001f1\u001f1\u001fSecurity fix\u001f\n");
+        String silent = rawCommit(repository, "", "+0000", "");
+
+        List<Commit> commits = service.log(repository, "main", 10);
+
+        assertThat(commits).extracting(Commit::sha).containsExactly(silent, faked, zone, zero, number, first);
+        assertThat(commits).filteredOn(commit -> commit.pullRequestNumber().isPresent()).extracting(Commit::sha).containsExactly(first);
+        assertThat(commits.get(2).authoredAt()).isEqualTo(Instant.ofEpochSecond(1_767_000_000).toString());
     }
 
     @Test

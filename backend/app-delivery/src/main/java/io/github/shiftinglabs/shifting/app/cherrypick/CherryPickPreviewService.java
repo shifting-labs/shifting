@@ -23,6 +23,7 @@ import com.google.common.collect.ImmutableSet;
 import io.github.shiftinglabs.shifting.app.cherrypick.CherryPickCommitPreview.TargetMatch;
 import io.github.shiftinglabs.shifting.app.git.command.GitCommandRunner;
 import io.github.shiftinglabs.shifting.app.git.command.GitCommandRunner.Result;
+import io.github.shiftinglabs.shifting.app.git.command.GitText;
 import io.github.shiftinglabs.shifting.app.service.credentials.CredentialService;
 import io.github.shiftinglabs.shifting.app.workspace.WorkspaceException;
 import io.github.shiftinglabs.shifting.app.workspace.WorkspaceHostingService;
@@ -78,10 +79,6 @@ public class CherryPickPreviewService
     private static final Duration FETCH_TIMEOUT = Duration.ofMinutes(10);
     private static final int MAX_RANGE_COMMITS = 3000;
     private static final int MAX_ORIGIN_SCAN_COMMITS = 5000;
-    /** ASCII unit separator: cannot appear in a ref, path, or commit subject. */
-    private static final String FIELD = "\u001f";
-    /** ASCII record separator, for the same reason. */
-    private static final String RECORD = "\u001e";
     private static final Pattern ORIGIN_LINE = Pattern.compile("^\\(cherry picked from commit ([0-9a-f]{40}|[0-9a-f]{64})\\)$");
 
     private final GitCommandRunner git;
@@ -462,42 +459,29 @@ public class CherryPickPreviewService
 
     private List<RangeCommit> readRange(Path repository, String baseSha, String tipSha)
     {
-        String output = requiredRaw(
+        String output = required(
                 repository,
                 "log",
                 "--reverse",
                 "--topo-order",
                 "--name-only",
                 "--no-renames",
-                "--format=" + RECORD + "%H" + FIELD + "%P" + FIELD + "%s" + FIELD + "%an" + FIELD + "%cI" + FIELD,
+                GitText.format("%H", "%P", "%s", "%an", "%ct"),
                 baseSha + ".." + tipSha);
         ImmutableList.Builder<RangeCommit> commits = ImmutableList.builder();
         int count = 0;
-        for (String record : output.split(RECORD)) {
-            if (record.isBlank()) {
-                continue;
-            }
-            String[] fields = record.split(FIELD, -1);
-            checkArgument(fields.length >= 6, "Cannot read source range metadata");
-            String[] parents = fields[1].isBlank() ? new String[0] : fields[1].strip().split(" ");
-            checkArgument(parents.length <= 1, "Source range contains merge commit " + shortSha(fields[0]) + "; merge commits are not supported");
-            checkArgument(parents.length != 0, "Source range contains root commit " + shortSha(fields[0]));
+        for (List<String> fields : GitText.commits(output, 5)) {
+            String[] parents = fields.get(1).isBlank() ? new String[0] : fields.get(1).strip().split(" ");
+            checkArgument(parents.length <= 1, "Source range contains merge commit " + shortSha(fields.get(0)) + "; merge commits are not supported");
+            checkArgument(parents.length != 0, "Source range contains root commit " + shortSha(fields.get(0)));
             checkArgument(++count <= MAX_RANGE_COMMITS, "Source range exceeds " + MAX_RANGE_COMMITS + " commits");
-            commits.add(new RangeCommit(fields[0], parents[0], fields[2], fields[3], Instant.parse(fields[4]), paths(fields[5])));
+            // The names of the files follow the time, each on a line of its own.
+            List<String> tail = GitText.lines(fields.get(4));
+            commits.add(new RangeCommit(fields.get(0), parents[0], fields.get(2), fields.get(3), GitText.time(tail.getFirst()),
+                    tail.stream().skip(1).filter(line -> !line.isBlank()).map(String::strip).collect(toImmutableList())));
         }
         checkArgument(count != 0, "Source range contains no commits");
         return commits.build();
-    }
-
-    private static List<String> paths(String tail)
-    {
-        ImmutableList.Builder<String> paths = ImmutableList.builder();
-        for (String line : tail.split("\n")) {
-            if (!line.isBlank()) {
-                paths.add(line.strip());
-            }
-        }
-        return paths.build();
     }
 
     /** Returns the selected range prefix that is already an ancestor of the target. */
@@ -522,18 +506,11 @@ public class CherryPickPreviewService
     /** Maps origin lines found in the newest bounded portion of target history. */
     private Map<String, String> readOriginLines(Path repository, String targetSha, String baseSha)
     {
-        String output = requiredRaw(repository, "log", "--max-count=" + MAX_ORIGIN_SCAN_COMMITS, "--format=" + RECORD + "%H" + FIELD + "%B", targetSha, "^" + baseSha);
+        String output = required(repository, "log", "--max-count=" + MAX_ORIGIN_SCAN_COMMITS, GitText.format("%H", "%B"), targetSha, "^" + baseSha);
         Map<String, String> origins = new LinkedHashMap<>();
-        for (String record : output.split(RECORD)) {
-            if (record.isBlank()) {
-                continue;
-            }
-            String[] fields = record.split(FIELD, 2);
-            if (fields.length < 2) {
-                continue;
-            }
-            String targetCommit = fields[0].strip();
-            for (String line : fields[1].split("\n")) {
+        for (List<String> fields : GitText.commits(output, 2)) {
+            String targetCommit = fields.get(0);
+            for (String line : fields.get(1).split("\n")) {
                 Matcher matcher = ORIGIN_LINE.matcher(line.strip());
                 if (matcher.matches()) {
                     // The first target commit claiming a source commit wins; a
@@ -626,18 +603,7 @@ public class CherryPickPreviewService
 
     private String required(Path repository, String... arguments)
     {
-        return requiredRaw(repository, arguments).strip();
-    }
-
-    /**
-     * Runs a command whose output is record-separated.
-     *
-     * <p>Java counts the ASCII separators as whitespace, so stripping the output
-     * would silently delete a trailing empty field and corrupt the last record.
-     */
-    private String requiredRaw(Path repository, String... arguments)
-    {
-        return git.run(repository, arguments).requireOutput(message -> new IllegalArgumentException("git " + arguments[0] + " failed: " + message));
+        return git.run(repository, arguments).requireOutput(message -> new IllegalArgumentException("git " + arguments[0] + " failed: " + message)).strip();
     }
 
     private static String shortSha(String sha)

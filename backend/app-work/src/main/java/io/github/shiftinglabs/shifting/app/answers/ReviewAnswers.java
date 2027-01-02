@@ -47,6 +47,7 @@ import io.github.shiftinglabs.shifting.app.answers.AnswersView.State;
 import io.github.shiftinglabs.shifting.app.discussion.HeldAnswers;
 import io.github.shiftinglabs.shifting.app.discussion.ReviewThreadItem;
 import io.github.shiftinglabs.shifting.app.git.GitBrowseService;
+import io.github.shiftinglabs.shifting.app.git.command.GitText;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestRead;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestRefreshService;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestService;
@@ -593,7 +594,7 @@ public class ReviewAnswers
     /** What a file's patch adds and takes away, without where; the counts stand in for the lines of one too large to have a patch. */
     private static String changedLines(GitBrowseService.DiffFile file)
     {
-        return file.additions() + " " + file.deletions() + file.patch().orElse("").lines().filter(line -> line.startsWith("+") || line.startsWith("-"))
+        return file.additions() + " " + file.deletions() + GitText.lines(file.patch().orElse("")).stream().filter(line -> line.startsWith("+") || line.startsWith("-"))
                 .collect(joining("\n", "\n", ""));
     }
 

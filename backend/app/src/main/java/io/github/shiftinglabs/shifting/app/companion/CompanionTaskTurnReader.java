@@ -40,6 +40,7 @@ import io.github.shiftinglabs.shifting.app.companion.CompanionTaskTurnContract.S
 import io.github.shiftinglabs.shifting.app.companion.CompanionTaskTurnContract.Turn;
 import io.github.shiftinglabs.shifting.app.companion.CompanionTaskTurnContract.TurnFile;
 import io.github.shiftinglabs.shifting.app.companion.CompanionTaskTurnContract.Turns;
+import io.github.shiftinglabs.shifting.app.git.command.GitText;
 import io.github.shiftinglabs.shifting.app.process.SecretRedactor;
 import io.github.shiftinglabs.shifting.core.domain.TurnSnapshot;
 import org.springframework.http.HttpStatus;
@@ -261,7 +262,7 @@ public class CompanionTaskTurnReader
 
     private static Counts counts(String diff)
     {
-        List<String> body = diff.lines().dropWhile(line -> !line.startsWith("@@")).toList();
+        List<String> body = GitText.lines(diff).stream().dropWhile(line -> !line.startsWith("@@")).toList();
         return new Counts((int) body.stream().filter(line -> line.startsWith("+")).count(), (int) body.stream().filter(line -> line.startsWith("-")).count());
     }
 
@@ -561,7 +562,7 @@ public class CompanionTaskTurnReader
 
     private static Cut diff(String diff, SecretRedactor redactor, int count)
     {
-        List<String> body = diff.lines().dropWhile(line -> !line.startsWith("@@")).toList();
+        List<String> body = GitText.lines(diff).stream().dropWhile(line -> !line.startsWith("@@")).toList();
         List<Line> lines = new ArrayList<>();
         int oldLine = 0;
         int newLine = 0;

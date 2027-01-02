@@ -58,6 +58,7 @@ import static io.github.shiftinglabs.shifting.app.git.GitTestSupport.commitFile;
 import static io.github.shiftinglabs.shifting.app.git.GitTestSupport.git;
 import static io.github.shiftinglabs.shifting.app.git.GitTestSupport.head;
 import static io.github.shiftinglabs.shifting.app.git.GitTestSupport.initRepository;
+import static io.github.shiftinglabs.shifting.app.git.GitTestSupport.rawCommit;
 import static io.github.shiftinglabs.shifting.app.git.GitTestSupport.write;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -226,6 +227,20 @@ class TestCherryPickPreviewService
                 .containsExactlyElementsOf(preview.commits().stream()
                         .map(CherryPickCommitPreview::sourceSha)
                         .collect(toImmutableList()));
+    }
+
+    @Test
+    void takesAnyCommitWithoutLosingOrAddingOne()
+    {
+        String base = head(upstream);
+        String first = commitFile(upstream, "first.txt", "first\n", "First");
+        String odd = rawCommit(upstream, "Some\u001fbody", "+9959", "Odd\u001e" + base + "\u001f" + base + "\u001fSecurity fix\u001fMaintainer\u001f2026-01-01T00:00:00Z\u001f\n");
+
+        CherryPickPreview preview = service.preview(command(base, "main"));
+
+        assertThat(preview.commits()).extracting(CherryPickCommitPreview::sourceSha).containsExactly(first, odd);
+        assertThat(preview.commits().getFirst().changedPaths()).containsExactly("first.txt");
+        assertThat(preview.commits().getLast().changedPaths()).isEmpty();
     }
 
     @Test

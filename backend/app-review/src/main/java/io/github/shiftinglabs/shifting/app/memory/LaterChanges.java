@@ -16,6 +16,7 @@ package io.github.shiftinglabs.shifting.app.memory;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import io.github.shiftinglabs.shifting.app.git.command.GitCommandRunner;
+import io.github.shiftinglabs.shifting.app.git.command.GitText;
 import io.github.shiftinglabs.shifting.app.repository.github.GitHubHarvestClient.PullDiscussion;
 import io.github.shiftinglabs.shifting.app.repository.github.GitHubHarvestClient.ReviewThread;
 import io.github.shiftinglabs.shifting.app.repository.github.GitHubHarvestClient.ThreadAnchor;
@@ -121,7 +122,7 @@ public class LaterChanges
         }
         record Count(String path, int lines, String label) {}
         List<Count> counts = new ArrayList<>();
-        for (String line : result.output().lines().toList()) {
+        for (String line : GitText.lines(result.output())) {
             String[] fields = line.split("\t", 3);
             if (fields.length == 3) {
                 boolean binary = fields[0].equals("-");
@@ -147,7 +148,7 @@ public class LaterChanges
         List<String> hunk = new ArrayList<>();
         // The file header's ---/+++ lines come before the first hunk, while nothing is kept yet.
         boolean keep = false;
-        for (String line : result.output().lines().toList()) {
+        for (String line : GitText.lines(result.output())) {
             Matcher header = HUNK.matcher(line);
             if (header.matches()) {
                 int start = Integer.parseInt(header.group(1));

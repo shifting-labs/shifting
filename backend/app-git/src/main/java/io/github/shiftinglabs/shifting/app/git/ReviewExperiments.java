@@ -20,6 +20,7 @@ import io.github.shiftinglabs.shifting.agent.core.WorktreeService;
 import io.github.shiftinglabs.shifting.agent.core.WorktreeSnapshot;
 import io.github.shiftinglabs.shifting.app.git.command.GitCommandRunner;
 import io.github.shiftinglabs.shifting.app.git.command.GitCommandRunner.Result;
+import io.github.shiftinglabs.shifting.app.git.command.GitText;
 import org.springframework.stereotype.Component;
 
 import java.util.List;
@@ -193,7 +194,7 @@ public class ReviewExperiments
     private List<Stash> ownedStashes(TaskWorktree worktree)
     {
         ImmutableList.Builder<Stash> result = ImmutableList.builder();
-        for (String line : output(worktree, "stash", "list", "--format=%H%x09%gd%x09%gs").lines().toList()) {
+        for (String line : GitText.lines(output(worktree, "stash", "list", "--format=%H%x09%gd%x09%gs"))) {
             String[] fields = line.split("\t", 3);
             if (fields.length == 3 && fields[2].contains(": " + prefix(worktree))) {
                 checkState(isSha(fields[0]) && fields[1].matches("stash\\@\\{[0-9]+\\}"), "Cannot identify the private experiment stash");
