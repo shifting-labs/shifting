@@ -70,11 +70,14 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
 import org.springframework.data.domain.Limit;
+import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+
+import javax.sql.DataSource;
 
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -85,7 +88,9 @@ import java.net.Socket;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.interfaces.ECPublicKey;
+import java.sql.Connection;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
@@ -148,6 +153,8 @@ class TestHostileDevices
     private Limits limits;
     @Autowired
     private EntityManagerFactory entities;
+    @Autowired
+    private DataSource database;
     @Autowired
     private JdbcTemplate jdbc;
     @Autowired
@@ -1475,6 +1482,23 @@ class TestHostileDevices
         assertThat(limits.mayChat(account(1002), named, 100)).isTrue();
         limits.reachedInChat(account(1002), (int) (Limits.CHAT_BYTES_A_DAY / Limits.REACHED_BYTES));
         assertThat(limits.mayChat(account(1002), named, 100)).isFalse();
+    }
+
+    @Test
+    void whoeverWaitsForTheDatabaseComesBeforeWhoeverJustHadIt()
+            throws Exception
+    {
+        for (int round = 0; round < 10; round++) {
+            List<String> turns = Collections.synchronizedList(new ArrayList<>());
+            Thread other = new Thread(() -> jdbc.execute((ConnectionCallback<Boolean>) ignored -> turns.add("whoever waited")));
+            try (Connection ignored = database.getConnection()) {
+                other.start();
+                await(() -> other.getState() == Thread.State.WAITING || other.getState() == Thread.State.TIMED_WAITING);
+            }
+            jdbc.execute((ConnectionCallback<Boolean>) ignored -> turns.add("whoever just had it"));
+            other.join();
+            assertThat(turns).containsExactly("whoever waited", "whoever just had it");
+        }
     }
 
     @Test
