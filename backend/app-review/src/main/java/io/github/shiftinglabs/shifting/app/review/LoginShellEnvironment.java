@@ -15,6 +15,8 @@ package io.github.shiftinglabs.shifting.app.review;
 
 import com.google.common.base.Splitter;
 import com.google.common.collect.ImmutableMap;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.io.File;
@@ -47,15 +49,18 @@ public class LoginShellEnvironment
 
     private final Map<String, String> backendEnvironment;
     private final Path javaHomeTool;
+    private final Path runtimeDirectory;
     private Optional<Map<String, String>> environment = Optional.empty();
 
-    LoginShellEnvironment()
+    @Autowired
+    LoginShellEnvironment(@Value("${shifting.agent.runtime-root}") Path runtimeDirectory)
     {
-        this(System.getenv(), Path.of("/usr/libexec/java_home"));
+        this(System.getenv(), Path.of("/usr/libexec/java_home"), runtimeDirectory);
     }
 
-    LoginShellEnvironment(Map<String, String> backendEnvironment, Path javaHomeTool)
+    LoginShellEnvironment(Map<String, String> backendEnvironment, Path javaHomeTool, Path runtimeDirectory)
     {
+        this.runtimeDirectory = requireNonNull(runtimeDirectory, "runtimeDirectory is null");
         this.backendEnvironment = ImmutableMap.copyOf(backendEnvironment);
         this.javaHomeTool = requireNonNull(javaHomeTool, "javaHomeTool is null");
     }
@@ -131,12 +136,13 @@ public class LoginShellEnvironment
     }
 
     /** Standard output of a command that exited 0 within the probe timeout, run with exactly the given environment. */
-    private static Optional<String> run(Map<String, String> environment, ProcessBuilder builder)
+    private Optional<String> run(Map<String, String> environment, ProcessBuilder builder)
     {
         Path output;
         try {
-            // Owner-only, since the output is the user's environment.
-            output = Files.createTempFile("shifting-login-shell", ".out");
+            // Owner-only, since the output is the user's environment. Not among the temporary files, which an agent's sandbox may write: what's added here
+            // would go to every program started with it.
+            output = Files.createTempFile(Files.createDirectories(runtimeDirectory), "login-shell", ".out");
         }
         catch (IOException failure) {
             return Optional.empty();
@@ -172,7 +178,7 @@ public class LoginShellEnvironment
                 Files.deleteIfExists(output);
             }
             catch (IOException ignored) {
-                // The temporary directory is cleaned by the system.
+                // Nothing reads it again.
             }
         }
     }

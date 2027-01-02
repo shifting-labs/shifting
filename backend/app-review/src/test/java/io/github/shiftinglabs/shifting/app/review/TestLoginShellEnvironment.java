@@ -48,7 +48,7 @@ class TestLoginShellEnvironment
                 """.formatted(probes));
         LoginShellEnvironment environment = new LoginShellEnvironment(
                 ImmutableMap.of("SHELL", shell.toString(), "PATH", "/usr/bin:/bin", "SHIFTING_SESSION_TOKEN", "secret", "HOME", directory.toString()),
-                directory.resolve("no-java-home"));
+                directory.resolve("no-java-home"), directory.resolve("data"));
 
         Map<String, String> login = environment.get();
 
@@ -71,7 +71,7 @@ class TestLoginShellEnvironment
                 echo probe >> '%s'
                 exit 1
                 """.formatted(probes));
-        LoginShellEnvironment environment = new LoginShellEnvironment(ImmutableMap.of("SHELL", shell.toString()), directory.resolve("no-java-home"));
+        LoginShellEnvironment environment = new LoginShellEnvironment(ImmutableMap.of("SHELL", shell.toString()), directory.resolve("no-java-home"), directory.resolve("data"));
 
         for (int attempt = 1; attempt <= 2; attempt++) {
             assertThatThrownBy(environment::get)
@@ -93,7 +93,8 @@ class TestLoginShellEnvironment
                 (sleep 30 &)
                 exec /usr/bin/env -0
                 """.formatted(probes));
-        LoginShellEnvironment environment = new LoginShellEnvironment(ImmutableMap.of("SHELL", shell.toString(), "PATH", "/usr/bin:/bin"), directory.resolve("no-java-home"));
+        LoginShellEnvironment environment = new LoginShellEnvironment(ImmutableMap.of("SHELL", shell.toString(), "PATH", "/usr/bin:/bin"),
+                directory.resolve("no-java-home"), directory.resolve("data"));
 
         long started = System.nanoTime();
         assertThat(environment.get()).containsEntry("PATH", "/usr/bin:/bin");
@@ -113,8 +114,8 @@ class TestLoginShellEnvironment
         assertThat(javaHome("8", "JAVA_VERSION=\"1.8.0_452\"").javaHomeAtLeast(8)).contains(directory.resolve("8"));
         assertThat(javaHome("legacy", "JAVA_VERSION=\"1.8.0_452\"").javaHomeAtLeast(21)).isEmpty();
         assertThat(javaHome("unknown", "IMPLEMENTOR=\"Example\"").javaHomeAtLeast(21)).isEmpty();
-        assertThat(new LoginShellEnvironment(ImmutableMap.of(), script("failing_java_home", "#!/bin/sh\nexit 1\n")).javaHomeAtLeast(21)).isEmpty();
-        assertThat(new LoginShellEnvironment(ImmutableMap.of(), directory.resolve("no-java-home")).javaHomeAtLeast(21)).isEmpty();
+        assertThat(new LoginShellEnvironment(ImmutableMap.of(), script("failing_java_home", "#!/bin/sh\nexit 1\n"), directory.resolve("data")).javaHomeAtLeast(21)).isEmpty();
+        assertThat(new LoginShellEnvironment(ImmutableMap.of(), directory.resolve("no-java-home"), directory.resolve("data")).javaHomeAtLeast(21)).isEmpty();
     }
 
     /** An environment whose java_home tool reports a JDK with the given release file. */
@@ -123,7 +124,7 @@ class TestLoginShellEnvironment
     {
         Path home = Files.createDirectories(directory.resolve(name));
         Files.writeString(home.resolve("release"), release + "\n");
-        return new LoginShellEnvironment(ImmutableMap.of(), script("java_home_" + name, "#!/bin/sh\necho '%s'\n".formatted(home)));
+        return new LoginShellEnvironment(ImmutableMap.of(), script("java_home_" + name, "#!/bin/sh\necho '%s'\n".formatted(home)), directory.resolve("data"));
     }
 
     private Path script(String name, String content)
