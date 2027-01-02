@@ -2,22 +2,46 @@
 
 import io
 import json
+import subprocess
 import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from unittest.mock import patch
 
-from ci_jobs import ALL, BACKEND, checks, pull_request_checks, write_outputs
+from ci_jobs import ALL, BACKEND, MAC, checks, pull_request_checks, write_outputs
 
 
 class TestCiJobs(unittest.TestCase):
     def test_frontend_source_keeps_all_browser_suites_without_packaging(self):
-        self.assertEqual(checks("frontend/src/agents/events.ts"), {"frontend"})
-        for path in ("frontend/src/main.ts", "frontend/src/diagramPage.ts", "frontend/src/notices/entry.tsx",
-                     "frontend/src/ide/runtimeManifest.json", "frontend/src/updates/delta.ts", "frontend/src/css/fonts/font.woff2",
-                     "frontend/package-lock.json", "frontend/forge.config.ts"):
+        for path in ("frontend/src/agents/events.ts", "frontend/src/main.ts", "frontend/src/css/agents.css",
+                     "frontend/plugins/jira/src/ipc.ts", "frontend/packages/ui/src/Composer.tsx"):
+            with self.subTest(path=path):
+                self.assertEqual(checks(path), {"frontend"})
+        for path in ("frontend/src/updates/delta.ts", "frontend/src/css/fonts/font.woff2",
+                     "frontend/plugins/jira/package.json", "frontend/forge.config.ts"):
             with self.subTest(path=path):
                 self.assertEqual(checks(path), {"frontend", "package"})
+
+    def test_a_mac_runs_only_what_linux_cannot_show(self):
+        for path in ("frontend/src/ide/entry.tsx", "frontend/src/artifactView.ts", "frontend/src/usedLastBrowser.mac.test.ts"):
+            with self.subTest(path=path):
+                self.assertEqual(checks(path), {"frontend", "mac"})
+        for path in ("frontend/src/ide/runtimeManifest.json", "frontend/package-lock.json"):
+            with self.subTest(path=path):
+                self.assertEqual(checks(path), {"frontend", "mac", "package"})
+        package = "java/io/github/shiftinglabs/shifting/app"
+        self.assertEqual(checks(f"backend/app-base/src/test/{package}/process/TestProcess.java"), BACKEND | {"mac"})
+        self.assertEqual(checks(f"backend/app-git/src/test/{package}/git/command/TestGitCommandRunner.java"), BACKEND | {"mac"})
+        self.assertEqual(checks(f"backend/app-base/src/test/{package}/slack/TestSlack.java"), BACKEND)
+
+    def test_every_source_that_needs_a_mac_still_exists(self):
+        root = Path(__file__).resolve().parents[1]
+        files = subprocess.check_output(["git", "ls-files"], cwd=root, text=True).splitlines()
+        named = {match.group() for match in map(MAC.search, files) if match}
+        for part in ("package-lock.json", "forge.dmg", "forge.signing", "artifact", "browserTabs", "ide/", "parts.ts", "taskBrowser/", "electronFixtureLifecycle",
+                     "app/git/command/", "app/power/", "app/process/", "app/utils/"):
+            with self.subTest(part=part):
+                self.assertTrue(any(match.endswith(part) for match in named))
 
     def test_backend_selects_consumers_and_keeps_shared_builds_broad(self):
         for module in ("app-review", "app-delivery", "app-work"):
@@ -88,7 +112,7 @@ class TestCiJobs(unittest.TestCase):
     def test_workflow_gets_only_the_requested_matrix_groups(self):
         output = io.StringIO()
         write_outputs(checks("frontend/src/agents/events.ts"), output)
-        self.assertEqual(output.getvalue(), "backend=\nfrontend=true\npackage=false\nscripts=false\n")
+        self.assertEqual(output.getvalue(), "backend=\nfrontend=true\nmac=false\npackage=false\nscripts=false\n")
         output = io.StringIO()
         write_outputs(checks("backend/app-work/src/test/java/Work.java") | checks("website/cloud/index.html"), output)
         fields = dict(line.split("=", 1) for line in output.getvalue().splitlines())
