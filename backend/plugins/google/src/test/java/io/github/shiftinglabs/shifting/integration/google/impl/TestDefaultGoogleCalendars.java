@@ -69,7 +69,7 @@ class TestDefaultGoogleCalendars
         when(session.call(eq("people_getMe"), anyMap())).thenReturn(json("{\"resourceName\":\"people/one\",\"emailAddresses\":[{\"value\":\"jamie@example.com\"}]}"));
         accounts.addAccount();
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
-        while (accounts.status().accounts().isEmpty() && System.nanoTime() < deadline) {
+        while (accounts.status().signIn().isPresent() && System.nanoTime() < deadline) {
             Thread.sleep(10);
         }
         profile = accounts.status().accounts().getFirst().profile();
