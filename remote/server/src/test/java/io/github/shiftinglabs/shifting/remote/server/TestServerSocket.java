@@ -1458,11 +1458,13 @@ class TestServerSocket
             assertThat(stranger.ask("nobody" + index + "@example.com", true, HOST)).isInstanceOf(Request.class);
         }
         // And for someone who is, one network leaves a place.
-        List<TestDevice> strangers = TestDevice.devices(Devices.MOST_WAITING);
+        List<TestDevice> strangers = TestDevice.devices(Devices.MOST_WAITING - 1);
         for (TestDevice stranger : strangers) {
-            stranger.connect(port, "203.0.113.66").asks(JANE, true, HOST);
+            assertThat(stranger.connect(port, "203.0.113.66").ask(JANE, true, HOST)).isInstanceOf(Request.class);
         }
-        assertThat(strangers.getLast().closeCode()).isEqualTo(4429);
+        TestDevice oneMore = new TestDevice().connect(port, "203.0.113.66");
+        oneMore.asks(JANE, true, HOST);
+        assertThat(oneMore.closeCode()).isEqualTo(4429);
         TestDevice next = new TestDevice().connect(port, "203.0.113.67");
         assertThat(next.ask(JANE, true, HOST)).isInstanceOf(Request.class);
         jane.account(account -> account.waiting().stream().anyMatch(waiting -> waiting.deviceId().equals(next.id)));
