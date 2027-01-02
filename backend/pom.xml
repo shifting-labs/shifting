@@ -48,6 +48,8 @@
         <shifting-codej.version>0.179.0-6</shifting-codej.version>
         <httpclient5.version>5.6.6</httpclient5.version>
         <jackson-2-bom.version>2.21.10</jackson-2-bom.version>
+        <!-- More options for the test JVMs. CI names the packaged runtime's modules here. -->
+        <test.java.options/>
     </properties>
 
     <build>
@@ -73,7 +75,8 @@
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
                 <configuration>
-                    <argLine>--enable-native-access=ALL-UNNAMED -javaagent:${settings.localRepository}/org/mockito/mockito-core/${mockito.version}/mockito-core-${mockito.version}.jar</argLine>
+                    <!-- A test JVM ends before the optimizing compiler pays off: without it, the tests take about a quarter less CPU time. -->
+                    <argLine>-XX:TieredStopAtLevel=1 -XX:+UseSerialGC ${test.java.options} --enable-native-access=ALL-UNNAMED -javaagent:${settings.localRepository}/org/mockito/mockito-core/${mockito.version}/mockito-core-${mockito.version}.jar</argLine>
                     <forkCount>4</forkCount>
                     <reuseForks>true</reuseForks>
                     <!-- Synthetic repositories must be independent of host signing, hooks and URL rewrites. -->
