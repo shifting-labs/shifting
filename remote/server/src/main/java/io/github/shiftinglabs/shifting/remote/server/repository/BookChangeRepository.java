@@ -29,9 +29,9 @@ public interface BookChangeRepository
     @Query("SELECT MAX(c.number) FROM BookChangeEntity c WHERE c.accountId = :accountId AND c.book = :book")
     Optional<Long> last(String accountId, String book);
 
-    /** The last change by which somebody went. */
-    @Query("SELECT MAX(c.number) FROM BookChangeEntity c WHERE c.accountId = :accountId AND c.book = :book AND c.goes = true")
-    Optional<Long> lastGoing(String accountId, String book);
+    /** The last change by which somebody went, of those that came until then. */
+    @Query("SELECT MAX(c.number) FROM BookChangeEntity c WHERE c.accountId = :accountId AND c.book = :book AND c.goes = true AND c.takenAt <= :until")
+    Optional<Long> lastGoing(String accountId, String book, long until);
 
     List<BookChangeEntity> findByAccountIdAndBookAndNumberGreaterThanOrderByNumber(String accountId, String book, long number, Limit limit);
 

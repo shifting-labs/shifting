@@ -668,7 +668,7 @@ public class ServerSocket
     {
         long after = home.number();
         for (int page = 0; page < MOST_PAGES; page++) {
-            Changes changes = devices.changesOutside(home.account().toString(), home.book(), after);
+            Changes changes = devices.changesOutside(phoneId, home.account().toString(), home.book(), after);
             String text = text(changes);
             if (changes.last() == after || !limits.mayReadBook(phoneId, text.length())) {
                 return;
@@ -864,7 +864,7 @@ public class ServerSocket
             case ChangesAsked asked -> {
                 ServerHello.Home outside = connection.outside;
                 String changes = text(outside == null ? devices.changes(sender.accountId(), asked.book(), asked.after())
-                        : devices.changesOutside(outside.account().toString(), asked.book(), asked.after()));
+                        : devices.changesOutside(sender.id(), outside.account().toString(), asked.book(), asked.after()));
                 if (limits.mayReadBook(sender.id(), changes.length())) {
                     sendPrivate(connection, changes, sender);
                 }
@@ -1264,7 +1264,7 @@ public class ServerSocket
                 admitted.values().stream().filter(connection -> connection.device.accountId().equals(sender.accountId()))
                         .forEach(connection -> sendPrivate(connection, text, connection.device));
                 // Its phones that are in another account hear of somebody going as they come again.
-                if (!devices.changesOutside(sender.accountId(), change.book(), change.number() - 1).changes().isEmpty()) {
+                if (devices.isGoing(sender.accountId(), change.book(), change.number())) {
                     admitted.values().stream()
                             .filter(connection -> connection.outside != null && connection.outside.account().toString().equals(sender.accountId()))
                             .forEach(connection -> close(connection, CloseReason.CloseCodes.TRY_AGAIN_LATER));

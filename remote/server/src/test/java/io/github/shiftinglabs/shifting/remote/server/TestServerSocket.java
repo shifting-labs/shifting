@@ -1701,6 +1701,12 @@ class TestServerSocket
     }
 
     /** The first admin's Mac, joined with a new setup line. */
+    /** The next one begins, so that what's counted by it starts anew and doesn't end in the middle. */
+    private void startOf(Duration stretch)
+    {
+        clock.advance(Duration.ofMillis(stretch.toMillis() - clock.millis() % stretch.toMillis()));
+    }
+
     private TestDevice admin()
             throws Exception
     {

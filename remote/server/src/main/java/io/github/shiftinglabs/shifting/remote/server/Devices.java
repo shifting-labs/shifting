@@ -129,6 +129,8 @@ public class Devices
     static final int MOST_REMOVED = 64;
     /** Changes kept of an account's book, for a device that was away: a person's devices make a few a month. */
     static final int MOST_CHANGES = 5_000;
+    /** How long after a device was taken off the book may say so. */
+    private static final long BOOK_FOLLOWS = 60_000L;
     /** The last ones that stay once the account starts anew, with another book. */
     static final int KEPT_CHANGES = 256;
     /** How long an ID stays the key's that came with it, after its device was last here. */
@@ -1379,16 +1381,41 @@ public class Devices
     }
 
     /**
-     * What a phone still hears of its own account's book while it isn't in: all until somebody was taken off last, such as its only Mac, whoever put it
-     * out before that. Not who came in since. Nothing, though there was something, when the next change is no longer kept.
+     * What a phone still hears of its own account's book while it isn't in: all until somebody was taken off last, such as its only Mac. Not who came in
+     * since, and once it was taken off itself, nothing after that. Nothing, though there was something, when the next change is no longer kept.
      */
     @Transactional(readOnly = true)
-    public Changes changesOutside(String accountId, UUID book, long after)
+    public Changes changesOutside(UUID phoneId, String accountId, UUID book, long after)
     {
-        long last = changes.lastGoing(accountId, book.toString()).orElse(0L);
+        long last = changes.lastGoing(accountId, book.toString(), takenOffAt(accountId, phoneId)).orElse(0L);
         List<SignedPayload> next = changes(accountId, book, after).changes();
         List<SignedPayload> heard = next.subList(0, Math.clamp(last - after, 0, next.size()));
         return new Changes(book, after, next.isEmpty() ? Math.max(after, last) : after + heard.size(), heard);
+    }
+
+    /** Whether somebody went by this change of a book. */
+    @Transactional(readOnly = true)
+    public boolean isGoing(String accountId, UUID book, long number)
+    {
+        return changes.lastGoing(accountId, book.toString(), Long.MAX_VALUE).filter(last -> last == number).isPresent();
+    }
+
+    /**
+     * Until when a phone that was taken off hears of the account. A thief's Mac could put it out to keep the news from it, so once whoever did that was
+     * taken off too, it's until then. The book has a removal first, or within moments when another change came in between.
+     */
+    private long takenOffAt(String accountId, UUID phoneId)
+    {
+        Optional<RemovalEntity> last = removals.findById(RemovalEntity.id(accountId, phoneId.toString()));
+        if (last.isEmpty()) {
+            return Long.MAX_VALUE;
+        }
+        for (Optional<RemovalEntity> next = last; next.isPresent(); ) {
+            RemovalEntity found = next.get();
+            last = next;
+            next = found.getRemovedBy().flatMap(by -> removals.findById(RemovalEntity.id(accountId, by.toString()))).filter(by -> by.getRemovedAt() > found.getRemovedAt());
+        }
+        return last.get().getRemovedAt() + BOOK_FOLLOWS;
     }
 
     @Transactional
