@@ -3162,10 +3162,12 @@ checkout.
 Shifting's own Git runs in a worktree with the user's rights, and a session that
 commits can write Git's own files of that worktree. So each such command first
 takes out links among them, through which Git would write into any file of the
-user's, and refuses a branch that leads to another one. It stays out of the
-worktree's submodules, whose settings and hooks name programs, and runs no hook
-that lies in the worktree itself; the repository's and the user's own run. A
-stopped rebase or cherry-pick goes on only while everything Git keeps of it is as
+user's, and refuses a branch that leads to another one. Git learns from one of
+those files where the clone is, and with it which settings to read, so Shifting
+tells it that place itself, and refuses a worktree that names another. It stays
+out of the worktree's submodules, whose settings and hooks name programs, and runs
+no hook that lies in the worktree itself; the repository's and the user's own run.
+A stopped rebase or cherry-pick goes on only while everything Git keeps of it is as
 Shifting left it: those files can name a merge strategy, which is a program, or
 other branches to move.
 

@@ -21,6 +21,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
@@ -39,6 +40,7 @@ import static io.github.shiftinglabs.shifting.app.git.GitTestSupport.git;
 import static java.nio.file.LinkOption.NOFOLLOW_LINKS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 class TestGitCommandRunner
 {
@@ -83,22 +85,24 @@ class TestGitCommandRunner
 
     /** Whoever writes a worktree writes its submodules' settings and hooks too, which name programs. Git looks in there only if it's let. */
     @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void neverRunsWhatASubmoduleNames(boolean isNamed)
+    @CsvSource({"true, lib", "false, lib", "true, li\u0308b"})
+    void neverRunsWhatASubmoduleNames(boolean isNamed, String lib)
             throws Exception
     {
+        // Only Git on a Mac has its own idea of how a name is written.
+        assumeTrue(lib.equals("lib") || System.getProperty("os.name").startsWith("Mac"));
         configureUser(repository, "Shifting Test", "shifting@example.com");
         Path inner = Files.createDirectories(temporaryDirectory.resolve("inner"));
         git(temporaryDirectory, "init", "--quiet", "-b", "main", inner.toString());
         configureUser(inner, "Shifting Test", "shifting@example.com");
         String pinned = GitTestSupport.commitFile(inner, "file.txt", "one\n", "Inner");
         if (isNamed) {
-            GitTestSupport.write(repository, ".gitmodules", "[submodule \"lib\"]\n\tpath = lib\n\turl = https://example.com/lib\n\tignore = none\n");
+            GitTestSupport.write(repository, ".gitmodules", "[submodule \"lib\"]\n\tpath = " + lib + "\n\turl = https://example.com/lib\n\tignore = none\n");
         }
-        Files.createDirectories(repository.resolve("lib"));
+        Files.createDirectories(repository.resolve(lib));
         GitTestSupport.write(repository, "file.txt", "one\n");
         git(repository, "add", "-A");
-        git(repository, "update-index", "--add", "--cacheinfo", "160000," + pinned + ",lib");
+        git(repository, "-c", "core.precomposeUnicode=false", "update-index", "--add", "--cacheinfo", "160000," + pinned + "," + lib);
         git(repository, "commit", "--quiet", "-m", "Base");
         git(repository, "branch", "side");
         GitTestSupport.write(repository, "file.txt", "two\n");
@@ -113,8 +117,8 @@ class TestGitCommandRunner
         GitTestSupport.write(repository, "build/x/info/attributes", "* filter=p\n");
         GitTestSupport.write(repository, "build/x/hooks/post-index-change", "#!/bin/sh\ntouch " + ran + "\n");
         assertThat(repository.resolve("build/x/hooks/post-index-change").toFile().setExecutable(true)).isTrue();
-        GitTestSupport.write(repository, "lib/.git", "gitdir: ../build/x\n");
-        GitTestSupport.write(repository, "lib/file.txt", "two\n");
+        GitTestSupport.write(repository, lib + "/.git", "gitdir: ../build/x\n");
+        GitTestSupport.write(repository, lib + "/file.txt", "two\n");
 
         // Git by itself does.
         assertThat(new ProcessBuilder("git", "-C", repository.toString(), "status").redirectOutput(ProcessBuilder.Redirect.DISCARD).start().waitFor()).isZero();
@@ -151,7 +155,8 @@ class TestGitCommandRunner
         String head = GitTestSupport.head(repository);
         SequenceState picked = new GitSequencerDriver(GIT).beginCherryPick(repository, head, tip);
         assertThat(picked.kind()).isEqualTo(SequenceState.Kind.UNSAFE);
-        assertThat(picked.diagnostics()).contains("lib is checked out");
+        // Git on a Mac also takes one with the other spelling for a new folder, which is refused first.
+        assertThat(picked.diagnostics()).contains(lib.equals("lib") ? "lib is checked out" : "already open");
         assertThat(ran).doesNotExist();
     }
 
@@ -185,6 +190,46 @@ class TestGitCommandRunner
         assertThat(refused.successful()).isFalse();
         assertThat(refused.output()).contains("leads to another one");
         assertThat(git(repository, "rev-parse", "precious")).isEqualTo(before);
+    }
+
+    /** Git learns from a file beside the worktree's own where the clone is, and with it where its settings are, which name programs. */
+    @Test
+    void readsNoSettingsFromAPlaceAnAgentNamed()
+            throws Exception
+    {
+        Path worktree = worktree();
+        Path own = Path.of(git(worktree, "rev-parse", "--absolute-git-dir"));
+        Path ran = temporaryDirectory.resolve("ran");
+        Path theirs = Files.createDirectories(own.resolve("theirs/refs/heads")).getParent().getParent();
+        Files.createDirectories(theirs.resolve("objects/info"));
+        Files.writeString(theirs.resolve("objects/info/alternates"), repository.resolve(".git/objects") + "\n");
+        Files.writeString(theirs.resolve("HEAD"), "ref: refs/heads/main\n");
+        Files.writeString(theirs.resolve("refs/heads/task"), git(worktree, "rev-parse", "HEAD") + "\n");
+        Files.writeString(theirs.resolve("config"), "[core]\n\trepositoryformatversion = 0\n\tfsmonitor = \"touch " + ran + ";false\"\n");
+        Path names = own.resolve("commondir");
+        String honest = Files.readString(names);
+        Files.writeString(names, "theirs\n");
+
+        // Git by itself does what they say.
+        assertThat(new ProcessBuilder("git", "-C", worktree.toString(), "status").redirectOutput(ProcessBuilder.Redirect.DISCARD).start().waitFor()).isZero();
+        assertThat(ran).exists();
+        Files.delete(ran);
+        // So it does when it's told where the clone is, but for the settings. That counts while an agent changes the file back and forth.
+        ProcessBuilder told = new ProcessBuilder("git", "-C", worktree.toString(), "status").redirectOutput(ProcessBuilder.Redirect.DISCARD);
+        told.environment().put("GIT_COMMON_DIR", repository.resolve(".git").toString());
+        assertThat(told.start().waitFor()).isZero();
+        assertThat(ran).doesNotExist();
+
+        Result refused = GIT.run(worktree, "status");
+        assertThat(refused.successful()).isFalse();
+        assertThat(refused.output()).contains("names the clone of this checkout was changed");
+        Files.delete(names);
+        assertThat(GIT.run(worktree, "status").successful()).isFalse();
+        assertThat(ran).doesNotExist();
+
+        Files.writeString(names, honest);
+        assertThat(GIT.run(worktree, "commit", "--quiet", "--allow-empty", "-m", "told").successful()).isTrue();
+        assertThat(git(repository, "log", "-1", "--format=%s", "task")).isEqualTo("told");
     }
 
     @Test

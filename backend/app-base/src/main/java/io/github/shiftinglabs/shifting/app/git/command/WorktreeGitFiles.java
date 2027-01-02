@@ -53,6 +53,16 @@ final class WorktreeGitFiles
     }
 
     /**
+     * The clone's own Git folder, which has the settings that name programs. Git reads where it is from a file beside the worktree's own, so an agent
+     * could name another one there. Git is told instead, and this says where: a linked worktree's folder always lies in the {@code worktrees} of that one.
+     */
+    static Optional<Path> common(Path directory)
+    {
+        Path worktrees = directory.getParent();
+        return worktrees != null && worktrees.endsWith("worktrees") ? Optional.of(worktrees.getParent()) : Optional.empty();
+    }
+
+    /**
      * Takes the links out of a worktree's Git files. Git never puts one there, but writes through it: a commit's message and the log of what moved
      * would land in any file of the user's that the link names.
      *
@@ -72,8 +82,13 @@ final class WorktreeGitFiles
             // Cleanup may take the worktree away meanwhile; Git then says what is missing.
             return Optional.empty();
         }
+        Optional<Path> clone = common(directory);
+        // Told where the clone is, Git still looks for its branches where this says.
+        if (clone.isPresent() && !read(directory.resolve("commondir")).map(shared -> directory.resolve(shared).normalize()).equals(clone)) {
+            return Optional.of("The file that names the clone of this checkout was changed: " + directory.resolve("commondir"));
+        }
         Optional<String> branch = read(directory.resolve("HEAD")).filter(head -> head.startsWith(BRANCH)).map(head -> head.substring("ref: ".length()));
-        Path common = read(directory.resolve("commondir")).map(shared -> directory.resolve(shared).normalize()).orElse(directory);
+        Path common = clone.orElse(directory);
         List<Path> branchLog = branch.map(ref -> common.resolve("logs").resolve(ref)).filter(Files::isSymbolicLink).stream().toList();
         for (Path link : ImmutableList.<Path>builder().addAll(links).addAll(branchLog).build()) {
             try {

@@ -32,6 +32,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.text.Normalizer;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -216,16 +217,18 @@ public class GitCommandRunner
         if (unsafe.isPresent()) {
             return Result.failed(unsafe.orElseThrow());
         }
+        Map<String, String> clone = ownFiles.flatMap(WorktreeGitFiles::common).map(common -> ImmutableMap.of("GIT_COMMON_DIR", common.toString())).orElse(ImmutableMap.of());
         ImmutableList.Builder<String> command = ImmutableList.builderWithExpectedSize(arguments.size() + 8);
         if (lowPriority) {
             command.addAll(HostTools.CURRENT.lowPriority());
         }
         command.add(executable, "-C", worktree.toString())
-                .addAll(ownFiles.isPresent() ? outsideHooks(worktree) : ImmutableList.of())
+                .addAll(ownFiles.isPresent() ? outsideHooks(worktree, clone) : ImmutableList.of())
                 .addAll(outsideSubmodules(arguments));
         ProcessBuilder builder = new ProcessBuilder(command.build());
         builder.environment().put("GIT_TERMINAL_PROMPT", "0");
         builder.environment().put("LC_ALL", "C");
+        builder.environment().putAll(clone);
         builder.environment().putAll(environment);
         try {
             return execute(builder, timeout, reader, "Git", separateErrors, stdoutExitCode);
@@ -240,14 +243,16 @@ public class GitCommandRunner
      * Keeps Git from running hooks that lie in the worktree itself, as tools that keep a repository's hooks beside its code have them: an agent, or
      * whoever wrote the code under review, wrote those. Hooks anywhere else are the user's own, and run.
      */
-    private List<String> outsideHooks(Path worktree)
+    private List<String> outsideHooks(Path worktree, Map<String, String> clone)
     {
         List<String> known = hooks.getIfPresent(worktree);
         if (known != null) {
             return known;
         }
         try {
-            Result place = execute(new ProcessBuilder(executable, "-C", worktree.toString(), "rev-parse", "--git-path", "hooks"), COMMAND_TIMEOUT, 4096, "Git", true, 0);
+            ProcessBuilder builder = new ProcessBuilder(executable, "-C", worktree.toString(), "rev-parse", "--git-path", "hooks");
+            builder.environment().putAll(clone);
+            Result place = execute(builder, COMMAND_TIMEOUT, 4096, "Git", true, 0);
             if (!place.successful()) {
                 return NO_HOOKS;
             }
@@ -284,10 +289,18 @@ public class GitCommandRunner
         return switch (arguments.get(command)) {
             case "status", "diff", "diff-index", "diff-files" -> with(arguments, command + 1, "--ignore-submodules=dirty");
             case "checkout" -> with(arguments, command + 1, "--quiet");
-            case "stash" -> arguments.subList(command, arguments.size()).contains("apply") ? with(arguments, command + 2, "--quiet") : arguments;
+            case "stash" -> arguments.subList(command, arguments.size()).contains("apply") ? with(arguments, command + 2, "--quiet") : asNamed(arguments, command);
+            case "add" -> asNamed(arguments, command);
             case "rebase" -> with(arguments, command, "-c", "commit.status=false");
             default -> arguments;
         };
+    }
+
+    /** Git on a Mac composes the letters of a path it's given, and then doesn't know a submodule by it whose name its index has otherwise. */
+    private static List<String> asNamed(List<String> arguments, int command)
+    {
+        return arguments.stream().allMatch(argument -> Normalizer.isNormalized(argument, Normalizer.Form.NFC)) ? arguments
+                : with(arguments, command, "-c", "core.precomposeUnicode=false");
     }
 
     private static List<String> with(List<String> arguments, int index, String... more)
