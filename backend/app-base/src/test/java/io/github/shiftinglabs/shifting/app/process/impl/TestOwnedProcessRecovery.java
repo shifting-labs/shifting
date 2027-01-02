@@ -60,7 +60,9 @@ class TestOwnedProcessRecovery
      * provider CLI here: recovery matches a recorded executable against the reported one, and
      * neither system reports the symlink a process was invoked through.
      */
-    private static final String SHELL = resolveShell();
+    private static final String SHELL = realPath("/bin/bash");
+    /** On a newer Ubuntu, {@code /bin/sleep} is a symlink too. */
+    private static final String SLEEP = realPath("/bin/sleep");
     private static final ProcessOwner OWNER = new ProcessOwner(LaunchOwnerKind.APP_SERVER, "test-app-server");
     private static final long ABSENT_PROCESS_GROUP = 0x7FFF_0000L;
     private static final String FIRST_BOOT = "11111111-1111-4111-8111-111111111111";
@@ -165,7 +167,7 @@ class TestOwnedProcessRecovery
                 Optional.of(payload),
                 Optional.of(ProcessHandle.of(payload).orElseThrow().info().startInstant().orElseThrow()),
                 Optional.of(payload),
-                "/bin/sleep"));
+                SLEEP));
 
         OwnedProcessRecovery result = recover();
 
@@ -590,10 +592,10 @@ class TestOwnedProcessRecovery
                 Duration.ofMillis(100));
     }
 
-    private static String resolveShell()
+    private static String realPath(String program)
     {
         try {
-            return Path.of("/bin/bash").toRealPath().toString();
+            return Path.of(program).toRealPath().toString();
         }
         catch (IOException e) {
             throw new UncheckedIOException(e);

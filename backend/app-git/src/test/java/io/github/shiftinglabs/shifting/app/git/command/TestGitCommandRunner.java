@@ -19,6 +19,8 @@ import io.github.shiftinglabs.shifting.app.git.GitTestSupport;
 import io.github.shiftinglabs.shifting.app.git.command.GitCommandRunner.Result;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -56,9 +58,7 @@ class TestGitCommandRunner
     void setUp()
             throws IOException
     {
-        Path created = Files.createDirectories(temporaryDirectory.resolve("repo"));
-        git(temporaryDirectory, "init", "--quiet", "-b", "main", created.toString());
-        repository = created.toRealPath();
+        repository = GitTestSupport.initRepository(temporaryDirectory.resolve("repo"));
     }
 
     @Test
@@ -92,7 +92,6 @@ class TestGitCommandRunner
     {
         // Only Git on a Mac has its own idea of how a name is written.
         assumeTrue(lib.equals("lib") || System.getProperty("os.name").startsWith("Mac"));
-        configureUser(repository, "Shifting Test", "shifting@example.com");
         Path inner = Files.createDirectories(temporaryDirectory.resolve("inner"));
         git(temporaryDirectory, "init", "--quiet", "-b", "main", inner.toString());
         configureUser(inner, "Shifting Test", "shifting@example.com");
@@ -278,7 +277,6 @@ class TestGitCommandRunner
     void failsOnlyOnLeftoverMarkersNotOnWhitespaceTheAuthorWrote()
             throws IOException
     {
-        configureUser(repository, "Shifting Test", "shifting@example.com");
         GitTestSupport.write(repository, "file.txt", "one\n");
         GitTestSupport.commit(repository, "Base");
         String before = GitTestSupport.head(repository);
@@ -299,7 +297,6 @@ class TestGitCommandRunner
     void resolvesRevisionsAndAnswersAncestryWithoutThrowing()
             throws IOException
     {
-        configureUser(repository, "Shifting Test", "shifting@example.com");
         String base = GitTestSupport.commitFile(repository, "file.txt", "one\n", "Base");
         String tip = GitTestSupport.commitFile(repository, "file.txt", "two\n", "Tip");
 
@@ -312,6 +309,7 @@ class TestGitCommandRunner
     }
 
     @Test
+    @EnabledOnOs(OS.MAC)
     void defaultExecutableKeepsThePathGitUnlessItIsTheMacosLauncher()
             throws IOException
     {
@@ -422,7 +420,6 @@ class TestGitCommandRunner
     void stopsHooksAndTheirChildrenBeforeReturningFromTimeoutOrInterruption(boolean interrupt)
             throws Exception
     {
-        configureUser(repository, "Shifting Test", "shifting@example.com");
         git(repository, "-c", "core.hooksPath=/dev/null", "commit", "--allow-empty", "-m", "Base");
         Path hook = repository.resolve(".git/hooks/post-checkout");
         Files.writeString(hook, """

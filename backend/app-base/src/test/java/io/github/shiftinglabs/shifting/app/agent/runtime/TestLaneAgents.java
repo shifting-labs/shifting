@@ -217,8 +217,8 @@ class TestLaneAgents
                 .containsExactly(broken, AgentLaneId.CLAUDE_CLI, claude.laneId(), codex.laneId(), new AgentLaneId("deepseek-key-" + key.id()));
         assertThat(statuses.getFirst().readiness()).isEqualTo(AgentProviderStatus.Readiness.TEMPORARILY_UNAVAILABLE);
         assertThat(statuses.getFirst().diagnostic()).doesNotContain("raw provider output");
-        // The account's own agent checked its CLI, which is missing here.
-        assertThat(statuses.get(2).diagnostic()).contains("no-claude");
+        // The account's own agent checked its CLI, which is missing here. Linux can miss the sandbox around it too, and says that first.
+        assertThat(statuses.get(2).diagnostic()).containsAnyOf("no-claude", "/usr/bin/bwrap");
         assertThat(statuses.get(3).readiness()).isEqualTo(AgentProviderStatus.Readiness.CLI_MISSING);
     }
 
