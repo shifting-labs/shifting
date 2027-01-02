@@ -138,7 +138,7 @@ export function SourceSnapshot({ path, text, lineChanges = [], cards, renderCard
   const markers = useMemo(() => lineChangeMarkers(lineChanges, lines.length), [lineChanges, lines.length]);
   const start = Math.min(page * 500, Math.floor((lines.length - 1) / 500) * 500);
   const language = languageFor(path);
-  const highlighted = useMemo(() => lines.slice(start, start + 500).map(line => line.length <= 10_000 && hljs.getLanguage(language)
+  const highlighted = useMemo(() => lines.slice(start, start + 500).map(line => line.length <= 500 && hljs.getLanguage(language)
     ? hljs.highlight(line || ' ', { language, ignoreIllegals: true }).value : null), [lines, start, language]);
   return <>
     {lines.length > 500 && <div className="ct-toolbar">
