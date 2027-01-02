@@ -3354,11 +3354,17 @@ class TestReviewTools
     }
 
     @Test
-    void theAssignmentNamesAPrivateMavenRepositoryForTheReviewedHead()
+    void theAssignmentNamesPrivateBuildCachesForTheReviewedHead()
     {
-        JsonNode repository = call("review_get_context", ImmutableMap.of("kind", "assignment")).path("mavenRepository");
-        assertThat(repository.path("local").asText()).endsWith("/shifting-review-m2/" + REVIEW_ID + "/" + HEAD_SHA.substring(0, 12));
+        JsonNode assignment = call("review_get_context", ImmutableMap.of("kind", "assignment"));
+        JsonNode repository = assignment.path("mavenRepository");
+        String head = "/shifting-review-builds/" + REVIEW_ID + "/" + HEAD_SHA.substring(0, 12);
+        assertThat(repository.path("local").asText()).endsWith(head + "/m2");
         assertThat(repository.path("sharedTail").asText()).endsWith("/.m2/repository");
+        assertThat(assignment.at("/gradle/GRADLE_USER_HOME").asText()).endsWith(head + "/gradle");
+        assertThat(assignment.at("/gradle/GRADLE_RO_DEP_CACHE").asText()).endsWith("/.gradle/caches");
+        assertThat(assignment.at("/gradle/distributions").asText()).endsWith("/.gradle/wrapper/dists");
+        assertThat(assignment.at("/npm/npm_config_cache").asText()).endsWith(head + "/npm");
         assertThat(call("review_get_context", ImmutableMap.of("kind", "scope")).at("/assignment/mavenRepository")).isEqualTo(repository);
     }
 

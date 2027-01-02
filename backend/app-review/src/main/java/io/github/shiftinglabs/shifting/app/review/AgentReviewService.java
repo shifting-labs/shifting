@@ -766,10 +766,10 @@ public class AgentReviewService
                 log.warn("Review {} ended but its worktree was retained: {}", reviewId, failure.toString());
             }
             try {
-                ReviewMavenRepository.delete(reviewId);
+                ReviewBuildCaches.delete(reviewId);
             }
             catch (IOException | RuntimeException failure) {
-                log.warn("Review {} ended but its private Maven repository was kept: {}", reviewId, failure.toString());
+                log.warn("Review {} ended but its private build caches were kept: {}", reviewId, failure.toString());
             }
             startDeveloperQueue(reviewId);
             return projection(reviewId);

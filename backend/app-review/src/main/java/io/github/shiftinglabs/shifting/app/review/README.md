@@ -297,10 +297,10 @@ time, and a part whose undo fails none of the tests becomes a candidate. It is
 a rule only. Nothing records the parts or refuses a seal without them; their
 runs are cited as the candidate's evidence like any other command.
 
-## Private Maven repository
+## Private build caches
 
 `assignment.mavenRepository` names a local repository for the reviewed head under
-the temporary directory ([ReviewMavenRepository](ReviewMavenRepository.java)),
+the temporary directory ([ReviewBuildCaches](ReviewBuildCaches.java)),
 and the user's shared `~/.m2/repository` as its tail. The rules ask for both
 flags, `-Dmaven.repo.local` and `-Dmaven.repo.local.tail`, on every Maven
 command, so builds and installs write only the private directory while cached
@@ -308,6 +308,11 @@ third-party artifacts are still read from the shared one. Installing the head's
 modules there lets a later run test one module without rebuilding the modules it
 depends on. The directory's name carries the head, so a new head never reads an
 earlier head's modules.
+
+`assignment.gradle` and `assignment.npm` do the same for Gradle and npm, by the
+variables each reads. Gradle takes libraries from the shared cache without
+writing it, and `distributions` names the Gradle versions the wrapper already
+downloaded. npm has nothing like that and downloads again for each head.
 
 This is an instruction, not a sandbox rule. Both providers may still write the
 shared repository, and a project module that a run neither builds nor finds in
@@ -1011,7 +1016,7 @@ The implementation is concentrated in the current review service:
 | Carrying an accepted review to a head with the same change | [ReviewHeadCheck](ReviewHeadCheck.java), `followHead` in [AgentReviewService](AgentReviewService.java), `ReviewFinding.carried` |
 | Test check gate, its outcomes and the comparison with recorded runs | `core.review.ReviewTestCheck`, [ReviewInvestigationWriter](ReviewInvestigationWriter.java), [ReviewTestPaths](ReviewTestPaths.java), `LocalRun` records |
 | Reasons for a rejection, the readers' votes and points set aside | `core.review.ReviewCandidateValidation`, `core.review.ReviewAside`, [ReviewValidationPolicy](ReviewValidationPolicy.java), `review_finish` in [ReviewReportWriter](ReviewReportWriter.java), `takeAside` in [ReviewFindingService](ReviewFindingService.java) |
-| Private Maven repository per reviewed head | [ReviewMavenRepository](ReviewMavenRepository.java), `assignment` context, `end` in [AgentReviewService](AgentReviewService.java) |
+| Private build caches per reviewed head | [ReviewBuildCaches](ReviewBuildCaches.java), `assignment` context, `end` in [AgentReviewService](AgentReviewService.java) |
 | What anyone already said on the pull request, for the validation and for a read of the new lines | [ReviewEarlierComments](ReviewEarlierComments.java), `earlierComments` in [ReviewContextReader](ReviewContextReader.java), `said` in [ReviewSweep](ReviewSweep.java) |
 | The cases that could break suggested code | [ReviewSuggestedCode](ReviewSuggestedCode.java), `codeCases` in `review_save_finding` in [ReviewFindingWriter](ReviewFindingWriter.java), `aside` in [ReviewToolWrites](ReviewToolWrites.java) |
 | Verdicts on the user's own threads, kept on the findings that opened them | [ReviewOwnThreads](ReviewOwnThreads.java), `own_threads` in [ReviewContextReader](ReviewContextReader.java), `review_finish` in [ReviewReportWriter](ReviewReportWriter.java), `core.review.ReviewThreadVerdict`, `ReviewFinding.threadVerdict` |

@@ -38,7 +38,6 @@ import io.github.shiftinglabs.shifting.agent.spi.SessionAccess;
 import io.github.shiftinglabs.shifting.agent.spi.SessionTools;
 
 import java.nio.file.Path;
-import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -124,9 +123,9 @@ final class AgentSessionPolicy
                 // A session that downloads dependencies fills the user's build caches; an attended one may also use the
                 // host's temporary folders, which an unattended one could leave scripts in for later builds.
                 .withWritableRoots(ImmutableList.<Path>builder()
-                        // A review's Maven fills a repository of its own, so nothing the code under review builds lies where later builds look.
-                        .addAll(network ? BuildCacheRoots.writableRoots(environment).stream().filter(root -> !review || !root.getParent().endsWith(".m2")).iterator()
-                                : Collections.emptyIterator())
+                        // A review builds in caches of its own under the temporary folder, so nothing the code under review builds reaches a shared
+                        // cache a later build of the user trusts. Development and CI repair fill the shared caches as before.
+                        .addAll(network && !review ? BuildCacheRoots.writableRoots(environment) : ImmutableList.of())
                         .addAll(full && !settings.permissionPolicy().unattended() ? TemporaryRoots.temporary(environment) : ImmutableList.of())
                         .build())
                 // Antigravity has sandboxed commands but no native web tools.

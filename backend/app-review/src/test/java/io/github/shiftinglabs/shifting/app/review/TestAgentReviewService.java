@@ -3106,7 +3106,7 @@ class TestAgentReviewService
             throws IOException
     {
         String reviewId = fixture.service.start(WORKSPACE, REPO, NUMBER, ImmutableList.of(), Optional.empty()).review().id();
-        Path mavenRepository = ReviewMavenRepository.local(reviewId, HEAD);
+        Path mavenRepository = ReviewBuildCaches.mavenRepository(reviewId, HEAD);
         Files.createDirectories(mavenRepository.resolve("org/example"));
 
         AgentReviewProjection projection = fixture.service.end(reviewId);

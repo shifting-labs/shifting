@@ -233,13 +233,13 @@ class TestReviewPrompts
     }
 
     @Test
-    void everyReviewStepNamesThePrivateMavenRepository()
+    void everyReviewStepNamesThePrivateBuildCaches()
     {
         String maven = "-Dmaven.repo.local and -Dmaven.repo.local.tail from assignment.mavenRepository on every command";
 
         assertThat(ReviewPrompts.stepGuidance(run(INVESTIGATE))).contains(maven);
         for (ReviewStep.Kind kind : ImmutableList.of(INVESTIGATE, COLLECT_EVIDENCE, VALIDATE)) {
-            assertThat(ReviewPrompts.stepGuidance(run(kind))).as(kind.name()).contains(maven);
+            assertThat(ReviewPrompts.stepGuidance(run(kind))).as(kind.name()).contains(maven, "GRADLE_USER_HOME", "GRADLE_RO_DEP_CACHE", "npm_config_cache");
         }
         assertThat(ReviewPrompts.INSTRUCTION).contains("-Dmaven.repo.local=<local> and -Dmaven.repo.local.tail=<sharedTail>", "Never install into the shared repository",
                 "Install\nonly from the unmodified head");

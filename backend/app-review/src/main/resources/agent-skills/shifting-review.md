@@ -655,6 +655,15 @@ module that a run neither builds nor finds in the private repository is read
 from the shared one, which may hold another branch's build: add it to the
 invocation or install it first. Never install into the shared repository.
 
+For Gradle, assignment.gradle names a private home for this head and the shared
+libraries behind it. Set GRADLE_USER_HOME and GRADLE_RO_DEP_CACHE to its values
+on every command and add --no-daemon. The wrapper would download Gradle again
+into the private home: when gradle/wrapper/gradle-wrapper.properties names a
+version that lies under assignment.gradle.distributions, run that one's
+bin/gradle in place of ./gradlew. For npm, set npm_config_cache to
+assignment.npm.npm_config_cache. The sandbox refuses writes into the shared
+caches of all three.
+
 When assignment.testCheckRequired is true, the change touches tests and other
 code. Before sealing the investigation, establish whether its added and changed
 tests notice the change being undone:

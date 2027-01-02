@@ -3154,8 +3154,10 @@ sessions keep Maven sandboxed.
 What a session writes must not run later outside its sandbox. Of the build
 caches it may fill only the folders that hold downloads and build results, not
 the settings and start scripts beside them, and a review writes nothing into the
-shared Maven repository. The editor builds the checkout's code with the user's
-rights, so a review's `code_query` asks only an editor that the user opened.
+shared build caches at all: its Maven, Gradle and npm builds use caches of their
+own under the temporary folder and read the shared ones only for dependencies. The
+editor builds the checkout's code with the user's rights, so a review's `code_query`
+asks only an editor that the user opened.
 Local tool servers that `npx`, Python and the like start don't start in the
 checkout.
 

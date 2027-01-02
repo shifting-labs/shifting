@@ -446,8 +446,14 @@ final class ReviewContextReader
         ObjectNode node = objectMapper.createObjectNode();
         node.set("requiredPerspectives", objectMapper.valueToTree(Arrays.asList(ReviewPerspectiveAssessment.Perspective.values())));
         node.put("testCheckRequired", testCheckRequired(call));
-        node.putObject("mavenRepository").put("local", ReviewMavenRepository.local(call.review().id(), call.run().sourceRevision()).toString())
-                .put("sharedTail", ReviewMavenRepository.shared().toString());
+        String reviewId = call.review().id();
+        String head = call.run().sourceRevision();
+        node.putObject("mavenRepository").put("local", ReviewBuildCaches.mavenRepository(reviewId, head).toString())
+                .put("sharedTail", ReviewBuildCaches.sharedMavenRepository().toString());
+        node.putObject("gradle").put("GRADLE_USER_HOME", ReviewBuildCaches.gradleHome(reviewId, head).toString())
+                .put("GRADLE_RO_DEP_CACHE", ReviewBuildCaches.sharedGradleHome().resolve("caches").toString())
+                .put("distributions", ReviewBuildCaches.sharedGradleHome().resolve("wrapper/dists").toString());
+        node.putObject("npm").put("npm_config_cache", ReviewBuildCaches.npmCache(reviewId, head).toString());
         call.step().ifPresentOrElse(step -> {
             node.put("step", step.number()).put("kind", step.kind().name()).put("sealed", step.sealed());
             node.put("guidance", ReviewPrompts.stepGuidance(call.run()));

@@ -104,8 +104,10 @@ final class ReviewPrompts
     private static final String READINESS_REQUEST = "Give review_finish readiness, your own judgment apart from the findings, threads, checks and conflicts "
             + "Shifting counts itself: READY when the change can merge once nothing else blocks it, RISKY when a person should look before it merges "
             + "even with nothing found. Its reason is one sentence the user reads at the top of the review.";
-    private static final String MAVEN_REQUEST = "For Maven, put -Dmaven.repo.local and -Dmaven.repo.local.tail from assignment.mavenRepository on every command, "
-            + "so builds write only this head's private repository; install project modules there only from the unmodified head.";
+    private static final String BUILD_CACHES_REQUEST = "For Maven, put -Dmaven.repo.local and -Dmaven.repo.local.tail from assignment.mavenRepository on every command, "
+            + "so builds write only this head's private repository; install project modules there only from the unmodified head. "
+            + "For Gradle, set GRADLE_USER_HOME and GRADLE_RO_DEP_CACHE from assignment.gradle on every command; for npm, set npm_config_cache from assignment.npm. "
+            + "The shared caches can't be written here.";
 
     private ReviewPrompts() {}
 
@@ -199,14 +201,14 @@ final class ReviewPrompts
                     + "Recheck its current source and dependencies; old evidence is history, not a current-run ref. User-resolved findings stay resolved. "
                     + DISCOVERY_REQUEST + "Account for all three perspectives, "
                     + "then seal review_save_investigation using the stored map and evidence refs. "
-                    + "Do not pass changeMap or contextEvidenceRefs to the seal. Do not save findings. " + TEST_CHECK_REQUEST + " " + MAVEN_REQUEST;
+                    + "Do not pass changeMap or contextEvidenceRefs to the seal. Do not save findings. " + TEST_CHECK_REQUEST + " " + BUILD_CACHES_REQUEST;
             case COLLECT_EVIDENCE -> "Collect evidence for the questions in assignment.previousValidation. Execute or inspect each requested check; "
                     + "capture its result with review_get_context and answer it in review_save_investigation. Explain unavailable evidence as a limitation. "
                     + "Preserve candidate numbering and checkpoint new hypotheses with review_record_discovery before filtering. "
                     + "Reuse the saved map; revise it only through review_record_discovery with both changeMap and contextEvidenceRefs. "
                     + "Keep at least one current-run review_get_context kind source ref in a revised map. "
                     + "Do not pass changeMap or contextEvidenceRefs to the seal. "
-                    + "End this turn after sealing; Shifting will schedule validation. " + MAVEN_REQUEST;
+                    + "End this turn after sealing; Shifting will schedule validation. " + BUILD_CACHES_REQUEST;
             case VALIDATE -> "Validate the investigation and every candidate against the current evidence. "
                     + "Read assignment and investigation context, including its verification recipe and captured results. "
                     + "The investigation lists its candidates a page at a time: follow nextPage until you have read every one. "
@@ -250,7 +252,7 @@ final class ReviewPrompts
                     + "alone it does not make the review incomplete. Zero findings is valid. "
                     + "Unavailable tests alone are warnings, not omissions, and do not prevent a complete review. "
                     + "For fixes/features, HEAD-pass and old-behavior-fail support only the behavior tested. A remaining defect must exist at frozen HEAD. "
-                    + TEST_CHECK_VALIDATION + " " + EARLIER_COMMENTS_REQUEST + OWN_THREADS_REQUEST + " " + READINESS_REQUEST + " " + MAVEN_REQUEST;
+                    + TEST_CHECK_VALIDATION + " " + EARLIER_COMMENTS_REQUEST + OWN_THREADS_REQUEST + " " + READINESS_REQUEST + " " + BUILD_CACHES_REQUEST;
         };
         return "Review assignment " + step.number() + " for frozen PR head " + abbreviate(run.headSha()) + ". "
                 + (step.repair() ? "Shifting is automatically continuing this assignment after the previous turn could not finish. "

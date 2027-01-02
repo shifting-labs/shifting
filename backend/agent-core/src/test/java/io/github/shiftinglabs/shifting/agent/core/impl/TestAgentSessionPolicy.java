@@ -240,7 +240,7 @@ class TestAgentSessionPolicy
 
     /** What a pull request builds runs in the sandbox only, so nothing of it may lie where a build outside finds it. */
     @Test
-    void codeUnderReviewReachesNeitherTheEditorNorTheSharedMavenRepository(@TempDir Path home)
+    void codeUnderReviewReachesNeitherTheEditorNorAnySharedBuildCache(@TempDir Path home)
             throws IOException
     {
         Path root = home.toRealPath();
@@ -259,8 +259,10 @@ class TestAgentSessionPolicy
             CodeQuery query = new CodeQuery(CodeQuery.Operation.SYMBOLS, "Main.java", Optional.of("Main"), OptionalInt.empty(), OptionalInt.empty(), 20);
             context.codeQueries().orElseThrow().query().apply(query);
             verify(queries).query(tree, query, !review);
-            assertThat(context.scope().writableRoots()).contains(root.resolve(".gradle/caches"));
-            assertThat(context.scope().writableRoots().contains(root.resolve(".m2/repository"))).isEqualTo(!review);
+            // A review writes none of the shared build caches; development keeps them all.
+            for (String cache : new String[] {".m2/repository", ".gradle/caches", ".npm/_cacache"}) {
+                assertThat(context.scope().writableRoots().contains(root.resolve(cache))).as(cache).isEqualTo(!review);
+            }
         }
     }
 
