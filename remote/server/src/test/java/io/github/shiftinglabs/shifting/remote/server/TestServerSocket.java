@@ -2786,6 +2786,23 @@ class TestServerSocket
     }
 
     @Test
+    void oneAddressTakesNotEveryPlaceWhereAdminsInviteEither()
+            throws Exception
+    {
+        TestDevice admin = admin();
+        clock.advance(Duration.ofMillis(60_000 - clock.millis() % 60_000));
+        // Devices it knows don't count, however often they come back.
+        for (int index = 0; index < 3; index++) {
+            admin.twin().connect(port, "198.51.100.7").greet(HOST);
+        }
+        for (int index = 0; index < Limits.STRANGERS_A_MINUTE; index++) {
+            new TestDevice().connect(port, "198.51.100.7").close();
+        }
+        assertThat(new TestDevice().refused(port, "198.51.100.7")).isEqualTo(429);
+        assertThat(admin.twin().connect(port, "198.51.100.8").greet(HOST)).isNotNull();
+    }
+
+    @Test
     void aGroupsFramesReachDevicesThroughTheSocket()
             throws Exception
     {

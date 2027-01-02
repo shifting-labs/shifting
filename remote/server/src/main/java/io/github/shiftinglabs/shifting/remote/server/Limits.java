@@ -39,8 +39,8 @@ import static java.util.Objects.requireNonNull;
 
 /**
  * What one device, account or network address may do, so none of them slows the rest. Counted in memory, by the minute, hour or day,
- * so a restart starts again. A server that only invites has fewer of them, as its admins know who's on it: those on chat, on changes and
- * on how often a person rings another.
+ * so a restart starts again. A server that only invites has fewer of them, as its admins know who's on it: those on chat, on changes, on
+ * how often a person rings another, and on connections of nobody it knows.
  */
 @Component
 public class Limits
@@ -363,7 +363,7 @@ public class Limits
     /** Counts a new connection; false when its address has too many that no device made good. */
     public boolean mayConnect(Optional<String> address)
     {
-        return !properties.peopleSignIn() || address.map(from -> strangers.add(network(from), 1) <= STRANGERS_A_MINUTE).orElse(true);
+        return address.map(from -> strangers.add(network(from), 1) <= STRANGERS_A_MINUTE).orElse(true);
     }
 
     /**
@@ -373,6 +373,7 @@ public class Limits
     public boolean known(UUID deviceId, Optional<String> address)
     {
         if (!properties.peopleSignIn()) {
+            address.ifPresent(from -> strangers.add(network(from), -1));
             return true;
         }
         if (Optional.ofNullable(paused.getIfPresent(deviceId)).filter(until -> until > clock.millis()).isPresent()) {
