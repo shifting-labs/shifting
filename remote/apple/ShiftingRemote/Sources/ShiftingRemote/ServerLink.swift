@@ -112,6 +112,7 @@ public final class ServerLink: @unchecked Sendable {
   /// How many comparisons this device takes part in within a day, asking to join or in: each is one more guess for a server in the
   /// middle, which can break one off once it knows the digits.
   private static let mostComparisons = 30
+  private static let compared = Compared()
   /// How many of them at once: any two digits that show at the same time are a chance that they match.
   private static let mostAtOnce = 3
 
@@ -156,7 +157,6 @@ public final class ServerLink: @unchecked Sendable {
   /// each, kept when the connection breaks and over a restart. While in: the comparisons this device started, by the device asking.
   private var asked: [Comparing] = []
   private var comparing: [UUID: Comparing] = [:]
-  private var comparedAt: [Date] = []
   private var sealing: [SealingKeyPair]
   private var socket: (any ServerSocket)?
   /// Callbacks from a socket that was replaced are ignored.
@@ -564,6 +564,24 @@ public final class ServerLink: @unchecked Sendable {
   public static func signInKey(of publicKey: Data) -> String {
     Data(SHA256.hash(data: publicKey)).base64EncodedString()
       .replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
+  }
+
+  /// When each device of this app took part in a comparison within the last day. Not each link's own count: a phone makes a new link each time its
+  /// app comes back, which a server in the middle can bring about by never answering. ponytail: in memory, so an app that starts anew counts again.
+  private final class Compared: @unchecked Sendable {
+    private let lock = NSLock()
+    private var times: [UUID: [Date]] = [:]
+
+    func add(_ device: UUID) {
+      lock.withLock { times[device, default: []].append(.now) }
+    }
+
+    func count(_ device: UUID) -> Int {
+      lock.withLock {
+        times[device]?.removeAll { $0.timeIntervalSinceNow <= -86400 }
+        return times[device]?.count ?? 0
+      }
+    }
   }
 
   /// One answer, given once, to whoever waits for it.
@@ -1592,7 +1610,7 @@ public final class ServerLink: @unchecked Sendable {
     case let .start(otherKey, otherName):
       // Each of the account's devices has its own, and may start it over; the new digits then have to be said to match again.
       guard case .waiting = state, mayCompare else { return }
-      comparedAt.append(.now)
+      Self.compared.add(identity.id)
       let started = Comparing(other: other, otherKey: otherKey, otherName: otherName, nonce: ApprovalStep.nonce(), kind: kind)
       if let index = asked.firstIndex(where: { $0.other == other }) {
         asked[index] = started
@@ -1606,7 +1624,7 @@ public final class ServerLink: @unchecked Sendable {
       onState(state)
     case let .commit(commitment):
       guard var started = comparing[other], started.commitment == nil, isConnected, mayCompare else { return }
-      comparedAt.append(.now)
+      Self.compared.add(identity.id)
       started.commitment = commitment
       comparing[other] = started
       write(.nonce(started.nonce), to: other)
@@ -1662,7 +1680,7 @@ public final class ServerLink: @unchecked Sendable {
   }
 
   private var mayCompare: Bool {
-    comparedAt.count { $0.timeIntervalSinceNow > -86400 } < Self.mostComparisons
+    Self.compared.count(identity.id) < Self.mostComparisons
   }
 
   private func write(_ step: ApprovalStep, to other: UUID) {

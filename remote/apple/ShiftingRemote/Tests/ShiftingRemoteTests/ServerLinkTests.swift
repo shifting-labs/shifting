@@ -1043,6 +1043,14 @@ private final class Household {
   try await eventually { exchanges(socket).count >= 30 }
   try await Task.sleep(for: .milliseconds(200))
   #expect(exchanges(socket).count == 30)
+  // Nor in more with a link of its own again, which the iPhone makes each time its app comes back.
+  try home.restartTravel()
+  try await home.connect(home.travel)
+  let again = try #require(home.travel.sockets.all.last)
+  #expect(again !== socket)
+  try again.deliver(.exchange(deviceID: UUID(), document: start))
+  try await Task.sleep(for: .milliseconds(200))
+  #expect(exchanges(again).isEmpty)
 
   // In the account, with one that breaks each off once it knows the digits, before they show.
   let (studio, travel) = (home.studio, home.travel)
