@@ -251,7 +251,9 @@ optionally after `cd <dir> &&`, runs outside; a pipe, redirect, chain, or
 subshell keeps it sandboxed, and the session is told to run Maven bare. Auto
 mode still reviews each such command, but the build, its plugins, and its tests
 then have your file and network access. Reviews keep Maven sandboxed with their
-own temporary repository.
+own temporary repository, and can't write the shared one. Of `~/.m2`, `~/.gradle`
+and `~/.npm`, sessions write only the folders that builds fill, so a build that
+changes `settings.xml`, `init.d` or `gradle.properties` there fails in the sandbox.
 
 Claude development, review, and CI repair sessions can use a running Docker
 Desktop or OrbStack daemon for container-backed tests. The sandbox allows the

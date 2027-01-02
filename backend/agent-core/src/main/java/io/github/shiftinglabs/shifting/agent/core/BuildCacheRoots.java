@@ -14,6 +14,7 @@
 package io.github.shiftinglabs.shifting.agent.core;
 
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
 
 import java.io.IOException;
 import java.nio.file.FileAlreadyExistsException;
@@ -33,7 +34,14 @@ import java.util.Optional;
  */
 public final class BuildCacheRoots
 {
-    private static final List<String> ROOTS = ImmutableList.of(".m2", ".gradle", ".npm");
+    /**
+     * Only the folders that builds fill. What lies beside them decides what later builds run, as Maven's {@code settings.xml} and Gradle's
+     * {@code init.d}, or is run as it is, as what npx keeps in {@code _npx}: writing that would get a session out of its sandbox.
+     */
+    private static final Map<String, List<String>> ROOTS = ImmutableMap.of(
+            ".m2", ImmutableList.of("repository", "wrapper"),
+            ".gradle", ImmutableList.of("caches", "daemon", "native", "notifications", "workers", "wrapper", "jdks", ".tmp"),
+            ".npm", ImmutableList.of("_cacache", "_logs"));
 
     private BuildCacheRoots() {}
 
@@ -50,9 +58,8 @@ public final class BuildCacheRoots
             }
             Path realHome = home.toRealPath();
             ImmutableList.Builder<Path> roots = ImmutableList.builder();
-            for (String relative : ROOTS) {
-                directory(realHome.resolve(relative)).ifPresent(roots::add);
-            }
+            ROOTS.forEach((relative, filled) -> directory(realHome.resolve(relative))
+                    .ifPresent(cache -> filled.forEach(folder -> directory(cache.resolve(folder)).ifPresent(roots::add))));
             return roots.build();
         }
         catch (IOException | InvalidPathException e) {

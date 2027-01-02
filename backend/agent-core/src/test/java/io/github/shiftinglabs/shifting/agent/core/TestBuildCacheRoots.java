@@ -13,6 +13,7 @@
  */
 package io.github.shiftinglabs.shifting.agent.core;
 
+import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -42,8 +43,13 @@ class TestBuildCacheRoots
     void createsOnlyFixedBuildDirectoriesUnderHome()
             throws IOException
     {
-        assertThat(resolve()).containsExactly(home.resolve(".m2"), home.resolve(".gradle"), home.resolve(".npm"));
+        assertThat(resolve()).contains(home.resolve(".m2/repository"), home.resolve(".gradle/caches"), home.resolve(".npm/_cacache")).allMatch(Files::isDirectory);
         assertThat(Files.exists(home.resolve(".m2/settings.xml"))).isFalse();
+        // What decides what later builds run is none of them, nor below one.
+        for (String file : ImmutableList.of(".m2/settings.xml", ".m2/extensions.xml", ".gradle/init.gradle", ".gradle/init.d/a.gradle", ".gradle/gradle.properties",
+                ".npm/_npx/a")) {
+            assertThat(resolve()).noneMatch(home.resolve(file)::startsWith);
+        }
         assertThat(BuildCacheRoots.writableRoots(ImmutableMap.of())).isEmpty();
         assertThat(BuildCacheRoots.writableRoots(ImmutableMap.of("HOME", "relative/home"))).isEmpty();
     }
