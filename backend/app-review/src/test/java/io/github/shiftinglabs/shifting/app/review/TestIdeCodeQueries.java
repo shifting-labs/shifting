@@ -45,7 +45,10 @@ import java.util.concurrent.TimeUnit;
 import static io.github.shiftinglabs.shifting.app.git.GitTestSupport.configureUser;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class TestIdeCodeQueries
@@ -60,6 +63,7 @@ class TestIdeCodeQueries
     private TaskWorktree worktree;
     private Path root;
     private IdeCodeQueries queries;
+    private IdeRuntimeService runtime;
 
     @BeforeEach
     void setUp()
@@ -75,7 +79,7 @@ class TestIdeCodeQueries
         worktree = new TaskWorktree(id, "workspace", RepositoryIdentity.valueOf("acme/project"), root, "shifting/task/" + id, run("rev-parse", "HEAD").strip());
         WorktreeService ownership = mock(WorktreeService.class);
         when(ownership.ownedCheckout(worktree)).thenReturn(root);
-        IdeRuntimeService runtime = mock(IdeRuntimeService.class);
+        runtime = mock(IdeRuntimeService.class);
         when(runtime.open(worktree)).thenReturn(new IdeConnection(id.toString(), "session", "127.0.0.1:5205", "fixture-token", root.toString(),
                 directory.resolve("bundle").toString(), directory.resolve("cache").toString(), "a".repeat(40)));
         queries = new IdeCodeQueries(runtime, ownership, git, new ObjectMapper().registerModule(new Jdk8Module()));
@@ -92,7 +96,7 @@ class TestIdeCodeQueries
     void answersOnlyTheOwningTaskAndReturnsRevisionBoundEvidence()
             throws Exception
     {
-        Future<String> answer = executor.submit(() -> queries.query(worktree, query));
+        Future<String> answer = executor.submit(() -> queries.query(worktree, query, true));
         submitted.add(answer);
         IdeCodeQueries.Snapshot snapshot = next(1);
         IdeCodeQueries.Request request = snapshot.requests().getFirst();
@@ -107,6 +111,22 @@ class TestIdeCodeQueries
         assertThat(result.path("result").path("status").asText()).isEqualTo("READY");
         assertThat(queries.poll(snapshot.version()).requests()).isEmpty();
         assertThat(run("status", "--porcelain")).isEmpty();
+    }
+
+    @Test
+    void asksOnlyAnEditorThatTheUserOpenedAboutCodeUnderReview()
+            throws Exception
+    {
+        // Starting one builds the code with the user's own rights.
+        assertThat(queries.execute(worktree, query, false).result().status()).isEqualTo(Status.UNAVAILABLE);
+        verify(runtime, never()).open(any());
+
+        IdeConnection open = runtime.open(worktree);
+        when(runtime.existing(worktree)).thenReturn(Optional.of(open));
+        Future<IdeCodeQueries.Answer> answer = executor.submit(() -> queries.execute(worktree, query, false));
+        submitted.add(answer);
+        queries.complete(next(1).requests().getFirst().id(), worktree.taskId().toString(), ready);
+        assertThat(answer.get(5, TimeUnit.SECONDS).result().status()).isEqualTo(Status.READY);
     }
 
     @Test
@@ -128,7 +148,7 @@ class TestIdeCodeQueries
             submit();
         }
         IdeCodeQueries.Snapshot snapshot = next(4);
-        assertThat(queries.execute(worktree, query).result().status()).isEqualTo(Status.UNAVAILABLE);
+        assertThat(queries.execute(worktree, query, true).result().status()).isEqualTo(Status.UNAVAILABLE);
         submitted.forEach(future -> future.cancel(true));
         while (!snapshot.requests().isEmpty()) {
             snapshot = queries.poll(snapshot.version());
@@ -143,7 +163,7 @@ class TestIdeCodeQueries
         Path outside = Files.writeString(directory.resolve("outside.go"), "private contents");
         Files.createSymbolicLink(root.resolve("link.go"), outside);
         CodeQuery escaped = new CodeQuery(query.operation(), "link.go", Optional.empty(), OptionalInt.empty(), OptionalInt.empty(), 20);
-        assertThatThrownBy(() -> queries.execute(worktree, escaped)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> queries.execute(worktree, escaped, true)).isInstanceOf(IllegalArgumentException.class);
         Future<IdeCodeQueries.Answer> answer = submit();
         IdeCodeQueries.Request request = next(1).requests().getFirst();
         var item = new CodeQueryResult.Item("link.go", 1, 1, 1, 2, Optional.of("outside"), OptionalInt.empty(), Optional.empty(), OptionalInt.empty(), ImmutableList.of());
@@ -184,7 +204,7 @@ class TestIdeCodeQueries
 
     private Future<IdeCodeQueries.Answer> submit()
     {
-        Future<IdeCodeQueries.Answer> future = executor.submit(() -> queries.execute(worktree, query));
+        Future<IdeCodeQueries.Answer> future = executor.submit(() -> queries.execute(worktree, query, true));
         submitted.add(future);
         return future;
     }

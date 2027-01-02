@@ -18,5 +18,9 @@ import io.github.shiftinglabs.shifting.agent.spi.CodeQuery;
 /** Application-owned access to the same worktree language services used by the editor. */
 public interface CodeQueryService
 {
-    String query(TaskWorktree worktree, CodeQuery query);
+    /**
+     * @param mayOpenEditor whether the editor may be started for it. That builds the checkout's code with the user's own rights, outside every sandbox,
+     *         so for code under review only the user opens it
+     */
+    String query(TaskWorktree worktree, CodeQuery query, boolean mayOpenEditor);
 }

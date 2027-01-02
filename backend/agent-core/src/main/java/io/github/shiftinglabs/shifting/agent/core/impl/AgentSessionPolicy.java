@@ -160,7 +160,7 @@ final class AgentSessionPolicy
                 cherryPick ? CherryPickCommands::decide : review ? reviewApprovals(approvals) : approvals,
                 settings.model(),
                 settings.effort(),
-                codeQueriesBridge(task),
+                codeQueriesBridge(task, review),
                 offered.instructions().isEmpty() ? instructions : instructions + "\n\n" + offered.instructions(),
                 tools,
                 // A review or an unattended turn has nobody to answer a question, and held work asks on its own card.
@@ -177,17 +177,17 @@ final class AgentSessionPolicy
                 .orElseGet(() -> approvals.request(request, timeout));
     }
 
-    private Optional<CodeQueryBridge> codeQueriesBridge(AgentTask task)
+    private Optional<CodeQueryBridge> codeQueriesBridge(AgentTask task, boolean review)
     {
         return task.taskWorktree()
                 .filter(worktree -> !task.laneId().usesDeepSeekKey())
-                .map(worktree -> new CodeQueryBridge(query -> queryForAgent(worktree, query), CODE_QUERY_INSTRUCTIONS));
+                .map(worktree -> new CodeQueryBridge(query -> queryForAgent(worktree, query, !review), CODE_QUERY_INSTRUCTIONS));
     }
 
-    private String queryForAgent(TaskWorktree worktree, CodeQuery query)
+    private String queryForAgent(TaskWorktree worktree, CodeQuery query, boolean mayOpenEditor)
     {
         try {
-            return codeQueries.query(worktree, query);
+            return codeQueries.query(worktree, query, mayOpenEditor);
         }
         catch (RuntimeException failure) {
             return "Code query unavailable. Continue with normal source and search tools. " + failure.getMessage();

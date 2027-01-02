@@ -176,7 +176,7 @@ function NoReview({ detail, workspaceId, bridge, onReviewChange, onOpenEnded }: 
     <div className="ct-empty agr-empty">
       <p>
         Create a local worktree to browse files, edit code, and run tests.
-        No AI agent starts or tokens are used.
+        No AI agent starts or tokens are used. The editor builds this pull request&apos;s code on your Mac with your access, so open it only for code you trust.
       </p>
       <div className="agr-empty__actions">
         <Button variant="outline" size="sm" type="button" className="agr-action" pending={starting} onClick={start}>Create worktree to explore</Button>

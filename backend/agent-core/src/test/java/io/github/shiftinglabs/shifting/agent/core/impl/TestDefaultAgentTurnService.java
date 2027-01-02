@@ -5138,7 +5138,7 @@ class TestDefaultAgentTurnService
                 metrics,
                 configuredApprovals,
                 runtimeRegistry,
-                (worktree, query) -> {
+                (worktree, query, _) -> {
                     queriedWorktree = worktree;
                     if (codeQueryUnavailable) {
                         throw new IllegalStateException("IDE not ready");

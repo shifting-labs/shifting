@@ -1390,7 +1390,7 @@ class TestSqliteAgentStores
                 metrics,
                 approvals,
                 runtimeRegistry,
-                (worktree, query) -> "IDE unavailable in this storage test",
+                (worktree, query, _) -> "IDE unavailable in this storage test",
                 task -> "",
                 AgentTaskFixtures.toolCatalog().build(),
                 (task, turn, message, _) -> message,

@@ -264,7 +264,7 @@ export default function IdeSurface(props: IdeSurfaceProps) {
     }}>Reconnect editor</Button></div> : needsStart ? <div className="ct-empty agr-empty">
       <Tombstone />
       <div className="agr-empty__title">The tears of time</div>
-      <p>Read and edit files, run tests, and use a terminal in The tears of time.</p>
+      <p>Read and edit files, run tests, and use a terminal in The tears of time.{props.review !== null && ' It builds this pull request’s code on your Mac with your access, so open it only for code you trust.'}</p>
       <IdeCostNotice />
       <div className="agr-empty__actions"><Button size="sm" type="button" title="Start Tears of time" className="agr-action is-primary" onClick={() => {
         setStartRequested(true); setNeedsStart(false);

@@ -36,6 +36,7 @@ import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
@@ -70,22 +71,27 @@ public class IdeCodeQueries
     }
 
     @Override
-    public String query(TaskWorktree worktree, CodeQuery query)
+    public String query(TaskWorktree worktree, CodeQuery query, boolean mayOpenEditor)
     {
         try {
-            return mapper.writeValueAsString(execute(worktree, query));
+            return mapper.writeValueAsString(execute(worktree, query, mayOpenEditor));
         }
         catch (JsonProcessingException failure) {
             throw new IllegalStateException("Cannot encode code query evidence", failure);
         }
     }
 
-    public Answer execute(TaskWorktree worktree, CodeQuery query)
+    public Answer execute(TaskWorktree worktree, CodeQuery query, boolean mayOpenEditor)
     {
         Path root = worktrees.ownedCheckout(worktree);
         validateFile(root, query.path());
-        IdeConnection connection = runtime.open(worktree);
         Source source = source(root);
+        Optional<IdeConnection> ready = mayOpenEditor ? Optional.of(runtime.open(worktree)) : runtime.existing(worktree);
+        if (ready.isEmpty()) {
+            return answer(worktree, source, CodeQueryResult.unavailable(Status.UNAVAILABLE,
+                    "The editor isn't open on this review. It builds the code outside the sandbox, so only the user opens it. Go on with source and text search."));
+        }
+        IdeConnection connection = ready.orElseThrow();
         Request request = new Request(UUID.randomUUID().toString(), worktree.workspaceId(), worktree.taskId().toString(),
                 System.currentTimeMillis() + TIMEOUT.toMillis(), query, connection);
         Pending operation = new Pending(request, new CompletableFuture<>());

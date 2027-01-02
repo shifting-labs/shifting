@@ -35,18 +35,21 @@ import io.github.shiftinglabs.shifting.agent.spi.AgentApprovalHandler;
 import io.github.shiftinglabs.shifting.agent.spi.AgentLaneId;
 import io.github.shiftinglabs.shifting.agent.spi.AgentPermissionPolicy;
 import io.github.shiftinglabs.shifting.agent.spi.AgentSessionRef;
+import io.github.shiftinglabs.shifting.agent.spi.CodeQuery;
 import io.github.shiftinglabs.shifting.agent.spi.ReviewBridge;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.io.IOException;
 import java.net.URI;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import static io.github.shiftinglabs.shifting.agent.spi.AgentLaneId.ANTIGRAVITY_CLI;
@@ -54,7 +57,11 @@ import static io.github.shiftinglabs.shifting.agent.spi.AgentLaneId.CODEX_CLI;
 import static io.github.shiftinglabs.shifting.agent.spi.AgentPermissionPolicy.AUTO;
 import static io.github.shiftinglabs.shifting.agent.spi.AgentPermissionPolicy.CI_AUTOFIX;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 class TestAgentSessionPolicy
 {
@@ -229,6 +236,32 @@ class TestAgentSessionPolicy
         AgentTurnSettings settings = new AgentTurnSettings(Optional.empty(), Optional.empty(), policy, Duration.ZERO, ImmutableList.of(), Optional.empty(), Optional.empty());
         return new AgentSessionPolicy(mock(CodeQueryService.class), _ -> "Instructions", tools, ImmutableMap.of())
                 .context(task, AgentTurn.accepted(TurnId.random(), task.id(), key, settings, Instant.EPOCH), mock(AgentApprovalHandler.class));
+    }
+
+    /** What a pull request builds runs in the sandbox only, so nothing of it may lie where a build outside finds it. */
+    @Test
+    void codeUnderReviewReachesNeitherTheEditorNorTheSharedMavenRepository(@TempDir Path home)
+            throws IOException
+    {
+        Path root = home.toRealPath();
+        TaskId id = TaskId.random();
+        TaskWorktree tree = new TaskWorktree(id, "workspace", RepositoryIdentity.valueOf("example/repo"), root.resolve(id.toString()), "shifting/task/" + id, "a".repeat(40));
+        AgentTask task = AgentTask.created(id, false, Optional.empty(), "Review", TitleSource.USER, CODEX_CLI, tree, AgentTaskDefaults.forPermission(AUTO), Instant.EPOCH);
+        AgentTurnSettings settings = new AgentTurnSettings(Optional.empty(), Optional.empty(), AUTO, Duration.ZERO, ImmutableList.of(), Optional.empty(), Optional.empty());
+        AgentTurn turn = AgentTurn.accepted(TurnId.random(), task.id(), "user", settings, Instant.EPOCH);
+        for (boolean review : new boolean[] {true, false}) {
+            CodeQueryService queries = mock(CodeQueryService.class);
+            when(queries.query(any(), any(), anyBoolean())).thenReturn("{}");
+            TaskToolCatalog tools = review ? AgentTaskFixtures.toolCatalog().reviews(_ -> Optional.of(new ReviewBridge(ImmutableList.of(), "Save findings."))).build()
+                    : AgentTaskFixtures.toolCatalog().build();
+            AgentSessionContext context = new AgentSessionPolicy(queries, _ -> "Instructions", tools, ImmutableMap.of("HOME", root.toString()))
+                    .context(task, turn, mock(AgentApprovalHandler.class));
+            CodeQuery query = new CodeQuery(CodeQuery.Operation.SYMBOLS, "Main.java", Optional.of("Main"), OptionalInt.empty(), OptionalInt.empty(), 20);
+            context.codeQueries().orElseThrow().query().apply(query);
+            verify(queries).query(tree, query, !review);
+            assertThat(context.scope().writableRoots()).contains(root.resolve(".gradle/caches"));
+            assertThat(context.scope().writableRoots().contains(root.resolve(".m2/repository"))).isEqualTo(!review);
+        }
     }
 
     @ParameterizedTest
