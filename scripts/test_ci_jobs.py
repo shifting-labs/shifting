@@ -23,10 +23,10 @@ class TestCiJobs(unittest.TestCase):
         for module in ("app-review", "app-delivery", "app-work"):
             with self.subTest(module=module):
                 self.assertEqual(checks(f"backend/{module}/src/test/java/TestFeature.java"), {"services", "app"})
-                self.assertEqual(checks(f"backend/{module}/src/main/java/Feature.java"), {"services", "app", "package"})
+                self.assertEqual(checks(f"backend/{module}/src/main/java/Feature.java"), {"services", "app"})
         self.assertEqual(checks("backend/app/src/test/java/TestApp.java"), {"app"})
-        self.assertEqual(checks("backend/app/src/main/resources/agent-skills/example.md"), {"app", "package"})
-        self.assertEqual(checks("backend/app-github/src/main/java/Client.java"), BACKEND | {"package"})
+        self.assertEqual(checks("backend/app/src/main/resources/agent-skills/example.md"), {"app"})
+        self.assertEqual(checks("backend/app-github/src/main/java/Client.java"), BACKEND)
         self.assertEqual(checks("backend/new-module/src/test/java/TestModule.java"), BACKEND)
         self.assertEqual(checks("backend/app-work/pom.xml"), BACKEND | {"package"})
         self.assertEqual(checks("backend/pom.xml"), BACKEND | {"package"})
