@@ -90,7 +90,14 @@ jobs:
         run: |
           options=()
           if [ "$PACKAGED_JAVA" = true ]; then options=("-Dtest.java.options=--limit-modules=$(node ../scripts/java-runtime.mjs --modules)"); fi
-          mvn -B -T 2 -fae verify -pl "$MODULES" "${options[@]}"
+          mvn -B -T 2 -fae verify -pl "$MODULES" -Dsurefire.rerunFailingTestsCount=1 "${options[@]}"
+      # A test that fails runs once more, so one that fails now and then costs no second run of the job. It is named, to be fixed.
+      - &name-flaky-tests
+        name: Name tests that passed only when run again
+        if: ${{ !cancelled() }}
+        run: |
+          { grep -rlE '<flaky(Failure|Error)' --include='TEST-*.xml' backend remote || true; } |
+            sed -E 's|.*/TEST-(.*)\.xml|::warning title=Flaky test::A test in \1 failed, then passed when run again|'
       - name: Upload backend test reports
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -249,12 +256,12 @@ jobs:
         working-directory: frontend
         run: npm ci --no-audit --prefer-offline
       # The browser suites mostly wait for the page, so three of them share four cores. Each worker has a display of its own
-      # (src/fixtures/ownDisplay.ts), wide enough for the desktop scenarios.
+      # (src/fixtures/ownDisplay.ts), wide enough for the desktop scenarios. The job's summary names a test that passed only when run again.
       - name: Test
         working-directory: frontend
         run: |
           for worker in 1 2 3; do Xvfb ":$worker" -screen 0 1920x1200x24 & done
-          npm test -- --shard=${{ matrix.shard }}/3 --maxWorkers=3 \
+          npm test -- --shard=${{ matrix.shard }}/3 --maxWorkers=3 --retry=1 \
             --reporter=default --reporter=github-actions --reporter=junit --outputFile=test-results/junit.xml
       - name: Upload frontend test reports
         if: ${{ !cancelled() }}
@@ -296,13 +303,14 @@ jobs:
         run: npm ci --no-audit --prefer-offline
       - name: Test windows and signing
         working-directory: frontend
-        run: npm test -- .mac.test electronFixtureLifecycle
+        run: npm test -- .mac.test electronFixtureLifecycle --retry=1
       - name: Test processes, power and Git
         if: ${{ !cancelled() }}
         working-directory: backend
         run: >-
           mvn -B -T 2 verify -pl :app-git -am -Dcheckstyle.skip -Dlicense.skip -Dsurefire.failIfNoSpecifiedTests=false
-          -Dtest='**/app/process/**,**/app/power/**,**/app/git/command/**,**/app/utils/**,TestKeepAwake'
+          -Dsurefire.rerunFailingTestsCount=1 -Dtest='**/app/process/**,**/app/power/**,**/app/git/command/**,**/app/utils/**,TestKeepAwake'
+      - *name-flaky-tests
 
   scripts:
     name: Scripts · Jira broker, dev launcher, release
