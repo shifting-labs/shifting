@@ -211,7 +211,8 @@ public class MemoryHarvestTools
                 ReviewTool.of("repository_context_harvest_save", "Save repository memory from this harvest's notes. SAVE a new rule with title, text and "
                         + "scope; ADD_SOURCE to memory id when a thread repeats it; REPLACE memory id with the title, text and scope of the rule a newer "
                         + "ask makes when it contradicts the memory: Shifting replaces a rule it learned, keeping the old version, and flags a memory "
-                        + "marked yours, or one more pull requests back, for the user instead. sources are note keys from this harvest, such as c12.",
+                        + "marked yours, or one more pull requests back, for the user instead. sources are note keys from this harvest, such as c12; only the ones "
+                        + "marked maintainer count.",
                         object(ImmutableMap.of(
                                 "action", ImmutableMap.of("type", "string", "enum", ImmutableList.of("SAVE", "ADD_SOURCE", "REPLACE")),
                                 "id", ImmutableMap.of("type", "string", "pattern", "^m[1-9][0-9]*$"),
@@ -262,10 +263,13 @@ public class MemoryHarvestTools
         ContextBuild.Harvest harvest = (ContextBuild.Harvest) build.work();
         String action = args.path("action").asText("");
         List<String> keys = strings(args, "sources");
+        // Anyone can write in a thread that a maintainer took part in, so what the others said there is no source: it makes no rule, no newer
+        // ask and no further pull request behind one.
         List<MemorySource> sources = keys.stream()
                 .map(key -> source(harvest, harvest.note(key).orElseThrow(() -> new IllegalArgumentException("sources: " + key + " is not a note of this harvest"))))
+                .filter(source -> source.pullRequest().filter(MemorySource.PullRequestPart::maintainer).isPresent())
                 .collect(toImmutableList());
-        checkArgument(!sources.isEmpty(), "sources: cite at least one note");
+        checkArgument(!sources.isEmpty(), "sources: cite at least one note marked maintainer");
         Memory memory;
         String line;
         Map<String, String> attempts;

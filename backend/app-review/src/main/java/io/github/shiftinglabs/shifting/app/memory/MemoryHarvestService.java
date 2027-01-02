@@ -281,7 +281,7 @@ public class MemoryHarvestService
                 + "beside it. Shifting replaces a rule it learned and keeps the old version, or flags the rule for the user when it is marked yours or "
                 + "more pull requests back it.\n"
                 + "If SAVE answers that memory is full, save no new rules in this run; ADD_SOURCE and REPLACE still work.\n"
-                + "Every save cites this run's note keys (such as c12); no other notes qualify. Skip one-off nits, typos and line-specific requests. "
+                + "Every save cites this run's note keys (such as c12), and only notes marked maintainer count. Skip one-off nits, typos and line-specific requests. "
                 + "A review thread's laterChange shows what the author changed after it began, up to the pull request's last head. Save from such a "
                 + "thread only when that change carried out the maintainer's ask, for example the asked-for test in another file, or when maintainers "
                 + "repeat the ask across pull requests; a resolved thread whose change does not do what was asked does not count. Judge a thread "
