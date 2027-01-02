@@ -32,6 +32,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -39,6 +40,7 @@ import java.util.Set;
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static com.google.common.collect.ImmutableMap.toImmutableMap;
+import static com.google.common.collect.ImmutableSet.toImmutableSet;
 import static io.github.shiftinglabs.shifting.core.discussion.ReviewCommentAnchor.MAX_SNAPSHOT_CHARACTERS;
 import static java.util.Objects.requireNonNull;
 import static java.util.Objects.requireNonNullElse;
@@ -93,13 +95,14 @@ public final class ReviewCommentReader
             return ImmutableList.of();
         }
         Map<Long, String> commits = commits(detail.get());
+        Set<String> pushers = pushers(detail.get());
         ImmutableList.Builder<ReviewThreadItem> threads = ImmutableList.builder();
         for (PrTimelineEvent event : detail.get().timeline()) {
             PrTimelinePayload payload = event.payload();
             if (!"review_thread".equals(event.event()) || payload.resolved() || payload.internal() || payload.comments().isEmpty()) {
                 continue;
             }
-            thread(pr.repo(), pr.number(), payload, payload.comments().size() - 1, commits).ifPresent(threads::add);
+            thread(pr.repo(), pr.number(), payload, payload.comments().size() - 1, commits, pushers).ifPresent(threads::add);
         }
         return threads.build();
     }
@@ -113,7 +116,7 @@ public final class ReviewCommentReader
             for (int index = 0; index < payload.comments().size(); index++) {
                 Long id = payload.comments().get(index).remoteId();
                 if (id != null && ids.contains(id)) {
-                    thread(repo, number, payload, index, commits(detail.orElseThrow())).ifPresent(item -> found.put(id, item));
+                    thread(repo, number, payload, index, commits(detail.orElseThrow()), pushers(detail.orElseThrow())).ifPresent(item -> found.put(id, item));
                 }
             }
         }
@@ -145,7 +148,7 @@ public final class ReviewCommentReader
                 .collect(toImmutableList());
     }
 
-    private static Optional<ReviewThreadItem> thread(String repo, int number, PrTimelinePayload payload, int index, Map<Long, String> commits)
+    private static Optional<ReviewThreadItem> thread(String repo, int number, PrTimelinePayload payload, int index, Map<Long, String> commits, Set<String> pushers)
     {
         List<PrTimelineComment> thread = payload.comments();
         PrTimelineComment root = thread.stream().filter(comment -> comment.inReplyToId() == null).findFirst().orElse(thread.getFirst());
@@ -159,7 +162,17 @@ public final class ReviewCommentReader
                 requireNonNullElse(comment.actor(), ""), comment.actorBot(), Optional.ofNullable(comment.timestamp())),
                 requireNonNullElse(comment.body(), ""), Optional.ofNullable(comment.htmlUrl()), payload.outdated(), Optional.ofNullable(payload.path()), line(payload),
                 // The commented line ends the hunk, after the character that says whether the change added it.
-                Optional.ofNullable(payload.diffHunk()).map(hunk -> hunk.substring(hunk.lastIndexOf('\n') + 1)).filter(code -> code.length() > 1).map(code -> code.substring(1))));
+                Optional.ofNullable(payload.diffHunk()).map(hunk -> hunk.substring(hunk.lastIndexOf('\n') + 1)).filter(code -> code.length() > 1).map(code -> code.substring(1)),
+                thread.subList(0, index).stream().filter(earlier -> !earlier.actorBot()).map(earlier -> requireNonNullElse(earlier.actor(), ""))
+                        .filter(name -> !pushers.contains(name.toLowerCase(Locale.ROOT))).distinct().collect(toImmutableList())));
+    }
+
+    /** Who reviewed the pull request while GitHub said they can push, in lower case; a comment in a thread is part of a review, too. */
+    private static Set<String> pushers(StoredPrDetail detail)
+    {
+        return detail.timeline().stream()
+                .filter(event -> "reviewed".equals(event.event()) && event.actor() != null && Boolean.TRUE.equals(event.payload().authorCanPush()))
+                .map(event -> event.actor().toLowerCase(Locale.ROOT)).collect(toImmutableSet());
     }
 
     private List<Comment> comments(Optional<Long> pullRequestId)

@@ -3067,8 +3067,11 @@ does. Both record a post or merge as started before sending it, so an
 uncertain outcome is shown to the user rather than sent again.
 
 Auto-Review fix takes a human reviewer's comments automatically when GitHub
-confirms the reviewer can push. When GitHub reports that the reviewer cannot
-push, the desktop asks about that reviewer's comments together. Missing
+confirms the reviewer can push. It takes a bot's comment while everyone who
+wrote in that thread before it, apart from other bots and the pull request's
+author, is known to be able to push: a bot answers what people ask of it. When
+GitHub reports that the reviewer cannot push, or somebody else wrote before the
+bot, the desktop asks about that reviewer's comments together. Missing
 permissions leave the comment for a later check. The decision names the task,
 pull request and exact comments, including their text. Before accepting an
 approval, Shifting refreshes the discussion and checks that the comments

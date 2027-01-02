@@ -78,7 +78,7 @@ final class ReviewFixApprovals
                 }
                 continue;
             }
-            if (thread.latest().bot() || Boolean.TRUE.equals(canPush)) {
+            if (trusted(pr, thread, canPush)) {
                 if (allowed.size() < MAXIMUM_THREADS) {
                     allowed.add(thread);
                 }
@@ -115,12 +115,21 @@ final class ReviewFixApprovals
                 return false;
             }
             Boolean canPush = access.get(thread.latestCommentId());
-            if (thread.latest().bot() || Boolean.TRUE.equals(canPush)) {
+            if (trusted(pr, thread, canPush)) {
                 return true;
             }
-            return Boolean.FALSE.equals(canPush) && matching(saved, thread).flatMap(ReviewFixApproval::approved)
+            return (thread.latest().bot() || Boolean.FALSE.equals(canPush)) && matching(saved, thread).flatMap(ReviewFixApproval::approved)
                     .orElseGet(() -> rules.authorizeReviewFix(pr.repo(), thread.latest().author()).isPresent());
         });
+    }
+
+    /**
+     * Whether nobody has to be asked. A bot answers what the people before it in the thread wrote, so its comment is only as good as theirs,
+     * whether or not GitHub lets the bot push.
+     */
+    private static boolean trusted(PullRequest pr, ReviewThreadItem thread, Boolean canPush)
+    {
+        return thread.latest().bot() ? thread.othersBefore().stream().allMatch(pr.author()::equalsIgnoreCase) : Boolean.TRUE.equals(canPush);
     }
 
     static Optional<ReviewFixRequest> pending(String taskId, PullRequest pr, List<ReviewThreadItem> candidates, List<ReviewFixApproval> saved)

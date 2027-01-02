@@ -2568,8 +2568,10 @@ done and red when one needs you. Click it to see how each step stands:
   times.
 
 **Auto-Review fix** handles new, unresolved comments on current lines from
-reviewers who can push and from repository bots. When a reviewer can’t push,
-**Decide** and the pull request page show an approval card for that reviewer.
+reviewers who can push and from repository bots. When a reviewer can’t push, or
+a bot answers in a thread where someone who may not be able to push wrote before
+it, **Decide** and the pull request page show an approval card for that
+reviewer.
 Choose **Approve and fix** to let the agent check those comments, push fixes
 and prepare replies, or **Skip** to leave them for yourself. Approval covers
 only the comments shown.

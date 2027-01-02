@@ -795,7 +795,7 @@ class TestCompanionCommandExecutor
         when(comments.reviewComments("example/project", number, ImmutableSet.of(42L))).thenReturn(ImmutableMap.of(42L, new ReviewThreadItem(42,
                 new ReviewCommentItem(new ReviewCommentAnchor("example/project", number, "review_comment:42", "{}"), "jane-example", false, Optional.empty()),
                 "The next try charges the card again.\n\nEach order needs its own key.\n", Optional.of("https://github.com/example/project/pull/62#discussion_r42"), false,
-                Optional.of("src/payments.ts"), Optional.of(42), Optional.empty())));
+                Optional.of("src/payments.ts"), Optional.of(42), Optional.empty(), ImmutableList.of())));
         when(models.agentModel(AgentModelType.DEVELOPMENT)).thenReturn(new AgentModelSetting(AgentModelType.DEVELOPMENT, true, "codex", "Codex", "sol", "Sol", Optional.empty()));
         when(models.get()).thenReturn(new ModelSettingsService.ModelSettings(ImmutableList.of(), ImmutableList.of(TestCompanionCatalogService.agent("claude", "Claude Code",
                 AgentProviderStatus.Readiness.READY)), ImmutableList.of(), ImmutableList.of(), Optional.empty()));

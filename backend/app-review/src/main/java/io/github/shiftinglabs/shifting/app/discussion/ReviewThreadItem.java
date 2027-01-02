@@ -13,8 +13,10 @@
  */
 package io.github.shiftinglabs.shifting.app.discussion;
 
+import com.google.common.collect.ImmutableList;
 import io.github.shiftinglabs.shifting.core.domain.PullRequest;
 
+import java.util.List;
 import java.util.Optional;
 
 import static com.google.common.base.Preconditions.checkArgument;
@@ -27,9 +29,10 @@ import static java.util.Objects.requireNonNull;
  * @param outdated a later push changed the lines it comments on
  * @param line the line of {@code path} it is on, in the pull request's own code; empty for a comment on the whole file
  * @param code that line's text, as the reviewer saw it
+ * @param othersBefore the people who wrote in the thread before its latest comment and whom the stored detail does not show as able to push
  */
 public record ReviewThreadItem(long rootCommentId, ReviewCommentItem latest, String body, Optional<String> url, boolean outdated, Optional<String> path, Optional<Integer> line,
-        Optional<String> code)
+        Optional<String> code, List<String> othersBefore)
 {
     public ReviewThreadItem
     {
@@ -40,6 +43,7 @@ public record ReviewThreadItem(long rootCommentId, ReviewCommentItem latest, Str
         requireNonNull(path, "path is null");
         requireNonNull(line, "line is null");
         requireNonNull(code, "code is null");
+        othersBefore = ImmutableList.copyOf(othersBefore);
     }
 
     /**
