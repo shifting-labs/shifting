@@ -12,6 +12,7 @@
  * limitations under the License.
  */
 
+import './fixtures/asMac';
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import { Menu, nativeTheme } from 'electron';
