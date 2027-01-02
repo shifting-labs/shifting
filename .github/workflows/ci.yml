@@ -84,7 +84,13 @@ jobs:
           mvn -B -q -T 2 install -DskipTests -Dcheckstyle.skip -Dlicense.skip -pl "$MODULES,!${MODULES//,/,!}" -am
       - name: Verify modules
         working-directory: backend
-        run: mvn -B -T 2 -fae verify -pl "$MODULES"
+        env:
+          # These tests start the whole backend, so they get only the Java modules that the package carries.
+          PACKAGED_JAVA: ${{ matrix.group == 'app' }}
+        run: |
+          options=()
+          if [ "$PACKAGED_JAVA" = true ]; then options=("-Dtest.java.options=--limit-modules=$(node ../scripts/java-runtime.mjs --modules)"); fi
+          mvn -B -T 2 -fae verify -pl "$MODULES" "${options[@]}"
       - name: Upload backend test reports
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

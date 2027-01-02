@@ -43,10 +43,8 @@ def checks(path):
             groups = {"app"}
         elif path.startswith(("backend/app-review/src/", "backend/app-delivery/src/", "backend/app-work/src/")):
             groups = {"services", "app"}
-        # The packaged backend must boot with the trimmed Java runtime.
-        if path.endswith("/pom.xml") or "/src/main/" in path:
-            return groups | {"package"}
-        return groups
+        # The app group's tests run on the packaged Java modules. A dependency can also bring native code, which only the package shows.
+        return groups | {"package"} if path.endswith("/pom.xml") else groups
     if path.startswith(("apple/Packages/", "apple/ShiftingMacHelper/", "apple/Shifting.xcodeproj/", "apple/Config/", "remote/apple/")):
         return {"package"}
 

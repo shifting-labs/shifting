@@ -19,6 +19,19 @@ import { access, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+// Temurin 25 links without jmods and cannot include jdk.jlink or its dependent jdk.jpackage. The rest are developer
+// tools that neither the backend nor the editor's Java server loads; the compiler alone carries a 10 MB ct.sym.
+const omitted = new Set(['jdk.jlink', 'jdk.jpackage', 'jdk.compiler', 'jdk.javadoc', 'jdk.internal.md', 'jdk.jshell', 'jdk.internal.le',
+  'jdk.internal.ed', 'jdk.editpad', 'jdk.jdeps', 'jdk.jartool', 'jdk.internal.opt', 'jdk.hotspot.agent', 'jdk.jconsole', 'jdk.jstatd']);
+const modulesOf = java => execFileSync(java, ['--list-modules'], { encoding: 'utf8' })
+  .trim().split(/\r?\n/).map(module => module.split('@')[0])
+  .filter(module => !omitted.has(module)).join(',');
+// CI runs the backend's tests on any system with only these, since the packaged backend has no others.
+if (process.argv[2] === '--modules') {
+  console.log(modulesOf('java'));
+  process.exit(0);
+}
+
 const platform = process.argv[2] ?? `${process.platform}-${process.arch}`;
 if (process.platform !== 'darwin' || platform !== `${process.platform}-${process.arch}`) {
   throw new Error(`Build ${platform} on a Mac of the same architecture; jlink creates a native runtime`);
@@ -37,15 +50,8 @@ if (process.env.SHIFTING_SIGN_RELEASE === '1') {
   }
 }
 
-// Temurin 25 links without jmods and cannot include jdk.jlink or its dependent jdk.jpackage. The rest are developer
-// tools that neither the backend nor the editor's Java server loads; the compiler alone carries a 10 MB ct.sym.
-const omitted = new Set(['jdk.jlink', 'jdk.jpackage', 'jdk.compiler', 'jdk.javadoc', 'jdk.internal.md', 'jdk.jshell', 'jdk.internal.le',
-  'jdk.internal.ed', 'jdk.editpad', 'jdk.jdeps', 'jdk.jartool', 'jdk.internal.opt', 'jdk.hotspot.agent', 'jdk.jconsole', 'jdk.jstatd']);
-const modules = execFileSync(join(javaHome, 'bin', 'java'), ['--list-modules'], { encoding: 'utf8' })
-  .trim().split(/\r?\n/).map(module => module.split('@')[0])
-  .filter(module => !omitted.has(module)).join(',');
 // Keep reflective and service-loaded modules available to Spring, Hibernate, and provider helpers.
-const options = ['--add-modules', modules, '--compress', 'zip-6', '--strip-debug', '--no-header-files', '--no-man-pages'];
+const options = ['--add-modules', modulesOf(join(javaHome, 'bin', 'java')), '--compress', 'zip-6', '--strip-debug', '--no-header-files', '--no-man-pages'];
 // `writable` rebuilds runtimes linked before their files were made writable.
 const marker = createHash('sha256').update(JSON.stringify({ platform, release, options, writable: true })).digest('hex');
 const vendor = join(dirname(fileURLToPath(import.meta.url)), '..', 'frontend', 'vendor');
