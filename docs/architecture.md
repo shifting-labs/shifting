@@ -2342,7 +2342,11 @@ with Google.
 A session in a checkout cannot read Shifting's database or its credential key with
 Claude or Antigravity; Codex has no setting for that, and a Maven build runs outside
 Claude's sandbox. A task's log lies in the runtime folder beside the pictures its
-agent must open, so it stays readable for an agent that goes looking.
+agent must open, so it stays readable for an agent that goes looking. While a
+workspace is closed to a public repository's task, Claude cannot read its
+conversations there: the runtime folders of all other tasks are closed, and what
+Claude and Codex keep of those conversations. Antigravity takes no patterns, so
+other tasks' runtime folders stay readable for it.
 
 Application features reuse the current agent service. Provider adapters translate
 Codex, Claude, and Antigravity activity into a common conversation, while

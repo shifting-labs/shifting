@@ -35,7 +35,11 @@ import io.github.shiftinglabs.shifting.app.access.WorkspaceAccessControl.Action;
 import io.github.shiftinglabs.shifting.app.access.WorkspaceAccessControl.Actor;
 import io.github.shiftinglabs.shifting.app.access.WorkspaceAccessControl.Role;
 import io.github.shiftinglabs.shifting.app.agent.RelatedWorkspaceWork;
+import io.github.shiftinglabs.shifting.app.agent.runtime.AgentProperties;
 import io.github.shiftinglabs.shifting.app.agent.runtime.TaskRequests;
+import io.github.shiftinglabs.shifting.app.service.settings.ClaudeAccount;
+import io.github.shiftinglabs.shifting.app.service.settings.ClaudeAccounts;
+import io.github.shiftinglabs.shifting.app.service.settings.CodexAccounts;
 import io.github.shiftinglabs.shifting.app.service.settings.SourceAccess;
 import io.github.shiftinglabs.shifting.app.slack.SlackAddress;
 import io.github.shiftinglabs.shifting.app.slack.SlackGroup;
@@ -85,7 +89,9 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockMakers;
 
 import java.net.URI;
+import java.nio.file.FileSystems;
 import java.nio.file.Path;
+import java.nio.file.PathMatcher;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -97,6 +103,7 @@ import java.util.OptionalInt;
 import java.util.Set;
 import java.util.stream.IntStream;
 
+import static com.google.common.collect.ImmutableList.toImmutableList;
 import static com.google.common.collect.ImmutableSet.toImmutableSet;
 import static io.github.shiftinglabs.shifting.agent.core.AgentTaskFixtures.created;
 import static io.github.shiftinglabs.shifting.agent.core.SentWords.typed;
@@ -141,7 +148,7 @@ class TestPrivateItems
 
     private final AgentTaskStore tasks = mock(AgentTaskStore.class);
     private final EarlyBackportStore early = mock(EarlyBackportStore.class);
-    private final ConversationFiles conversations = mock(ConversationFiles.class);
+    private ConversationFiles conversations = mock(ConversationFiles.class);
     private final AgentReviewStore reviews = mock(AgentReviewStore.class);
     private final AgentApprovalStore approvals = mock(AgentApprovalStore.class);
     private final TaskRequests requests = mock(TaskRequests.class);
@@ -1299,6 +1306,44 @@ class TestPrivateItems
         when(workspaces.findAllRetained()).thenReturn(all);
         assertThat(items.closedFolders(task)).containsExactly(Path.of("/managed/private"));
         assertThat(items.hostClosed(task)).isFalse();
+        assertThat(items.closedFolders(task("private"))).isEmpty();
+    }
+
+    @Test
+    void everyConversationInAPrivateProjectIsClosedToATaskOfAPublicOne()
+    {
+        List<Workspace> all = ImmutableList.of(workspace("public", "owner/repo"), workspace("private", "owner/service"));
+        when(workspaces.findAllRetained()).thenReturn(all);
+        CodexAccounts codex = mock(CodexAccounts.class);
+        ClaudeAccounts claude = mock(ClaudeAccounts.class);
+        String second = "00000000-0000-4000-8000-000000000002";
+        when(claude.list()).thenReturn(ImmutableList.of(new ClaudeAccount(second, "Second", Optional.empty(), Optional.empty(), Optional.empty())));
+        conversations = new ConversationFiles(
+                new AgentProperties(Path.of("/runtime"), Duration.ZERO, "token", "codex", Path.of("/codex"), "claude", Path.of("/claude")), claude, codex);
+        items = items();
+        AgentTask work = created(TaskId.random(), Optional.of("public"), true, "Raise the limit", AgentLaneId.CLAUDE_CLI, new RepositoryIdentity("owner", "repo"),
+                Path.of("/tmp/task"), AgentPermissionPolicy.AUTO, NOW);
+
+        List<PathMatcher> closed = items.closedFolders(work).stream().map(path -> FileSystems.getDefault().getPathMatcher("glob:{" + path + "," + path + "/**}"))
+                .collect(toImmutableList());
+        // No path per task: there can be thousands.
+        assertThat(closed).hasSizeLessThan(20);
+        for (int number = 0; number < 1000; number++) {
+            TaskId other = TaskId.random();
+            assertThat(ImmutableList.of(Path.of("/runtime", other.toString(), "events.jsonl"), Path.of("/runtime", other.toString(), "blobs/attachments/picture"),
+                    Path.of("/claude/projects/-managed-private-worktrees-" + other, "conversation.jsonl"),
+                    Path.of("/claude/accounts/" + second + "/projects/-managed-private-worktrees-" + other, "conversation.jsonl")))
+                    .allMatch(file -> closed.stream().anyMatch(each -> each.matches(file)));
+        }
+        assertThat(ImmutableList.of(Path.of("/codex/sessions/2027/01/02/conversation.jsonl"), Path.of("/codex/deepseek/key/sessions/2027/01/02/conversation.jsonl")))
+                .allMatch(file -> closed.stream().anyMatch(each -> each.matches(file)));
+        assertThat(ImmutableList.of(Path.of("/runtime", work.id().toString(), "blobs/attachments/picture"), Path.of("/runtime/agent-sdk/ci.log"),
+                Path.of("/claude/projects/-managed-public-worktrees-" + work.id(), "tool-results/output.txt")))
+                .noneMatch(file -> closed.stream().anyMatch(each -> each.matches(file)));
+
+        // Codex refuses a session with a pattern in its closed paths.
+        assertThat(items.closedFolders(task)).containsExactly(Path.of("/managed/private"), Path.of("/codex/sessions"), Path.of("/claude/projects"),
+                Path.of("/claude/accounts/" + second + "/projects"));
         assertThat(items.closedFolders(task("private"))).isEmpty();
     }
 

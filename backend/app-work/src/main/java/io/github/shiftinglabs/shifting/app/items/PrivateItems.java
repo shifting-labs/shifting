@@ -16,6 +16,7 @@ package io.github.shiftinglabs.shifting.app.items;
 import com.google.common.base.Strings;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
+import com.google.common.collect.Streams;
 import io.github.shiftinglabs.shifting.agent.core.AgentStorageException;
 import io.github.shiftinglabs.shifting.agent.core.AgentTask;
 import io.github.shiftinglabs.shifting.agent.core.SentWords;
@@ -217,15 +218,16 @@ public class PrivateItems
         return walls().anyMatch(each -> each.targetTaskId().equals(id)) || !copiesOf(task).isEmpty();
     }
 
-    /** Keep other private checkouts and early backport conversations out of a public task. */
+    /** Keep other private checkouts and the conversations of agents there out of a public task, with those of an early backport it may not hear of. */
     public List<Path> closedFolders(AgentTask task)
     {
         if (!publicTask(task)) {
             return ImmutableList.of();
         }
         Predicate<String> tellable = tellable(task);
-        return Stream.concat(
-                workspaces.findAllRetained().stream().map(Workspace::id).filter(id -> !task.workspaceId().equals(Optional.of(id)) && !tellable.test(id)).map(paths::workspace),
+        List<Path> closed = workspaces.findAllRetained().stream().map(Workspace::id).filter(id -> !task.workspaceId().equals(Optional.of(id)) && !tellable.test(id))
+                .map(paths::workspace).collect(toImmutableList());
+        return Streams.concat(closed.stream(), conversations.in(closed, task).stream(),
                 copiesOf(task).stream().flatMap(each -> tasks.find(TaskId.valueOf(each.targetTaskId())).stream()).flatMap(other -> conversations.of(other).stream()))
                 .distinct().collect(toImmutableList());
     }
