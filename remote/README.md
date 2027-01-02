@@ -120,7 +120,8 @@ keeps chat.
   Docker and its Compose plugin. Messages alone need 1 core and 1 GB; a Cloud
   host needs 4 cores and 8 GB.
 - **A domain or subdomain,** such as `shifting.example.com`, with an A record
-  pointing at the server, and an AAAA record if it has IPv6.
+  pointing at the server and no AAAA record: Docker would show everyone who
+  comes over IPv6 to the server as one visitor, and they'd share its limits.
 - **Ports 80 and 443 open.** Port 80 is only for the certificate.
 
 ### Start a self-hosted server
