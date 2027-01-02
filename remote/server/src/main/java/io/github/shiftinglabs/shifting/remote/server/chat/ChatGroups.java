@@ -14,7 +14,6 @@
 package io.github.shiftinglabs.shifting.remote.server.chat;
 
 import com.google.common.collect.ImmutableList;
-import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import com.google.common.collect.ImmutableSetMultimap;
 import com.google.common.hash.Hashing;
@@ -678,8 +677,11 @@ class ChatGroups
         boolean behind = seats.stream().anyMatch(seat -> seat.getRead() < topic.getMessages());
         List<ChatMessageRepository.Newest> newest = behind ? messages.newest(id, Limit.of(Chats.MOST_COUNTED)) : ImmutableList.of();
         ImmutableSetMultimap<String, String> blockers = talk.blockers(newest.stream().map(ChatMessageRepository.Newest::fromId).collect(toImmutableSet()));
-        Map<String, ChatMessageRepository.Reached> reached = !behind ? ImmutableMap.of()
-                : messages.reached(id, topic.getMessages() - COUNTED_BACK).stream().collect(toImmutableMap(ChatMessageRepository.Reached::accountId, identity()));
+        long after = topic.getMessages() - COUNTED_BACK;
+        // One person's are found by their own lines, not through those of everyone whom a thousand messages reach.
+        List<ChatMessageRepository.Reached> counted = !behind ? ImmutableList.of() : seats.size() > 1 ? messages.reached(id, after)
+                : messages.reached(id, seats.getFirst().getAccountId(), Math.max(after, seats.getFirst().getRead()));
+        Map<String, ChatMessageRepository.Reached> reached = counted.stream().collect(toImmutableMap(ChatMessageRepository.Reached::accountId, identity()));
         Optional<ChatFrame.Conversation.Topic> about = Optional.of(new ChatFrame.Conversation.Topic(UUID.fromString(groupId), topic.getName(), topic.getMessages()));
         return seats.stream().filter(seat -> github.containsKey(seat.getAccountId())).map(seat -> {
             String accountId = seat.getAccountId();

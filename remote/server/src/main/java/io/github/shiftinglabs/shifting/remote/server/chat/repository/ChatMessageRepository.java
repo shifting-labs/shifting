@@ -61,6 +61,11 @@ public interface ChatMessageRepository
             "WHERE m.conversationId = :conversationId AND m.number > :after AND m.number > s.read AND m.deleted = false GROUP BY r.accountId")
     List<Reached> reached(String conversationId, long after);
 
+    /** The same for one person alone, each of whose lines has an ID of the message's and theirs. */
+    @Query("SELECT r.accountId AS accountId, COUNT(m) AS messages, COUNT(m.thread) AS inThreads FROM ChatMessageEntity m JOIN ChatReachEntity r " +
+            "ON r.id = CONCAT(m.id, ':', :accountId) WHERE m.conversationId = :conversationId AND m.number > :after AND m.deleted = false GROUP BY r.accountId")
+    List<Reached> reached(String conversationId, String accountId, long after);
+
     record Reached(String accountId, long messages, long inThreads) {}
 
     /** Who wrote in the threads under these messages: how often, and what last. ponytail: counts every reply each time; kept with the first message once threads get long. */

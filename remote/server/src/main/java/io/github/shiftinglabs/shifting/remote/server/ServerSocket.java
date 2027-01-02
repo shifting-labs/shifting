@@ -602,7 +602,7 @@ public class ServerSocket
             tellOutside(connection, device.id(), connection.outside);
         }
         // Its account before what waited, so it knows its devices when their envelopes come.
-        refresh(connection, devices::account, devices::people);
+        refresh(connection, devices::account, devices::people, chats::state);
         if (previous != null && previous != connection) {
             close(previous, CloseCode.CONNECTED_ELSEWHERE);
         }
@@ -970,7 +970,7 @@ public class ServerSocket
     {
         GitHubConnected answer = devices.connect(mac, connect);
         changed.add(mac.accountId());
-        refresh(connection, devices::account, devices::people);
+        refresh(connection, devices::account, devices::people, chats::state);
         send(connection, answer);
     }
 
@@ -1490,14 +1490,15 @@ public class ServerSocket
         return now;
     }
 
-    /** Brings these connected devices up to date, reading each account and the people once. */
+    /** Brings these connected devices up to date, reading each account, its chat and the people once. */
     private void refresh(Predicate<Admitted> concerned)
     {
         Map<String, Optional<Account>> accounts = new HashMap<>();
+        Map<String, Optional<ChatFrame.State>> states = new HashMap<>();
         Supplier<People> people = memoize(devices::people);
         for (Connection connection : admitted.values()) {
             if (concerned.test(connection.device)) {
-                orClose(connection, () -> refresh(connection, id -> accounts.computeIfAbsent(id, devices::account), people));
+                orClose(connection, () -> refresh(connection, id -> accounts.computeIfAbsent(id, devices::account), people, id -> states.computeIfAbsent(id, chats::state)));
             }
         }
     }
@@ -1515,7 +1516,8 @@ public class ServerSocket
     }
 
     /** Cuts off a device the server no longer lets in; any other hears its account, an admin's device the people too, and its person's chat. */
-    private void refresh(Connection connection, Function<String, Optional<Account>> accounts, Supplier<People> people)
+    private void refresh(Connection connection, Function<String, Optional<Account>> accounts, Supplier<People> people,
+            Function<String, Optional<ChatFrame.State>> states)
     {
         Optional<Admitted> device;
         synchronized (connection.joining) {
@@ -1532,7 +1534,7 @@ public class ServerSocket
             tell(connection, people.get(), device.get());
         }
         if (connection.chat) {
-            chats.state(device.get().accountId()).map(Chat::new).ifPresent(chat -> tell(connection, chat, device.get()));
+            states.apply(device.get().accountId()).map(Chat::new).ifPresent(chat -> tell(connection, chat, device.get()));
         }
     }
 
