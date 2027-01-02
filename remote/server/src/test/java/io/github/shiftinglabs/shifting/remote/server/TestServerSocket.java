@@ -1378,10 +1378,11 @@ class TestServerSocket
     void askingIsLimitedAndAWaitingDeviceMayOnlyLeaveOrPassAFewDocumentsWithinItsAccount()
             throws Exception
     {
+        startOf(Duration.ofHours(1));
         TestDevice admin = admin();
         TestDevice jane = member(JANE);
         List<TestDevice> waiting = new ArrayList<>();
-        for (int index = 0; index < Devices.ASKS_PER_ADDRESS_HOUR; index++) {
+        for (int index = 0; index < Limits.ASKS_AN_HOUR; index++) {
             TestDevice mac = new TestDevice().connect(port, "198.51.100.9");
             assertThat(((Request) mac.ask("mac" + index + "@example.com", true, HOST)).state()).isEqualTo(Request.State.WAITING);
             waiting.add(mac);
@@ -1390,8 +1391,8 @@ class TestServerSocket
         sixth.asks("sixth@example.com", true, HOST);
         assertThat(sixth.closeCode()).isEqualTo(4429);
 
-        // Five wait for one account at most, and 20 in all.
-        for (int index = 0; index < Devices.MOST_WAITING_FOR_ONE; index++) {
+        // Five wait for one account at most.
+        for (int index = 0; index < Devices.MOST_WAITING; index++) {
             TestDevice mac = new TestDevice().connect(port, "198.51.100." + (100 + index));
             assertThat(((Request) mac.ask(ADMIN, true, HOST)).state()).isEqualTo(Request.State.WAITING);
             waiting.add(mac);
@@ -1399,14 +1400,6 @@ class TestServerSocket
         TestDevice oneMore = new TestDevice().connect(port, "192.0.2.3");
         oneMore.asks(ADMIN, true, HOST);
         assertThat(oneMore.closeCode()).isEqualTo(4429);
-        for (int index = waiting.size(); index < Devices.MOST_WAITING; index++) {
-            TestDevice mac = new TestDevice().connect(port, "198.51.100." + (100 + index));
-            assertThat(((Request) mac.ask("mac" + index + "@example.com", true, HOST)).state()).isEqualTo(Request.State.WAITING);
-            waiting.add(mac);
-        }
-        TestDevice tooMany = new TestDevice().connect(port, "192.0.2.1");
-        tooMany.asks("late@example.com", true, HOST);
-        assertThat(tooMany.closeCode()).isEqualTo(4429);
 
         // Another key can't take over a device's request.
         TestDevice impostor = waiting.getFirst().impostor().connect(port, "192.0.2.2");
@@ -1414,16 +1407,16 @@ class TestServerSocket
         assertThat(impostor.closeCode()).isEqualTo(4403);
 
         // Its documents reach only the account it asks to join, and only so many, each a short one.
-        TestDevice asking = waiting.get(Devices.ASKS_PER_ADDRESS_HOUR);
+        TestDevice asking = waiting.get(Limits.ASKS_AN_HOUR);
         asking.send(new Exchange(jane.id, "nonce".getBytes(UTF_8)));
         assertThat(jane.poll(300)).isNull();
-        for (int index = 1; index < ServerSocket.MAX_WAITING_EXCHANGES; index++) {
+        for (int index = 1; index < Limits.WAITING_EXCHANGES_AN_HOUR; index++) {
             asking.send(new Exchange(admin.id, "nonce".getBytes(UTF_8)));
             assertThat(((Exchange) admin.next()).deviceId()).isEqualTo(asking.id);
         }
         asking.send(new Exchange(admin.id, "nonce".getBytes(UTF_8)));
         assertThat(asking.closeCode()).isEqualTo(4400);
-        TestDevice wordy = waiting.get(Devices.ASKS_PER_ADDRESS_HOUR + 1);
+        TestDevice wordy = waiting.get(Limits.ASKS_AN_HOUR + 1);
         wordy.send(new Exchange(admin.id, new byte[ServerSocket.MAX_WAITING_TEXT]));
         assertThat(wordy.closeCode()).isEqualTo(4400);
 
@@ -1435,6 +1428,102 @@ class TestServerSocket
         TestDevice chatty = waiting.get(2);
         chatty.send(new Received(UUID.randomUUID()));
         assertThat(chatty.closeCode()).isEqualTo(4400);
+    }
+
+    /** Someone who knows the server's address, and perhaps an email: whatever they try, the next device of someone here still gets to ask. */
+    @Test
+    void aStrangerWhoAsksWithoutEndKeepsNobodyOut()
+            throws Exception
+    {
+        startOf(Duration.ofHours(1));
+        TestDevice admin = admin();
+        TestDevice jane = member(JANE);
+        // Taking a request back gives no turn back, and one home's IPv6 addresses are one network.
+        for (int index = 0; index <= Limits.ASKS_AN_HOUR; index++) {
+            TestDevice stranger = new TestDevice().connect(port, "2001:db8:66:1::" + index);
+            stranger.asks("nobody@example.com", true, HOST);
+            if (index < Limits.ASKS_AN_HOUR) {
+                assertThat(stranger.next()).isInstanceOf(Request.class);
+                stranger.send(new Leave());
+                assertThat(stranger.closeCode()).isEqualTo(1000);
+            }
+            else {
+                assertThat(stranger.closeCode()).isEqualTo(4429);
+            }
+        }
+
+        // However many wait for people who aren't here, they're in nobody's way.
+        for (int index = 0; index < 30; index++) {
+            TestDevice stranger = new TestDevice().connect(port, "203.0.113." + (100 + index));
+            assertThat(stranger.ask("nobody" + index + "@example.com", true, HOST)).isInstanceOf(Request.class);
+        }
+        // And for someone who is, one network leaves a place.
+        List<TestDevice> strangers = TestDevice.devices(Devices.MOST_WAITING);
+        for (TestDevice stranger : strangers) {
+            stranger.connect(port, "203.0.113.66").asks(JANE, true, HOST);
+        }
+        assertThat(strangers.getLast().closeCode()).isEqualTo(4429);
+        TestDevice next = new TestDevice().connect(port, "203.0.113.67");
+        assertThat(next.ask(JANE, true, HOST)).isInstanceOf(Request.class);
+        jane.account(account -> account.waiting().stream().anyMatch(waiting -> waiting.deviceId().equals(next.id)));
+
+        // What a waiting device passes on counts for its network, however often it comes back.
+        TestDevice waiting = strangers.getFirst();
+        for (int index = 0; index < Limits.WAITING_EXCHANGES_AN_HOUR; index++) {
+            if (index % 40 == 39) {
+                waiting = waiting.twin().connect(port, "203.0.113.66");
+                assertThat(waiting.ask(JANE, false, HOST)).isInstanceOf(Request.class);
+            }
+            waiting.send(new Exchange(jane.id, "nonce".getBytes(UTF_8)));
+            assertThat(jane.next()).isInstanceOf(Exchange.class);
+        }
+        waiting = waiting.twin().connect(port, "203.0.113.66");
+        assertThat(waiting.ask(JANE, false, HOST)).isInstanceOf(Request.class);
+        waiting.send(new Exchange(jane.id, "nonce".getBytes(UTF_8)));
+        assertThat(waiting.closeCode()).isEqualTo(4400);
+
+        // One that was let in was no stranger's: its network has that turn again.
+        for (int index = 0; index <= Limits.ASKS_AN_HOUR; index++) {
+            TestDevice own = new TestDevice().connect(port, "203.0.113.68");
+            assertThat(own.ask(ADMIN, true, HOST)).isInstanceOf(Request.class);
+            admin.send(admin.approve(own, TestDevice.name(ADMIN), admin.id, clock.millis()));
+            assertThat(own.next()).isInstanceOf(Welcome.class);
+        }
+
+        // Nor does asking make a connection one of a device that's known here.
+        startOf(Duration.ofMinutes(1));
+        for (int index = 0; index < Limits.STRANGERS_A_MINUTE; index++) {
+            waiting = waiting.twin().connect(port, "203.0.113.66");
+            assertThat(waiting.ask(JANE, false, HOST)).isInstanceOf(Request.class);
+        }
+        assertThat(new TestDevice().refused(port, "203.0.113.66")).isEqualTo(429);
+    }
+
+    @Test
+    void aRequestEndsAnHourAfterItsDeviceWasLastHere()
+            throws Exception
+    {
+        TestDevice jane = member(JANE);
+        TestDevice here = new TestDevice().connect(port, "203.0.113.70");
+        here.ask(JANE, true, HOST);
+        TestDevice left = new TestDevice().connect(port, "203.0.113.71");
+        left.ask(JANE, true, HOST);
+        TestDevice nobodys = new TestDevice().connect(port, "203.0.113.72");
+        nobodys.ask("nobody@example.com", true, HOST);
+        jane.account(account -> account.waiting().size() == 2);
+        clock.advance(Duration.ofMinutes(40));
+        assertThat(devices.endLeftRequests(ImmutableSet.of(here.id))).isEmpty();
+        assertThat(joins.count()).isEqualTo(3);
+        clock.advance(Duration.ofMinutes(40));
+        await(() -> joins.count() == 1);
+        jane = jane.twin().connect(port);
+        jane.greet(HOST);
+        assertThat(jane.account(any -> true).waiting()).singleElement().satisfies(waiting -> assertThat(waiting.deviceId()).isEqualTo(here.id));
+        // It comes back by itself, and waits as before. Nothing tells it whether there's anyone by that email.
+        for (TestDevice device : ImmutableList.of(left, nobodys)) {
+            assertThat(((Request) device.twin().connect(port, "203.0.113.73").ask(device == left ? JANE : "nobody@example.com", false, HOST)).state())
+                    .isEqualTo(Request.State.WAITING);
+        }
     }
 
     @Test

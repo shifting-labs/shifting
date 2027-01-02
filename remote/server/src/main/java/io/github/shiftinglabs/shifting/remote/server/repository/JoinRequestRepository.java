@@ -26,11 +26,7 @@ public interface JoinRequestRepository
 {
     List<JoinRequestEntity> findByEmailAndStateAndExpiresAtGreaterThanOrderByAskedAt(String email, Request.State state, long now);
 
-    long countByEmailAndStateAndExpiresAtGreaterThan(String email, Request.State state, long now);
-
-    long countByStateAndExpiresAtGreaterThan(Request.State state, long now);
-
-    long countByAddressAndAskedAtGreaterThan(String address, long since);
+    List<JoinRequestEntity> findByStateAndExpiresAtGreaterThan(Request.State state, long now);
 
     void deleteByEmail(String email);
 

@@ -118,7 +118,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
@@ -160,8 +159,6 @@ public class ServerSocket
     private static final int MAX_HELLO_BYTES = 16 * 1024;
     /** A waiting device's text: it passes on only short steps of comparing digits. */
     static final int MAX_WAITING_TEXT = 4 * 1024;
-    /** Documents a waiting device may pass on in all: three for each comparison with a device of the account, and it takes part in 30. */
-    static final int MAX_WAITING_EXCHANGES = 100;
     /** Connections open at once that haven't said which device they are. After a restart everyone's come together, each done in far less than a second. */
     static final int MOST_STRANGERS = 500;
     /** Characters of unfinished messages one account's devices may have here together: two of the longest. */
@@ -327,8 +324,6 @@ public class ServerSocket
         private volatile long gatheringSince;
         /** The characters of the message that came in whole and is being dealt with. */
         private volatile int taking;
-        /** Documents it passed on while waiting. */
-        private final AtomicInteger exchanges = new AtomicInteger();
         /** Phones whose pairing this Mac said ended: a note for one after that is from a new pairing. */
         private final Set<UUID> unpaired = Sets.newConcurrentHashSet();
         /** Its hello listed chat, so it hears its person's chat. */
@@ -544,6 +539,7 @@ public class ServerSocket
         if (Math.abs(now - tidiedAt) >= TIDY.toMillis()) {
             tidiedAt = now;
             devices.tidy();
+            changed.addAll(devices.endLeftRequests(asking.keySet()));
             // One Mac can name phone after phone, so what's in memory of each goes with it.
             presences.keep(devices.ids());
             mailboxes.tidy(now);
@@ -733,7 +729,10 @@ public class ServerSocket
         if (request.state() != Request.State.WAITING) {
             throw new Refused(CloseCode.NOT_ADMITTED);
         }
-        known(connection, hello.deviceId());
+        // Anyone may ask where admins invite the people, so there it still counts against its address.
+        if (properties.peopleSignIn()) {
+            known(connection, hello.deviceId());
+        }
         connection.askingKey = ask.publicKey();
         connection.askingFor = hello.deviceId();
         Connection previous = asking.put(hello.deviceId(), connection);
@@ -770,7 +769,7 @@ public class ServerSocket
                         settle(connection);
                     });
             case StartOver ignored -> {}
-            case Exchange exchange when connection.exchanges.incrementAndGet() <= MAX_WAITING_EXCHANGES -> {
+            case Exchange exchange when limits.mayExchange(connection.askingFor, connection.address) -> {
                 UUID asker = connection.askingFor;
                 Connection to = admitted.get(exchange.deviceId());
                 if (to != null && devices.askingFor(asker).filter(to.device.accountId()::equals).isPresent()) {

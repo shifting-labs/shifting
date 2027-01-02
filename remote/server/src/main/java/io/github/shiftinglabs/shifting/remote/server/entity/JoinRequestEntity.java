@@ -24,6 +24,7 @@ import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import lombok.AccessLevel;
 import lombok.Getter;
+import org.hibernate.annotations.ColumnDefault;
 
 import java.util.Optional;
 import java.util.UUID;
@@ -39,8 +40,7 @@ import static java.util.Objects.requireNonNull;
 @Entity
 @Table(name = "join_request", indexes = {
         @Index(name = "ix_join_request_state", columnList = "state, expires_at"),
-        @Index(name = "ix_join_request_email", columnList = "email, state"),
-        @Index(name = "ix_join_request_address", columnList = "address, asked_at")})
+        @Index(name = "ix_join_request_email", columnList = "email, state")})
 @Getter
 public class JoinRequestEntity
 {
@@ -68,6 +68,10 @@ public class JoinRequestEntity
 
     @Column(name = "expires_at", nullable = false)
     private long expiresAt;
+    /** When its device was last here, to ask or to wait. */
+    @Column(name = "seen_at", nullable = false)
+    @ColumnDefault("0")
+    private long seenAt;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
@@ -98,6 +102,7 @@ public class JoinRequestEntity
         this.kind = requireNonNull(kind, "kind is null");
         this.askedAt = askedAt;
         this.expiresAt = expiresAt;
+        this.seenAt = askedAt;
         this.state = requireNonNull(state, "state is null");
         this.address = address.orElse(null);
         this.providerAccount = providerAccount.orElse(null);
@@ -130,6 +135,11 @@ public class JoinRequestEntity
     public Optional<String> getDeclinedBy()
     {
         return Optional.ofNullable(declinedBy);
+    }
+
+    public void seen(long now)
+    {
+        seenAt = now;
     }
 
     public void decline(Optional<String> by)

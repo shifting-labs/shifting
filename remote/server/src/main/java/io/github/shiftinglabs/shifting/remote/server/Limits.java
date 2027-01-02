@@ -59,6 +59,10 @@ public class Limits
     static final int SIGN_INS_AN_HOUR = 60;
     /** Those of them Google or GitHub may turn down: GitHub answers for so many of a server's an hour, right or wrong, and then for nobody's. */
     static final int TURNED_DOWN_AN_HOUR = 10;
+    /** New requests to join from one network where admins invite the people, as anyone who knows an email may ask there. */
+    static final int ASKS_AN_HOUR = 5;
+    /** Documents that devices waiting to be let in pass on from one network: three for each comparison, and one takes part in 30 a day. */
+    static final int WAITING_EXCHANGES_AN_HOUR = 100;
     /** Approvals, removals, keys, tokens and the like from one device. */
     static final int CHANGES_A_MINUTE = 300;
     /** How often a Mac hears its account anew because some phone says that it was paired with it: once is enough for each of its own. */
@@ -115,6 +119,8 @@ public class Limits
     private final Tally strangers = new Tally(Duration.ofMinutes(1));
     private final Tally signIns = new Tally(Duration.ofHours(1));
     private final Tally turnedDown = new Tally(Duration.ofHours(1));
+    private final Tally asks = new Tally(Duration.ofHours(1));
+    private final Tally waitingExchanges = new Tally(Duration.ofHours(1));
     private final Tally changes = new Tally(Duration.ofMinutes(1));
     private final Tally paired = new Tally(Duration.ofMinutes(1));
     private final Tally bookChanges = new Tally(Duration.ofHours(1));
@@ -400,6 +406,31 @@ public class Limits
             return false;
         }
         return true;
+    }
+
+    /**
+     * Counts a device that asks to join where admins invite the people; false when too many did from its network. Not by what waits: whoever
+     * takes a request back could ask again without end.
+     */
+    public boolean mayAsk(Optional<String> address)
+    {
+        return address.map(Limits::network).map(network -> {
+            boolean may = asks.add(network, 0) < ASKS_AN_HOUR;
+            asks.add(network, may ? 1 : 0);
+            return may;
+        }).orElse(true);
+    }
+
+    /** One of those was let in, so it was somebody's own. */
+    public void letIn(Optional<String> address)
+    {
+        address.ifPresent(from -> asks.add(network(from), -1));
+    }
+
+    /** Counts a document that a device waiting to be let in passes on; false when there were too many from its network. */
+    public boolean mayExchange(UUID deviceId, Optional<String> address)
+    {
+        return waitingExchanges.add(address.map(Limits::network).orElseGet(deviceId::toString), 1) <= WAITING_EXCHANGES_AN_HOUR;
     }
 
     /** Counts someone opening the sign-in page; false when their address opens it too often. */

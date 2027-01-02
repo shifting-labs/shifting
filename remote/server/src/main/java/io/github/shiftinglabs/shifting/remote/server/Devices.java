@@ -121,8 +121,10 @@ public class Devices
     static final long ANSWERS_KEPT = 7 * 24 * 3_600_000L;
     /** A used or ended invite stays this long past its expiry, so admins see who used it. */
     static final long INVITES_KEPT = 30 * 24 * 3_600_000L;
-    static final int MOST_WAITING = 20;
-    static final int MOST_WAITING_FOR_ONE = 5;
+    /** For one account, of which one network gets all but the last: a stranger can't keep its person's own device out alone. */
+    static final int MOST_WAITING = 5;
+    /** Where admins invite the people, a request ends so long after its device was last here. */
+    static final long ASKING_KEPT = 3_600_000L;
     /** Removed devices kept for one account, the newest: each of its devices hears them all. */
     static final int MOST_REMOVED = 64;
     /** Changes kept of an account's book, for a device that was away: a person's devices make a few a month. */
@@ -138,7 +140,6 @@ public class Devices
     static final int MOST_NOTED = 64;
     /** Phones forgotten at once: everyone waits meanwhile. The rest go with the next minutes. */
     private static final int MOST_TIDIED = 200;
-    static final int ASKS_PER_ADDRESS_HOUR = 5;
     /** A phone's push token lasts this long after it last sent it, so a phone that's gone stops getting pushes. */
     static final long PUSH_TOKEN_KEPT = 7 * 24 * 3_600_000L;
     /** A Live Activity's token lasts at most this long from its first, as long as iOS keeps an activity. */
@@ -175,6 +176,7 @@ public class Devices
     private final ActivityTokenRepository activityTokens;
     private final WaitingEnvelopeRepository envelopes;
     private final Chats chats;
+    private final Limits limits;
     private final RemoteServerProperties properties;
     private final Clock clock;
     private final SecureRandom random = new SecureRandom();
@@ -182,7 +184,7 @@ public class Devices
     public Devices(AccountRepository accounts, ProviderAccountRepository providerAccounts, MacRepository macs, SetupCodeRepository setupCodes,
             InviteRepository invites, InviteCodeRepository inviteCodes, AccountEntryRepository entries, JoinRequestRepository joins, RemovalRepository removals,
             KnownDeviceRepository knownDevices, BookChangeRepository changes, MemberRepository members, SealingKeyRepository sealingKeys, PushTokenRepository pushTokens,
-            ActivityTokenRepository activityTokens, WaitingEnvelopeRepository envelopes, Chats chats, RemoteServerProperties properties, Clock clock)
+            ActivityTokenRepository activityTokens, WaitingEnvelopeRepository envelopes, Chats chats, Limits limits, RemoteServerProperties properties, Clock clock)
     {
         this.accounts = requireNonNull(accounts, "accounts is null");
         this.providerAccounts = requireNonNull(providerAccounts, "providerAccounts is null");
@@ -201,6 +203,7 @@ public class Devices
         this.activityTokens = requireNonNull(activityTokens, "activityTokens is null");
         this.envelopes = requireNonNull(envelopes, "envelopes is null");
         this.chats = requireNonNull(chats, "chats is null");
+        this.limits = requireNonNull(limits, "limits is null");
         this.properties = requireNonNull(properties, "properties is null");
         this.clock = requireNonNull(clock, "clock is null");
     }
@@ -704,10 +707,10 @@ public class Devices
 
     /**
      * A person's next device asking to join the account with this email: its waiting request, the one it has or a new one, or how
-     * its last one was answered unless it asks again. It waits whether or not that account exists, so asking reveals nothing. Empty
-     * when it asks with another key than its request's, or too often: 5 waiting for one account at most, 20 in all, 5 an hour from one
-     * address. Where people sign in, a new request instead of the last two uses up the code of a sign-in with that email, so no
-     * stranger's device shows on a person's screens; it's empty without one.
+     * its last one was answered unless it asks again. It waits whether or not that account exists, so asking reveals nothing, and takes
+     * no place from those who ask for another one. Empty when it asks with another key than its request's, when too many wait for the
+     * account, or when its network asks too often. Where people sign in, a new request instead of the last uses up the code of a
+     * sign-in with that email, so no stranger's device shows on a person's screens; it's empty without one.
      */
     @Transactional
     public Optional<Request> ask(UUID deviceId, byte[] publicKey, String email, String name, Account.Device.Kind kind, boolean again, Optional<String> address,
@@ -725,12 +728,14 @@ public class Devices
             }
             Request request = request(last.get(), now);
             if (request.state() == Request.State.WAITING || !again) {
+                last.get().seen(now);
                 return Optional.of(request);
             }
         }
         Optional<SignIn> signIn = code.flatMap(given -> signIn(hash(given), now))
                 .filter(found -> found.isFor(publicKey) && accountEmail(found.person()).equals(normalized(email)));
-        if (joins.countByEmailAndStateAndExpiresAtGreaterThan(normalized(email), Request.State.WAITING, now) >= MOST_WAITING_FOR_ONE) {
+        List<JoinRequestEntity> others = joins.findByEmailAndStateAndExpiresAtGreaterThanOrderByAskedAt(normalized(email), Request.State.WAITING, now);
+        if (others.size() >= MOST_WAITING) {
             return Optional.empty();
         }
         if (properties.peopleSignIn()) {
@@ -739,8 +744,7 @@ public class Devices
             }
             signIns.invalidate(hash(code.orElseThrow()));
         }
-        else if (joins.countByStateAndExpiresAtGreaterThan(Request.State.WAITING, now) >= MOST_WAITING ||
-                address.map(value -> joins.countByAddressAndAskedAtGreaterThan(value, now - 3_600_000) >= ASKS_PER_ADDRESS_HOUR).orElse(false)) {
+        else if (others.stream().filter(other -> Limits.isSameNetwork(other.getAddress(), address)).count() >= MOST_WAITING - 1 || !limits.mayAsk(address)) {
             return Optional.empty();
         }
         return Optional.of(request(joins.save(JoinRequestEntity.waiting(deviceId, publicKey, email, name, kind, now, now + REQUEST_LIFETIME, address,
@@ -798,6 +802,7 @@ public class Devices
         comeIn(new MacEntity(deviceId, join.getPublicKey(), join.getName(), join.getKind(), account.get().getId(), clock.millis()));
         entries.save(new AccountEntryEntity(deviceId, account.get().getId(), signed));
         join.getProviderAccount().ifPresent(providerAccount -> open(providerAccount, account.get()));
+        limits.letIn(join.getAddress());
         joins.delete(join);
         return true;
     }
@@ -1162,6 +1167,31 @@ public class Devices
         sealingKeys.deleteLeft();
         pushTokens.deleteLeft();
         activityTokens.deleteLeft();
+    }
+
+    /**
+     * Where admins invite the people, ends the requests whose devices weren't {@code here} for an hour, and says which accounts they were for. Anyone may
+     * ask there, also for somebody who isn't on this server, and then nobody sees it to turn it down. Whether it was for nobody mustn't show, so they all
+     * end so. A device that comes back later asks anew by itself. Where people sign in it couldn't, and there strangers don't ask.
+     */
+    @Transactional
+    public Set<String> endLeftRequests(Set<UUID> here)
+    {
+        if (properties.peopleSignIn()) {
+            return ImmutableSet.of();
+        }
+        long now = clock.millis();
+        ImmutableSet.Builder<String> concerned = ImmutableSet.builder();
+        for (JoinRequestEntity join : joins.findByStateAndExpiresAtGreaterThan(Request.State.WAITING, now)) {
+            if (here.contains(UUID.fromString(join.getDeviceId()))) {
+                join.seen(now);
+            }
+            else if (now - join.getSeenAt() > ASKING_KEPT) {
+                accounts.findByEmail(join.getEmail()).map(AccountEntity::getId).ifPresent(concerned::add);
+                joins.delete(join);
+            }
+        }
+        return concerned.build();
     }
 
     /** Every computer that's in an account, and every phone one of them noted. */
