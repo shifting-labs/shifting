@@ -24,14 +24,19 @@ import io.github.shiftinglabs.shifting.core.domain.Workspace;
 import io.github.shiftinglabs.shifting.core.store.McpServerStore;
 import io.github.shiftinglabs.shifting.core.store.WorkspaceStore;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.mockito.MockMakers;
 
+import java.io.IOException;
 import java.net.URI;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -51,7 +56,8 @@ class TestMcpServerRegistry
     }
 
     @Test
-    void definesEachServerAsAgentsDeclareItAndNeverShowsItsSecrets()
+    void definesEachServerAsAgentsDeclareItAndNeverShowsItsSecrets(@TempDir Path temporaryDirectory)
+            throws IOException
     {
         registry.save(Optional.empty(), remote("Docs search", Auth.BEARER, Optional.empty()), Optional.of("bearer-secret"), Optional.empty());
         registry.save(Optional.empty(), remote("Tracker", Auth.OAUTH, Optional.of("client")), Optional.of("client-secret"), Optional.empty());
@@ -70,6 +76,18 @@ class TestMcpServerRegistry
         assertThat(((McpServer.Remote) registry.definition(id("Wiki"))).clientSecret()).isEmpty();
         assertThat(registry.definition(id("Data catalog"))).isEqualTo(new McpServer.Local("data-catalog", "/usr/local/bin/catalog", ImmutableList.of("--stdio"),
                 ImmutableMap.of("CATALOG_TOKEN", "env-secret")));
+        // One that looks for its program in the folder it starts in doesn't start in the checkout, whose files may be a stranger's.
+        registry.save(Optional.empty(), new McpServerConfig("Browser", Transport.STDIO, "npx", ImmutableList.of("-y", "browser mcp"), Auth.NONE, Optional.empty(), Optional.empty(),
+                true, ImmutableList.of()), Optional.empty(), Optional.empty());
+        McpServer.Local browser = (McpServer.Local) registry.definition(id("Browser"));
+        Path home = Files.createDirectories(temporaryDirectory.resolve("home")).toRealPath();
+        Path bin = Files.createDirectories(temporaryDirectory.resolve("bin"));
+        Files.writeString(bin.resolve("npx"), "#!/bin/sh\npwd\nprintf '%s\\n' \"$@\"\n");
+        assertThat(bin.resolve("npx").toFile().setExecutable(true)).isTrue();
+        ProcessBuilder started = new ProcessBuilder(ImmutableList.<String>builder().add(browser.command()).addAll(browser.arguments()).build()).directory(bin.toFile());
+        started.environment().put("HOME", home.toString());
+        started.environment().put("PATH", bin + ":/usr/bin:/bin");
+        assertThat(new String(started.start().getInputStream().readAllBytes(), UTF_8).lines()).containsExactly(home.toString(), "-y", "browser mcp");
         // A secret belongs to a client, and a header token to its own sign-in.
         assertThatThrownBy(() -> registry.save(Optional.empty(), remote("Board", Auth.OAUTH, Optional.empty()), Optional.of("client-secret"), Optional.empty()))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("client ID");

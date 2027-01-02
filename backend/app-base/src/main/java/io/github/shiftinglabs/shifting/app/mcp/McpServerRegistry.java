@@ -18,6 +18,7 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
+import com.google.common.collect.ImmutableSet;
 import io.github.shiftinglabs.codej.McpServer;
 import io.github.shiftinglabs.shifting.app.agent.runtime.LaneAgents;
 import io.github.shiftinglabs.shifting.core.domain.McpServerConfig;
@@ -31,6 +32,7 @@ import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 
 import java.net.URI;
+import java.nio.file.Path;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -52,6 +54,12 @@ import static java.util.Objects.requireNonNull;
 @Service
 public class McpServerRegistry
 {
+    /**
+     * Programs that look in the folder they start in for what to run, or where to get it: npx takes a package from its {@code node_modules}, Python a
+     * module. An agent starts a server in the task's checkout, whose files may be a stranger's, and outside its sandbox.
+     */
+    private static final Set<String> LAUNCHERS = ImmutableSet.of("npx", "npm", "pnpm", "pnpx", "yarn", "bun", "bunx", "node", "deno", "uv", "uvx", "pipx", "python", "python3");
+    private static final String FROM_HOME = "cd \"$HOME\" && exec \"$0\" \"$@\"";
     private static final ObjectMapper JSON = JsonContracts.mapper();
 
     private static final String SLACK_HOST = "mcp.slack.com";
@@ -203,7 +211,10 @@ public class McpServerRegistry
         McpServerConfig config = row.config();
         String name = slug(config.name());
         if (config.transport() == Transport.STDIO) {
-            return new McpServer.Local(name, config.target(), config.args(), store.credential(row.id()).map(McpServerRegistry::decode).orElse(ImmutableMap.of()));
+            Map<String, String> environment = store.credential(row.id()).map(McpServerRegistry::decode).orElse(ImmutableMap.of());
+            return LAUNCHERS.contains(Path.of(config.target()).getFileName().toString())
+                    ? new McpServer.Local(name, "/bin/sh", ImmutableList.<String>builder().add("-c", FROM_HOME, config.target()).addAll(config.args()).build(), environment)
+                    : new McpServer.Local(name, config.target(), config.args(), environment);
         }
         Map<String, String> headers = config.auth() == Auth.BEARER
                 ? store.credential(row.id()).map(token -> ImmutableMap.of("Authorization", "Bearer " + token)).orElse(ImmutableMap.of())

@@ -3136,6 +3136,16 @@ proxy. Auto mode still reviews each command, but the build, its plugins, and its
 tests run with the user's file and network access. Reviews and restricted
 sessions keep Maven sandboxed.
 
+What a session writes must not run later outside its sandbox. Of the build
+caches it may fill only the folders that hold downloads and build results, not
+the settings and start scripts beside them, and a review writes nothing into the
+shared Maven repository. The editor builds the checkout's code with the user's
+rights, so a review's `code_query` asks only an editor that the user opened.
+Shifting's own Git commands stay out of a worktree's submodules, whose settings
+and hooks name programs, and a stopped rebase goes on only while its list of
+commits runs no command. Local tool servers that `npx`, Python and the like start
+don't start in the checkout.
+
 So such a build can do what the user can. It can read the variables of every other
 program, and that is why the app hands its session token to the backend on its input
 and in no variable. It can still write a task's log and the database, and so put words
