@@ -46,6 +46,8 @@ import static java.util.Objects.requireNonNull;
 @Component
 public final class GitSequencerDriver
 {
+    private static final String LIST_ADDED = "Something other than Shifting added more commits to this cherry-pick";
+
     private final GitCommandRunner git;
 
     public GitSequencerDriver(GitCommandRunner git)
@@ -78,6 +80,10 @@ public final class GitSequencerDriver
         if (submodule.isPresent()) {
             return unsafe(before.head(), "The submodule " + submodule.get() + " is checked out; delete what's in it before the cherry-pick");
         }
+        if (!picksOnlyOne(worktree)) {
+            // What an earlier pick left over; Git only deletes it.
+            git.run(worktree, "cherry-pick", "--quit");
+        }
         git.run(worktree, "cherry-pick", "-x", sourceSha);
         return observe(worktree);
     }
@@ -109,6 +115,9 @@ public final class GitSequencerDriver
                 || !staged.stoppedCommit().orElseThrow().equals(expectedStoppedCommit)) {
             return unsafe(staged.head(), "Conflict snapshot was not staged exactly");
         }
+        if (!picksOnlyOne(worktree)) {
+            return unsafe(staged.head(), LIST_ADDED);
+        }
         git.run(worktree, ImmutableList.of("cherry-pick", "--continue"));
         return observe(worktree);
     }
@@ -133,8 +142,20 @@ public final class GitSequencerDriver
         if (!before.stoppedCommit().orElseThrow().equals(expectedStoppedCommit)) {
             return unsafe(before.head(), "Sequence stopped on a different commit than expected");
         }
+        if (!picksOnlyOne(worktree)) {
+            return unsafe(before.head(), LIST_ADDED);
+        }
         git.run(worktree, ImmutableList.of("cherry-pick", "--skip"));
         return observe(worktree);
+    }
+
+    /**
+     * Whether Git has no list of further commits to pick. It keeps none for the single commits picked here, so one that is there came from somebody
+     * who can write Git's own files of this worktree, as its agent can, and may name a merge strategy, which Git runs as a program.
+     */
+    private boolean picksOnlyOne(Path worktree)
+    {
+        return git.openMarkers(worktree, ImmutableList.of("sequencer")).filter(Set::isEmpty).isPresent();
     }
 
     /**

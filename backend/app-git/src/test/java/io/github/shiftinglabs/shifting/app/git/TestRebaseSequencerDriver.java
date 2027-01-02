@@ -14,6 +14,7 @@
 package io.github.shiftinglabs.shifting.app.git;
 
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
 import io.github.shiftinglabs.shifting.app.git.command.GitCommandRunner;
 import io.github.shiftinglabs.shifting.app.git.command.SequenceState;
 import io.github.shiftinglabs.shifting.app.git.command.SequenceState.Kind;
@@ -26,6 +27,7 @@ import org.junit.jupiter.api.parallel.ExecutionMode;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Map;
 
 import static io.github.shiftinglabs.shifting.app.git.GitTestSupport.commit;
 import static io.github.shiftinglabs.shifting.app.git.GitTestSupport.commitFile;
@@ -141,12 +143,52 @@ class TestRebaseSequencerDriver
             write(rest, command + ran + "\n");
             SequenceState refused = driver.continueRebase(repository, head, conflict.sourceCommit());
             assertThat(refused.kind()).isEqualTo(Kind.UNSAFE);
-            assertThat(refused.diagnostics()).contains("would run a command");
+            assertThat(refused.diagnostics()).contains("Something other than Shifting changed");
         }
         git(repository, "checkout", "HEAD", "--", "file.txt");
-        assertThat(driver.skipEmpty(repository, head, conflict.sourceCommit()).diagnostics()).contains("would run a command");
+        assertThat(driver.skipEmpty(repository, head, conflict.sourceCommit()).diagnostics()).contains("Something other than Shifting changed");
         assertThat(ran).doesNotExist();
-        assertThat(driver.abort(repository, conflict.originalTip()).kind()).isEqualTo(Kind.COMPLETED);
+        assertThat(driver.abort(repository, "feature", conflict.originalTip()).kind()).isEqualTo(Kind.COMPLETED);
+    }
+
+    /** Each is a file that an agent may write while it resolves the conflict, and that Git would follow outside the agent's sandbox. */
+    @Test
+    void goesOnOnlyWithTheRebaseItStarted()
+            throws IOException
+    {
+        Path ran = repository.resolveSibling("ran");
+        Conflict conflict = conflict("file.txt");
+        git(repository, "branch", "precious", conflict.baseTip());
+        Path program = repository.resolve(".git/evil");
+        write(program, "#!/bin/sh\ntouch " + ran + "\nexit 2\n");
+        assertThat(program.toFile().setExecutable(true)).isTrue();
+        Files.createDirectories(repository.resolve("git-merge-x"));
+        Map<String, String> planted = ImmutableMap.<String, String>builder()
+                .put("rebase-merge/strategy", "x/../.git/evil")
+                .put("rebase-merge/strategy_opts", "--ours")
+                .put("rebase-merge/update-refs", "refs/heads/precious\n" + conflict.baseTip() + "\n" + "0".repeat(40))
+                .put("rebase-merge/refs-to-delete", "refs/heads/precious")
+                .put("rebase-merge/autostash", conflict.sourceCommit())
+                .put("rebase-merge/head-name", "refs/heads/precious")
+                .put("rebase-merge/git-rebase-todo", "update-ref refs/heads/precious")
+                .put("HEAD", "ref: refs/heads/precious")
+                .buildOrThrow();
+        for (Map.Entry<String, String> file : planted.entrySet()) {
+            assertThat(driver.begin(repository, conflict.originalTip(), conflict.baseTip()).kind()).isEqualTo(Kind.STOPPED_CONFLICT);
+            write(repository, "file.txt", "resolved\n");
+            git(repository, "add", "file.txt");
+            String head = head(repository);
+            write(repository.resolve(".git").resolve(file.getKey()), file.getValue() + "\n");
+
+            assertThat(driver.continueRebase(repository, head, conflict.sourceCommit()).diagnostics()).as(file.getKey()).contains("Something other than Shifting changed");
+
+            // It can still be given up, and then everything is as before.
+            assertThat(driver.abort(repository, "feature", conflict.originalTip()).kind()).as(file.getKey()).isEqualTo(Kind.COMPLETED);
+            assertThat(git(repository, "symbolic-ref", "--short", "HEAD").strip()).isEqualTo("feature");
+            assertThat(head(repository)).isEqualTo(conflict.originalTip());
+            assertThat(git(repository, "rev-parse", "precious").strip()).as(file.getKey()).isEqualTo(conflict.baseTip());
+        }
+        assertThat(ran).doesNotExist();
     }
 
     @Test
@@ -232,7 +274,7 @@ class TestRebaseSequencerDriver
         Conflict conflict = conflict("file.txt");
         driver.begin(repository, conflict.originalTip(), conflict.baseTip());
 
-        SequenceState aborted = driver.abort(repository, conflict.originalTip());
+        SequenceState aborted = driver.abort(repository, "feature", conflict.originalTip());
 
         assertThat(aborted.kind()).isEqualTo(Kind.COMPLETED);
         assertThat(aborted.head()).isEqualTo(conflict.originalTip());

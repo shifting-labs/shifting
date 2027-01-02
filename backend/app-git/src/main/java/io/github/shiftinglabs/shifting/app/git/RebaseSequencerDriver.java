@@ -15,6 +15,8 @@ package io.github.shiftinglabs.shifting.app.git;
 
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableSet;
+import com.google.common.io.MoreFiles;
+import com.google.common.io.RecursiveDeleteOption;
 import io.github.shiftinglabs.shifting.app.git.command.GitCommandRunner;
 import io.github.shiftinglabs.shifting.app.git.command.GitCommandRunner.Result;
 import io.github.shiftinglabs.shifting.app.git.command.SequenceState;
@@ -31,6 +33,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static io.github.shiftinglabs.shifting.app.git.command.SequenceState.completed;
@@ -42,7 +45,12 @@ import static java.util.Objects.requireNonNull;
 @Component
 public final class RebaseSequencerDriver
 {
-    private static final Pattern COMMAND = Pattern.compile("\\s*(exec|x)(\\s|$)");
+    /** What Git keeps of a rebase that {@link #begin} started. Of the rest, some name programs to run, and some other branches to move. */
+    private static final Set<String> OWN_STATE = ImmutableSet.of("allow_rerere_autoupdate", "author-script", "done", "drop_redundant_commits", "end", "git-rebase-todo",
+            "git-rebase-todo.backup", "head-name", "interactive", "keep_redundant_commits", "message", "msgnum", "no-reschedule-failed-exec", "onto", "orig-head", "patch",
+            "quiet", "rewritten-list", "rewritten-pending", "stopped-sha", "verbose");
+    private static final Pattern PICK = Pattern.compile("(?:(?:pick|p) [0-9a-f]{7,64}(?:\\s.*)?|\\s*(?:#.*)?)");
+    private static final String CHANGED = "Something other than Shifting changed what Git keeps of this rebase";
     private static final Set<String> UNMERGED_CODES = ImmutableSet.of("DD", "AU", "UD", "UA", "DU", "AA", "UU");
 
     private final GitCommandRunner git;
@@ -64,7 +72,8 @@ public final class RebaseSequencerDriver
         if (ignoredFileConflict.isPresent()) {
             return unsafe(expectedHead, ignoredFileConflict.orElseThrow());
         }
-        git.run(worktree, ImmutableList.of("-c", "commit.gpgSign=false", "rebase", "--no-autosquash", baseSha));
+        git.run(worktree, ImmutableList.of("-c", "commit.gpgSign=false", "-c", "rebase.backend=merge", "-c", "rebase.autoStash=false", "-c", "rebase.updateRefs=false",
+                "-c", "rebase.rebaseMerges=false", "-c", "rebase.instructionFormat=%s", "rebase", "--no-autosquash", baseSha));
         return observe(worktree);
     }
 
@@ -113,8 +122,8 @@ public final class RebaseSequencerDriver
                 || !before.stoppedCommit().filter(expectedStoppedCommit::equals).isPresent()) {
             return unsafe(before.head(), "Rebase resolution changed before continue");
         }
-        if (runsCommand(worktree)) {
-            return unsafe(before.head(), "The rest of the rebase would run a command that Shifting didn't put there");
+        if (startedAt(worktree).isEmpty()) {
+            return unsafe(before.head(), CHANGED);
         }
         git.run(worktree, ImmutableList.of("-c", "core.editor=true", "-c", "commit.gpgSign=false", "rebase", "--continue"));
         return observe(worktree);
@@ -129,33 +138,42 @@ public final class RebaseSequencerDriver
                 || !before.stoppedCommit().filter(expectedStoppedCommit::equals).isPresent()) {
             return unsafe(before.head(), "Rebase is not stopped empty at the recorded commit");
         }
-        if (runsCommand(worktree)) {
-            return unsafe(before.head(), "The rest of the rebase would run a command that Shifting didn't put there");
+        if (startedAt(worktree).isEmpty()) {
+            return unsafe(before.head(), CHANGED);
         }
         git.run(worktree, "rebase", "--skip");
         return observe(worktree);
     }
 
     /**
-     * Whether what's left of a rebase has a command in it. An agent that resolves a conflict can write the list of what's left, and Git would run the
-     * command outside its sandbox.
+     * The tip that a stopped rebase started from, when what Git keeps of it is still what Shifting had it write; else empty. An agent that resolves
+     * a conflict may write Git's own files of its worktree, and Git, which goes on outside the agent's sandbox, would do what they say: run a command,
+     * start a merge strategy of any name, or move other branches.
      */
-    private boolean runsCommand(Path worktree)
+    private Optional<String> startedAt(Path worktree)
     {
-        // The older way of rebasing, which keeps its state elsewhere, has no such list.
-        for (Path list : git.gitPaths(worktree, ImmutableList.of("rebase-merge/git-rebase-todo"))) {
-            try {
-                return Files.exists(list, LinkOption.NOFOLLOW_LINKS) && Files.readString(list, ISO_8859_1).lines().anyMatch(line -> COMMAND.matcher(line).lookingAt());
-            }
-            catch (IOException unreadable) {
-                return true;
-            }
+        List<Path> places = git.gitPaths(worktree, ImmutableList.of("rebase-merge"));
+        // While a rebase is open, HEAD names no branch. One that it named would move with each commit.
+        if (places.size() != 1 || git.run(worktree, "symbolic-ref", "--quiet", "HEAD").exitCode() != 1) {
+            return Optional.empty();
         }
-        return true;
+        Path state = places.getFirst();
+        try (Stream<Path> files = Files.list(state)) {
+            if (!files.allMatch(file -> OWN_STATE.contains(file.getFileName().toString()) && Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS))) {
+                return Optional.empty();
+            }
+            String branch = Files.readString(state.resolve("head-name"), ISO_8859_1).strip();
+            String tip = Files.readString(state.resolve("orig-head"), ISO_8859_1).strip();
+            boolean onlyPicks = Files.readString(state.resolve("git-rebase-todo"), ISO_8859_1).lines().allMatch(line -> PICK.matcher(line).matches());
+            return onlyPicks && branch.startsWith("refs/heads/") ? git.resolve(worktree, branch).filter(tip::equals) : Optional.empty();
+        }
+        catch (IOException unreadable) {
+            return Optional.empty();
+        }
     }
 
-    /** Aborts only an open rebase and proves the original work tip was restored. */
-    public SequenceState abort(Path worktree, String originalWorkTip)
+    /** Aborts only an open rebase and proves that the work branch is back at its original tip. */
+    public SequenceState abort(Path worktree, String workBranch, String originalWorkTip)
     {
         SequenceState before = observe(worktree);
         if (before.kind() == Kind.COMPLETED) {
@@ -164,9 +182,32 @@ public final class RebaseSequencerDriver
         if (before.stoppedCommit().isEmpty()) {
             return unsafe(before.head(), "No guarded rebase is open to abort");
         }
-        git.run(worktree, "rebase", "--abort");
+        if (startedAt(worktree).filter(originalWorkTip::equals).isPresent()) {
+            git.run(worktree, "rebase", "--abort");
+        }
+        else if (!leave(worktree, workBranch, originalWorkTip)) {
+            return unsafe(before.head(), CHANGED);
+        }
         SequenceState after = observe(worktree);
         return after.kind() == Kind.COMPLETED && after.head().equals(originalWorkTip) ? after : unsafe(after.head(), "Abort did not restore the original work tip");
+    }
+
+    /** Ends a rebase whose state somebody changed. Git would follow that state to end it too, so the state goes first. */
+    private boolean leave(Path worktree, String workBranch, String originalWorkTip)
+    {
+        try {
+            for (Path state : git.gitPaths(worktree, ImmutableList.of("rebase-merge", "rebase-apply"))) {
+                if (Files.exists(state, LinkOption.NOFOLLOW_LINKS)) {
+                    MoreFiles.deleteRecursively(state, RecursiveDeleteOption.ALLOW_INSECURE);
+                }
+            }
+        }
+        catch (IOException failure) {
+            return false;
+        }
+        return git.resolve(worktree, "refs/heads/" + workBranch).filter(originalWorkTip::equals).isPresent()
+                && git.run(worktree, "symbolic-ref", "HEAD", "refs/heads/" + workBranch).successful()
+                && git.run(worktree, "reset", "--hard", originalWorkTip).successful();
     }
 
     /** Reads a completed or stopped rebase without trusting command output. */

@@ -251,7 +251,7 @@ public class BranchRebaseService
             }
             SequenceState state = sequencer.observe(rebase.worktree());
             if (state.kind() != SequenceState.Kind.COMPLETED) {
-                state = sequencer.abort(rebase.worktree(), rebase.originalWorkTip());
+                state = sequencer.abort(rebase.worktree(), rebase.workBranch(), rebase.originalWorkTip());
                 if (state.kind() != SequenceState.Kind.COMPLETED) {
                     throw new BranchRebaseException("The CI rebase in the task's checkout could not be aborted; stop CI Autofix and inspect the branch: "
                             + state.diagnostics());
@@ -314,7 +314,7 @@ public class BranchRebaseService
     private BranchRebase recoverAbort(BranchRebase rebase)
     {
         ownership.requireTask(TaskId.valueOf(rebase.agentTaskId()));
-        SequenceState state = sequencer.abort(rebase.worktree(), rebase.originalWorkTip());
+        SequenceState state = sequencer.abort(rebase.worktree(), rebase.workBranch(), rebase.originalWorkTip());
         if (state.kind() != SequenceState.Kind.COMPLETED
                 || !state.head().equals(rebase.originalWorkTip())) {
             return pause(rebase, PauseReason.UNSAFE_GIT_STATE, state.diagnostics().isBlank() ? "Rebase could not be aborted safely" : state.diagnostics());

@@ -216,6 +216,41 @@ class TestGitSequencerDriver
                 .contains("(cherry picked from commit " + source + ")");
     }
 
+    @Test
+    void picksNothingThatSomebodyAddedToTheList()
+            throws IOException
+    {
+        String base = commitFile(repository, "file.txt", "base\n", "Base");
+        git(repository, "checkout", "--quiet", "-b", "source");
+        String source = commitFile(repository, "file.txt", "source\n", "Conflicting change");
+        git(repository, "checkout", "--quiet", "-B", "main", base);
+        String target = commitFile(repository, "file.txt", "target\n", "Target change");
+        Path list = Files.createDirectories(repository.resolve(".git/sequencer"));
+        Path ran = repository.resolveSibling("ran");
+        for (boolean before : new boolean[] {true, false}) {
+            if (before) {
+                plant(list, target, source, ran);
+            }
+            SequenceState conflict = driver.beginCherryPick(repository, target, source);
+            assertThat(list).doesNotExist();
+            if (!before) {
+                plant(Files.createDirectories(list), target, source, ran);
+                assertThat(driver.commitConflictSnapshot(repository, target, source, conflict.conflicts()).diagnostics()).contains("added more commits");
+            }
+            git(repository, "reset", "--quiet", "--hard", target);
+            git(repository, "cherry-pick", "--quit");
+        }
+        assertThat(ran).doesNotExist();
+    }
+
+    private static void plant(Path list, String head, String source, Path ran)
+            throws IOException
+    {
+        Files.writeString(list.resolve("head"), head + "\n");
+        Files.writeString(list.resolve("todo"), "pick " + source + " again\npick " + source + " once more\n");
+        Files.writeString(list.resolve("opts"), "[options]\n\tstrategy = x/../../bin/touch " + ran + "\n");
+    }
+
     private String change(String name, String subject)
     {
         return commitFile(repository, name, subject + "\n", subject);

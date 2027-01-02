@@ -377,7 +377,7 @@ class TestBranchRebaseService
                 rebase.id() + ":abort",
                 NOW);
         rebase = store.save(rebase.requestAbort(abort, NOW));
-        driver.abort(repository, conflict.original());
+        driver.abort(repository, "feature", conflict.original());
 
         BranchRebase recovered = service.advance(rebase.id());
 
@@ -392,7 +392,7 @@ class TestBranchRebaseService
         Conflict conflict = conflict();
         BranchRebase rebase = service.start(command("abort-mismatch"));
         rebase = service.advance(rebase.id());
-        driver.abort(repository, conflict.original());
+        driver.abort(repository, "feature", conflict.original());
         change("external.txt", "external\n", "External history change");
 
         BranchRebase paused = service.cancel(rebase.id());
