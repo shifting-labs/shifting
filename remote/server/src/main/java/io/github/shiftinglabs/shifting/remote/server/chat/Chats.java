@@ -409,11 +409,12 @@ public class Chats
                         });
                 out.changed.add(accountId);
             }
-            case Unfriend unfriend -> other(accountId, unfriend.githubId()).ifPresent(friend -> {
-                friends.deleteById(ChatFriendEntity.id(accountId, friend.getId()));
-                friends.deleteById(ChatFriendEntity.id(friend.getId(), accountId));
-                retell(accountId, friend.getId(), out);
-            });
+            case Unfriend unfriend -> other(accountId, unfriend.githubId())
+                    .filter(friend -> friends.existsById(ChatFriendEntity.id(accountId, friend.getId()))).ifPresent(friend -> {
+                        friends.deleteById(ChatFriendEntity.id(accountId, friend.getId()));
+                        friends.deleteById(ChatFriendEntity.id(friend.getId(), accountId));
+                        retell(accountId, friend.getId(), out);
+                    });
             case Block block -> known(accountId, block.githubId(), now).ifPresent(blocked -> block(accountId, blocked, now, out));
             case Unblock unblock -> blocks.findById(ChatBlockEntity.id(accountId, unblock.githubId())).ifPresent(block -> {
                 blocks.delete(block);

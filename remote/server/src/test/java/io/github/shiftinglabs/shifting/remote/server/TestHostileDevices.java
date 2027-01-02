@@ -1581,6 +1581,42 @@ class TestHostileDevices
     }
 
     @Test
+    void whatAnAdminHearsAgainCountsForWhoeverChangedIt()
+            throws Exception
+    {
+        clock.advance(Duration.ofMillis(3_600_000 - clock.millis() % 3_600_000));
+        TestDevice admin = chatter("root@example.com", "root-example", 1001);
+        accounts.findById(account(1001)).ifPresent(account -> {
+            account.admin(true);
+            accounts.save(account);
+        });
+        TestDevice jane = chatter(JANE, "jane-example", 1002);
+        String sam = person("sam-example", 1003);
+        String kim = person("kim-example", 1004);
+        befriend(sam, kim);
+        fill(talk(sam, kim), sam, 20, "中".repeat(ChatFrame.MAX_TEXT));
+        jdbc.queryForList("SELECT id FROM chat_message WHERE length(text) = ?", String.class, ChatFrame.MAX_TEXT)
+                .forEach(id -> chats.handle(kim, new ChatFrame.Report(Optional.of(UUID.fromString(id)), Optional.empty(), ChatFrame.Report.Reason.SPAM, Optional.empty(), false)));
+
+        // Jane's first words to the admin ask to be friends. Each time she changes them the admin hears a megabyte of reports again.
+        ChatFrame.Send asks = send(1001, "Hi");
+        jane.send(new Chat(asks));
+        admin.chat(state -> !state.incoming().isEmpty());
+        limits.toldInChat(account(1002), Limits.CHAT_TOLD_A_MINUTE - 1_000_000);
+        assertThat(limits.mayChat(account(1002), asks, 100)).isTrue();
+        jane.send(new Chat(new ChatFrame.Edit(asks.id(), "Hi there", Optional.empty())));
+        admin.chat(state -> state.incoming().getFirst().note().equals(Optional.of("Hi there")));
+        await(() -> !limits.mayChat(account(1002), asks, 100));
+
+        // What others do brings none of it, though it says in how many groups the one they reported is, nor does a stranger who takes back no friendship.
+        chats.handle(sam, new ChatFrame.NewGroup(UUID.randomUUID(), "example/harbor", ImmutableList.of()));
+        aMinutePasses(admin, jane);
+        jane.send(new Chat(new ChatFrame.Cancel(UUID.randomUUID())));
+        assertThat(admin.pollChat(500)).isNull();
+        assertThat(chats.handle(kim, new ChatFrame.Unfriend(1001)).changed()).isEmpty();
+    }
+
+    @Test
     void aBlockHoldsWhateverTheyTry()
     {
         String jane = person("jane-example", 1002);

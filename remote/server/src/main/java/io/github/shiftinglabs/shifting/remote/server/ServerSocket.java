@@ -528,13 +528,14 @@ public class ServerSocket
             passedAt = now;
             changed.clear();
             asking.values().forEach(connection -> orClose(connection, () -> settle(connection)));
-            refresh(device -> true);
+            refresh(device -> true, any -> true);
         }
         Set<String> accounts = ImmutableSet.copyOf(changed);
         if (!accounts.isEmpty()) {
             changed.removeAll(accounts);
-            // An admin's device shows everyone's changes: at once where admins invite the people, with the next pass where anyone may sign up.
-            refresh(device -> accounts.contains(device.accountId()) || device.admin() && !properties.anyoneMaySignUp());
+            // An admin's device shows everyone's changes: at once where admins invite the people, with the next pass where anyone may sign up. Not their
+            // chat, which says itself what of it changed: all the reports in it would be read, and sent, for whatever anybody does.
+            refresh(device -> accounts.contains(device.accountId()) || device.admin() && !properties.anyoneMaySignUp(), accounts::contains);
         }
         if (Math.abs(now - tidiedAt) >= TIDY.toMillis()) {
             tidiedAt = now;
@@ -1091,9 +1092,20 @@ public class ServerSocket
     private void told(Admitted sender, ChatFrame frame, long answered, Chats.Handled handled)
     {
         String accountId = sender.accountId();
-        limits.toldInChat(Limits.share(accountId, frame), answered + tell(accountId, handled));
+        // An admin answers for no more than they say: each report they judge brings every admin the rest.
+        limits.toldInChat(Limits.share(accountId, frame), answered + tell(accountId, handled) + (sender.admin() ? 0 : toldAgain(handled.changed())));
         limits.reachedInChat(accountId, handled.reached());
         handled.alerts().stream().filter(alert -> limits.mayRing(accountId, alert.accountId())).forEach(alert -> chatPush(accountId, alert, () -> limits.mayPush(sender)));
+    }
+
+    /** How many characters the devices of these people hear with the next tick, by what they heard last: to an admin that's megabytes of reports. */
+    private long toldAgain(Set<String> changed)
+    {
+        return changed.isEmpty() ? 0 : admitted.values().stream().filter(connection -> connection.chat && changed.contains(connection.device.accountId())).mapToLong(connection -> {
+            synchronized (connection.heard) {
+                return connection.heard.getOrDefault(Chat.class, "").length();
+            }
+        }).sum();
     }
 
     /**
@@ -1489,15 +1501,16 @@ public class ServerSocket
         return now;
     }
 
-    /** Brings these connected devices up to date, reading each account, its chat and the people once. */
-    private void refresh(Predicate<Admitted> concerned)
+    /** Brings these connected devices up to date, and the chat of these accounts, reading each account, its chat and the people once. */
+    private void refresh(Predicate<Admitted> concerned, Predicate<String> chatting)
     {
         Map<String, Optional<Account>> accounts = new HashMap<>();
         Map<String, Optional<ChatFrame.State>> states = new HashMap<>();
         Supplier<People> people = memoize(devices::people);
         for (Connection connection : admitted.values()) {
             if (concerned.test(connection.device)) {
-                orClose(connection, () -> refresh(connection, id -> accounts.computeIfAbsent(id, devices::account), people, id -> states.computeIfAbsent(id, chats::state)));
+                orClose(connection, () -> refresh(connection, id -> accounts.computeIfAbsent(id, devices::account), people,
+                        id -> chatting.test(id) ? states.computeIfAbsent(id, chats::state) : Optional.empty()));
             }
         }
     }
