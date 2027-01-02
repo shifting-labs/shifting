@@ -34,6 +34,7 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.locks.LockSupport;
 
 import static io.github.shiftinglabs.shifting.app.git.GitTestSupport.configureUser;
 import static io.github.shiftinglabs.shifting.app.git.GitTestSupport.git;
@@ -389,6 +390,19 @@ class TestGitCommandRunner
         assertThat(bounded.successful()).isTrue();
         assertThat(bounded.truncated()).isTrue();
         assertThat(bounded.output()).isEqualTo("1 1 0 C\n");
+    }
+
+    @Test
+    void lookingAtWhatGitSaidMayTakeLongerThanGitDid()
+    {
+        GitTestSupport.commitFile(repository, "a.txt", "a\n", "Base");
+        StringBuilder said = new StringBuilder();
+        Result result = GIT.streamLocalStdout(repository, Duration.ofSeconds(30), ImmutableList.of("log", "--format=%s"), input -> {
+            said.append(new String(input.readAllBytes(), StandardCharsets.UTF_8));
+            LockSupport.parkNanos(Duration.ofSeconds(3).toNanos());
+        });
+        assertThat(result.successful()).as(result.output()).isTrue();
+        assertThat(said).hasToString("Base\n");
     }
 
     @Test

@@ -201,10 +201,10 @@ public class GitCommandRunner
             boolean lowPriority)
     {
         checkArgument(maximumOutputBytes > 0, "maximumOutputBytes is not positive");
-        return run(worktree, timeout, input -> capture(input, maximumOutputBytes), environment, arguments, separateErrors, stdoutExitCode, lowPriority);
+        return run(worktree, timeout, input -> capture(input, maximumOutputBytes), DRAIN_TIMEOUT, environment, arguments, separateErrors, stdoutExitCode, lowPriority);
     }
 
-    private Result run(Path worktree, Duration timeout, Function<InputStream, CapturedOutput> reader, Map<String, String> environment, List<String> arguments,
+    private Result run(Path worktree, Duration timeout, Function<InputStream, CapturedOutput> reader, Duration drain, Map<String, String> environment, List<String> arguments,
             boolean separateErrors, int stdoutExitCode, boolean lowPriority)
     {
         requireNonNull(worktree, "worktree is null");
@@ -231,7 +231,7 @@ public class GitCommandRunner
         builder.environment().putAll(clone);
         builder.environment().putAll(environment);
         try {
-            return execute(builder, timeout, reader, "Git", separateErrors, stdoutExitCode);
+            return execute(builder, timeout, reader, drain, "Git", separateErrors, stdoutExitCode);
         }
         catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -345,6 +345,7 @@ public class GitCommandRunner
     /** Reads local objects without retaining stdout. The reader must inspect the whole stream and may reject it before Git exits. */
     public Result streamLocalStdout(Path worktree, Duration timeout, List<String> arguments, OutputReader reader)
     {
+        // What the reader does takes time of its own, which a slow Mac needs after Git is done.
         return run(worktree, timeout, input -> {
             try (input) {
                 reader.read(input);
@@ -353,7 +354,7 @@ public class GitCommandRunner
             catch (IOException failure) {
                 throw new IllegalStateException("Cannot read command output", failure);
             }
-        }, LOCAL_ONLY, arguments, true, 0, false);
+        }, timeout, LOCAL_ONLY, arguments, true, 0, false);
     }
 
     @FunctionalInterface
@@ -577,10 +578,11 @@ public class GitCommandRunner
     private static Result execute(ProcessBuilder builder, Duration timeout, int maximumOutputBytes, String name, boolean separateErrors, int stdoutExitCode)
             throws InterruptedException
     {
-        return execute(builder, timeout, input -> capture(input, maximumOutputBytes), name, separateErrors, stdoutExitCode);
+        return execute(builder, timeout, input -> capture(input, maximumOutputBytes), DRAIN_TIMEOUT, name, separateErrors, stdoutExitCode);
     }
 
-    private static Result execute(ProcessBuilder builder, Duration timeout, Function<InputStream, CapturedOutput> reader, String name, boolean separateErrors, int stdoutExitCode)
+    private static Result execute(ProcessBuilder builder, Duration timeout, Function<InputStream, CapturedOutput> reader, Duration drain, String name, boolean separateErrors,
+            int stdoutExitCode)
             throws InterruptedException
     {
         Process process;
@@ -611,7 +613,7 @@ public class GitCommandRunner
                 terminate(process);
                 return Result.failed(name + " timed out");
             }
-            CapturedOutput captured = output.get(DRAIN_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
+            CapturedOutput captured = output.get(drain.toMillis(), TimeUnit.MILLISECONDS);
             CapturedOutput error = errors.get(DRAIN_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
             if (separateErrors && process.exitValue() != 0 && process.exitValue() != stdoutExitCode) {
                 return new Result(process.exitValue(), error.text(), error.truncated());
