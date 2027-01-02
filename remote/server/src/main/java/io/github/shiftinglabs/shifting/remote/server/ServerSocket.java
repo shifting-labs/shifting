@@ -461,12 +461,12 @@ public class ServerSocket
         return taken + more <= (besides <= FEW_UNSENT ? room : room / 3);
     }
 
-    /** What all devices of a connection's account have here together, also over connections that are closed and not gone yet. */
+    /** What a connection's device has here with those it {@link Admitted#share shares} with, also over connections that are closed and not gone yet. */
     private long ofAccount(Connection connection, ToLongFunction<Connection> has)
     {
-        Optional<String> account = Optional.ofNullable(connection.device).map(Admitted::accountId);
+        Optional<String> account = Optional.ofNullable(connection.device).map(Admitted::share);
         return Stream.concat(connections.values().stream(), leaving.stream())
-                .filter(other -> other == connection || account.isPresent() && Optional.ofNullable(other.device).map(Admitted::accountId).equals(account))
+                .filter(other -> other == connection || account.isPresent() && Optional.ofNullable(other.device).map(Admitted::share).equals(account))
                 .mapToLong(has)
                 .sum();
     }
@@ -1367,7 +1367,7 @@ public class ServerSocket
                 }
                 return;
             }
-            if (!mailboxes.keep(envelope, clock.millis())) {
+            if (!mailboxes.keep(envelope, sender.isHost(), clock.millis())) {
                 send(connection, new Full(envelope.id()));
                 return;
             }

@@ -190,10 +190,10 @@ public class Limits
             pause(device.id(), "sent " + frames + " messages and " + (sent >> 20) + " MB in a minute");
             return Verdict.PAUSED;
         }
-        if (frames > mostFrames || sent > mostBytes() || messages.add(device.accountId(), 1) > ACCOUNT_SHARE * mostFrames) {
+        if (frames > mostFrames || sent > mostBytes() || messages.add(device.share(), 1) > ACCOUNT_SHARE * mostFrames) {
             return Verdict.OVER;
         }
-        return accountBytes.add(device.accountId(), size) > ACCOUNT_BYTES_A_DAY ? Verdict.OVER : Verdict.FINE;
+        return accountBytes.add(device.share(), size) > ACCOUNT_BYTES_A_DAY ? Verdict.OVER : Verdict.FINE;
     }
 
     /** Counts what a device gets from its mailbox; false, pausing it, past twice what it may send a minute: it gets the same again and again. */

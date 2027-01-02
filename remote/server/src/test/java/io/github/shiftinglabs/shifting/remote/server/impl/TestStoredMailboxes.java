@@ -59,7 +59,7 @@ class TestStoredMailboxes
         Envelope otherMacs = envelope(UUID.randomUUID(), Optional.of("status"), 10);
         Envelope newer = envelope(MAC, Optional.of("status"), 10);
         for (Envelope envelope : ImmutableList.of(receipt, status, otherMacs, newer)) {
-            assertThat(boxes.keep(envelope, NOW)).isTrue();
+            assertThat(boxes.keep(envelope, false, NOW)).isTrue();
         }
         assertThat(waiting(NOW)).containsExactly(receipt.id(), otherMacs.id(), newer.id());
         assertThat(boxes.remove(phone, receipt.id())).contains(MAC);
@@ -73,11 +73,22 @@ class TestStoredMailboxes
     {
         int eighth = (int) (Mailboxes.MOST_BYTES / 8);
         for (int index = 0; index < 8; index++) {
-            assertThat(boxes.keep(envelope(MAC, Optional.of("page" + index), eighth), NOW)).isTrue();
+            assertThat(boxes.keep(envelope(MAC, Optional.of("page" + index), eighth), false, NOW)).isTrue();
         }
-        assertThat(boxes.keep(envelope(MAC, Optional.empty(), 1), NOW)).isFalse();
+        assertThat(boxes.keep(envelope(MAC, Optional.empty(), 1), false, NOW)).isFalse();
         // One that replaces another fits in its place.
-        assertThat(boxes.keep(envelope(MAC, Optional.of("page0"), eighth), NOW)).isTrue();
+        assertThat(boxes.keep(envelope(MAC, Optional.of("page0"), eighth), false, NOW)).isTrue();
+    }
+
+    @Test
+    void aTaskHostLeavesRoomForItsPersonsOwnDevices()
+    {
+        int eighth = (int) (Mailboxes.MOST_BYTES / 8);
+        UUID host = UUID.randomUUID();
+        for (int index = 0; index < 5; index++) {
+            assertThat(boxes.keep(envelope(host, Optional.empty(), eighth), true, NOW)).isEqualTo(index < 4);
+        }
+        assertThat(boxes.keep(envelope(MAC, Optional.empty(), eighth), false, NOW)).isTrue();
     }
 
     @Test
@@ -85,8 +96,8 @@ class TestStoredMailboxes
     {
         Envelope soon = new Envelope(UUID.randomUUID(), MAC, phone, NOW + 60_000, ServerFrame.Wake.NONE, Optional.empty(), new byte[] {1});
         Envelope late = new Envelope(UUID.randomUUID(), MAC, phone, NOW + 3 * 86_400_000L, ServerFrame.Wake.NONE, Optional.empty(), new byte[] {1});
-        boxes.keep(soon, NOW);
-        boxes.keep(late, NOW);
+        boxes.keep(soon, false, NOW);
+        boxes.keep(late, false, NOW);
         assertThat(waiting(NOW + 60_000)).containsExactly(late.id());
         assertThat(waiting(NOW + Mailboxes.LONGEST_WAIT.toMillis())).isEmpty();
         boxes.tidy(NOW + Mailboxes.LONGEST_WAIT.toMillis());

@@ -30,6 +30,7 @@ import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Decide;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.DeleteAccount;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Envelope;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Exchange;
+import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Full;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.GitHubConnected;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Hello;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Leave;
@@ -886,6 +887,64 @@ class TestHostileDevices
                 }
             }
         }
+        // Nor once somebody else goes: only when that's who took it off, who may have been a thief.
+        clock.advance(Duration.ofDays(2));
+        assertThat(devices.change(janes, TestDevice.going(book, 6))).isTrue();
+        assertThat(heardOutside(stolen, own, book)).isEqualTo(1);
+        TestDevice studio = nextMac(janes);
+        assertThat(devices.change(janes, TestDevice.change(book, 7))).isTrue();
+        assertThat(devices.change(janes, TestDevice.going(book, 8))).isTrue();
+        assertThat(devices.remove(devices.admitted(studio.id).orElseThrow(), jane.id)).isTrue();
+        clock.advance(Duration.ofDays(2));
+        assertThat(devices.change(janes, TestDevice.change(book, 9))).isTrue();
+        assertThat(devices.change(janes, TestDevice.going(book, 10))).isTrue();
+        assertThat(heardOutside(stolen, own, book)).isEqualTo(8);
+    }
+
+    /** How far into its account's book a phone hears that isn't in any more. */
+    private long heardOutside(TestDevice phone, UUID account, UUID book)
+            throws Exception
+    {
+        TestDevice again = phone.twin().at(account, book, 0).connect(port);
+        again.send(new Hello(again.hello(TestServerSocket.HOST)));
+        assertThat(again.closeCode()).isEqualTo(4403);
+        return ImmutableList.copyOf(again.log).stream().filter(Changes.class::isInstance).mapToLong(changes -> ((Changes) changes).last()).max().orElse(0);
+    }
+
+    /** Whoever runs it stays within what one device may send a minute, until the day's share of the whole account would be used up. */
+    @Test
+    void aTaskHostTakesNothingFromWhatItsPersonSends()
+            throws Exception
+    {
+        TestDevice jane = chatter(JANE, "jane-example", 1002);
+        String account = accountOf(jane);
+        TestDevice phone = phoneOf(jane);
+        TestDevice host = new TestDevice();
+        macs.save(new MacEntity(host.id, host.keys.getPublic().getEncoded(), "My server", Account.Device.Kind.HOST, account, clock.millis()));
+        jane.close();
+        Devices.Admitted busy = devices.admitted(host.id).orElseThrow();
+        clock.advance(Duration.ofMillis(86_400_000 - clock.millis() % 86_400_000));
+        long sent = 0;
+        while (limits.sent(busy, 4 * 1024 * 1024) == Limits.Verdict.FINE || sent < Limits.ACCOUNT_BYTES_A_DAY) {
+            sent += 4 * 1024 * 1024;
+            clock.advance(Duration.ofSeconds(4));
+        }
+        TestDevice back = jane.twin().speaksChat().connect(port);
+        back.greet(TestServerSocket.HOST);
+        back.send(envelopeNow(back, phone));
+        assertThat(back.next()).isInstanceOf(Taken.class);
+        back.send(new Chat(new ChatFrame.Find("sam")));
+        assertThat(back.next()).isInstanceOf(Chat.class);
+        // It has used up its own.
+        host.connect(port).greet(TestServerSocket.HOST);
+        host.send(envelopeNow(host, phone));
+        assertThat(host.next()).isInstanceOf(Full.class);
+    }
+
+    /** One that lasts by the test's clock. */
+    private Envelope envelopeNow(TestDevice from, TestDevice to)
+    {
+        return new Envelope(UUID.randomUUID(), from.id, to.id, clock.millis() + 3_600_000, ServerFrame.Wake.NONE, Optional.empty(), new byte[] {1});
     }
 
     private String accountOf(TestDevice device)

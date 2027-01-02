@@ -33,9 +33,10 @@ public interface Mailboxes
 
     /**
      * Keeps an envelope for its recipient, last, in place of a waiting one from the same sender with the same collapse key; false,
-     * changing nothing, when that would put the recipient past {@link #MOST_ENVELOPES} or {@link #MOST_BYTES}.
+     * changing nothing, when that would put the recipient past {@link #MOST_ENVELOPES} or {@link #MOST_BYTES}. What a task host sends goes no
+     * further than half of those: others may run it, and what its person's own devices send always finds room beside it.
      */
-    boolean keep(Envelope envelope, long now);
+    boolean keep(Envelope envelope, boolean isHosts, long now);
 
     /** The first envelope waiting for a device past this position, the oldest from 0. */
     Optional<Waiting> next(UUID deviceId, long after, long now);

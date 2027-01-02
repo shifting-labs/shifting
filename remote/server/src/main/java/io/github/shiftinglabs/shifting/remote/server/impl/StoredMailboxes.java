@@ -45,7 +45,7 @@ public class StoredMailboxes
     // ponytail: five small queries per envelope; one row of counts per recipient if a team's server feels it.
     @Override
     @Transactional
-    public synchronized boolean keep(Envelope envelope, long now)
+    public synchronized boolean keep(Envelope envelope, boolean isHosts, long now)
     {
         if (envelopes.existsById(envelope.id().toString())) {
             return true;
@@ -55,7 +55,8 @@ public class StoredMailboxes
                 .flatMap(key -> envelopes.findFirstByRecipientAndSenderAndCollapse(recipient, envelope.from().toString(), key));
         long count = envelopes.countFor(recipient) + 1 - (replaced.isPresent() ? 1 : 0);
         long bytes = envelopes.bytesFor(recipient) + envelope.sealed().length - replaced.map(WaitingEnvelopeEntity::getSize).orElse(0);
-        if (count > MOST_ENVELOPES || bytes > MOST_BYTES) {
+        int part = isHosts ? 2 : 1;
+        if (count > MOST_ENVELOPES / part || bytes > MOST_BYTES / part) {
             return false;
         }
         replaced.ifPresent(envelopes::delete);

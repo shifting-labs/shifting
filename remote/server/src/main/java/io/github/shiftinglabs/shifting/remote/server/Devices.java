@@ -228,6 +228,12 @@ public class Devices
             requireNonNull(enrollment, "enrollment is null");
         }
 
+        /** Whose sending and waiting its own counts with: its account's other devices, but a task host's only with the account's other hosts. */
+        public String share()
+        {
+            return isHost ? accountId + " hosts" : accountId;
+        }
+
         /** Still the same device of the same account, let in the same time, whether its person is an admin by now or not. */
         public boolean isSame(Admitted other)
         {
