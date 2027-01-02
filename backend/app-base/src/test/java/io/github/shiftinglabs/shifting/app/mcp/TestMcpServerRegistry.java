@@ -88,6 +88,11 @@ class TestMcpServerRegistry
         started.environment().put("HOME", home.toString());
         started.environment().put("PATH", bin + ":/usr/bin:/bin");
         assertThat(new String(started.start().getInputStream().readAllBytes(), UTF_8).lines()).containsExactly(home.toString(), "-y", "browser mcp");
+        // bundle reads the Gemfile where it starts, so it is started from home too; a server named by its own path still starts as it is.
+        registry.save(Optional.empty(), new McpServerConfig("Gem", Transport.STDIO, "bundle", ImmutableList.of("exec", "mcp"), Auth.NONE, Optional.empty(), Optional.empty(),
+                true, ImmutableList.of()), Optional.empty(), Optional.empty());
+        assertThat(((McpServer.Local) registry.definition(id("Gem"))).command()).isEqualTo("/bin/sh");
+        assertThat(((McpServer.Local) registry.definition(id("Data catalog"))).command()).isEqualTo("/usr/local/bin/catalog");
         // A secret belongs to a client, and a header token to its own sign-in.
         assertThatThrownBy(() -> registry.save(Optional.empty(), remote("Board", Auth.OAUTH, Optional.empty()), Optional.of("client-secret"), Optional.empty()))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("client ID");

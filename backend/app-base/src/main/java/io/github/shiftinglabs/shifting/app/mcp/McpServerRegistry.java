@@ -56,9 +56,10 @@ public class McpServerRegistry
 {
     /**
      * Programs that look in the folder they start in for what to run, or where to get it: npx takes a package from its {@code node_modules}, Python a
-     * module. An agent starts a server in the task's checkout, whose files may be a stranger's, and outside its sandbox.
+     * module, and bundle runs the Gemfile. An agent starts a server in the task's checkout, whose files may be a stranger's, and outside its sandbox.
      */
-    private static final Set<String> LAUNCHERS = ImmutableSet.of("npx", "npm", "pnpm", "pnpx", "yarn", "bun", "bunx", "node", "deno", "uv", "uvx", "pipx", "python", "python3");
+    private static final Set<String> LAUNCHERS = ImmutableSet.of("npx", "npm", "pnpm", "pnpx", "yarn", "bun", "bunx", "node", "deno", "uv", "uvx", "pipx", "python", "python3",
+            "bundle");
     private static final String FROM_HOME = "cd \"$HOME\" && exec \"$0\" \"$@\"";
     private static final ObjectMapper JSON = JsonContracts.mapper();
 
