@@ -135,7 +135,7 @@ read the app's database. Run them while other builds are idle:
 - From `frontend/`, `npx vitest bench --run src/agents/transcript.bench.ts`
   measures transcript projection for 300, 1,500, and 3,000 tool events.
 - From `backend/`, after the test-free install described below, run
-  `mvn -pl :agent-core -Dtest=TestFileTaskLogStoreBenchmark -Dshifting.agent.log-benchmark=true test`
+  `mvn -pl :agent-core -Dtest=TestFileTaskLogStoreBenchmark -Dshifting.agent.log-benchmark=true -Dtest.java.options=-XX:TieredStopAtLevel=4 test`
   to measure validation, history paging, and replay of a 10,000-event log.
 
 The benchmarks check their results but impose no timing thresholds on CI.
