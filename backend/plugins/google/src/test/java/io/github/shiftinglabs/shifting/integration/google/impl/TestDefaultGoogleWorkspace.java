@@ -159,6 +159,11 @@ class TestDefaultGoogleWorkspace
     {
         String refusal = "Google OAuth error: admin_policy_enforced. Your administrator has not allowed this app.";
         when(signInSession.call(eq("people_getMe"), anyMap())).thenThrow(new GoogleCallException("people_getMe", refusal));
+        // The Keychain takes a moment. The refusal shows only after it, when it can be dismissed.
+        doAnswer(call -> {
+            Thread.sleep(100);
+            return null;
+        }).when(connector).forget(anyString());
         google.addAccount();
         GoogleStatus status = await(done());
 
