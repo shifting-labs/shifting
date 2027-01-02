@@ -26,6 +26,14 @@
 		}
 	}
 }
+# Where the task host beside this server comes in, from inside Docker's network alone. All that reaches the server comes through here, so it can trust
+# what's said of where each came from.
+http://:8081 {
+	reverse_proxy /v1/connect server:8080 {
+		lb_try_duration 40s
+		lb_try_interval 1s
+	}
+}
 # Let's Encrypt certificate for the server's domain; WebSocket connections pass through as they are.
 {$SHIFTING_SERVER_HOST} {
 	header Strict-Transport-Security max-age=31536000

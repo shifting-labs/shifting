@@ -49,11 +49,13 @@ services:
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy-data:/data
+    networks: [default, tasks]
     depends_on:
       - server
     restart: unless-stopped
   # The task host: the backend and the agents it runs, each task in its own sandbox, and the phone part, which reaches the server
-  # inside this network. Build its files first, as Dockerfile.host says.
+  # through Caddy, inside a network of theirs: what a task runs there can't get at the server itself. Build its files first, as
+  # Dockerfile.host says.
   host:
     profiles: [host]
     image: ghcr.io/shifting-labs/shifting-host:latest
@@ -64,7 +66,7 @@ services:
       SHIFTING_SERVER_HOST: ${SHIFTING_SERVER_HOST}
       SHIFTING_HOST_EMAIL: ${SHIFTING_SERVER_ADMIN}
       SHIFTING_HOST_NAME: ${SHIFTING_HOST_NAME:-My server}
-      SHIFTING_SERVER_URL: ws://server:8080/v1/connect
+      SHIFTING_SERVER_URL: ws://caddy:8081/v1/connect
     security_opt:
       # Codex's and Claude's sandboxes make user namespaces, which Docker's default seccomp profile refuses.
       - seccomp=unconfined
@@ -79,9 +81,12 @@ services:
       - "127.0.0.1:1455:1456"
     volumes:
       - host-data:/data
+    networks: [tasks]
     depends_on:
-      - server
+      - caddy
     restart: unless-stopped
+networks:
+  tasks:
 volumes:
   server-data:
   caddy-data:
