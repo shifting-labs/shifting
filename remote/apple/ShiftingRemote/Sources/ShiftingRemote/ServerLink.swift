@@ -480,6 +480,14 @@ public final class ServerLink: @unchecked Sendable {
     }
   }
 
+  /// Those who didn't hear yet that someone was taken off, as far as they last said.
+  public var currentLate: Set<UUID> {
+    queue.sync {
+      let ring = ring
+      return Set(ring.book?.members.map(\.id).filter(ring.missesRemoval) ?? [])
+    }
+  }
+
   /// On a phone: the account's first device, as its Mac's signed address names it.
   public func update(root known: Root) {
     queue.async { [self] in

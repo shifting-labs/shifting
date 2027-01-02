@@ -324,6 +324,12 @@ public struct MemoRing: Codable, Equatable, Sendable {
     return head != standing.head
   }
 
+  /// What it last said is from before someone was taken off, so it may still let that one in: it's away, or the server doesn't pass on the change.
+  public func missesRemoval(_ id: UUID) -> Bool {
+    guard counts(id), id != own, let book, let standing = standings[id] else { return false }
+    return standing.number < book.round
+  }
+
   private func mayHaveKeys(_ id: UUID) -> Bool {
     guard lets(id), !isTakingOff, let book, let standing = standings[id], standing.number >= book.round else { return false }
     return book.head(at: standing.number) == standing.head

@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 
-import type { RemoteAccount, RemoteGitHubUser, RemoteInvitation, RemoteInviteCodes, RemotePeople, RemoteServerJoin, RemoteServerStatus } from '@shifting/remote/contracts';
+import type { RemoteAccount, RemoteDevice, RemoteGitHubUser, RemoteInvitation, RemoteInviteCodes, RemotePeople, RemoteServerJoin, RemoteServerStatus } from '@shifting/remote/contracts';
 import { createRoot, type Root } from 'react-dom/client';
 import { assert, button, changeInput, closeMenu, element, runScenarios, settle, until } from '../../fixtures/harness';
 import { controlClock } from '../../fixtures/reactFixture';
@@ -607,7 +607,7 @@ export async function run() {
       button('Remove', row('Jane’s iPhone')).click(); await settle();
       assert(text().includes('can’t use this Mac any more. Remove it on your other Macs too: this server doesn’t tell them.'), 'A server that tells the others nothing says so');
       if (status?.account !== undefined) status.account.hasBook = true;
-      await until(() => text().includes('Remove Jane’s iPhone?') && text().includes('It’s cut off at once, and can’t use this Mac any more. Your other Macs shut it out once they’re online. If it’s lost, end its sign-ins'), 'One that passes it on does too');
+      await until(() => text().includes('Remove Jane’s iPhone?') && text().includes('It’s cut off at once, and can’t use this Mac any more. If it’s lost, end its sign-ins'), 'One that passes it on does too');
       assert(!calls.includes(`remove ${PHONE}`), 'Removing a device asks first');
       button('Remove iPhone').click();
       await until(() => calls.includes(`remove ${PHONE}`) && dialog() === null && !text().includes('Jane’s iPhone'), 'Confirming removes it');
@@ -664,6 +664,23 @@ export async function run() {
         `It names those too: ${asked().join()}`);
       status = { ...server, state: 'removed' };
       await until(() => dialog() === null && text().includes('This Mac was removed from your account.'), 'Taken off the account itself, this Mac asks no more');
+    },
+    async 'says which of them hear of a removal only later, and what a removed computer may still hold'() {
+      const device = (deviceID: string, name: string, kind: 'mac' | 'host', more: Partial<RemoteDevice> = {}): RemoteDevice =>
+        ({ deviceID, name, kind, joinedAt: Date.now() - DAY, thisDevice: deviceID === STUDIO, online: true, letInBy: deviceID === STUDIO ? [] : [STUDIO], counts: true, ...more });
+      const host = 'a1b2c3d4-0000-4000-8000-000000000003', old = 'a1b2c3d4-0000-4000-8000-000000000004';
+      const devices = [device(STUDIO, 'Studio Mac', 'mac'), device(TRAVEL, 'Travel Mac', 'mac'), device(host, 'Cloud host', 'host'), device(old, 'Old Mac', 'mac')];
+      await mount(connected({ email: 'jane@example.com', admin: false, waiting: [], devices, hasBook: true }), {});
+      button('Remove', row('Old Mac')).click(); await settle();
+      assert(text().includes('It’s cut off at once. If it’s lost or isn’t yours, end your sign-ins on GitHub, GitLab and Jira, and your agents’, too. It could run any program on your server, so it may still hold your server’s as well as its own.'),
+        'With all of them there it goes at once, and what it may have read is said');
+      const now = status?.account?.devices ?? [];
+      now[1].online = false; now[2].late = true;
+      await until(() => text().includes('The server and this Mac cut it off at once. Travel Mac and Cloud host shut it out only once they hear of this.'), 'One that is away or was not told is named');
+      button('Cancel').click(); await settle();
+      assert(text().includes('Cloud host Hasn’t heard yet that a device was removed, and may still work with that one. If this stays, the server isn’t telling it.'), `Its row says so: ${text()}`);
+      button('Remove', row('Cloud host')).click(); await settle();
+      assert(text().includes('Travel Mac shuts it out only once it hears of this.') && text().includes('too. It may still hold its own.'), 'A host holds what was its own');
     },
     async 'lets an admin invite, promote and remove people'() {
       const device = (deviceID: string, name: string, kind: 'mac' | 'phone', days: number) => ({ deviceID, name, kind, joinedAt: Date.now() - days * DAY });

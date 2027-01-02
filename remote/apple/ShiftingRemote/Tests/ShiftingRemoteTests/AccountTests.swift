@@ -921,6 +921,30 @@ private let chatFrame = #"{"type":"chat"}"#
   #expect(left?.name == "Travel Mac" && left?.kind == .mac && left?.hidden == true && left?.counts == true)
 }
 
+/// A server can keep a removal from a host by saying nothing at all. Settings then tells from what the host last said that it didn't hear of it.
+@Test func settingsSaysWhoDidntHearOfARemoval() {
+  let (server, studio, _) = household()
+  let (cloud, old) = (TestDevice("Cloud host", kind: .host), TestDevice("Old Mac"))
+  #expect(server.letIn(cloud, by: studio) && server.letIn(old, by: studio))
+  func late() -> [UUID] {
+    studio.link.flatMap(ServerPath.account)?.devices.filter { $0.late == true }.map(\.deviceID) ?? []
+  }
+  #expect(late() == [])
+  server.says = { device, frame in
+    guard device === cloud else { return [frame] }
+    return switch frame {
+    case .change: []
+    case let .changes(book, after, _, _): [.changes(book: book, after: after, last: after, changes: [])]
+    default: [frame]
+    }
+  }
+  #expect(server.takeOff(old, by: studio) && cloud.ring.book?.member(old.id) != nil && late() == [cloud.id])
+  server.says = { [$1] }
+  server.turnOff(cloud)
+  server.turnOn(cloud)
+  #expect(cloud.ring.book?.member(old.id) == nil && late() == [])
+}
+
 /// The person's first Mac isn't there any more: the others go on, let others in, and let that one in again.
 @Test func anAccountGoesOnWithoutItsFirstMac() {
   let (server, studio, travel) = household()

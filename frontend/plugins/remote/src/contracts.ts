@@ -43,11 +43,12 @@ export type RemoteAccount = {
 
 /**
  * A device of this Mac's account, with what the account's book says of it, where this Mac has one: which let it in, for a phone each computer it's
- * paired with, and whether this Mac takes it for its person's. A `hidden` one is only in the book, as when whoever runs the server hides it.
+ * paired with, and whether this Mac takes it for its person's. A `hidden` one is only in the book, as when whoever runs the server hides it. A `late`
+ * one hasn't heard that a device was removed, as far as it last said: it's away, or whoever runs the server doesn't tell it.
  */
 export type RemoteDevice = {
   deviceID: string; name: string; kind: RemoteDeviceKind; joinedAt: number; approvedBy?: string; thisDevice: boolean; online: boolean;
-  letInBy?: string[]; counts?: boolean; hidden?: boolean;
+  letInBy?: string[]; counts?: boolean; hidden?: boolean; late?: boolean;
 };
 
 /** The helper checks membership against this device's account book. A listing alone cannot authorize backend calls. */

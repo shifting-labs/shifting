@@ -73,6 +73,12 @@ export function LostPhone() {
   return <p className="remote-text remote-quiet">If it’s lost, end its sign-ins on GitHub, GitLab and Jira too: it deletes them only once it’s online.</p>;
 }
 
+/** What removing a computer can't take back: it kept its own sign-ins, and with programs that it could run on a Cloud host it could read the host's. */
+function LostComputer({ kind, hasHost }: { kind: RemoteDevice['kind']; hasHost: boolean }) {
+  const holds = kind === 'host' || !hasHost ? 'It may still hold its own.' : `It could run any program on your server, so it may still hold ${kind === 'client' ? 'your server’s' : 'your server’s as well as its own'}.`;
+  return <p className="remote-text remote-quiet">If it’s lost or isn’t yours, end your sign-ins on GitHub, GitLab and Jira, and your agents’, too. {holds}</p>;
+}
+
 /** What approving a client lets it do, said once wherever one asks. */
 export const CLIENT_REACH = 'A client: it can do everything on your own server that your Macs can.';
 
@@ -207,11 +213,13 @@ export function RemoveDevice({ device, account, act, ...ask }: {
   const isSure = others.every(({ counts, letInBy = [] }) => counts !== false && letInBy.every(by => account.devices.some(({ deviceID }) => deviceID === by)));
   // They hear of it by the account's book, and end their pairing with it.
   const phones = account.hasBook === true ? account.devices.filter(({ kind, letInBy }) => kind === 'phone' && letInBy?.includes(device.deviceID) === true).length : 0;
-  const macs = `your ${client ? '' : 'other '}Macs`;
+  // Each computer shuts it out by the book it has, and one that's away, or that the server doesn't tell, has the one from before.
+  const late = account.hasBook === true ? account.devices.filter(one => one.kind !== 'phone' && !one.thisDevice && one.deviceID !== device.deviceID && one.counts !== false && (!one.online || one.late === true)) : [];
   return <AskDialog title={`Remove ${device.name}?`} confirmLabel={isPhone ? 'Remove iPhone' : 'Remove device'} danger
     work={() => act.decide(device.deviceID, 'remove', undefined, also)} {...ask}>
-    <p className="remote-text">It’s cut off at once{!isPhone || client ? '' : ', and can’t use this Mac any more'}.{isPhone && account.devices.some(({ kind, thisDevice }) => kind === 'mac' && !thisDevice)
-      && (account.hasBook === true ? ` ${macs[0].toUpperCase()}${macs.slice(1)} shut it out once they’re online.` : ` Remove it on ${macs} too: this server doesn’t tell them.`)}{phones > 0 && ` Your iPhone${phones > 1 ? 's stop' : ' stops'} using it too.`}</p>
+    <p className="remote-text">{late.length > 0 ? `The server ${client ? 'cuts' : 'and this Mac cut'} it off at once. ${new Intl.ListFormat('en-GB').format(late.map(({ name }) => name))} ${late.length > 1 ? 'shut it out only once they hear' : 'shuts it out only once it hears'} of this.`
+      : `It’s cut off at once${!isPhone || client ? '' : ', and can’t use this Mac any more'}.`}{isPhone && account.hasBook !== true && account.devices.some(({ kind, thisDevice }) => kind === 'mac' && !thisDevice)
+      && ` Remove it on your ${client ? '' : 'other '}Macs too: this server doesn’t tell them.`}{phones > 0 && ` Your iPhone${phones > 1 ? 's stop' : ' stops'} using it too.`}</p>
     {others.length > 0 && <fieldset className="remote-also">
       <legend>It {isSure ? 'let' : 'may have let'} {others.length === 1 ? 'this device' : 'these devices'} in. Tick what you don’t know, to remove it too.</legend>
       {others.map(({ deviceID, name, joinedAt, hidden, counts }) => <label key={deviceID}>
@@ -220,16 +228,19 @@ export function RemoveDevice({ device, account, act, ...ask }: {
         <span>{name}</span><span className="remote-quiet">{hidden === true ? 'not on the server’s list' : counts === false ? `this ${client ? 'computer' : 'Mac'} doesn’t know it` : `joined ${day(joinedAt)}`}</span>
       </label>)}
     </fieldset>}
-    {isPhone && <LostPhone />}
+    {isPhone ? <LostPhone /> : <LostComputer kind={device.kind} hasHost={account.devices.some(({ kind, deviceID }) => kind === 'host' && deviceID !== device.deviceID)} />}
   </AskDialog>;
 }
 
 /** What stands under a device's name; one that this Mac doesn't take for its person's says so, and what to do. */
-function deviceText({ kind, thisDevice, approvedBy, letInBy, joinedAt, online, counts, hidden }: RemoteDevice, here: string, hasBook = false): ReactNode {
+function deviceText({ kind, thisDevice, approvedBy, letInBy, joinedAt, online, counts, hidden, late }: RemoteDevice, here: string, hasBook = false): ReactNode {
   // It was asleep as it was let in, and the device that did that has been away since; or that's an iPhone whose app knows no book yet.
   if (hasBook && thisDevice && counts === undefined) return <Note>Your other devices haven’t told it who’s in. If this stays, sign out here, sign in again and approve it on another Mac.</Note>;
   if (counts === false) return <Note>{thisDevice ? 'Another of your devices removed it.' : `${here} doesn’t know it. Remove it, and ${kind === 'phone' ? 'pair it' : 'let it in'} again if it’s yours.`}</Note>;
   if (hidden === true) return <Note>Not on the server’s list. Remove it if you don’t use it any more.</Note>;
+  // One that is only asleep is nothing wrong.
+  if (late === true) return online ? <Note>Hasn’t heard yet that a device was removed, and may still work with that one. If this stays, the server isn’t telling it.</Note>
+    : 'Offline. Hasn’t heard yet that a device was removed, and may still work with that one.';
   if (kind === 'host') return `On your server · ${online ? 'online' : 'offline'} · runs tasks while your Macs sleep`;
   const joined = `joined ${day(joinedAt)}`;
   // One that another device let in isn't the first because that one is gone, and while nobody told this Mac who's in, it knows of no first one.
@@ -689,7 +700,7 @@ export function RemoteServerContents({ status, now, macName, busy, error = null,
     </AskDialog>}
     {asking?.kind === 'theirs' && <AskDialog title={`Remove ${asking.name}?`} confirmLabel="Remove device" danger busy={busy} failure={error}
       work={() => act.decide(asking.deviceID, 'remove')} onClose={close}>
-      <p className="remote-text">It’s cut off at once.</p>
+      <p className="remote-text">The server cuts it off at once. Their other devices still take it for theirs until they remove it there.</p>
     </AskDialog>}
     {asking?.kind === 'device' && known.current !== undefined && <RemoveDevice device={asking.device} account={known.current} busy={busy} failure={error} act={act} onClose={close} />}
     {asking?.kind === 'admin' && <AskDialog title={`Make ${asking.email} an admin?`} confirmLabel="Make admin" busy={busy} failure={error}

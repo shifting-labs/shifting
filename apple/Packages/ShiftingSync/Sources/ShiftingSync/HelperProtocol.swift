@@ -700,9 +700,11 @@ public struct HelperServerAccount: Encodable, Equatable, Sendable {
     public let counts: Bool?
     /// Only the book has it, not the server's list, as when whoever runs the server hides it.
     public let hidden: Bool?
+    /// It didn't hear yet that a device was taken off, as far as it last said, so it may still let that one in.
+    public let late: Bool?
 
     public init(deviceID: UUID, name: String, kind: ServerAccount.Device.Kind, joinedAt: Int64, approvedBy: String?, thisDevice: Bool, online: Bool = false,
-                letInBy: [UUID]? = nil, counts: Bool? = nil, hidden: Bool? = nil)
+                letInBy: [UUID]? = nil, counts: Bool? = nil, hidden: Bool? = nil, late: Bool? = nil)
     {
       self.deviceID = deviceID
       self.name = name
@@ -714,6 +716,7 @@ public struct HelperServerAccount: Encodable, Equatable, Sendable {
       self.letInBy = letInBy
       self.counts = counts
       self.hidden = hidden
+      self.late = late
     }
   }
 

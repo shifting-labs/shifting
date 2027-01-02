@@ -260,7 +260,7 @@ public final class ServerPath {
   static func account(_ link: ServerLink) -> HelperServerAccount? {
     guard let account = link.currentAccount else { return nil }
     // One that can't hear any more who was taken off is as one that nobody told.
-    let (book, fellows, isTold) = (link.currentBook, link.currentFellows, !link.missesChanges)
+    let (book, fellows, late, isTold) = (link.currentBook, link.currentFellows, link.currentLate, !link.missesChanges)
     let listed = Set(account.devices.map(\.deviceID))
     // What a device is called and what it is, the book says: the server could call a Mac an iPhone, which nobody looks for.
     let devices = account.devices.map { one in
@@ -281,7 +281,7 @@ public final class ServerPath {
                                               approvedBy: book?.member(id)?.by.first.flatMap { names[$0] }, thisDevice: id == link.deviceID,
                                               online: id == link.deviceID || online.contains(id), letInBy: book?.member(id)?.by,
                                               counts: book.flatMap { id == link.deviceID ? isTold ? $0.member(id) != nil : nil : fellows.contains(id) },
-                                              hidden: listed.contains(id) ? nil : true)
+                                              hidden: listed.contains(id) ? nil : true, late: late.contains(id) ? true : nil)
                                }, mostDevices: account.mostDevices, invitedBy: account.invitedBy, connectsGitHub: account.connectsGitHub,
                                chatDays: account.chatDays, hasBook: link.hasBook)
   }

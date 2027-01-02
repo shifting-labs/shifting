@@ -205,7 +205,7 @@ export async function run(): Promise<{ name: string }[]> {
     assert(dialog().includes('Remove Lost iPhone?') && dialog().includes(alone), `The question stays the one that was opened: ${dialog()}`);
     // Pressed by now, it can do more than it said, so it asks that first.
     button('Remove iPhone')?.click();
-    await until(() => dialog().includes('Remove Lost iPhone?') && dialog().includes('Your other Macs shut it out once they’re online. It let this device in. Tick what you don’t know, to remove it too. iMac'),
+    await until(() => dialog().includes('Remove Lost iPhone?') && dialog().includes('It’s cut off at once, and can’t use this Mac any more. It let this device in. Tick what you don’t know, to remove it too. iMac'),
       'In the account it goes from every Mac, and asks about what it let in');
     assert(Number(revokes) === 2 && decided.length === 0 && document.activeElement === button('Cancel'), 'Nothing goes before that is answered');
     document.querySelector<HTMLInputElement>('dialog[open] input[type="checkbox"]')?.click();
