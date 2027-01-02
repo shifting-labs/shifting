@@ -1721,6 +1721,19 @@ struct ChatsTests {
     return view.subviews.lazy.compactMap { scroll(in: $0, taller: least) }.first
   }
 
+  /// The chat once it got to its newest message, however long a busy computer takes, and then had the time to ask for older ones, which
+  /// it does half a second after it opened if its top counts as shown.
+  private func atItsEnd(in shown: UIView) async throws -> UIScrollView {
+    _ = await waitUntil { scroll(in: shown, taller: 1000).map { below($0) < 2 } == true }
+    try await Task.sleep(for: .seconds(1))
+    return try #require(scroll(in: shown, taller: 1000), "It opened")
+  }
+
+  /// How many points the newest message is below what shows.
+  private func below(_ view: UIScrollView) -> CGFloat {
+    view.contentSize.height + view.adjustedContentInset.bottom - view.bounds.maxY
+  }
+
   /// Messages of Sam's, as one page of the chat.
   private func lines(_ numbers: Range<Int>, _ rest: String) -> String {
     let messages = numbers.map { #"{"id":"\#(id($0))","number":\#($0),"change":\#($0),"from":{"id":1003,"login":"sam-example"},"text":"Message \#($0)","reaches":[],"sentAt":1,"deleted":false,"reactions":[]}"# }
@@ -1769,10 +1782,8 @@ struct ChatsTests {
       window.isHidden = true
       window.rootViewController = nil
     }
-    try await Task.sleep(for: .milliseconds(1800))
-    let view = try #require(scroll(in: shown, taller: 1000))
-    let left = view.contentSize.height + view.adjustedContentInset.bottom - view.bounds.maxY
-    #expect(left < 2, "\(left) points above the newest message")
+    let view = try await atItsEnd(in: shown)
+    #expect(below(view) < 2, "\(below(view)) points above the newest message")
     #expect(asked(server).allSatisfy { !$0.contains(#""kind":"older""#) }, "Nobody scrolled up")
   }
 
@@ -1817,9 +1828,8 @@ struct ChatsTests {
     #expect(view.contentOffset.y <= 40, "At the first message")
 
     chats.send(ChatOutgoing(id: id(301), conversation: talk, text: "Hi"))
-    try await Task.sleep(for: .milliseconds(800))
-    let left = view.contentSize.height + view.adjustedContentInset.bottom - view.bounds.maxY
-    #expect(left < 2, "\(left) points above the newest message")
+    _ = try await atItsEnd(in: shown)
+    #expect(below(view) < 2, "\(below(view)) points above the newest message")
   }
 
   /// A page of a memo of numbered notes.
@@ -1853,8 +1863,7 @@ struct ChatsTests {
       window.isHidden = true
       window.rootViewController = nil
     }
-    try await Task.sleep(for: .milliseconds(800))
-    let view = try #require(scroll(in: shown))
+    let view = try await atItsEnd(in: shown)
     let hundred = view.contentSize.height
     let before = asked(server)
     view.contentOffset.y = -view.adjustedContentInset.top
@@ -1891,7 +1900,7 @@ struct ChatsTests {
     chats.jump = ChatJump(conversation: memo, to: message(20))
     try await eventually { asked(server).last?.contains(#""before":46"#) == true }
     try server.deliver(notes(1 ... 45, newest: false))
-    try await eventually { chats.jump == nil }
+    try await eventually { chats.jump == nil && scroll(in: shown).map { below($0) > 100 } == true }
     try await Task.sleep(for: .milliseconds(800))
     let view = try #require(scroll(in: shown))
     let (there, height) = (view.contentOffset.y, view.contentSize.height)
