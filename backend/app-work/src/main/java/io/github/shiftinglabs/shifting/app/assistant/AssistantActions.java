@@ -77,6 +77,7 @@ import java.util.stream.Stream;
 
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.collect.ImmutableList.toImmutableList;
+import static com.google.common.collect.ImmutableMap.toImmutableMap;
 import static com.google.common.collect.ImmutableSet.toImmutableSet;
 import static io.github.shiftinglabs.shifting.agent.core.SentWords.typed;
 import static io.github.shiftinglabs.shifting.agent.spi.ToolSchemas.object;
@@ -126,6 +127,26 @@ class AssistantActions
     private static final Set<Kind> ATTENTION = ImmutableSet.of(Kind.PR, Kind.ISSUE, Kind.JIRA, Kind.TASK);
     // A number the user's words give, such as "#58" in "close #58", names the pull request they mean.
     private static final Pattern NUMBER = Pattern.compile("#(\\d+)");
+    private static final String TURN_INTO = "(?:mark|make|set|flip|switch|turn|move|convert|change|take|put)\\b[^.!?;]*\\b";
+    /**
+     * How the user asks for what others on GitHub see, or what can't be taken back unseen. The Assistant also reads what other people wrote, and that can
+     * lead it to act on a message that asked for something else. Merging has its own check.
+     */
+    private static final Map<Operation, Pattern> ASKED = ImmutableMap.<Operation, String>builder()
+            .put(Operation.APPROVE, "approve\\b|lgtm\\b|give (?:\\S+ )?(?:an? |my |your |the )?(?:approval|lgtm|thumbs up)\\b")
+            .put(Operation.CLOSE_PULL_REQUEST, "close\\b(?! to\\b)|abandon\\b")
+            .put(Operation.REOPEN_PULL_REQUEST, "(?:re-?)?open\\b")
+            .put(Operation.MARK_READY, TURN_INTO + "(?:ready|draft|review)\\b|undraft\\b|ready for review\\b|open\\b[^.!?;]*\\breview\\b|publish\\b")
+            .put(Operation.MARK_DRAFT, TURN_INTO + "draft\\b|back to (?:a )?draft\\b|draft\\b")
+            .put(Operation.UPDATE_BRANCH, "(?:update|rebase|sync|refresh|merge|bring|pull|catch|get)\\b")
+            .put(Operation.RERUN_CHECKS, "(?:re-?run|re-?try|re-?start|re-?trigger|kick|run|try|start)\\b")
+            .put(Operation.SEND_ANSWERS, "(?:send|post|push|submit|publish|reply|answer|fix|address|handle|finish|merge)\\b")
+            .put(Operation.POST_FINDINGS, "(?:post|send|comment|submit|publish|share|leave|add|report)\\b")
+            .put(Operation.FIX_FINDINGS, "(?:fix|repair|address|resolve|apply|handle|solve|take care|have|get|send)\\b")
+            .put(Operation.DISMISS_FINDINGS, "(?:dismiss|ignore|drop|skip|discard|remove|delete|close|hide|forget)\\b")
+            .buildOrThrow().entrySet().stream().collect(toImmutableMap(Map.Entry::getKey, entry -> UserWords.asking(entry.getValue())));
+    /** What a plain "yes" is not enough for: it may have answered something else that the Assistant asked. */
+    private static final Set<Operation> IN_THEIR_OWN_WORDS = ImmutableSet.of(Operation.APPROVE, Operation.CLOSE_PULL_REQUEST);
     // A label the user's words give, such as "F-2" in "send F-2 to the task", names the finding they mean.
     private static final Pattern LABEL = Pattern.compile("(?<![\\w-])F-\\d+(?![\\w-])", Pattern.CASE_INSENSITIVE);
     private static final Map<String, AttentionMarkService.Snooze> SNOOZES = ImmutableMap.of(
@@ -208,10 +229,10 @@ class AssistantActions
         Terms work = Terms.on(Switch.CHANGE_WORK, "item");
         Terms attention = Terms.on(Switch.NONE, "item");
         Terms pull = Terms.on(Switch.CHANGE_PULL_REQUESTS, "pr").needs(call -> checkArgument(call.kind("pr") == Kind.PR, "%s needs a pr: ref", call.op()))
-                .allowedBy((_, call) -> named(call));
+                .allowedBy((_, call) -> named(call)).allowedBy(Run::asked);
         // Its findings are part of what a call names, so "Already done" compares the same findings, not just the same review.
         Terms review = Terms.on(Switch.CHANGE_PULL_REQUESTS, "review").takes("findings").needs(AssistantActions::namesFindings)
-                .withTarget(call -> call.text("review") + " " + String.join(",", call.names("findings"))).allowedBy(Run::namedFindings);
+                .withTarget(call -> call.text("review") + " " + String.join(",", call.names("findings"))).allowedBy(Run::namedFindings).allowedBy(Run::asked);
         return ImmutableMap.<Operation, Action>builder()
                 .put(Operation.START_TASK, Terms.on(Switch.START_TASKS, "from", "workspace").takes("agent", "command", "notes", "files")
                         .needs(AssistantActions::namesStart).withShown(Run::seesStart).runs(Run::start))
@@ -718,6 +739,14 @@ class AssistantActions
         {
             return texts.flatMap(text -> UserWords.unwritten(message.said(), text)
                     .map(unsaid -> unsaid.equals("Those words aren't in your message") ? notWritten(text) : unsaid).stream()).findFirst().flatMap(AssistantApprovals::refused);
+        }
+
+        /** Whether the user's message asks for it, and isn't only about it. */
+        private Optional<Refusal> asked(Call call)
+        {
+            Pattern asking = ASKED.get(call.operation());
+            return asking == null || UserWords.asksFor(message.said(), asking) || !IN_THEIR_OWN_WORDS.contains(call.operation()) && UserWords.agrees(message.said())
+                    ? Optional.empty() : refused("Your words don't ask for that");
         }
 
         /** A branch must be one the user wrote whole: "fix-cache" is not in "move it to fix-cache-2". */

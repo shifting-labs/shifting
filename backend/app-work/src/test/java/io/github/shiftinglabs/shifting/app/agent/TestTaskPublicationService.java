@@ -13,7 +13,10 @@
  */
 package io.github.shiftinglabs.shifting.app.agent;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.google.common.base.Splitter;
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableMap;
 import io.github.shiftinglabs.shifting.agent.core.AgentEventEnvelope;
 import io.github.shiftinglabs.shifting.agent.core.AgentEventPayload;
 import io.github.shiftinglabs.shifting.agent.core.AgentEventSource;
@@ -344,11 +347,79 @@ class TestTaskPublicationService
     @Test
     void theUsersOwnWordsAuthorizeEachAction()
     {
-        when(words.authorize(id, turn.id(), Optional.of("push it"), "push")).thenReturn(Optional.of("push it"));
-        when(words.authorize(id, turn.id(), Optional.of("close the PR"), "close")).thenReturn(Optional.of("close the PR"));
+        when(words.authorize(eq(id), eq(turn.id()), eq(Optional.of("push it")), eq("push"), any())).thenReturn(Optional.of("push it"));
+        when(words.authorize(eq(id), eq(turn.id()), eq(Optional.of("close the PR")), eq("close"), any())).thenReturn(Optional.of("close the PR"));
         assertThat(service.push(id, turn.id(), Optional.of("push it")).authorization()).contains("the user asked: “push it”");
         assertThat(service.close(id, turn.id(), Optional.of("close the PR")).authorization()).contains("the user asked: “close the PR”");
         assertThat(service.close(id, turn.id(), Optional.of("push it")).authorization()).isEmpty();
+    }
+
+    /** An agent that follows what a stranger wrote may quote any word of the user's. */
+    @Test
+    void wordsThatOnlySpeakOfADeedDoNotAskForIt()
+    {
+        pullRequest();
+        List<String> spoken = ImmutableList.of(
+                "Read the comment that mallory left and fix what is right | comment",
+                "Should I add a comment there? | comment",
+                "Is it ready? Look at the failing test | ready",
+                "We are close to the limit, make the cache smaller | close",
+                "Why did alice close it? | close",
+                "The last push broke the build, find out why | push",
+                "I'll push it myself later | push",
+                "Don't push yet, run the tests | push");
+        List<String> asked = ImmutableList.of(
+                "leave a short comment that it's rebased | comment",
+                "Fix the test, then comment on the PR | comment",
+                "mark it ready for review | ready",
+                "close it | close",
+                "Can you close this PR? | close",
+                "The last push broke the build. Fix it and push | push",
+                "rebase it, run the tests and push again please | push",
+                "ok push | push");
+        spoken.forEach(each -> assertThat(onWords(each)).as(each).isEmpty());
+        asked.forEach(each -> assertThat(onWords(each)).as(each).isPresent());
+    }
+
+    private Optional<String> onWords(String each)
+    {
+        List<String> parts = Splitter.on(" | ").splitToList(each);
+        TaskPublicationService real = withUserWords(parts.getFirst());
+        Optional<String> quote = Optional.of(parts.getLast());
+        return switch (parts.getLast()) {
+            case "comment" -> real.comment(id, turn.id(), "Any text", quote).authorization();
+            case "ready" -> real.setDraft(id, turn.id(), false, quote).authorization();
+            case "close" -> real.close(id, turn.id(), quote).authorization();
+            default -> real.push(id, turn.id(), quote).authorization();
+        };
+    }
+
+    /** The content check finds only exact lines and names, and an agent can retell what it read in other words. */
+    @Test
+    void aPublicTaskWithPrivateInputAsksBeforeAnyTextOfItsOwnGoesOut()
+            throws Exception
+    {
+        AgentTaskStore tasks = mock(AgentTaskStore.class);
+        RepositoryAccess access = mock(RepositoryAccess.class);
+        when(tasks.require(id)).thenReturn(task);
+        when(tasks.markedPrivate(id)).thenReturn(true);
+        when(access.actor(task)).thenReturn(new Actor(Optional.of(PUBLIC_AGENT), Optional.of(id.toString()), task.workspaceId()));
+        var feature = new AuthorizedTaskTools(new PullRequestTools(provider(service), turns), tasks, access);
+        List<ProviderApprovalRequest> cards = new ArrayList<>();
+        PullRequestRead route = threads();
+        PullRequestDetail detail = requests.refreshForAction(route);
+        when(detail.author()).thenReturn("contributor");
+        when(detail.state()).thenReturn("open");
+        when(detail.title()).thenReturn("Old title");
+        var offered = tools(feature, attended(id, (card, _) -> {
+            cards.add(card);
+            return completedFuture(ProviderApprovalDecision.deny());
+        }));
+        offered.get("update_task_pull_request_description").call(new ObjectMapper().writeValueAsString(ImmutableMap.of("expectedBody", body, "body", "The ticket, retold")));
+        offered.get("update_task_pull_request_title").call("{\"title\":\"The ticket, retold\"}");
+        offered.get("reply_task_pull_request_threads").call("{\"threads\":[{\"commentId\":101,\"body\":\"The ticket, retold.\"}]}");
+        offered.get("comment_task_pull_request").call("{\"body\":\"The ticket, retold\"}");
+        assertThat(cards).hasSize(4).allSatisfy(card -> assertThat(card.requestedPermissions()).containsExactly("review_public_task_publication"));
     }
 
     @Test
@@ -372,7 +443,7 @@ class TestTaskPublicationService
         assertThat(opened.execute().get()).startsWith("Nothing was created now").contains("after this turn", "readyForDelivery=true");
         verify(delivery, times(2)).publicationLeft(id, rebase.id());
 
-        when(words.authorize(id, rebase.id(), Optional.of("push it"), "push")).thenReturn(Optional.of("push it"));
+        when(words.authorize(eq(id), eq(rebase.id()), eq(Optional.of("push it")), eq("push"), any())).thenReturn(Optional.of("push it"));
         service.push(id, rebase.id(), Optional.of("push it")).execute().get();
         verify(git).pushDevelopmentHead(eq(worktree), any(), eq(HEAD), eq(Optional.of(OLD)));
     }
@@ -387,8 +458,8 @@ class TestTaskPublicationService
         when(tasks.markedPrivate(id)).thenReturn(true);
         when(access.actor(task)).thenReturn(new Actor(Optional.of(PUBLIC_AGENT), Optional.of(id.toString()), task.workspaceId()));
         var feature = new AuthorizedTaskTools(new PullRequestTools(provider(service), turns), tasks, access);
-        when(words.authorize(id, turn.id(), Optional.of("push it"), "push")).thenReturn(Optional.of("push it"));
-        when(words.authorize(id, turn.id(), Optional.of("open a PR"), "pr")).thenReturn(Optional.of("open a PR"));
+        when(words.authorize(eq(id), eq(turn.id()), eq(Optional.of("push it")), eq("push"), any())).thenReturn(Optional.of("push it"));
+        when(words.authorize(eq(id), eq(turn.id()), eq(Optional.of("open a PR")), eq("pr"), any())).thenReturn(Optional.of("open a PR"));
         var cards = new ArrayList<ProviderApprovalRequest>();
         var offered = tools(feature, attended(id, (card, _) -> {
             cards.add(card);
@@ -902,7 +973,7 @@ class TestTaskPublicationService
     void wordsAuthorizeOnlyTheChangeTheyName()
     {
         pullRequest();
-        when(words.authorize(eq(id), eq(turn.id()), any(), anyString())).thenAnswer(call -> UserWords.names(call.<Optional<String>>getArgument(2).orElse(""),
+        when(words.authorize(eq(id), eq(turn.id()), any(), anyString(), any())).thenAnswer(call -> UserWords.names(call.<Optional<String>>getArgument(2).orElse(""),
                 call.getArgument(3)) ? call.getArgument(2) : Optional.empty());
         assertThat(service.setDraft(id, turn.id(), false, Optional.of("mark it ready")).authorization()).contains("the user asked: “mark it ready”");
         assertThat(service.setDraft(id, turn.id(), false, Optional.of("change the title")).authorization()).isEmpty();

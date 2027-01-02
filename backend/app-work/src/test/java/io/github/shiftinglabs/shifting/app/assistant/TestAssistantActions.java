@@ -321,6 +321,31 @@ class TestAssistantActions
                 .containsExactlyInAnyOrderElementsOf(EnumSet.complementOf(EnumSet.copyOf(elsewhere)).stream().map(operation -> operation.name().toLowerCase(Locale.ROOT)).toList());
     }
 
+    /** What a stranger wrote on a pull request stands in the same conversation, and could lead the Assistant to act on it. */
+    @Test
+    void wordsThatOnlyAskAboutAPullRequestChangeNothingOnIt()
+    {
+        String pr = "pr:owner/repository#58";
+        Map<String, ServedRef> served = ImmutableMap.of(pr, new ServedRef("discussion", Optional.of(AgendaTarget.pull(5, "owner/repository", 58, Optional.of("ws1")))));
+        String call = "{\"op\":\"%s\",\"pr\":\"" + pr + "\",\"words\":\"%s\"}";
+        for (String said : ImmutableList.of("what did people say on #58?", "summarise #58", "should I approve #58?", "who has to approve #58 before I close it", "yes")) {
+            for (String op : ImmutableList.of("approve", "close_pull_request")) {
+                assertThat(act(message(said, ImmutableList.of(), Optional.empty()), served, call.formatted(op, said))).as(said + " " + op)
+                        .contains("Your words don't ask for that");
+            }
+        }
+        assertThat(act(message("summarise #58", ImmutableList.of(), Optional.empty()), served, call.formatted("mark_ready", "summarise #58")))
+                .contains("Your words don't ask for that");
+        verify(pulls, never()).approve(any(), any());
+        verify(pulls, never()).close(any(), any());
+        verify(pulls, never()).markReady(any());
+
+        when(pulls.approve(eq(pr), any())).thenReturn(new AssistantWork.Done("Approved", Optional.empty(), Optional.empty(), "owner/repository#58"));
+        for (String said : ImmutableList.of("approve #58", "looks good to me, please approve it", "Can you approve #58 for me?", "LGTM")) {
+            assertThat(act(message(said, ImmutableList.of(), Optional.empty()), served, call.formatted("approve", said))).as(said).contains("Approved");
+        }
+    }
+
     @Test
     void sendsWhatAnAgentPreparedOnWordsTheUserWrote()
             throws Exception

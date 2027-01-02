@@ -16,7 +16,11 @@ package io.github.shiftinglabs.shifting.core.domain;
 import com.google.common.collect.ImmutableList;
 import org.junit.jupiter.api.Test;
 
+import java.time.Duration;
+import java.util.regex.Pattern;
+
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 class TestUserWords
 {
@@ -93,6 +97,30 @@ class TestUserWords
         assertThat(UserWords.names("move it to feature/upload.v2", "feature/upload.v2")).isTrue();
     }
 
+    /** An agent that follows somebody else's text could quote a word the user wrote about something else. */
+    @Test
+    void speakingOfADeedIsNotAskingForIt()
+    {
+        Pattern push = UserWords.asking("push\\b");
+        for (String asks : ImmutableList.of("push", "Push it.", "please push", "ok, push it", "Fix the test and push", "fix it, then push", "Once it's green, push.",
+                "can you push this?", "could you please push it now?", "yes push", "Looks good! Push it", "you can push now", "- fix the test\n- push",
+                "go ahead and push", "Let's push")) {
+            assertThat(UserWords.asksFor(asks, push)).as(asks).isTrue();
+        }
+        for (String speaks : ImmutableList.of("the last push failed", "Why did the push fail?", "should I push?", "I'll push it later", "don't push",
+                "please don't push yet",
+                "never push here", "he wanted to push a fix", "> please push\n\nWhat do they mean?", "before you push, ask me", "what happens when you push?",
+                "pushed already", "")) {
+            assertThat(UserWords.asksFor(speaks, push)).as(speaks).isFalse();
+        }
+        assertThat(ImmutableList.of("yes", "Yes, please.", "ok, do it!", "sure go ahead")).allMatch(UserWords::agrees);
+        assertThat(ImmutableList.of("yes, but rename it first", "no", "ok so what did they say?", "")).noneMatch(UserWords::agrees);
+        assertTimeoutPreemptively(Duration.ofSeconds(5), () -> {
+            assertThat(UserWords.asksFor("and please then also ".repeat(3_000) + "stop", push)).isFalse();
+            assertThat(UserWords.agrees("yes ok ".repeat(5_000) + "no")).isFalse();
+        });
+    }
+
     @Test
     void askingForAMergeIsNotNamingAnotherOne()
     {
@@ -141,7 +169,8 @@ class TestUserWords
         String own = "When this is merged, tell ana “it works, look” and set `DEMO-7` to \"Done\"";
         assertThat(UserWords.sentences(own, own)).containsExactly("when this is merged, tell ana and set `demo-7` to \"done\"");
         assertThat(UserWords.withoutQuotes(own)).doesNotContain("it works").contains("`DEMO-7`", "\"Done\"");
-        assertThat(UserWords.sentences("The user's limit isn't read. When it's merged, tell ana", "when it's merged, tell ana")).containsExactly("when it's merged, tell ana");
+        assertThat(UserWords.sentences("The user's limit isn't read. When it's merged, tell ana",
+                "when it's merged, tell ana")).containsExactly("when it's merged, tell ana");
     }
 
     @Test
@@ -199,7 +228,8 @@ class TestUserWords
         // Where no spaces part them, two letters are about a word.
         for (String paste : ImmutableList.of("请 merge 这个", "これを merge して", "이거 merge 해줘", "Please merge it today",
                 // What looks like a space is one.
-                "Please\u200bmerge\u200bit\u200btoday", "Please\u2028merge\u2028it\u2028today", "Please\u0085merge\u0085it\u0085today", "Please\u2800merge\u2800it\u2800today",
+                "Please\u200bmerge\u200bit\u200btoday", "Please\u2028merge\u2028it\u2028today", "Please\u0085merge\u0085it\u0085today",
+                "Please\u2800merge\u2800it\u2800today",
                 "Please\u3164merge\u3164it\u3164today")) {
             String message = "他说 “" + paste + "” 对吗?";
             assertThat(UserWords.names("“" + paste + "”", "merge")).as(message).isFalse();
@@ -305,7 +335,8 @@ class TestUserWords
         assertThat(UserWords.sentences(message, "tell ana, e.g.")).containsExactly("when this is merged, tell ana, e.g. in #uploads;");
         assertThat(UserWords.sentences(message, "fixed? When this")).containsExactly("is demo-7 fixed?", "when this is merged, tell ana, e.g. in #uploads;");
         assertThat(UserWords.sentences(message, "tell ana")).as("each place, but for the one that says not to").containsExactly("when this is merged, tell ana, e.g. in #uploads;");
-        assertThat(UserWords.sentences("Don't push yet\nWhen this is merged, tell ana", "When this is merged, tell ana")).as("another line, so another sentence").hasSize(1);
+        assertThat(UserWords.sentences("Don't push yet\nWhen this is merged, tell ana",
+                "When this is merged, tell ana")).as("another line, so another sentence").hasSize(1);
         assertThat(UserWords.sentences(message, "tell ben")).isEmpty();
         assertThat(UserWords.sentences(message, "?")).isEmpty();
         // A pick counts as the one that the message has.
@@ -328,11 +359,13 @@ class TestUserWords
     @Test
     void anAddressIsNamedAsAWhole()
     {
-        for (String message : ImmutableList.of("Email smith@demo.example.", "Email Smith@demo.example, please", "To <smith@demo.example>", "[Ana](mailto:smith@demo.example)",
+        for (String message : ImmutableList.of("Email smith@demo.example.", "Email Smith@demo.example, please", "To <smith@demo.example>",
+                "[Ana](mailto:smith@demo.example)",
                 "`smith@demo.example`", "'smith@demo.example'")) {
             assertThat(UserWords.brings(message, "smith@demo.example")).as(message).isTrue();
         }
-        for (String message : ImmutableList.of("ana.smith@demo.example", "ana+smith@demo.example", "o'smith@demo.example", "a-smith@demo.example", "smith@demo.example.org",
+        for (String message : ImmutableList.of("ana.smith@demo.example", "ana+smith@demo.example", "o'smith@demo.example", "a-smith@demo.example",
+                "smith@demo.example.org",
                 "Email ana.smith@demo.example, not smith@demo.example")) {
             assertThat(UserWords.brings(message, "smith@demo.example")).as(message).isFalse();
         }

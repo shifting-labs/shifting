@@ -296,7 +296,7 @@ public class PullRequestTools
             List<ThreadAnswer> answers = writes ? threadAnswers(input.get("threads")) : ImmutableList.of();
             return naming("Review threads stopped", () -> {
                 TurnId turn = current(task, "Review threads are no longer available");
-                return writes ? write.run(publications.getObject().answerThreads(task, turn, answers, words), session.approvals())
+                return writes ? PublicationReview.run(session, write, publications.getObject().answerThreads(task, turn, answers, words))
                         : publications.getObject().threads(task, turn);
             });
         });
@@ -312,8 +312,8 @@ public class PullRequestTools
                     : words(input, ISSUE_ARGUMENTS, "title", "body");
             IssueRequest request = new IssueRequest(optionalText(input, "workItemId"), optionalText(input, "repository"), optionalText(input, "title"),
                     optionalText(input, "body"));
-            return naming("Creating the issue stopped", () -> write.run(
-                    publications.getObject().createIssue(task, current(task, "Creating issues is no longer available"), request, words), session.approvals()));
+            return naming("Creating the issue stopped", () -> PublicationReview.run(session, write,
+                    publications.getObject().createIssue(task, current(task, "Creating issues is no longer available"), request, words)));
         });
     }
 
@@ -338,8 +338,8 @@ public class PullRequestTools
             words(input, DESCRIPTION_ARGUMENTS, "expectedBody", "body");
             checkArgument(input.path("expectedBody").isTextual() && input.path("body").isTextual(), DESCRIPTION_ARGUMENTS);
             DescriptionEdit edit = new DescriptionEdit(input.get("expectedBody").textValue(), input.get("body").textValue());
-            return naming("PR description update stopped", () -> write.run(
-                    publications.getObject().updateDescription(task, current(task, "PR description editing is no longer available"), edit), session.approvals()));
+            return naming("PR description update stopped", () -> PublicationReview.run(session, write,
+                    publications.getObject().updateDescription(task, current(task, "PR description editing is no longer available"), edit)));
         });
     }
 
@@ -358,7 +358,8 @@ public class PullRequestTools
             JsonNode input = require(arguments, refusal);
             Optional<String> words = words(input, refusal, fields);
             BiFunction<TurnId, Optional<String>, PreparedWrite> prepare = request.apply(input);
-            return naming(write.card() + " stopped", () -> write.run(prepare.apply(current(task, "Pull request edits are no longer available"), words), session.approvals()));
+            return naming(write.card() + " stopped", () -> PublicationReview.run(session, write,
+                    prepare.apply(current(task, "Pull request edits are no longer available"), words)));
         });
     }
 

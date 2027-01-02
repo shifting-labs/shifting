@@ -122,7 +122,36 @@ public final class UserWords
     private static final Pattern MERGED_LATER = Pattern.compile("\\b(?:i'll|i will|let me) (?:\\w+ )?merge\\b"
             + "|\\b(?:once|when|whenever|after|until|till|if|wait(?:s|ing)? for|as soon as)\\b[^.;!?]*\\b(?:approv|lgtm\\b)");
 
+    /** Where a sentence asks for what comes next: at its start or that of a clause, and behind words such as "then", "please" or "can you". */
+    private static final String ASKING = "(?:^|[,;:.!(–—] ?| - |\\b(?:and|then|please|pls|plz|just|also|now|so|but|or|yes|yep|yeah|ok|okay|sure|great|perfect|cool|thanks|go ahead|"
+            + "(?:can|could|will) you|you (?:can|may|should|to)|let's|lets|free to) )(?:(?:please|just|also|then|now|kindly|quickly|directly|go ahead and) ){0,4}";
+    private static final Pattern ASKING_YOU = Pattern.compile("\\b(?:can|could|will) you\\b");
+    /** A whole message that only agrees to what was offered before it. */
+    private static final Pattern AGREED = Pattern.compile("(?:(?:yes|yep|yeah|sure|ok|okay|please|do it|do that|go ahead|go for it|sounds good)[ ,.!]*){1,8}");
+
     private UserWords() {}
+
+    /** For {@link #asksFor}: a sentence that asks for the deed, which is a regular expression over lower case, such as {@code close (?:it|this)}. */
+    public static Pattern asking(String deed)
+    {
+        return Pattern.compile(ASKING + "(?:" + deed + ")");
+    }
+
+    /**
+     * Whether a sentence of the message asks for the deed. One that only speaks of it does not, as "the last push broke the build" or "should I close
+     * it?", nor does anything the user quotes or pasted: a page that an agent has read could otherwise lead it to take such words for a request.
+     */
+    public static boolean asksFor(String message, Pattern deed)
+    {
+        return split(own(message)).stream().filter(sentence -> !sentence.endsWith("?") || ASKING_YOU.matcher(sentence).find())
+                .anyMatch(sentence -> deed.matcher(sentence).find());
+    }
+
+    /** Whether all that the message says is yes. */
+    public static boolean agrees(String message)
+    {
+        return AGREED.matcher(normal(own(message))).matches();
+    }
 
     /**
      * Why the words are not the user's to act on, or empty when they are. What they pasted may be among them, whole and in its marks, but a piece of it would pass

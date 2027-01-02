@@ -121,8 +121,20 @@ public class TaskPublicationService
     private static final int TYPED_CHARACTERS = 500;
     private static final CharMatcher QUOTES = CharMatcher.anyOf("\"“”`>");
     // Asks to open one, as "open a PR" or "create the draft pull request" do, rather than only naming it, as "once the PR is up" does.
-    private static final Pattern PULL_REQUEST_REQUEST = Pattern.compile(
-            "\\b(?:create|open|publish|raise|submit|file|make|send|put)(?: up)?(?: (?:an?|the|this|that|my|our|its|new|draft|task's))* (?:pr|pull request)\\b");
+    private static final Pattern PULL_REQUEST_REQUEST = UserWords.asking(
+            "(?:create|open|publish|raise|submit|file|make|send|put)(?: up)?(?: (?:an?|the|this|that|my|our|its|new|draft|task's))* (?:pr|pull request)\\b");
+    private static final String SOME = "(?: (?:an?|the|this|that|it|as|my|our|another|short|brief|quick|new|one|summary|status|follow-up|review|pr|public))*";
+    private static final String TURN_INTO = "(?:mark|make|set|flip|switch|turn|move|convert|change|take|put)\\b[^.!?;]*\\b";
+    // How the user asks for each of these. Words that only speak of it, such as "the last push broke the build", show the card.
+    private static final Pattern PUSH_REQUEST = UserWords.asking("(?:force-?)?push\\b|(?:do|run|make)(?: an?| the)? (?:git )?push\\b|git push\\b");
+    private static final Pattern CLOSE_REQUEST = UserWords.asking("close\\b(?! to\\b)");
+    private static final Pattern READY_REQUEST = UserWords.asking(TURN_INTO + "ready\\b|ready for review\\b");
+    private static final Pattern DRAFT_REQUEST = UserWords.asking(TURN_INTO + "draft\\b|back to (?:a )?draft\\b");
+    private static final Pattern REVIEW_REQUEST = UserWords.asking(
+            "(?:ask|request|get|add|assign|ping|tag|invite|want|send|have|let)\\b[^.!?;]*\\breview|review(?:er)?s?\\b[^.!?;]*\\b(?:from|by)\\b");
+    private static final Pattern COMMENT_REQUEST = UserWords.asking("comment\\b|(?:leave|add|post|write|drop|put|make|send)" + SOME + " comment\\b");
+    private static final Pattern REPLY_REQUEST = UserWords.asking("(?:reply|respond|answer)\\b|(?:leave|add|post|write|send|draft)" + SOME + " (?:reply|replies|answers?)\\b");
+    private static final Pattern RESOLVE_REQUEST = UserWords.asking("(?:resolve|mark\\b[^.!?;]*\\bresolved)\\b(?![^.!?;]*\\bconflicts?\\b)");
     static final String HELD = "Shifting holds this turn's work for the user, who sends it with one click; commit it and report instead";
     private static final String OPEN_OPERATION = "Finish or abort the open merge, rebase, cherry-pick, revert or bisect first";
     private static final Pattern REPOSITORY_REFERENCE = Pattern.compile("https?://[^\\s<>()\"'`]+|[\\w.-]+(?:/[\\w.-]+)+");
@@ -208,7 +220,7 @@ public class TaskPublicationService
         if (review) {
             preview = baseline.route().server().webBaseUrl() + " as " + account.orElseThrow().login() + "\n" + preview;
         }
-        Optional<String> authorization = review ? Optional.empty() : authorization(id, turnId, said, "push");
+        Optional<String> authorization = review ? Optional.empty() : authorization(id, turnId, said, PUSH_REQUEST, "push");
         if (!review && authorization.isEmpty() && publishesAfterTurn(id, turnId)) {
             return leftToDelivery(id, turnId, preview, "Nothing was pushed now. This task's automation pushes " + abbreviate(head) + " to " + where);
         }
@@ -265,8 +277,7 @@ public class TaskPublicationService
         WorkspaceHostingRead account = hosting.captureRead(baseline.worktree().workspaceId());
         String preview = "Open a draft pull request from " + where + " into " + route.baseRepository().fullName() + ":" + route.baseBranch() + " as "
                 + account.login() + revision + ":\n\n" + title + "\n\n" + body;
-        Optional<String> authorization = review ? Optional.empty() : said.filter(text -> PULL_REQUEST_REQUEST.matcher(UserWords.typed(text)).find())
-                .flatMap(_ -> authorization(id, turnId, said, "pr", "pull request"));
+        Optional<String> authorization = review ? Optional.empty() : authorization(id, turnId, said, PULL_REQUEST_REQUEST, "pr", "pull request");
         if (!review && authorization.isEmpty() && publishesAfterTurn(id, turnId)) {
             return leftToDelivery(id, turnId, preview, "Nothing was created now. This task's automation opens the draft pull request");
         }
@@ -324,7 +335,8 @@ public class TaskPublicationService
         String workspaceId = task.workspaceId().orElseThrow(() -> new IllegalStateException("This task has no workspace"));
         requireOwnOpen(hosting.captureRead(workspaceId), linked.number());
         String preview = "Close " + linked.repo() + "#" + linked.number() + " “" + ellipsize(linked.title(), TITLE) + "”. Its branch is kept.";
-        return new PreparedWrite(preview, () -> withLock(operations.get(id), () -> closeNow(id, turnId, workspaceId, linked)), authorization(id, turnId, said, "close"));
+        return new PreparedWrite(preview, () -> withLock(operations.get(id), () -> closeNow(id, turnId, workspaceId, linked)),
+                authorization(id, turnId, said, CLOSE_REQUEST, "close"));
     }
 
     /** Replaces only the linked PR's description, after checking the complete body the agent read. */
@@ -346,7 +358,7 @@ public class TaskPublicationService
         String preview = "Update the description of " + selected.repository().webUrl() + " PR #" + linked.number() + " as " + selected.login()
                 + ". Its title and branch are kept.\n\nNew complete description:\n" + edit.body();
         return new PreparedWrite(preview, () -> withLock(operations.get(id), () -> updateDescriptionNow(id, turnId, workspaceId, linked.number(), selected, original, edit)),
-                OWN_PULL_REQUEST);
+                onOwnPullRequest());
     }
 
     /** Renames the task's own open pull request, keeping its description and branch. */
@@ -365,7 +377,7 @@ public class TaskPublicationService
             pullRequests.updateTitle(current.route(), wanted);
             checkState(pullRequests.refreshForAction(current.route()).title().equals(wanted), "Remote result unknown: the new title was not verified; read the PR");
             return "Renamed PR #" + pr.number() + " to “" + wanted + "”.";
-        }), OWN_PULL_REQUEST);
+        }), onOwnPullRequest());
     }
 
     /** Sets the complete label list of the task's own open pull request. */
@@ -385,7 +397,13 @@ public class TaskPublicationService
             pullRequests.updateMetadata(current.route(), Optional.empty(), Optional.of(ImmutableList.copyOf(wanted)));
             checkState(labels(pullRequests.refreshForAction(current.route())).equals(wanted), "Remote result unknown: the labels were not verified; read the PR");
             return "Set the labels of PR #" + pr.number() + " to " + (wanted.isEmpty() ? "none" : String.join(", ", wanted)) + ".";
-        }), OWN_PULL_REQUEST);
+        }), onOwnPullRequest());
+    }
+
+    /** A task that used something private asks before any text of its own goes public, also here: it may retell that in other words. */
+    private static Optional<String> onOwnPullRequest()
+    {
+        return PublicationReview.required() ? Optional.empty() : OWN_PULL_REQUEST;
     }
 
     private static Set<String> labels(PullRequestDetail detail)
@@ -415,7 +433,7 @@ public class TaskPublicationService
             }
             checkState(pullRequests.refreshForAction(current.route()).draft() == draft, "Remote result unknown: the draft state was not verified; read the PR");
             return draft ? "Turned PR #" + pr.number() + " back into a draft." : "Marked PR #" + pr.number() + " ready for review.";
-        }), authorization(id, turnId, said, draft ? "draft" : "ready"));
+        }), authorization(id, turnId, said, draft ? DRAFT_REQUEST : READY_REQUEST, draft ? "draft" : "ready"));
     }
 
     /** Asks people or teams to review the task's own open pull request; asking again is harmless, so a partial failure can simply be retried. */
@@ -426,7 +444,7 @@ public class TaskPublicationService
         String preview = "Ask " + String.join(", ", asked) + " to review " + pr.where() + " “" + ellipsize(pr.detail().title(), TITLE) + "”.";
         // Words asking for a review authorize only the reviewers they name.
         Optional<String> authorization = said.filter(text -> asked.stream().allMatch(login -> UserWords.names(text, login)))
-                .flatMap(_ -> authorization(id, turnId, said, "review", "reviews", "reviewer", "reviewers"));
+                .flatMap(_ -> authorization(id, turnId, said, REVIEW_REQUEST, "review", "reviews", "reviewer", "reviewers"));
         return new PreparedWrite(preview, () -> withLock(operations.get(id), () -> {
             Linked current = again(id, turnId, pr, true);
             List<String> done = new ArrayList<>();
@@ -460,7 +478,7 @@ public class TaskPublicationService
                         + ". Read the PR's comments before trying again.", failure);
             }
             return "Commented on PR #" + pr.number() + ".";
-        }), authorization(id, turnId, said, "comment"));
+        }), PublicationReview.required() ? Optional.empty() : authorization(id, turnId, said, COMMENT_REQUEST, "comment"));
     }
 
     /** Creates an issue as the user from the request's own text, or from a saved local work item, which keeps its history. */
@@ -472,7 +490,7 @@ public class TaskPublicationService
                 + (plan.item().isPresent() ? "Publish a local work item as an issue in " : "Create an issue in ")
                 + plan.destination().repository().webUrl() + " as " + plan.destination().login() + ":\n\n" + plan.title() + "\n\n" + plan.body();
         // Words asking for an issue create one; a second in the turn, such as a retry after a lost answer, asks.
-        Optional<String> authorization = another ? Optional.empty() : issueAuthorization(id, turnId, said, plan);
+        Optional<String> authorization = another || PublicationReview.required() ? Optional.empty() : issueAuthorization(id, turnId, said, plan);
         return new PreparedWrite(preview, () -> withLock(operations.get(id), () -> createIssueNow(id, turnId, request, plan, authorization.isPresent())), authorization);
     }
 
@@ -673,7 +691,7 @@ public class TaskPublicationService
             return new PreparedWrite("Threads already resolved", () -> "Those threads are already resolved; nothing was changed.", Optional.of("nothing to change"));
         }
         return new PreparedWrite(preview.toString(), () -> withLock(operations.get(id), () -> answerNow(id, turnId, read.route(), planned)),
-                read.pr().open() && read.pr().own() ? OWN_PULL_REQUEST : threadAuthorization(id, turnId, said, answers));
+                read.pr().open() && read.pr().own() ? onOwnPullRequest() : threadAuthorization(id, turnId, said, answers));
     }
 
     private static String plain(PullRequestRead route, String body)
@@ -734,13 +752,16 @@ public class TaskPublicationService
 
     private Optional<String> threadAuthorization(TaskId id, TurnId turnId, Optional<String> said, List<ThreadAnswer> answers)
     {
-        // Words asking for replies do not resolve threads, and words asking to resolve them post nothing.
-        Optional<String> reply = Stream.of("reply", "replies", "respond").filter(action -> said.filter(text -> UserWords.names(text, action)).isPresent()).findFirst();
-        boolean resolve = said.filter(text -> UserWords.names(text, "resolve")).isPresent();
-        if ((reply.isEmpty() && answers.stream().anyMatch(answer -> answer.body().isPresent())) || (!resolve && answers.stream().anyMatch(ThreadAnswer::resolve))) {
+        if (PublicationReview.required()) {
             return Optional.empty();
         }
-        return authorization(id, turnId, said, reply.orElse("resolve"));
+        // Words asking for replies do not resolve threads, and words asking to resolve them post nothing.
+        Optional<String> reply = authorization(id, turnId, said, REPLY_REQUEST, "reply", "replies", "respond");
+        Optional<String> resolve = authorization(id, turnId, said, RESOLVE_REQUEST, "resolve");
+        if ((reply.isEmpty() && answers.stream().anyMatch(answer -> answer.body().isPresent())) || (resolve.isEmpty() && answers.stream().anyMatch(ThreadAnswer::resolve))) {
+            return Optional.empty();
+        }
+        return reply.or(() -> resolve);
     }
 
     private record Threads(Linked pr, List<ActivityItem> threads)
@@ -866,9 +887,10 @@ public class TaskPublicationService
         return integrations.of(selected.target()).contents().identity(selected.target(), number);
     }
 
-    private Optional<String> authorization(TaskId id, TurnId turnId, Optional<String> said, String... actions)
+    /** The user's words, when they name one of the actions and a sentence of their message asks for it. */
+    private Optional<String> authorization(TaskId id, TurnId turnId, Optional<String> said, Pattern request, String... actions)
     {
-        return Stream.of(actions).map(action -> words.authorize(id, turnId, said, action)).flatMap(Optional::stream).findFirst()
+        return Stream.of(actions).map(action -> words.authorize(id, turnId, said, action, message -> UserWords.asksFor(message, request))).flatMap(Optional::stream).findFirst()
                 .map(quoted -> "the user asked: “" + quoted + "”");
     }
 
