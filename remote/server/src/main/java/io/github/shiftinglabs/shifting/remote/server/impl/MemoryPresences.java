@@ -20,6 +20,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 @Component
@@ -38,5 +39,11 @@ public class MemoryPresences
     public void save(Presence presence)
     {
         presences.put(presence.deviceId(), presence);
+    }
+
+    @Override
+    public void keep(Set<UUID> known)
+    {
+        presences.values().removeIf(presence -> presence.state() != Presence.State.CONNECTED && !known.contains(presence.deviceId()));
     }
 }

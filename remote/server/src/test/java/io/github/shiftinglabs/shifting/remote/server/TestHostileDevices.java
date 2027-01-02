@@ -141,6 +141,8 @@ class TestHostileDevices
     @Autowired
     private ActivityTokenRepository activityTokens;
     @Autowired
+    private Presences presences;
+    @Autowired
     private Chats chats;
     @Autowired
     private Limits limits;
@@ -302,6 +304,7 @@ class TestHostileDevices
             throws Exception
     {
         TestDevice sam = member(SAM, false, new TestDevice());
+        ImmutableList.Builder<UUID> phones = ImmutableList.builder();
         for (boolean isLeaving : new boolean[] {false, true}) {
             TestDevice phone = phoneOf(sam);
             phone.connect(port).greet(TestServerSocket.HOST);
@@ -314,7 +317,12 @@ class TestHostileDevices
             await(() -> devices.admitted(phone.id).isEmpty());
             devices.tidy();
             assertThat(sealingKeys.count() + pushTokens.count() + activityTokens.count()).isZero();
+            assertThat(phone.closeCode()).isEqualTo(4403);
+            phones.add(phone.id);
         }
+        // Nor in memory, which one Mac could fill by naming one phone after another.
+        clock.advance(Duration.ofMinutes(2));
+        await(() -> phones.build().stream().allMatch(phone -> presences.find(phone).isEmpty()));
     }
 
     @Test

@@ -16,6 +16,7 @@ package io.github.shiftinglabs.shifting.remote.server;
 import io.github.shiftinglabs.shifting.remote.protocol.ServerFrame.Presence;
 
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 /** Where each device is now. The personal server keeps it in memory; a gateway in a cluster would share it with the others. */
@@ -25,4 +26,7 @@ public interface Presences
     Optional<Presence> find(UUID deviceId);
 
     void save(Presence presence);
+
+    /** Forgets every device that isn't connected, but for these. */
+    void keep(Set<UUID> known);
 }

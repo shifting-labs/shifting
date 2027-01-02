@@ -1164,6 +1164,13 @@ public class Devices
         activityTokens.deleteLeft();
     }
 
+    /** Every computer that's in an account, and every phone one of them noted. */
+    @Transactional(readOnly = true)
+    public Set<UUID> ids()
+    {
+        return Stream.concat(macs.ids().stream(), members.phoneIds().stream()).map(UUID::fromString).collect(toImmutableSet());
+    }
+
     /** Makes what was deleted unreadable on the disk too: until the log beside the database is emptied, it still holds it. */
     public void emptyLog()
     {

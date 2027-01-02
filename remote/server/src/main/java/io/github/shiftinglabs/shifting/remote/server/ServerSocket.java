@@ -22,6 +22,8 @@ import com.google.common.cache.CacheBuilder;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
+import com.google.common.collect.Interner;
+import com.google.common.collect.Interners;
 import com.google.common.collect.ListMultimap;
 import com.google.common.collect.Maps;
 import com.google.common.collect.Sets;
@@ -240,8 +242,8 @@ public class ServerSocket
     });
     /** Held while a device's presence changes, and {@link #admitted} with it, so its peers hear its changes in the order they happened. */
     private final Object presenceLock = new Object();
-    /** One per recipient, held while an envelope for it is kept, so one sent twice at once is kept once. ponytail: never dropped, a few bytes a device. */
-    private final Map<UUID, Object> mailLocks = Maps.newConcurrentMap();
+    /** One per recipient, held while an envelope for it is kept, so one sent twice at once is kept once; gone once nobody holds it. */
+    private final Interner<UUID> mailLocks = Interners.newWeakInterner();
     /** Held while an account's book gets its next change, and its devices hear of it, so they hear all in order. */
     private final Object bookLock = new Object();
     /**
@@ -539,6 +541,8 @@ public class ServerSocket
         if (Math.abs(now - tidiedAt) >= TIDY.toMillis()) {
             tidiedAt = now;
             devices.tidy();
+            // One Mac can name phone after phone, so what's in memory of each goes with it.
+            presences.keep(devices.ids());
             mailboxes.tidy(now);
             synchronized (chatLock) {
                 chats.tidy();
@@ -553,11 +557,6 @@ public class ServerSocket
     {
         Presence presence = presence(id);
         return Optional.of(presence.since()).filter(since -> presence.state() != Presence.State.CONNECTED && now - since >= TIDY.toMillis());
-    }
-
-    private Object mailLock(UUID recipient)
-    {
-        return mailLocks.computeIfAbsent(recipient, ignored -> new Object());
     }
 
     private void hello(Connection connection, String text)
@@ -1315,7 +1314,7 @@ public class ServerSocket
             return;
         }
         counts.message(sender.accountId());
-        synchronized (mailLock(envelope.to())) {
+        synchronized (mailLocks.intern(envelope.to())) {
             Delivery known = deliveries.get(envelope.id());
             if (known != null) {
                 // Kept once; a resend only hears that the server has it.

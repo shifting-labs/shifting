@@ -35,6 +35,9 @@ public interface MemberRepository
     @Query("SELECT DISTINCT m.phoneId FROM MemberEntity m WHERE m.macId IN :macIds")
     List<String> phonesOf(Collection<String> macIds);
 
+    @Query("SELECT DISTINCT m.phoneId FROM MemberEntity m")
+    List<String> phoneIds();
+
     /** Phones whose last note ran out. */
     @Query("SELECT m.phoneId FROM MemberEntity m GROUP BY m.phoneId HAVING MAX(m.expiresAt) <= :now")
     List<String> ended(long now, Limit limit);

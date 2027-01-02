@@ -15,6 +15,7 @@ package io.github.shiftinglabs.shifting.remote.server.repository;
 
 import io.github.shiftinglabs.shifting.remote.server.entity.MacEntity;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
 
 import java.util.List;
 
@@ -22,4 +23,7 @@ public interface MacRepository
         extends JpaRepository<MacEntity, String>
 {
     List<MacEntity> findByAccountIdOrderByJoinedAt(String accountId);
+
+    @Query("SELECT m.id FROM MacEntity m")
+    List<String> ids();
 }
