@@ -184,6 +184,7 @@ public class DefaultGoogleWorkspace
         cancelled = false;
         signIn = Optional.of(new SignIn(existing, SignInState.CHECKING, Optional.empty()));
         signingIn = Optional.of(executor.submit(() -> {
+            Optional<SignIn> shown = Optional.empty();
             try {
                 if (existing.isPresent()) {
                     // A sign-in that Google ended cannot refresh, so the connector opens the browser only once it is cleared.
@@ -201,16 +202,16 @@ public class DefaultGoogleWorkspace
                 }
             }
             catch (GoogleCallException failure) {
-                ended(existing, target, REFUSED.matcher(failure.google()).find() ? SignInState.REFUSED : SignInState.FAILED, failure.google());
+                shown = ended(existing, target, REFUSED.matcher(failure.google()).find() ? SignInState.REFUSED : SignInState.FAILED, failure.google());
             }
             catch (RuntimeException failure) {
-                ended(existing, target, SignInState.FAILED, Optional.ofNullable(failure.getMessage()).orElse("Google sign-in failed."));
+                shown = ended(existing, target, SignInState.FAILED, Optional.ofNullable(failure.getMessage()).orElse("Google sign-in failed."));
             }
             finally {
                 synchronized (this) {
                     signingIn = Optional.empty();
-                    // A finished sign-in clears only here, so status never shows it done while Add and Remove still refuse.
-                    signIn = signIn.filter(ended -> ended.state() == SignInState.REFUSED || ended.state() == SignInState.FAILED);
+                    // Only here, so status never shows how a sign-in ended while Add, Remove and Dismiss still wait for it.
+                    signIn = shown;
                 }
             }
         }));
@@ -243,12 +244,12 @@ public class DefaultGoogleWorkspace
         listener.accountsChanged(status().accounts());
     }
 
-    private void ended(Optional<String> existing, String target, SignInState state, String words)
+    /** Clears what a sign-in that did not finish left, and returns what to show of it: nothing if the user cancelled it. */
+    private Optional<SignIn> ended(Optional<String> existing, String target, SignInState state, String words)
     {
         boolean quiet;
         synchronized (this) {
             quiet = cancelled;
-            signIn = quiet ? Optional.empty() : Optional.of(new SignIn(existing, state, Optional.of(words)));
             existing.ifPresent(profile -> troubles.put(profile, new Trouble(GoogleAccount.State.EXPIRED, "Sign in again with Reconnect.")));
         }
         // A sign-in that did not finish leaves nothing behind: no new account, and no other account's sign-in under this one.
@@ -258,6 +259,7 @@ public class DefaultGoogleWorkspace
         catch (RuntimeException ignored) {
             // Nothing lists the profile's leftovers, and the next sign-in for it clears them first.
         }
+        return quiet ? Optional.empty() : Optional.of(new SignIn(existing, state, Optional.of(words)));
     }
 
     @Override
