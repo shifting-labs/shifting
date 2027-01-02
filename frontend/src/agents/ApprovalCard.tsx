@@ -14,6 +14,7 @@
 import { Button } from '@shifting/ui/slate';
 import { Hand, ShieldCheck } from 'lucide-react';
 import { Fragment, type ReactNode } from 'react';
+import { withHiddenMarks } from '../hiddenMarks';
 import type { AgentApprovalDecision } from '../types';
 import { approvalDecisions } from './model';
 import { agentDisplayName, ROOT_AGENT, type ApprovalBlock } from './transcript';
@@ -39,7 +40,7 @@ export function commandParts(line: string): string[][] {
 
 /** The command as it would run. A line breaks between two words, and after what ends a command. Those breaks are only drawn, so a copy of it still runs. */
 function Command({ text }: { text: string }): React.JSX.Element {
-  return <pre className="agt-code approval-card__command">{text.split('\n').map((line, row) => <Fragment key={row}>{row > 0 && '\n'}{commandParts(line).map((words, at) =>
+  return <pre className="agt-code approval-card__command">{withHiddenMarks(text).split('\n').map((line, row) => <Fragment key={row}>{row > 0 && '\n'}{commandParts(line).map((words, at) =>
     <span className="approval-card__part" key={at}>{words.map((word, index) => word.trim() === '' ? word : <span key={index}>{word}</span>)}</span>)}</Fragment>)}</pre>;
 }
 
