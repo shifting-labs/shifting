@@ -1635,6 +1635,15 @@ class TestHostileDevices
             assertThat(told(chats.handle(sam, send(conversation, "Message " + index)), jane, ChatFrame.class)).isEmpty();
         }
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM chat_message WHERE withheld = 1", Integer.class)).isEqualTo(Chats.MOST_WITHHELD);
+        // Nor can he pin those, which would leave her no place for a pin and not show her why.
+        for (String id : jdbc.queryForList("SELECT id FROM chat_message WHERE withheld = 1", String.class)) {
+            assertThat(chats.handle(sam, new ChatFrame.Pin(UUID.fromString(id), true)).tells()).isEmpty();
+        }
+        chats.handle(jane, new ChatFrame.Unblock(1003));
+        ChatFrame.Send hers = send(conversation, "See you then");
+        chats.handle(jane, hers);
+        assertThat(told(chats.handle(jane, new ChatFrame.Pin(hers.id(), true)), jane, ChatFrame.Pins.class)).isNotEmpty();
+        chats.handle(jane, new ChatFrame.Block(1003));
 
         // Nor with a new account.
         devices.removePerson("sam-example@example.com");
