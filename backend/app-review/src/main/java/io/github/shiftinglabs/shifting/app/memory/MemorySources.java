@@ -14,6 +14,7 @@
 package io.github.shiftinglabs.shifting.app.memory;
 
 import com.google.common.collect.ImmutableList;
+import com.google.common.collect.ImmutableSet;
 import io.github.shiftinglabs.shifting.agent.core.AgentEventEnvelope;
 import io.github.shiftinglabs.shifting.agent.core.AgentEventPayload;
 import io.github.shiftinglabs.shifting.agent.core.AgentEventSource;
@@ -24,6 +25,7 @@ import io.github.shiftinglabs.shifting.agent.core.TaskWorktree;
 import io.github.shiftinglabs.shifting.agent.core.TurnId;
 import io.github.shiftinglabs.shifting.agent.core.store.AgentTurnStore;
 import io.github.shiftinglabs.shifting.agent.core.store.TaskLogStore;
+import io.github.shiftinglabs.shifting.app.context.OthersPullRequests;
 import io.github.shiftinglabs.shifting.app.git.command.GitCommandRunner;
 import io.github.shiftinglabs.shifting.app.review.MavenCommands;
 import io.github.shiftinglabs.shifting.app.review.ReviewToolAssignment;
@@ -39,6 +41,7 @@ import org.springframework.stereotype.Component;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.collect.ImmutableList.toImmutableList;
@@ -54,20 +57,27 @@ public class MemorySources
     static final int MAX_RECORDS = 4000;
     static final String NO_WORDS = "quote: this turn answers no message the user wrote, so it has no words to remember; remember the user's corrections in the turn "
             + "that answers them";
+    /** What passes whatever the repository holds: it prints, looks, waits or moves files, and builds, tests and runs nothing. */
+    private static final Set<String> PROVES_NOTHING = ImmutableSet.of("true", ":", "test", "[", "[[", "echo", "printf", "cd", "pushd", "popd", "pwd", "ls", "tree", "cat", "head",
+            "tail", "less", "more", "grep", "egrep", "rg", "find", "fd", "sed", "awk", "cut", "sort", "uniq", "tr", "wc", "diff", "stat", "file", "du", "which", "type", "basename",
+            "dirname", "readlink", "realpath", "date", "whoami", "uname", "sleep", "wait", "exit", "export", "set", "mkdir", "touch", "cp", "mv", "rm", "ln", "chmod", "tee",
+            "if", "then", "else", "fi", "for", "while", "do", "done", "{", "}", "!");
 
     private final AgentTurnStore turns;
     private final TaskLogStore logs;
     private final AgentReviewStore reviews;
     private final ReviewToolAssignment assignments;
     private final GitCommandRunner git;
+    private final OthersPullRequests others;
 
-    public MemorySources(AgentTurnStore turns, TaskLogStore logs, AgentReviewStore reviews, ReviewToolAssignment assignments, GitCommandRunner git)
+    public MemorySources(AgentTurnStore turns, TaskLogStore logs, AgentReviewStore reviews, ReviewToolAssignment assignments, GitCommandRunner git, OthersPullRequests others)
     {
         this.turns = requireNonNull(turns, "turns is null");
         this.logs = requireNonNull(logs, "logs is null");
         this.reviews = requireNonNull(reviews, "reviews is null");
         this.assignments = requireNonNull(assignments, "assignments is null");
         this.git = requireNonNull(git, "git is null");
+        this.others = requireNonNull(others, "others is null");
     }
 
     /**
@@ -107,12 +117,21 @@ public class MemorySources
                 new MemorySource.UserPart(MemorySource.Where.TASK_MESSAGE, task.id().toString(), bound.eventId().toString()));
     }
 
-    /** The newest run of the command in the task that finished with exit code 0, at the head the task's worktree holds now. */
-    public MemorySource passingCommand(AgentTask task, TurnId turnId, String command)
+    /**
+     * The newest run of the command in the task that finished with exit code 0, at the head the task's worktree holds now. Later tasks run what the
+     * recipe says, so it has to say that command, and no stranger's code may have led to it.
+     *
+     * @param text what the recipe says
+     */
+    public MemorySource passingCommand(AgentTask task, TurnId turnId, String command, String text)
     {
         active(task, turnId);
+        checkArgument(others.of(task).filter(pr -> pr.mergedAt() == null).isEmpty(),
+                "command: this is somebody else's pull request and not merged, so nothing that runs here makes a recipe");
         String typed = MavenCommands.typedCommand(ImmutableList.of(command));
         checkArgument(!typed.isEmpty() && typed.length() <= MemorySource.CommandPart.MAX_COMMAND_LENGTH, "command: give the command exactly as you ran it");
+        checkArgument(!PROVES_NOTHING.containsAll(MavenCommands.programs(typed)), "command: it builds, tests or runs nothing, so that it passed says nothing");
+        checkArgument(ContextText.oneLine(text).contains(typed), "text: name the command in it exactly as it passed");
         AgentEventEnvelope run = logs.findLatest(task.id(), envelope -> passed(envelope, typed), MAX_RECORDS)
                 .orElseThrow(() -> new IllegalArgumentException("command: no run of this command finished with exit code 0 in this task; remember only a command "
                         + "that passed, exactly as you ran it"));

@@ -74,7 +74,7 @@ public class MemoryTools
     private static final String SAVE_DESCRIPTION = "Report or remember in this repository's memory; both stay local and only the main agent may call it. "
             + "REPORT flags a memory as wrong, with your "
             + "reason and a quote of the code or text that contradicts it; REMEMBER saves a RULE in your own words with a quote of the user's words in "
-            + "this turn, or a RECIPE with the command exactly as it passed in this task, both with a title and optional scope paths; with an id it "
+            + "this turn, or a RECIPE whose text names the command exactly as it passed in this task, both with a title and optional scope paths; with an id it "
             + "replaces a rule or recipe an agent saved, keeping the old one as its previous version.";
     private static final String INSTRUCTION = """
             Shifting keeps this repository's memory: short rules its maintainers enforce and specifications that govern its code, saved from pull
@@ -334,7 +334,7 @@ public class MemoryTools
                 .orElseThrow(() -> new IllegalArgumentException("REMEMBER needs the text, in your own words"));
         List<String> scope = paths(arguments);
         MemorySource source = kind == Memory.Kind.RECIPE
-                ? sources.passingCommand(task, turn, text(arguments, "command").orElseThrow(() -> new IllegalArgumentException("A RECIPE needs the command that passed")))
+                ? sources.passingCommand(task, turn, text(arguments, "command").orElseThrow(() -> new IllegalArgumentException("A RECIPE needs the command that passed")), text)
                 : sources.userWords(task, turn, text(arguments, "quote"));
         Optional<String> id = text(arguments, "id");
         Memory saved;

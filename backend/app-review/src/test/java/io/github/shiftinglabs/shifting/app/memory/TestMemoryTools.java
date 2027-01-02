@@ -228,7 +228,7 @@ class TestMemoryTools
         when(sources.userWords(task, turn, Optional.of("Keep refactors in their own commits."))).thenReturn(words);
         MemorySource command = MemorySource.command("./mvnw -pl core test", NOW,
                 new MemorySource.CommandPart(task.id().toString(), turn.toString(), "./mvnw -pl core test", ".", "a".repeat(40)));
-        when(sources.passingCommand(task, turn, "./mvnw -pl core test")).thenReturn(command);
+        when(sources.passingCommand(task, turn, "./mvnw -pl core test", "Run the core tests with `./mvnw -pl core test`.")).thenReturn(command);
         store.save(new Memory("m9", "workspace", Memory.Kind.RULE, "Own rule", "The user's own rule.", ImmutableList.of(), ImmutableList.of(words), Memory.Origin.USER_EDIT,
                 1, Optional.empty(), 0, 0, ImmutableList.of(), NOW, NOW));
         Map<String, Tool> tools = tools(feature, attended(task.id().toString()));

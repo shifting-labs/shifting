@@ -182,18 +182,42 @@ public final class MavenCommands
         return Optional.empty();
     }
 
+    /** The programs a command starts, one for each of its parts and without their folders: {@code cd} and {@code mvnw} for {@code cd core && ./mvnw test}. */
+    public static List<String> programs(String command)
+    {
+        ImmutableList.Builder<String> programs = ImmutableList.builder();
+        List<Word> segment = new ArrayList<>();
+        for (Word word : split(command)) {
+            if (word.operator() && !REDIRECTS.contains(word.text())) {
+                program(segment).ifPresent(programs::add);
+                segment.clear();
+            }
+            else {
+                segment.add(word);
+            }
+        }
+        program(segment).ifPresent(programs::add);
+        return programs.build();
+    }
+
     private static boolean runsMaven(List<Word> segment)
+    {
+        return program(segment).filter(MAVEN::contains).isPresent();
+    }
+
+    /** The program of a part that begins with one, behind what is set for it and what only wraps it. */
+    private static Optional<String> program(List<Word> segment)
     {
         for (Word word : segment) {
             if (word.operator()) {
-                return false;
+                return Optional.empty();
             }
             if (ASSIGNMENT.matcher(word.text()).matches() || WRAPPERS.contains(word.text()) || word.text().startsWith("-")) {
                 continue;
             }
-            return MAVEN.contains(basename(word.text()));
+            return Optional.of(basename(word.text()));
         }
-        return false;
+        return Optional.empty();
     }
 
     private static String basename(String word)
