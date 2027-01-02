@@ -14,6 +14,11 @@
     <artifactId>remote-server</artifactId>
     <name>shifting-remote-server</name>
 
+    <properties>
+        <!-- As a browser does, the tests' client sends a form again when the server just closed the connection it kept for it. -->
+        <test.java.options>-Djdk.httpclient.enableAllMethodRetry=true</test.java.options>
+    </properties>
+
     <dependencies>
         <dependency>
             <groupId>io.github.shifting-labs</groupId>
