@@ -18,6 +18,7 @@ import io.github.shiftinglabs.shifting.remote.server.FilePasses;
 import io.github.shiftinglabs.shifting.remote.server.FilePasses.Pass;
 import io.github.shiftinglabs.shifting.remote.server.Limits;
 import io.github.shiftinglabs.shifting.remote.server.chat.ChatFiles.Refused;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -43,6 +44,7 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
+import static io.github.shiftinglabs.shifting.remote.server.SocketConfiguration.IN_PART;
 import static java.util.Objects.requireNonNull;
 
 /**
@@ -78,18 +80,19 @@ public class ChatFileController
     }
 
     /**
-     * Takes the piece {@code at} which a file of this size goes on, and answers how much of it is here then: where the next one starts. An
-     * empty piece only asks that, and starts a file nobody has sent any of.
+     * Takes the piece {@code at} which a file of this size goes on, and answers how much of it is here then: where the next one starts, also
+     * when a slow line got only part of it here in time. An empty piece only asks that, and starts a file nobody has sent any of.
      */
     @PutMapping
     public ResponseEntity<Long> take(@RequestHeader(name = HttpHeaders.AUTHORIZATION, defaultValue = "") String pass, @PathVariable UUID id, @RequestParam long size,
-            @RequestParam(defaultValue = "0") long at, InputStream body)
+            @RequestParam(defaultValue = "0") long at, HttpServletRequest request, InputStream body)
     {
         return receive(pass, current -> {
             if (size < 1 || size > ChatFrame.MAX_FILE || at < 0) {
                 return ResponseEntity.badRequest().build();
             }
             String accountId = current.device().accountId();
+            request.setAttribute(IN_PART, false);
             byte[] piece = body.readNBytes(ChatFiles.PIECE + 1);
             if (piece.length > ChatFiles.PIECE) {
                 return ResponseEntity.badRequest().build();
@@ -106,11 +109,17 @@ public class ChatFileController
 
     /** Takes the small picture beside a file that's started, whole. */
     @PutMapping("/small")
-    public ResponseEntity<Void> takeSmall(@RequestHeader(name = HttpHeaders.AUTHORIZATION, defaultValue = "") String pass, @PathVariable UUID id, InputStream body)
+    public ResponseEntity<Void> takeSmall(@RequestHeader(name = HttpHeaders.AUTHORIZATION, defaultValue = "") String pass, @PathVariable UUID id, HttpServletRequest request,
+            InputStream body)
     {
         return receive(pass, current -> {
             String accountId = current.device().accountId();
+            request.setAttribute(IN_PART, false);
             byte[] picture = body.readNBytes(ChatFiles.MOST_SMALL + 1);
+            if (request.getAttribute(IN_PART).equals(true)) {
+                // Half of it is none, and its app sends it again after this.
+                return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).build();
+            }
             if (picture.length == 0 || picture.length > ChatFiles.MOST_SMALL) {
                 return ResponseEntity.badRequest().build();
             }

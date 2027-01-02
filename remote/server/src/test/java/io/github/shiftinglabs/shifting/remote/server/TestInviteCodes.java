@@ -65,6 +65,7 @@ import java.net.SocketException;
 import java.net.SocketTimeoutException;
 import java.net.URI;
 import java.net.URLEncoder;
+import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.file.Files;
@@ -74,6 +75,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.UUID;
 import java.util.function.Predicate;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -125,6 +127,8 @@ class TestInviteCodes
     private Presences presences;
     @Autowired
     private Commands commands;
+    @Autowired
+    private FilePasses passes;
     @Autowired
     private Chats chats;
     @Autowired
@@ -303,7 +307,45 @@ class TestInviteCodes
                 }
             }
         }
-        assertThat(post("/register", "with=github&code=" + codes(1).getFirst(), OURS, Optional.empty()).statusCode()).isEqualTo(303);
+        // Nor does the start of one pass for the whole, which would do.
+        String form = "with=github&code=" + codes(1).getFirst();
+        assertThat(stops("POST /register HTTP/1.1\r\nSec-Fetch-Site: same-origin\r\nContent-Type: application/x-www-form-urlencoded", form)).doesNotStartWith("HTTP/1.1 303");
+        assertThat(post("/register", form, OURS, Optional.empty()).statusCode()).isEqualTo(303);
+    }
+
+    /** What did come is kept, and a file goes on from there. */
+    @Test
+    void aFileGetsThroughAVerySlowLine()
+            throws Exception
+    {
+        TestDevice admin = admin();
+        String pass = passes.give(devices.admitted(admin.id).orElseThrow());
+        String file = "/v1/files/" + UUID.randomUUID();
+        assertThat(stops("PUT " + file + "?size=9 HTTP/1.1\r\nAuthorization: Bearer " + pass, "123"))
+                .startsWith("HTTP/1.1 200").containsIgnoringCase("connection: close").endsWith("\r\n\r\n3");
+        // Whoever didn't hear that sends all of it again, which adds nothing, and goes on from what's here.
+        assertThat(file("PUT", file + "?size=9", pass, "123456789")).isEqualTo("3");
+        assertThat(file("PUT", file + "?size=9&at=3", pass, "456789")).isEqualTo("9");
+        assertThat(file("GET", file, pass, "")).isEqualTo("123456789");
+        // Half a picture is none, and its app sends it again.
+        assertThat(stops("PUT " + file + "/small HTTP/1.1\r\nAuthorization: Bearer " + pass, "\u0089PNG")).startsWith("HTTP/1.1 503");
+    }
+
+    private String file(String method, String path, String pass, String body)
+            throws Exception
+    {
+        return HttpClient.newHttpClient().send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + path)).header("Authorization", "Bearer " + pass)
+                .method(method, HttpRequest.BodyPublishers.ofString(body)).build(), HttpResponse.BodyHandlers.ofString()).body();
+    }
+
+    /** What the server answers someone who says they send a hundred bytes, and stops after these. */
+    private String stops(String request, String sent)
+            throws IOException
+    {
+        try (Socket socket = new Socket("localhost", port)) {
+            socket.getOutputStream().write((request + "\r\nHost: localhost\r\nContent-Length: 100\r\n\r\n" + sent).getBytes(ISO_8859_1));
+            return new String(socket.getInputStream().readAllBytes(), ISO_8859_1);
+        }
     }
 
     @Test

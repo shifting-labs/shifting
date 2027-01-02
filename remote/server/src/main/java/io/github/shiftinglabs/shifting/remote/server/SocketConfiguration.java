@@ -72,6 +72,11 @@ import static org.springframework.http.HttpStatus.TOO_MANY_REQUESTS;
 public class SocketConfiguration
         implements ServletContextAware, SmartInitializingSingleton
 {
+    /**
+     * Where a request says that part of what it sends is of use, false before it's read and true once the rest didn't come in time. Any other fails then,
+     * so nobody takes half of it for the whole, with an answer at which the apps give up a file.
+     */
+    public static final String IN_PART = "shifting.in-part";
     private static final Logger log = LoggerFactory.getLogger(SocketConfiguration.class);
     private static final String PATH = "/v1/connect";
     /** How long Tomcat waits for the other side's answer to a close, in milliseconds, before it ends the connection by itself. */
@@ -167,7 +172,7 @@ public class SocketConfiguration
         {
             org.apache.coyote.Request coyote = request.getCoyoteRequest();
             InputBuffer body = coyote.getInputBuffer();
-            coyote.setInputBuffer(new Timed(body, wait));
+            coyote.setInputBuffer(new Timed(body, wait, request));
             try {
                 getNext().invoke(request, response);
                 if (!request.isFinished()) {
@@ -183,18 +188,23 @@ public class SocketConfiguration
         }
     }
 
-    /** What a request sends, which ends as if it broke off once it took longer than this in all. Tomcat's own limit is for each piece alone. */
+    /**
+     * What a request sends, which ends as if it broke off once it took longer than this in all, or where it is for whoever can use it {@link #IN_PART}.
+     * Tomcat's own limit is for each read alone.
+     */
     private static final class Timed
             implements InputBuffer
     {
         private final InputBuffer body;
         private final Duration wait;
+        private final Request request;
         private long startedAt;
 
-        Timed(InputBuffer body, Duration wait)
+        Timed(InputBuffer body, Duration wait, Request request)
         {
             this.body = requireNonNull(body, "body is null");
             this.wait = requireNonNull(wait, "wait is null");
+            this.request = requireNonNull(request, "request is null");
         }
 
         @Override
@@ -204,10 +214,21 @@ public class SocketConfiguration
             if (startedAt == 0) {
                 startedAt = System.nanoTime();
             }
-            else if (System.nanoTime() - startedAt > wait.toNanos()) {
-                throw new SocketTimeoutException("The rest of a request didn't come in time");
+            try {
+                if (System.nanoTime() - startedAt > wait.toNanos()) {
+                    throw new SocketTimeoutException("The rest of a request didn't come in time");
+                }
+                return body.doRead(handler);
             }
-            return body.doRead(handler);
+            catch (SocketTimeoutException late) {
+                if (request.getAttribute(IN_PART) == null) {
+                    throw late;
+                }
+                request.setAttribute(IN_PART, true);
+                // Now, as the answer to what came may be out before anything looks at the rest.
+                request.getResponse().setHeader("Connection", "close");
+                return -1;
+            }
         }
 
         @Override

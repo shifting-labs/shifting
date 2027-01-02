@@ -51,6 +51,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -341,7 +342,7 @@ class TestChatFiles
                 return super.readNBytes(length);
             }
         };
-        assertThat(uploads.take("Bearer " + jane.pass, UUID.randomUUID(), PNG.length, 0, delayed).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(uploads.take("Bearer " + jane.pass, UUID.randomUUID(), PNG.length, 0, new MockHttpServletRequest(), delayed).getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
         assertThat(onDisk()).isEmpty();
     }
 
