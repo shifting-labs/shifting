@@ -60,6 +60,9 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.PrintStream;
 import java.io.UncheckedIOException;
+import java.net.Socket;
+import java.net.SocketException;
+import java.net.SocketTimeoutException;
 import java.net.URI;
 import java.net.URLEncoder;
 import java.net.http.HttpRequest;
@@ -78,6 +81,7 @@ import java.util.stream.Stream;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static io.github.shiftinglabs.shifting.remote.server.TestServerSocket.await;
+import static java.nio.charset.StandardCharsets.ISO_8859_1;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -91,6 +95,7 @@ import static org.assertj.core.api.Assertions.assertThat;
         "shifting.server.download=https://example.com/Shifting.dmg",
         "shifting.server.privacy=https://example.com/privacy.html",
         "shifting.server.chat-days=90",
+        "shifting.server.body-timeout=2s",
         "shifting.server.google-client-id=google-client",
         "shifting.server.google-client-secret=secret",
         "shifting.server.github-client-id=github-client",
@@ -264,6 +269,41 @@ class TestInviteCodes
         }
         assertThat(post("/register", "with=github&key=short&code=" + code, OURS, Optional.empty()).statusCode()).isEqualTo(403);
         assertThat(get("/register?key=short").statusCode()).isEqualTo(400);
+    }
+
+    /** Each keeps a thread of the web server until all of it has come, and a byte now and then would do for hours. */
+    @Test
+    void aFormThatNeverEndsIsGivenUp()
+            throws Exception
+    {
+        try (Socket socket = new Socket("localhost", port)) {
+            socket.getOutputStream().write("""
+                    POST /register HTTP/1.1\r
+                    Host: localhost\r
+                    Sec-Fetch-Site: same-origin\r
+                    Content-Type: application/x-www-form-urlencoded\r
+                    Content-Length: 4000\r
+                    \r
+                    code=""".getBytes(ISO_8859_1));
+            socket.setSoTimeout(250);
+            boolean isOver = false;
+            for (int index = 0; !isOver; index++) {
+                assertThat(index).isLessThan(60);
+                try {
+                    socket.getOutputStream().write('A');
+                    // Whatever it says, or that it's closed.
+                    socket.getInputStream().read();
+                    isOver = true;
+                }
+                catch (SocketTimeoutException ignored) {
+                    // It still waits for the rest.
+                }
+                catch (SocketException ended) {
+                    isOver = true;
+                }
+            }
+        }
+        assertThat(post("/register", "with=github&code=" + codes(1).getFirst(), OURS, Optional.empty()).statusCode()).isEqualTo(303);
     }
 
     @Test

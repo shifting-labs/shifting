@@ -27,12 +27,12 @@ import static java.util.Objects.requireNonNull;
 /**
  * How the server runs: the host devices sign into their hellos, what the service goes by where it has a website, at the server's own
  * address, the admin's email, whether it sits behind its proxy, how long a new connection has to say hello, how often it pings, how long a
- * silent connection lasts, Apple's push key, if this server holds it, and who may make an account: the people admins invite, whoever signs
- * in with Google or GitHub and has an invite code, or anyone who signs in, up to a number of accounts, whose devices may each send so many
- * messages and megabytes a minute. The page people register on has Shifting for Mac at the download address, and links to the privacy
- * address, where there is one: a page that says what this server keeps about them. Chat's settings offer to email the contact address,
- * where there is one. The pictures and files people send in chat are in a folder of their own, so many megabytes a person; with none, chat
- * is words alone.
+ * silent connection lasts, how long a request may take to send a form or a piece of a file, Apple's push key, if this server holds it, and
+ * who may make an account: the people admins invite, whoever signs in with Google or GitHub and has an invite code, or anyone who signs in,
+ * up to a number of accounts, whose devices may each send so many messages and megabytes a minute. The page people register on has Shifting
+ * for Mac at the download address, and links to the privacy address, where there is one: a page that says what this server keeps about
+ * them. Chat's settings offer to email the contact address, where there is one. The pictures and files people send in chat are in a folder
+ * of their own, so many megabytes a person; with none, chat is words alone.
  */
 @ConfigurationProperties("shifting.server")
 public record RemoteServerProperties(
@@ -43,6 +43,7 @@ public record RemoteServerProperties(
         @DefaultValue("5s") Duration helloTimeout,
         @DefaultValue("25s") Duration pingInterval,
         @DefaultValue("60s") Duration silenceLimit,
+        @DefaultValue("15s") Duration bodyTimeout,
         @DefaultValue("") String apnsKeyFile,
         @DefaultValue("") String apnsKeyId,
         @DefaultValue("") String apnsTeamId,
@@ -78,6 +79,7 @@ public record RemoteServerProperties(
         requireNonNull(helloTimeout, "helloTimeout is null");
         requireNonNull(pingInterval, "pingInterval is null");
         requireNonNull(silenceLimit, "silenceLimit is null");
+        requireNonNull(bodyTimeout, "bodyTimeout is null");
         requireNonNull(apnsKeyFile, "apnsKeyFile is null");
         boolean none = apnsKeyFile.isEmpty() && apnsKeyId.isEmpty() && apnsTeamId.isEmpty();
         checkArgument(none || !apnsKeyFile.isEmpty() && APPLE_ID.matcher(apnsKeyId).matches() && APPLE_ID.matcher(apnsTeamId).matches(),

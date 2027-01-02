@@ -21,6 +21,7 @@ import com.google.common.collect.ConcurrentHashMultiset;
 import com.google.common.net.InetAddresses;
 import io.github.shiftinglabs.shifting.remote.protocol.ChatFrame;
 import io.github.shiftinglabs.shifting.remote.server.Devices.Admitted;
+import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -29,8 +30,8 @@ import java.net.Inet6Address;
 import java.net.InetAddress;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.Enumeration;
 import java.util.HexFormat;
-import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
@@ -418,10 +419,25 @@ public class Limits
         address.ifPresent(from -> turnedDown.add(network(from), -1));
     }
 
-    /** The address a request comes from, behind the proxy: the last one it forwarded, which the proxy itself wrote. */
-    static Optional<String> forwarded(List<String> headers)
+    /**
+     * The address a request comes from: behind the proxy the last one it forwarded, which the proxy itself wrote, and never the connection's own,
+     * as that's the proxy's for everyone.
+     */
+    public Optional<String> address(HttpServletRequest request)
     {
-        return headers.isEmpty() ? Optional.empty() : Optional.of(headers.getLast().substring(headers.getLast().lastIndexOf(',') + 1).strip());
+        if (!properties.behindProxy()) {
+            return Optional.of(request.getRemoteAddr());
+        }
+        Optional<String> last = Optional.empty();
+        for (Enumeration<String> forwarded = request.getHeaders("X-Forwarded-For"); forwarded.hasMoreElements(); ) {
+            last = Optional.of(forwarded.nextElement());
+        }
+        return last.map(from -> from.substring(from.lastIndexOf(',') + 1).strip());
+    }
+
+    static boolean isSameNetwork(Optional<String> one, Optional<String> other)
+    {
+        return one.map(Limits::network).equals(other.map(Limits::network));
     }
 
     /** What counts as one address: an IPv6 customer gets a whole /64 of them. */

@@ -19,6 +19,7 @@ import jakarta.servlet.Filter;
 import jakarta.servlet.ServletContext;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletRequestWrapper;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.websocket.DeploymentException;
 import jakarta.websocket.Extension;
@@ -30,6 +31,9 @@ import org.apache.catalina.connector.Request;
 import org.apache.catalina.connector.Response;
 import org.apache.catalina.valves.ValveBase;
 import org.apache.coyote.ActionCode;
+import org.apache.coyote.InputBuffer;
+import org.apache.coyote.http11.AbstractHttp11Protocol;
+import org.apache.tomcat.util.net.ApplicationBufferHandler;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.SmartInitializingSingleton;
@@ -46,11 +50,14 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.web.context.ServletContextAware;
 
 import java.io.IOException;
-import java.util.Collections;
+import java.net.SocketTimeoutException;
+import java.security.Principal;
+import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
 
 import static com.google.common.base.Preconditions.checkState;
+import static java.lang.Math.toIntExact;
 import static java.util.Objects.requireNonNull;
 import static org.springframework.http.HttpStatus.FORBIDDEN;
 import static org.springframework.http.HttpStatus.TOO_MANY_REQUESTS;
@@ -71,16 +78,16 @@ public class SocketConfiguration
     private static final String CLOSE_TIMEOUT = "org.apache.tomcat.websocket.SESSION_CLOSE_TIMEOUT";
 
     private final ServerSocket socket;
-    private final RemoteServerProperties properties;
     private final Devices devices;
+    private final Limits limits;
     private final ChatFiles files;
     private ServletContext servletContext;
 
-    public SocketConfiguration(ServerSocket socket, RemoteServerProperties properties, Devices devices, ChatFiles files)
+    public SocketConfiguration(ServerSocket socket, Devices devices, Limits limits, ChatFiles files)
     {
         this.socket = requireNonNull(socket, "socket is null");
-        this.properties = requireNonNull(properties, "properties is null");
         this.devices = requireNonNull(devices, "devices is null");
+        this.limits = requireNonNull(limits, "limits is null");
         this.files = requireNonNull(files, "files is null");
     }
 
@@ -103,9 +110,19 @@ public class SocketConfiguration
             HttpServletRequest request = (HttpServletRequest) asked;
             if (request.getHeader(HttpHeaders.ORIGIN) != null || !"websocket".equalsIgnoreCase(request.getHeader(HttpHeaders.UPGRADE))) {
                 ((HttpServletResponse) response).setStatus(FORBIDDEN.value());
+                return;
             }
-            else if (socket.mayOpen(address(Collections.list(request.getHeaders("X-Forwarded-For"))))) {
-                chain.doFilter(request, response);
+            Optional<String> address = limits.address(request);
+            if (socket.mayOpen(address)) {
+                // A handshake hands on no address, but who someone is.
+                chain.doFilter(new HttpServletRequestWrapper(request)
+                {
+                    @Override
+                    public Principal getUserPrincipal()
+                    {
+                        return address.<Principal>map(from -> () -> from).orElse(null);
+                    }
+                }, response);
             }
             else {
                 ((HttpServletResponse) response).setStatus(TOO_MANY_REQUESTS.value());
@@ -118,30 +135,86 @@ public class SocketConfiguration
     /**
      * Ends the connection of whoever is still sending what nothing here reads. Tomcat would wait a minute for the rest of it, so a few
      * hundred requests that never finish took every thread it has. The answer says so, or the proxy would send someone else's request there.
+     * What something here does read has to come in time: whoever sends it byte by byte would keep a thread for hours.
      */
     @Bean
-    public static WebServerFactoryCustomizer<TomcatServletWebServerFactory> unread()
+    public static WebServerFactoryCustomizer<TomcatServletWebServerFactory> unread(RemoteServerProperties properties)
     {
-        return server -> server.addEngineValves(new ValveBase(true)
+        return server -> {
+            server.addConnectorCustomizers(connector -> {
+                AbstractHttp11Protocol<?> http = (AbstractHttp11Protocol<?>) connector.getProtocolHandler();
+                http.setDisableUploadTimeout(false);
+                http.setConnectionUploadTimeout(toIntExact(properties.bodyTimeout().toMillis()));
+            });
+            server.addEngineValves(new Unread(properties.bodyTimeout()));
+        };
+    }
+
+    private static final class Unread
+            extends ValveBase
+    {
+        private final Duration wait;
+
+        Unread(Duration wait)
         {
-            @Override
-            public void invoke(Request request, Response response)
-                    throws IOException, ServletException
-            {
+            super(true);
+            this.wait = requireNonNull(wait, "wait is null");
+        }
+
+        @Override
+        public void invoke(Request request, Response response)
+                throws IOException, ServletException
+        {
+            org.apache.coyote.Request coyote = request.getCoyoteRequest();
+            InputBuffer body = coyote.getInputBuffer();
+            coyote.setInputBuffer(new Timed(body, wait));
+            try {
                 getNext().invoke(request, response);
                 if (!request.isFinished()) {
                     if (!response.isCommitted()) {
                         response.setHeader("Connection", "close");
                     }
-                    request.getCoyoteRequest().action(ActionCode.DISABLE_SWALLOW_INPUT, null);
+                    coyote.action(ActionCode.DISABLE_SWALLOW_INPUT, null);
                 }
             }
-        });
+            finally {
+                coyote.setInputBuffer(body);
+            }
+        }
     }
 
-    private Optional<String> address(List<String> forwarded)
+    /** What a request sends, which ends as if it broke off once it took longer than this in all. Tomcat's own limit is for each piece alone. */
+    private static final class Timed
+            implements InputBuffer
     {
-        return properties.behindProxy() ? Limits.forwarded(forwarded) : Optional.empty();
+        private final InputBuffer body;
+        private final Duration wait;
+        private long startedAt;
+
+        Timed(InputBuffer body, Duration wait)
+        {
+            this.body = requireNonNull(body, "body is null");
+            this.wait = requireNonNull(wait, "wait is null");
+        }
+
+        @Override
+        public int doRead(ApplicationBufferHandler handler)
+                throws IOException
+        {
+            if (startedAt == 0) {
+                startedAt = System.nanoTime();
+            }
+            else if (System.nanoTime() - startedAt > wait.toNanos()) {
+                throw new SocketTimeoutException("The rest of a request didn't come in time");
+            }
+            return body.doRead(handler);
+        }
+
+        @Override
+        public int available()
+        {
+            return body.available();
+        }
     }
 
     @Override
@@ -176,8 +249,7 @@ public class SocketConfiguration
                     @Override
                     public void modifyHandshake(ServerEndpointConfig config, HandshakeRequest request, HandshakeResponse response)
                     {
-                        address(request.getHeaders().getOrDefault("X-Forwarded-For", ImmutableList.of()))
-                                .ifPresent(address -> config.getUserProperties().put(ServerSocket.ADDRESS, address));
+                        Optional.ofNullable(request.getUserPrincipal()).ifPresent(address -> config.getUserProperties().put(ServerSocket.ADDRESS, address.getName()));
                     }
                 })
                 .build();

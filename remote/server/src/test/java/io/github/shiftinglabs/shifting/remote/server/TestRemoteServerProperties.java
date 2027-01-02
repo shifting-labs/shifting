@@ -56,7 +56,7 @@ class TestRemoteServerProperties
     private static RemoteServerProperties properties(Signup signup, int chatDays, String googleId, String googleSecret, String githubId, String githubSecret)
     {
         Duration second = Duration.ofSeconds(1);
-        return new RemoteServerProperties("test.example", "", "admin@example.com", false, second, second, second, "", "", "", signup, "https://example.com/", "", "", 500,
+        return new RemoteServerProperties("test.example", "", "admin@example.com", false, second, second, second, second, "", "", "", signup, "https://example.com/", "", "", 500,
                 3000, 120, "", 300, chatDays, googleId, googleSecret, githubId, githubSecret);
     }
 }

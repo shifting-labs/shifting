@@ -155,7 +155,7 @@ public class ServerSocket
         extends Endpoint
 {
     public static final int MAX_FRAME_BYTES = 6 * 1024 * 1024;
-    /** Where the handshake leaves the address a connection comes from, when the server sits behind its proxy. */
+    /** Where the handshake leaves the address a connection comes from. */
     static final String ADDRESS = "shifting.address";
     private static final int MAX_HELLO_BYTES = 16 * 1024;
     /** A waiting device's text: it passes on only short steps of comparing digits. */

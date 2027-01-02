@@ -19,7 +19,6 @@ import com.google.common.cache.CacheBuilder;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
-import com.google.common.collect.Iterators;
 import com.google.common.net.HostAndPort;
 import io.github.shiftinglabs.shifting.remote.protocol.GitHubUser;
 import io.github.shiftinglabs.shifting.remote.server.Devices.Code;
@@ -194,20 +193,28 @@ public class SignInController
         return isAsker(asker) ? registerPage(HttpStatus.OK, asker, "", Optional.empty(), request) : page(HttpStatus.BAD_REQUEST, pages.ended());
     }
 
-    /** The way to Google or GitHub for someone who makes an account, once their invite code is one that works. Only this server's own page may send them. */
+    /**
+     * The way to Google or GitHub for someone who makes an account, once their invite code is one that works. Only this server's own page may send them.
+     * The form itself is read last: until all of it has come it keeps a thread, so a page that isn't here or someone who sends too many gets no further.
+     */
     @PostMapping("/register")
-    public ResponseEntity<String> register(@RequestParam(name = "with", defaultValue = "") String with, @RequestParam(name = "code", defaultValue = "") String typed,
-            @RequestParam(name = "key", defaultValue = "") String asker, HttpServletRequest request)
+    public ResponseEntity<String> register(HttpServletRequest request)
     {
         if (!properties.peopleSignIn()) {
             return ResponseEntity.notFound().build();
         }
         // What another site filled in shows nowhere: with a code of its own, the first friend of whoever goes on would be a stranger.
-        if (!isOurs(request) || !registersWith.containsKey(with) || !isAsker(asker)) {
+        if (!isOurs(request)) {
             return registerPage(HttpStatus.FORBIDDEN, "", "", Optional.of(Refusal.NOT_OURS), request);
         }
-        if (!limits.maySignIn(address(request))) {
-            return registerPage(HttpStatus.TOO_MANY_REQUESTS, asker, "", Optional.of(Refusal.TOO_MANY), request);
+        if (!limits.maySignIn(limits.address(request))) {
+            return registerPage(HttpStatus.TOO_MANY_REQUESTS, "", "", Optional.of(Refusal.TOO_MANY), request);
+        }
+        String with = filled(request, "with");
+        String typed = filled(request, "code");
+        String asker = filled(request, "key");
+        if (!registersWith.containsKey(with) || !isAsker(asker)) {
+            return registerPage(HttpStatus.FORBIDDEN, "", "", Optional.of(Refusal.NOT_OURS), request);
         }
         Optional<String> code = inviteCode(typed);
         Optional<Refusal> refusal = typed.isBlank() && takesCodes() ? Optional.of(Refusal.NO_CODE) : devices.mayRegister(code).map(SignInController::refusal);
@@ -241,7 +248,7 @@ public class SignInController
         Optional<Registering> who = registering(request);
         if (who.filter(found -> !found.asker().isEmpty()).isPresent()) {
             // Each time it makes another code, so it counts as signing in does.
-            return limits.maySignIn(address(request)) ? signedIn(who.get().person(), who.get().asker(), who.map(Registering::account), request)
+            return limits.maySignIn(limits.address(request)) ? signedIn(who.get().person(), who.get().asker(), who.map(Registering::account), request)
                     : page(HttpStatus.TOO_MANY_REQUESTS, pages.tooMany());
         }
         return page(HttpStatus.OK, pages.ready(who.flatMap(found -> devices.goesBy(found.account())),
@@ -284,7 +291,7 @@ public class SignInController
         if (ELSEWHERE.contains(Optional.ofNullable(request.getHeader("Sec-Fetch-Site")).orElse(""))) {
             return page(HttpStatus.BAD_REQUEST, pages.ended());
         }
-        return limits.maySignIn(address(request)) ? toProvider(with, purpose, browser(request).orElseGet(this::randomText))
+        return limits.maySignIn(limits.address(request)) ? toProvider(with, purpose, browser(request).orElseGet(this::randomText))
                 : page(HttpStatus.TOO_MANY_REQUESTS, pages.tooMany());
     }
 
@@ -308,19 +315,19 @@ public class SignInController
         if (code.isEmpty()) {
             return page(HttpStatus.OK, pages.cancelled(purpose.cancelled(), purpose.again()));
         }
-        if (!limits.mayAskAbout(address(request))) {
+        if (!limits.mayAskAbout(limits.address(request))) {
             return page(HttpStatus.TOO_MANY_REQUESTS, pages.tooMany());
         }
         if (purpose instanceof NameForMac(String secretHash)) {
             Optional<GitHubUser> user = github.user(code.get(), signIn.get().verifier(), returnAddress(with));
-            user.ifPresent(_ -> limits.vouchedFor(address(request)));
+            user.ifPresent(_ -> limits.vouchedFor(limits.address(request)));
             return user.map(found -> named(found, secretHash)).orElseGet(() -> page(HttpStatus.BAD_GATEWAY, pages.unnamed(purpose.again())));
         }
         Optional<SignedIn> person = provider.signedIn(code.get(), signIn.get().verifier(), returnAddress(with));
         if (person.isEmpty()) {
             return page(HttpStatus.BAD_GATEWAY, pages.unconfirmed(provider, purpose.again()));
         }
-        limits.vouchedFor(address(request));
+        limits.vouchedFor(limits.address(request));
         return purpose instanceof Register registers ? register(person.get(), registers, request) : signedIn(person.get(), ((SignIn) purpose).asker(), Optional.empty(), request);
     }
 
@@ -378,6 +385,11 @@ public class SignInController
         };
     }
 
+    private static String filled(HttpServletRequest request, String field)
+    {
+        return Optional.ofNullable(request.getParameter(field)).orElse("");
+    }
+
     /** The invite code in what a person says, as it's kept. */
     private static Optional<String> inviteCode(String typed)
     {
@@ -424,15 +436,6 @@ public class SignInController
     private Optional<Registering> registering(HttpServletRequest request)
     {
         return browser(request).map(registering::getIfPresent);
-    }
-
-    /** Where the request comes from; behind the proxy, the address it forwards. */
-    private Optional<String> address(HttpServletRequest request)
-    {
-        if (!properties.behindProxy()) {
-            return Optional.of(request.getRemoteAddr());
-        }
-        return Limits.forwarded(ImmutableList.copyOf(Iterators.forEnumeration(request.getHeaders("X-Forwarded-For"))));
     }
 
     /** This server's own address, over HTTPS unless it's this computer's. */
