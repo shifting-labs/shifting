@@ -123,6 +123,12 @@ describe('agent markdown', () => {
     expect(writing).not.toContain('hljs-keyword');
   });
 
+  it('draws a text that nests thousands of details', () => {
+    const out = html('<details>\n'.repeat(6_000) + 'the end');
+    expect(out).toContain('the end');
+    expect(out.match(/<details>/g)?.length).toBeLessThan(20);
+  });
+
   it('hangs what wraps a bit further than the line begins, and keeps room in a deep one', () => {
     expect(['return x;', '    return x;', '\treturn x;', ' '.repeat(40) + 'x'].map(hang)).toEqual([2, 6, 8, 26]);
   });

@@ -1050,7 +1050,7 @@ function useReadEarly(key: string, wanted: boolean): boolean {
 }
 
 /** A text can nest thousands of quotes or details, too deep for a page to draw: past this many the rest is words. */
-const DEEPEST = 10;
+export const DEEPEST = 10;
 
 /** The code one text shows, in its colors. Finding out which language some is in tries them all, so that's done for the first few only: a text can have thousands. */
 const Colored = createContext<Map<string, string>>(new Map());

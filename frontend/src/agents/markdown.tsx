@@ -13,7 +13,7 @@
  */
 
 import React, { Children, Fragment, cloneElement, isValidElement, memo } from 'react';
-import { inline, markdownBlocks } from '../pulls/MarkdownBody';
+import { DEEPEST, inline, markdownBlocks } from '../pulls/MarkdownBody';
 import MermaidDiagram from '../pulls/MermaidDiagram';
 import { answerCode } from './answerCode';
 
@@ -25,7 +25,8 @@ const breakable = (cell: React.ReactNode): React.ReactNode => Children.map(cell,
 /** A discussion attaches its footer to the block containing the quoted passage. */
 export type MarkdownBlock = { node: React.ReactNode; text: string };
 
-export function renderMarkdownBlocks(text: string, repository?: string | null): MarkdownBlock[] {
+export function renderMarkdownBlocks(text: string, repository?: string | null, depth = 0): MarkdownBlock[] {
+  if (depth >= DEEPEST) return [{ node: <p key={0}>{text}</p>, text }];
   return markdownBlocks(text.replace(/\r\n?/g, '\n'), repository ?? undefined).map((block, key, blocks) => {
     const marks = (source: string) => inline(source, String(key), undefined, repository ?? undefined, true);
     switch (block.kind) {
@@ -56,9 +57,9 @@ export function renderMarkdownBlocks(text: string, repository?: string | null): 
             <td key={column} className={figure(column) ?? (/\S{40}/.test(cell) ? 'is-long' : undefined)} style={{ textAlign: block.aligns[column] }}>{breakable(marks(cell))}</td>)}</tr>)}</tbody>
         </table></div>, text: [block.headers, ...block.rows].flat().join(' ') };
       }
-      case 'details': return { node: <details key={key}><summary>{marks(block.summary)}</summary>{markdownContent(block.text, repository)}</details>,
+      case 'details': return { node: <details key={key}><summary>{marks(block.summary)}</summary>{markdownContent(block.text, repository, depth + 1)}</details>,
         text: `${block.summary} ${block.text}` };
-      case 'alert': return { node: <blockquote key={key}><strong>{block.label}</strong>{markdownContent(block.text, repository)}</blockquote>, text: block.text };
+      case 'alert': return { node: <blockquote key={key}><strong>{block.label}</strong>{markdownContent(block.text, repository, depth + 1)}</blockquote>, text: block.text };
       case 'code-reference': return { node: <p key={key}>{marks(block.reference.href)}</p>, text: block.reference.href };
       case 'rule': return { node: <hr key={key} />, text: '' };
     }
@@ -66,8 +67,8 @@ export function renderMarkdownBlocks(text: string, repository?: string | null): 
 }
 
 // Discussion highlighting walks the rendered children, including nested details and alerts.
-function markdownContent(text: string, repository?: string | null): React.JSX.Element {
-  return <div className="agt-md">{renderMarkdownBlocks(text, repository).map(block => block.node)}</div>;
+function markdownContent(text: string, repository?: string | null, depth = 0): React.JSX.Element {
+  return <div className="agt-md">{renderMarkdownBlocks(text, repository, depth).map(block => block.node)}</div>;
 }
 
 const AgentMarkdown = memo(function AgentMarkdown({ text, repository }: {
