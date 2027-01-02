@@ -161,7 +161,7 @@ class TestOwnedProcessRecovery
     void neverTreatsAReleasePendingLaunchAsUnsent()
             throws Exception
     {
-        long payload = spawnGroupLeader("sleep 60");
+        long payload = spawnGroupLeader("/bin/sleep", "60");
         write(marker(
                 LaunchPhase.RELEASE_PENDING,
                 Optional.of(payload),
@@ -181,7 +181,7 @@ class TestOwnedProcessRecovery
     {
         Path cli = Files.writeString(worktree.resolve("fake-cli"), "#!/bin/sh\nsleep 60\n");
         Files.setPosixFilePermissions(cli, PosixFilePermissions.fromString("rwxr-xr-x"));
-        long payload = spawnGroupLeader("'" + cli + "'");
+        long payload = spawnGroupLeader(cli.toString());
         LaunchMarker marker = marker(
                 LaunchPhase.RUNNING,
                 Optional.of(payload),
@@ -602,11 +602,6 @@ class TestOwnedProcessRecovery
         }
     }
 
-    /**
-     * Bash, for the same reason the gated launcher uses it: {@link #spawnGroupLeader} needs
-     * {@code set -m}, and dash, which is {@code /bin/sh} on Debian and Ubuntu, turns job control
-     * off without a controlling terminal.
-     */
     private Process spawn(String script)
             throws Exception
     {
@@ -615,19 +610,20 @@ class TestOwnedProcessRecovery
         return process;
     }
 
-    /** Starts a session leader without involving the supervisor being tested. */
-    private long spawnGroupLeader(String payload)
+    /** Starts a session leader without involving the supervisor being tested. No shell comes in between, which recovery could find instead. */
+    private long spawnGroupLeader(String... payload)
             throws Exception
     {
         Path launcher = new LaunchMarkerStore(launches).sessionLauncher("test-helper");
-        Process process = new ProcessBuilder(
-                Path.of(System.getProperty("java.home"), "bin", "java").toString(),
-                "--enable-native-access=ALL-UNNAMED", "-cp", launcher.toString(),
-                ProcessSessionLauncher.class.getName(), SHELL, "-c", "exec " + payload).start();
+        Process process = new ProcessBuilder(ImmutableList.<String>builder()
+                .add(Path.of(System.getProperty("java.home"), "bin", "java").toString())
+                .add("--enable-native-access=ALL-UNNAMED", "-cp", launcher.toString(), ProcessSessionLauncher.class.getName())
+                .add(payload)
+                .build()).start();
         spawned.add(process);
-        long deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
+        long deadline = System.nanoTime() + Duration.ofSeconds(20).toNanos();
         while ((ProcessSessions.sessionOf(process.pid()).orElse(-1) != process.pid()
-                || process.info().command().filter(command -> command.endsWith("/java")).isPresent())
+                || process.info().command().filter(command -> !command.endsWith("/java")).isEmpty())
                 && System.nanoTime() < deadline) {
             Thread.sleep(5);
         }
