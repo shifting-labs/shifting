@@ -2392,7 +2392,9 @@ change into its own PR" or "create a task to do it". The task starts a new task
 in the same repository, with its own branch from the default branch and its own
 pull request. Work already committed carries over; when you ask to move it out,
 it leaves this task's branch. The new task goes no further than this task's
-automation, but it still opens its own draft PR when your default does. Its card
+automation, but it still opens its own draft PR when your default does. From a
+task that only commits, it starts when you asked for it in your own words; else
+its card waits for your click. Its card
 and pull request show under **Started from here**, marked **Same repo**.
 
 To have one task drive several of your open PRs, name them or link them with
@@ -2667,9 +2669,11 @@ result and continues without blindly creating another PR. No terminal command
 is needed.
 
 Ask the agent to push the task's branch or close its PR. Shifting uses your
-account. Only words you typed or an answer you picked count as a request.
+account. Only words you typed or an answer you picked count as a request, and
+they have to ask for it: "fix it and push" does, "the last push failed" doesn't.
 Shifting can act immediately on that request, with one exception for pushes.
-A public task that used private information always asks you to review the push.
+A public task that used private information always asks you to review the push,
+and any title, description, reply, comment or issue that it would post.
 For other tasks, **Auto-Draft PR** can push after the turn. Without a request or
 automation, a **Push task branch** or **Close task pull request** card asks first.
 
@@ -2686,7 +2690,8 @@ a **Create task pull request** card. A branch that already has a PR doesn't
 get a second one.
 
 The agent can reply to and resolve review threads on its PR. It reads the open
-threads from GitHub first. On your own open PR it posts at once. On someone
+threads from GitHub first. On your own open PR it posts at once, except in a
+public task that used private information. On someone
 else's PR it posts at once when your message says reply or resolve; otherwise a
 **Reply on task pull request** card shows every reply and asks first. Words that
 ask only for replies don't resolve threads. A long reply goes back to the agent

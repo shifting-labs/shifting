@@ -251,7 +251,9 @@ a question a turn ended with. A card counts when the user's own answer differed
 from the pick, or when they marked the Assistant's answer wrong. The user's
 requests in the task come first; when the two disagree, the read leaves the
 card. Turns the application started
-are skipped, apart from one description edit described below. The read picks
+are skipped, apart from one description edit described below, and so are those that
+began with somebody else's words, such as an issue that a rule answers or a
+question in Slack. Those also start no other work. The read picks
 allow, answer with an offered option, or leave, and
 the pick is kept in `delegated_pick` beside the card. Each kind of card stands
 at a level the user sets in Settings: Act, Suggest or Watch. At Act, a confident
@@ -2428,8 +2430,10 @@ delay. Provider denials do not grant permission to execute a shell alternative.
 Agent tools never receive hosting credentials, so the same turns push the task
 branch and close the task's own pull request through task-scoped tools rather
 than handing commands to the user. Each action is prepared with what it will
-write and runs on the user's own words in that turn that name it, or else after a
-one-shot approval. On the user's own open pull request, the task keeps the
+write and runs on the user's own words in that turn that ask for it, or else after a
+one-shot approval. Words that only speak of it, as "the last push broke the build"
+or "is it ready?" do, are no request: an agent that follows what a stranger wrote
+could quote any of them. On the user's own open pull request, the task keeps the
 description, title and labels current and answers review threads without
 either: that is the task's standing job, granted when the user starts it. A push that the turn's accepted automation publishes anyway
 needs neither: delivery makes it after the turn, behind its privacy inspection,
@@ -2827,7 +2831,10 @@ description, replies to its own review threads and closing its own pull
 request; only the first two start there. Its read decides within that grant
 from the user's own messages, and the text it reads never widens it. An
 Assistant action counts as the user's direct action only within
-the bounds above: the user's own words, in the message that asked for it. Preview and execution must remain bound to the accepted target;
+the bounds above: the user's own words, in the message that asked for it. To
+approve, close, reopen, ready, redraft, update or rerun a pull request, or to post,
+fix or dismiss findings, a sentence of that message has to ask for the deed: a
+question about a pull request puts other people's text beside the same tool. Preview and execution must remain bound to the accepted target;
 uncertain remote outcomes are reconciled instead of blindly repeated.
 
 A rule the user turned on, as the revision they looked at says it, is explicit
@@ -3141,10 +3148,18 @@ caches it may fill only the folders that hold downloads and build results, not
 the settings and start scripts beside them, and a review writes nothing into the
 shared Maven repository. The editor builds the checkout's code with the user's
 rights, so a review's `code_query` asks only an editor that the user opened.
-Shifting's own Git commands stay out of a worktree's submodules, whose settings
-and hooks name programs, and a stopped rebase goes on only while its list of
-commits runs no command. Local tool servers that `npx`, Python and the like start
-don't start in the checkout.
+Local tool servers that `npx`, Python and the like start don't start in the
+checkout.
+
+Shifting's own Git runs in a worktree with the user's rights, and a session that
+commits can write Git's own files of that worktree. So each such command first
+takes out links among them, through which Git would write into any file of the
+user's, and refuses a branch that leads to another one. It stays out of the
+worktree's submodules, whose settings and hooks name programs, and runs no hook
+that lies in the worktree itself; the repository's and the user's own run. A
+stopped rebase or cherry-pick goes on only while everything Git keeps of it is as
+Shifting left it: those files can name a merge strategy, which is a program, or
+other branches to move.
 
 So such a build can do what the user can. It can read the variables of every other
 program, and that is why the app hands its session token to the backend on its input
