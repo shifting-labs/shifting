@@ -3341,6 +3341,7 @@ export type Bridge = WorkItemBridge & StepBridge & MessageBridge & JiraBridge & 
   listOldWorkspaceFolders: () => Promise<OldWorkspaceFolderDto[]>;
   trashOldWorkspaceFolder: (folderId: string) => Promise<void>;
   getRepositoryAvatar: (owner: string, refresh?: boolean) => Promise<string | null>;
+  getCachedAvatar: (key: string) => Promise<string | null>;
   getUserProfile: () => Promise<UserProfileDto>;
   getGitHubUserProfile: (login: string) => Promise<UserProfileDto>;
   /** A GitHub person's account ID and username as GitHub spells it; null when GitHub has no person by that name. */

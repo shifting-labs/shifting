@@ -358,6 +358,7 @@ const bridge: Bridge = {
   listOldWorkspaceFolders: invoke('workspaces:old-folders'),
   trashOldWorkspaceFolder: invoke('workspaces:old-folders:trash'),
   getRepositoryAvatar: invoke('repos:avatar'),
+  getCachedAvatar: invoke('avatars:cached'),
   getUserProfile: invoke('repos:profile'),
   getGitHubUserProfile: invoke('repos:user-profile'),
   findGitHubUser: invoke('repos:github-user'),

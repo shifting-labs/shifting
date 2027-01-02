@@ -38,8 +38,6 @@ import io.github.shiftinglabs.shifting.core.hosting.PullRequestAssociation;
 import io.github.shiftinglabs.shifting.core.store.CommitHistoryStore;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.boot.web.server.context.WebServerApplicationContext;
-import org.springframework.context.ApplicationContext;
 import org.springframework.stereotype.Service;
 
 import java.time.Clock;
@@ -85,7 +83,6 @@ public class CommitHistoryService
     private final CherryPickPullRequestLookup pullRequests;
     private final AvatarCache avatars;
     private final Clock clock;
-    private final ApplicationContext applicationContext;
 
     public CommitHistoryService(
             WorkspaceRepositoryService repositories,
@@ -96,8 +93,7 @@ public class CommitHistoryService
             GitHubRepoClient gitHub,
             CherryPickPullRequestLookup pullRequests,
             AvatarCache avatars,
-            Clock clock,
-            ApplicationContext applicationContext)
+            Clock clock)
     {
         this.repositories = requireNonNull(repositories, "repositories is null");
         this.hosting = requireNonNull(hosting, "hosting is null");
@@ -108,7 +104,6 @@ public class CommitHistoryService
         this.pullRequests = requireNonNull(pullRequests, "pullRequests is null");
         this.avatars = requireNonNull(avatars, "avatars is null");
         this.clock = requireNonNull(clock, "clock is null");
-        this.applicationContext = requireNonNull(applicationContext, "applicationContext is null");
     }
 
     /**
@@ -190,21 +185,26 @@ public class CommitHistoryService
 
     private CommitHistoryItem item(Commit commit, Optional<CommitEnrichment> enrichment)
     {
-        String avatarBaseUrl = "http://127.0.0.1:" + ((WebServerApplicationContext) applicationContext).getWebServer().getPort() + "/api/avatars/";
         Optional<Integer> pullRequestNumber = enrichment.flatMap(CommitEnrichment::pullRequestNumber)
                 .or(commit::pullRequestNumber);
         return new CommitHistoryItem(
                 commit.sha(),
-                commit.title(),
+                shown(commit.title(), "No message"),
                 commit.body(),
-                enrichment.flatMap(CommitEnrichment::authorLogin).orElse(commit.author()),
-                enrichment.flatMap(CommitEnrichment::avatarKey).map(avatarBaseUrl::concat),
-                enrichment.flatMap(CommitEnrichment::committerLogin).orElse(commit.committer()),
-                enrichment.flatMap(CommitEnrichment::committerAvatarKey).map(avatarBaseUrl::concat),
+                enrichment.flatMap(CommitEnrichment::authorLogin).orElse(shown(commit.author(), "Unknown")),
+                enrichment.flatMap(CommitEnrichment::avatarKey).map(AvatarCache::path),
+                enrichment.flatMap(CommitEnrichment::committerLogin).orElse(shown(commit.committer(), "Unknown")),
+                enrichment.flatMap(CommitEnrichment::committerAvatarKey).map(AvatarCache::path),
                 commit.authoredAt(),
                 commit.committedAt(),
                 pullRequestNumber,
                 enrichment.flatMap(CommitEnrichment::pullRequestTitle));
+    }
+
+    /** Git takes a commit without a title or a name, which must not cost the others their place in the list. */
+    private static String shown(String text, String otherwise)
+    {
+        return text.isBlank() ? otherwise : text;
     }
 
     private CommitRefreshStatus status(String workspaceId)

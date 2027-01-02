@@ -42,7 +42,7 @@ import { ArtifactView, LessonMaterials } from './artifactView';
 import { Diagrams } from './diagrams';
 import { parseArtifactPage, parseArtifactRows, parseArtifactView, parseBrief, parseBriefRules, type BriefRulesDto, type BriefSubject } from './artifacts/contracts';
 import { guideQuery, guideRecall, guideRequest, parseGuideLibrary, parseGuideView, type GuideRecall, type GuideRequest, type GuideSubject } from './pulls/guide/contracts';
-import { repositoryAvatar, siteLogo } from './repositoryAvatars';
+import { cachedAvatar, repositoryAvatar, siteLogo } from './repositoryAvatars';
 import { ARTIFACT_NOTICE, REMINDER_NOTICE, reminderNotice } from './notices/contracts';
 import { NoticeHost } from './notices/host';
 import { mcpAuthorizationUrl, mcpLaneId, mcpServerId, parseMcpLanes, parseMcpServers } from './settings/mcpContracts';
@@ -3234,6 +3234,7 @@ function registerIpc(): void {
     });
   }
   ipcMain.handle('repos:avatar', (_event, owner: unknown, refresh: unknown) => repositoryAvatar(owner, refresh));
+  ipcMain.handle('avatars:cached', (_event, key: unknown) => cachedAvatar(key));
   ipcMain.handle('repos:profile', () => backendJson(`${backendBase()}/api/profile`));
   ipcMain.handle('repos:user-profile', (_event, login: string) =>
     backendJson(`${backendBase()}/api/profile/${encodeURIComponent(login)}`));

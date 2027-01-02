@@ -47,7 +47,6 @@ import io.github.shiftinglabs.shifting.core.store.CommitHistoryStore;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
-import org.springframework.context.ApplicationContext;
 
 import java.net.URI;
 import java.nio.file.Path;
@@ -121,7 +120,7 @@ class TestCommitHistoryRefresh
         pullRequests = mock(CherryPickPullRequestLookup.class);
         avatars = mock(AvatarCache.class);
         clock = Clock.fixed(NOW, ZoneOffset.UTC);
-        service = new CommitHistoryService(workspaces, hosting, provisioning, git, store, gitHub, pullRequests, avatars, clock, mock(ApplicationContext.class));
+        service = new CommitHistoryService(workspaces, hosting, provisioning, git, store, gitHub, pullRequests, avatars, clock);
 
         readyWorkspace();
         when(workspaces.getWorkspace(WORKSPACE_ID)).thenReturn(summary(HostingServer.GITHUB_COM));

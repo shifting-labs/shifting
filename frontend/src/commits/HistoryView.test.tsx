@@ -122,8 +122,8 @@ describe('workspace commit history', () => {
   });
 
   it('says a commit in two lines, with the number of its pull request as the way there', () => {
-    const authorAvatarUrl = `http://127.0.0.1:48765/api/avatars/${'a'.repeat(64)}`;
-    const committerAvatarUrl = `http://127.0.0.1:48765/api/avatars/${'b'.repeat(64)}`;
+    const authorAvatarUrl = `/api/avatars/${'a'.repeat(64)}`;
+    const committerAvatarUrl = `/api/avatars/${'b'.repeat(64)}`;
     const html = history({ commits: [commit({ title: 'Improve commit browsing (#42)', author: 'percy-r', authorAvatarUrl,
       committer: 'ezra-b', committerAvatarUrl, authoredAt: '2026-08-10T00:00:00Z', pullRequestNumber: 42, pullRequestTitle: 'Improve commit browsing' })],
     checked: new Set(['0123456789abcdef']) });
@@ -132,7 +132,9 @@ describe('workspace commit history', () => {
     expect(html).toContain('>Improve commit browsing</button>');
     expect(html).toContain('aria-label="Open pull request #42">#42</button>');
     expect(html).not.toContain('cmt-commit-other');
-    expect(html).toContain(`src="${authorAvatarUrl}"`);
+    // The page can't read a kept picture by itself: the letter stands until main brings it.
+    expect(html).not.toContain('/api/avatars/');
+    expect(html).toContain('aria-label="percy-r" role="img">P</span>');
     expect(html).toContain('title="percy-r wrote it, ezra-b committed it">percy-r · committed by ezra-b</span>');
     expect(html).toContain('class="cmt-head__title">Improve commit browsing</h2>');
     expect(html).toContain('aria-label="Copy full commit SHA 0123456789abcdef"');

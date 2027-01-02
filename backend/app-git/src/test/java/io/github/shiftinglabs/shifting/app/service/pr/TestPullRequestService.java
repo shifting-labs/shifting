@@ -132,8 +132,7 @@ import org.mockito.MockMakers;
 import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.stubbing.Answer;
-import org.springframework.boot.web.server.WebServer;
-import org.springframework.boot.web.server.context.WebServerApplicationContext;
+import org.springframework.context.ApplicationContext;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.server.ResponseStatusException;
@@ -233,8 +232,7 @@ class TestPullRequestService
     @Mock private WorkspaceStore workspaces;
     @Mock private RecentTouchRecorder recent;
     @Mock private EventReadStore reads;
-    @Mock private WebServerApplicationContext applicationContext;
-    @Mock private WebServer server;
+    @Mock private ApplicationContext applicationContext;
 
     private PullRequestContentReader contents;
     private HostingIntegrations integrations;
@@ -2476,12 +2474,10 @@ class TestPullRequestService
     void readsWorkspacePickerUsersAndAvatarsFromLocalMetadata()
     {
         when(metadata.getSnapshot("workspace")).thenReturn(pickerSnapshot());
-        when(applicationContext.getWebServer()).thenReturn(server);
-        when(server.getPort()).thenReturn(41234);
 
         assertThat(service.listRepositoryUsers("owner/repo", PullRequestRoute.of("workspace", null)))
                 .extracting(user -> user.login() + ":" + user.avatarUrl() + ":" + user.bot())
-                .containsExactly("alice:http://127.0.0.1:41234/api/avatars/avatar-key:false", "robot[bot]:null:true");
+                .containsExactly("alice:/api/avatars/avatar-key:false", "robot[bot]:null:true");
         verify(gitHub, never()).fetchAssignableUsers(anyString(), any());
     }
 
@@ -2489,8 +2485,6 @@ class TestPullRequestService
     void readsWatchedRepositoryPickerUsersFromLocalMetadataWithoutWorkspaceId()
     {
         when(metadata.findSnapshot(20)).thenReturn(Optional.of(pickerSnapshot()));
-        when(applicationContext.getWebServer()).thenReturn(server);
-        when(server.getPort()).thenReturn(41234);
 
         assertThat(service.listRepositoryUsers("owner/repo", PullRequestRoute.of(null, null)))
                 .extracting(RepoUser::login)
@@ -2503,7 +2497,6 @@ class TestPullRequestService
     {
         when(connections.findRepository(session, "old-owner/old-repo")).thenReturn(Optional.of(hostingRepository("owner/repo")));
         when(metadata.findSnapshot(20)).thenReturn(Optional.of(pickerSnapshot()));
-        when(applicationContext.getWebServer()).thenReturn(server);
 
         assertThat(service.listRepositoryUsers("old-owner/old-repo", PullRequestRoute.of(null, null)))
                 .extracting(RepoUser::login)

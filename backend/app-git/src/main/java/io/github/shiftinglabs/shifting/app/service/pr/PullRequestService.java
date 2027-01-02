@@ -17,6 +17,7 @@ import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
 import io.github.shiftinglabs.shifting.app.config.WriteVersion;
+import io.github.shiftinglabs.shifting.app.git.AvatarCache;
 import io.github.shiftinglabs.shifting.app.repository.github.GitHubPullRequestReadClient;
 import io.github.shiftinglabs.shifting.app.repository.github.GitHubPullRequestReadClient.ReviewHistory;
 import io.github.shiftinglabs.shifting.app.repository.github.GitHubRepoClient;
@@ -82,7 +83,6 @@ import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.web.server.context.WebServerApplicationContext;
 import org.springframework.context.ApplicationContext;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -698,14 +698,13 @@ public class PullRequestService
                 .or(() -> connections.findRepository(credentialService.captureHostingRead(), repo).flatMap(hosted -> metadata.findSnapshot(hosted.id())));
         if (localSnapshot.isPresent()) {
             RepositoryMetadataSnapshot snapshot = localSnapshot.orElseThrow();
-            String avatarBaseUrl = "http://127.0.0.1:" + ((WebServerApplicationContext) applicationContext).getWebServer().getPort() + "/api/avatars/";
             // Without a workspace the snapshot was found by this path, which may be the one from before the repository moved.
             checkArgument(
                     routing.workspaceId().isEmpty()
                             || snapshot.repository().owner().equalsIgnoreCase(ref.owner()) && snapshot.repository().repo().equalsIgnoreCase(ref.repo()),
                     "workspace repository does not match requested repository");
             return snapshot.pickerUsers().stream()
-                    .map(user -> new RepoUser(user.login(), user.avatarKey().map(avatarBaseUrl::concat).orElse(null), user.bot()))
+                    .map(user -> new RepoUser(user.login(), user.avatarKey().map(AvatarCache::path).orElse(null), user.bot()))
                     .collect(toImmutableList());
         }
         String pat = credentialService.resolveGitHubToken();

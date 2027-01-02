@@ -38,8 +38,6 @@ import io.github.shiftinglabs.shifting.core.store.CommitHistoryStore;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.InOrder;
-import org.springframework.boot.web.server.WebServer;
-import org.springframework.boot.web.server.context.WebServerApplicationContext;
 
 import java.net.URI;
 import java.nio.file.Path;
@@ -85,12 +83,8 @@ class TestCommitHistoryService
         provisioning = mock(WorkspaceProvisioningService.class);
         git = mock(GitBrowseService.class);
         store = mock(CommitHistoryStore.class);
-        WebServerApplicationContext applicationContext = mock(WebServerApplicationContext.class);
         service = new CommitHistoryService(workspaces, hosting, provisioning, git, store,
-                mock(GitHubRepoClient.class), mock(CherryPickPullRequestLookup.class), mock(AvatarCache.class), Clock.systemUTC(), applicationContext);
-        WebServer server = mock(WebServer.class);
-        when(applicationContext.getWebServer()).thenReturn(server);
-        when(server.getPort()).thenReturn(41234);
+                mock(GitHubRepoClient.class), mock(CherryPickPullRequestLookup.class), mock(AvatarCache.class), Clock.systemUTC());
         when(store.findRefreshMetadata(WORKSPACE_ID)).thenReturn(CommitRefreshMetadata.empty(WORKSPACE_ID));
     }
 
@@ -109,9 +103,9 @@ class TestCommitHistoryService
                 "Example change",
                 "Example body",
                 "percy-r",
-                Optional.of("http://127.0.0.1:41234/api/avatars/" + "a".repeat(64)),
+                Optional.of("/api/avatars/" + "a".repeat(64)),
                 "ezra-b",
-                Optional.of("http://127.0.0.1:41234/api/avatars/" + "b".repeat(64)),
+                Optional.of("/api/avatars/" + "b".repeat(64)),
                 "2026-08-12T01:00:00Z",
                 "2026-08-22T01:00:00Z",
                 Optional.of(42),
@@ -121,6 +115,20 @@ class TestCommitHistoryService
         readOrder.verify(store).findRefreshMetadata(WORKSPACE_ID);
         readOrder.verify(git).log(REPOSITORY, "origin/feature", 300);
         readOrder.verify(store).findEnrichment(7, ImmutableList.of("abc123"));
+    }
+
+    @Test
+    void aCommitWithoutWordsOrANameKeepsItsPlace()
+    {
+        ready(linkedSummary());
+        Commit silent = new Commit("abc123", "", "", "", "", "2026-08-12T01:00:00Z", "2026-08-22T01:00:00Z", Optional.empty());
+        when(git.log(REPOSITORY, "origin/feature", 300)).thenReturn(ImmutableList.of(silent));
+        when(store.findEnrichment(7, ImmutableList.of("abc123"))).thenReturn(new CommitEnrichmentSnapshot(ImmutableList.of()));
+
+        assertThat(service.listHistory(WORKSPACE_ID, new CommitHistoryRef(Source.WORKSPACE, "feature"), 500).commits()).singleElement().satisfies(item -> {
+            assertThat(item.title()).isEqualTo("No message");
+            assertThat(item.author()).isEqualTo("Unknown");
+        });
     }
 
     @Test
@@ -159,7 +167,7 @@ class TestCommitHistoryService
 
         assertThat(snapshot.commits()).singleElement().satisfies(item -> {
             assertThat(item.author()).isEqualTo("percy-r");
-            assertThat(item.authorAvatarUrl()).contains("http://127.0.0.1:41234/api/avatars/" + "a".repeat(64));
+            assertThat(item.authorAvatarUrl()).contains("/api/avatars/" + "a".repeat(64));
             assertThat(item.pullRequestNumber()).contains(42);
         });
         verify(store).findEnrichment(8, ImmutableList.of("remote123"));

@@ -47,9 +47,9 @@ function answers(value: unknown): Answer[] {
   });
 }
 
-/** The host adds its own session. Match only the exact paths needed without one, before any URL or servlet normalization. */
+/** The host adds its own session, so only what tells nothing may come without one: whether the host is up. */
 function open(request: IncomingMessage): boolean {
-  return (request.method === 'GET' || request.method === 'HEAD') && (request.url === '/hello' || /^\/api\/avatars\/[0-9a-f]{64}$/.test(request.url ?? ''))
+  return (request.method === 'GET' || request.method === 'HEAD') && request.url === '/hello'
     && request.headers['transfer-encoding'] === undefined && (request.headers['content-length'] ?? '0') === '0';
 }
 

@@ -98,6 +98,12 @@ public class AvatarCache
         return Hashing.sha256().hashString(source(sourceUrl).toString(), UTF_8).toString();
     }
 
+    /** What the window gets instead of an image's address: it has no session of its own, so its main process reads the image from here. */
+    public static String path(String key)
+    {
+        return "/api/avatars/" + key;
+    }
+
     /** Downloads an uncached HTTPS image and returns its stable local key. */
     public Optional<String> cache(String sourceUrl)
     {

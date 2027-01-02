@@ -24,6 +24,12 @@ export async function repositoryAvatar(owner: unknown, refresh: unknown = false)
   return shared(`repositories/${owner.toLowerCase()}`, refresh);
 }
 
+/** The picture of a commit's author or a repository's person, by the key the backend gave instead of an address; null when it has none. */
+export async function cachedAvatar(key: unknown): Promise<string | null> {
+  if (typeof key !== 'string' || !/^[0-9a-f]{64}$/.test(key)) throw new Error('Invalid avatar request');
+  return shared(key, false);
+}
+
 /** A mail sender's site logo, read again once it is a day old; null when the site has none. */
 export async function siteLogo(domain: unknown): Promise<string | null> {
   if (typeof domain !== 'string' || !DOMAIN.test(domain)) throw new Error('Invalid site logo request');

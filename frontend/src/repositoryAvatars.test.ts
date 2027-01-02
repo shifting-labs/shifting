@@ -12,7 +12,7 @@
  * limitations under the License.
  */
 import { afterEach, expect, it, vi } from 'vitest';
-import { repositoryAvatar, siteLogo } from './repositoryAvatars';
+import { cachedAvatar, repositoryAvatar, siteLogo } from './repositoryAvatars';
 
 vi.mock('./backendProcess', () => ({ backendBase: () => 'http://127.0.0.1:12345' }));
 vi.mock('./backendSession', () => ({ backendUrl: 'http://127.0.0.1:12345', sessionToken: () => 'desktop-only-token' }));
@@ -62,5 +62,14 @@ it('reads a site logo with refresh and refuses anything but a domain', async () 
   for (const domain of ['', 'localhost', '../tokens', 'example.com/x', 'example.com?refresh=false', 'https://example.com', 7]) {
     await expect(siteLogo(domain)).rejects.toThrow('Invalid site logo request');
   }
+  expect(fetch).toHaveBeenCalledTimes(1);
+});
+
+it('reads a kept picture with the session and refuses anything but its key', async () => {
+  const fetch = vi.fn(async () => new Response('face', { headers: { 'content-type': 'image/png' } }));
+  vi.stubGlobal('fetch', fetch);
+  expect(await cachedAvatar('a'.repeat(64))).toBe('data:image/png;base64,ZmFjZQ==');
+  expect((vi.mocked(globalThis.fetch).mock.lastCall?.[1]?.headers as Headers).get('X-Shifting-Session')).toBe('desktop-only-token');
+  for (const key of ['', '../settings/app', 'a'.repeat(65), `${'a'.repeat(63)}/`, 7]) await expect(cachedAvatar(key)).rejects.toThrow('Invalid avatar request');
   expect(fetch).toHaveBeenCalledTimes(1);
 });

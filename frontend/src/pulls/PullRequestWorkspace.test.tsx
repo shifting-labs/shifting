@@ -21,7 +21,7 @@ import { reviewFixture } from './agent-review/fixtures/review';
 
 const profile: UserProfileDto = { login: 'global-user', avatarUrl: 'https://example.com/global.png', name: null, htmlUrl: '',
   publicRepos: 0, followers: 0, following: 0, bio: null, location: null, company: null, email: null };
-const cachedAvatar = 'http://127.0.0.1:9527/api/avatars/saved-user';
+const cachedAvatar = 'https://avatars.example/saved-user.png';
 const scope = { workspaceId: 'workspace', repository: 'owner/repository' };
 function bridge() {
   return {

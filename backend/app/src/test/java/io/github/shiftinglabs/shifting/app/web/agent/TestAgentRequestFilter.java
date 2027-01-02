@@ -291,6 +291,8 @@ class TestAgentRequestFilter
             "GET, /api/avatars/repositories/owner",
             "HEAD, /api/avatars/sites/mail.example.com",
             "GET, /api/avatars/unknown",
+            "GET, /api/avatars/0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+            "HEAD, /api/avatars/0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
             "POST, /api/avatars/../settings/agent-skills",
             "GET, /hello/../api/settings/app"})
     void protectsEveryOtherRouteWithoutWaitingForAgentRecovery(String method, String path)
@@ -308,9 +310,7 @@ class TestAgentRequestFilter
     @ParameterizedTest
     @CsvSource({
             "GET, /hello",
-            "HEAD, /hello",
-            "GET, /api/avatars/0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
-            "HEAD, /api/avatars/0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"})
+            "HEAD, /hello"})
     void leavesRequestsThatCannotCarryTheSessionOpen(String method, String path)
             throws Exception
     {

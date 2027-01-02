@@ -11,9 +11,10 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { useContext, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
 import chatBot from './chat/bot.svg';
 import { FromChat } from './chat/FromChat';
+import { once } from './dataCache';
 import { useHostingPresentation } from './pulls/PullRequestWorkspace';
 
 type Props = {
@@ -35,6 +36,29 @@ function avatarHandle(login: string): string {
   return login.replace(/\[bot]$/i, '');
 }
 
+/** How the backend names a picture it keeps. Only main may read it there. */
+const KEPT = '/api/avatars/';
+const pictures = new Map<string, string>();
+const reading = new Map<string, Promise<string | null>>();
+
+/** A kept picture as a data URL; null until it came, and when the backend no longer has it. */
+function useKeptPicture(key: string | null): string | null {
+  const [, came] = useState(0);
+  useEffect(() => {
+    if (key === null || pictures.has(key) || !window.bridge?.getCachedAvatar) return;
+    let active = true;
+    void once(reading, key, () => window.bridge.getCachedAvatar(key)).then(picture => {
+      if (picture === null) return;
+      pictures.set(key, picture);
+      reading.delete(key);
+      if (pictures.size > 1_000) pictures.delete([...pictures.keys()][0]);
+      if (active) came(count => count + 1);
+    });
+    return () => { active = false; };
+  }, [key]);
+  return key === null ? null : pictures.get(key) ?? null;
+}
+
 /**
  * Profile picture with a colored-initial fallback, or in Chats a drawn face for a bot without a picture.
  *
@@ -52,7 +76,10 @@ function Avatar({ login, avatarUrl, size = 20, className, allowGitHubFallback = 
   const [failedSource, setFailedSource] = useState<string | null>(null);
   const classes = ['avatar', className].filter(Boolean).join(' ');
   const hasLogin = login.trim().length > 0;
-  const source = avatarUrl?.trim()
+  const address = avatarUrl?.trim();
+  const kept = address?.startsWith(KEPT) ? address.slice(KEPT.length) : null;
+  const picture = useKeptPicture(kept);
+  const source = kept !== null ? picture : address
     || (allowGitHubFallback && server?.provider !== 'GITLAB' && hasLogin
       ? `https://github.com/${encodeURIComponent(avatarHandle(login))}.png?size=${size * 2}`
       : null);

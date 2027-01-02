@@ -18,5 +18,5 @@ it('shows cached repository avatars before refresh and recovers missing images w
   const results = await runBrowserFixture<string[]>({
     prefix: 'shifting-repository-avatar-', entry: 'src/fixtures/repositoryAvatarBrowser.tsx', global: 'AvatarTests', timeoutMs: 45_000,
   });
-  expect(results).toEqual(['cached before refresh', 'background update', 'owner changed', 'offline fallback', 'online recovery']);
+  expect(results).toEqual(['cached before refresh', 'background update', 'owner changed', 'offline fallback', 'online recovery', 'kept picture']);
 }, deadline(60_000));

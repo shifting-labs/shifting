@@ -128,7 +128,7 @@ describe('the forwarder for a window onto a Cloud host', () => {
     await vi.waitFor(() => expect(helper.of('/agent/tasks/41/stream').at(-1)).toMatchObject({ part: 1, cancel: true, end: true }));
   });
 
-  it('requires the window’s session except for readiness and cached avatar images', async () => {
+  it('requires the window’s session except for readiness', async () => {
     expect((await fetch(`${base}/agent/tasks`)).status).toBe(403);
     expect((await fetch(`${base}/agent/tasks`, { headers: { 'X-Shifting-Session': forwarder.token, Origin: 'https://evil.example' } })).status).toBe(403);
     const elsewhere = await new Promise<number>(resolve => http(`${base}/agent/tasks`, { headers: { host: 'evil.example', 'X-Shifting-Session': forwarder.token } },
@@ -138,10 +138,9 @@ describe('the forwarder for a window onto a Cloud host', () => {
     expect((await fetch(`${base}/api/avatars/repositories/owner?refresh=true`)).status).toBe(403);
     expect((await fetch(`${base}/api/avatars/unknown`)).status).toBe(403);
     const path = `/api/avatars/${'a'.repeat(64)}`;
-    expect((await fetch(`${base}${path}/extra`)).status).toBe(403);
-    expect((await fetch(`${base}${path}`, { method: 'POST' })).status).toBe(403);
+    expect((await fetch(`${base}${path}`)).status).toBe(403);
     expect(helper.pieces).toHaveLength(0);
-    const avatar = fetch(`${base}${path}`);
+    const avatar = fetch(`${base}${path}`, { headers: { 'X-Shifting-Session': forwarder.token } });
     await vi.waitFor(() => expect(helper.of(path)).toHaveLength(1));
     answer(path, [{ status: 200, headers: { 'content-type': 'image/png' }, body: 'png', end: true }]);
     expect((await avatar).status).toBe(200);

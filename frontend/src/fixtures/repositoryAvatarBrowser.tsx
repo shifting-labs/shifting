@@ -12,6 +12,7 @@
  * limitations under the License.
  */
 import { createRoot } from 'react-dom/client';
+import Avatar from '../Avatar';
 import RepoAvatar from '../RepoAvatar';
 import { assert, settle } from './harness';
 
@@ -30,7 +31,7 @@ export async function run(): Promise<string[]> {
   Object.assign(window, { bridge: { getRepositoryAvatar: async (owner: string, refresh = false) => {
     if (!refresh) return owner === 'owner' ? old : owner === 'apache' ? other : null;
     const request = Promise.withResolvers<string | null>(); pending.set(owner, request); return request.promise;
-  } } });
+  }, getCachedAvatar: async (key: string) => key === 'kept' ? other : null } });
   const host = document.createElement('div'); document.body.append(host);
   const root = createRoot(host);
   const visible = (source: string) => {
@@ -68,6 +69,13 @@ export async function run(): Promise<string[]> {
     pending.get('new-owner')?.resolve(fresh);
     await waitFor(() => visible(fresh));
     results.push('online recovery');
+
+    root.render(<Avatar login="alice" avatarUrl="/api/avatars/kept" />);
+    await waitFor(() => visible(other));
+    root.render(<Avatar login="bob" avatarUrl="/api/avatars/gone" />);
+    await settle();
+    assert(host.querySelector('img') === null && host.querySelector('.avatar--fallback')?.textContent === 'B', 'A picture that is gone lost the letter of its person');
+    results.push('kept picture');
     return results;
   } finally { root.unmount(); host.remove(); }
 }
