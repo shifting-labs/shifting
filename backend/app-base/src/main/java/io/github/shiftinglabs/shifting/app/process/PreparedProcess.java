@@ -36,5 +36,14 @@ public interface PreparedProcess
      * @return managed payload process
      * @throws AgentUnavailableException when the gated launch cannot be completed
      */
-    ManagedProcess start(ProcessOutputSink output);
+    default ManagedProcess start(ProcessOutputSink output)
+    {
+        return start("", output);
+    }
+
+    /**
+     * As {@link #start(ProcessOutputSink)}, with a text on the payload's standard input, which then ends. It is the way for a secret: arguments,
+     * the environment and files can be read by every program of the same user.
+     */
+    ManagedProcess start(String input, ProcessOutputSink output);
 }

@@ -408,13 +408,10 @@ public class IdeRuntimeService
             byte[] secret = new byte[32];
             new SecureRandom().nextBytes(secret);
             String token = HexFormat.of().formatHex(secret);
-            Path tokenFile = profile.resolve("connection-token");
-            Files.deleteIfExists(tokenFile);
-            Files.createFile(tokenFile, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
-            Files.writeString(tokenFile, token);
             Path portFile = profile.resolve("port");
             var argv = ImmutableList.of(bundle.resolve("server/node").toString(), bundle.resolve("server/out/server-main.js").toString(),
-                    "--host", "127.0.0.1", "--port", Integer.toString(previousPort(portFile)), "--connection-token-file", tokenFile.toString(),
+                    // Never a real file: the server works outside every sandbox, and a task's agent reads most of the disk while the editor is open.
+                    "--host", "127.0.0.1", "--port", Integer.toString(previousPort(portFile)), "--connection-token-file", "/dev/stdin",
                     "--server-data-dir", profile.resolve("data").toString(), "--extensions-dir", extensions.toString(),
                     "--telemetry-level", "off", "--log", "warn", "--reconnection-grace-time", "0");
             Map<String, String> environment = ImmutableMap.<String, String>builder().putAll(loginShell.get())
@@ -430,7 +427,7 @@ public class IdeRuntimeService
             });
             Live live = new Live(sessionId, root, prepared.launchId(), connection, clock.instant());
             try {
-                ManagedProcess process = prepared.start((stream, bytes) -> {
+                ManagedProcess process = prepared.start(token, (stream, bytes) -> {
                     synchronized (output) {
                         if (port.isDone()) {
                             return;

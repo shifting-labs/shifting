@@ -39,18 +39,21 @@ import java.io.IOException;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
-import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
+import java.util.stream.Stream;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.contentOf;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -90,8 +93,8 @@ class TestIdeRuntimeService
         when(clock.instant()).thenReturn(Instant.EPOCH);
         when(supervisor.prepare(any())).thenReturn(prepared);
         when(prepared.launchId()).thenReturn("launch");
-        when(prepared.start(any())).thenAnswer(call -> {
-            ProcessOutputSink sink = call.getArgument(0);
+        when(prepared.start(any(), any())).thenAnswer(call -> {
+            ProcessOutputSink sink = call.getArgument(1);
             sink.onOutput(ProcessStream.STDOUT, UTF_8.encode("Extension host agent listening on 54"));
             sink.onOutput(ProcessStream.STDOUT, UTF_8.encode("321\n"));
             return process;
@@ -153,9 +156,12 @@ class TestIdeRuntimeService
         assertThat(spec.getValue().owner()).isEqualTo(new ProcessOwner(LaunchOwnerKind.IDE, worktree.taskId().toString()));
         assertThat(spec.getValue().workingDirectory()).isEqualTo(worktree.canonicalWorktree());
         assertThat(spec.getValue().argv()).containsSubsequence("--port", "0").doesNotContain(connection.connectionToken());
-        Path token = Path.of(connection.cacheRoot(), "connection-token");
-        assertThat(Files.readString(token)).isEqualTo(connection.connectionToken());
-        assertThat(Files.getPosixFilePermissions(token)).isEqualTo(PosixFilePermissions.fromString("rw-------"));
+        // A task's agent reads most of the disk, so the token goes to the server's input and no file ever holds it.
+        verify(prepared).start(eq(connection.connectionToken()), any());
+        try (Stream<Path> files = Files.walk(Path.of(connection.cacheRoot()))) {
+            assertThat(files.filter(file -> Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)))
+                    .noneMatch(file -> contentOf(file.toFile()).contains(connection.connectionToken()));
+        }
         assertThat(Path.of(connection.cacheRoot(), "extensions/redhat.java-1.56.0").toRealPath())
                 .isEqualTo(Path.of(connection.bundleRoot(), "extensions/redhat.java-1.56.0"));
         runtime.stop(connection.taskId(), "old-renderer");
@@ -299,7 +305,7 @@ class TestIdeRuntimeService
     @Test
     void failedStartupKeepsUnverifiedProcessOwned()
     {
-        doReturn(process).when(prepared).start(any());
+        doReturn(process).when(prepared).start(any(), any());
         exit.completeExceptionally(new IllegalStateException("fixture startup failure"));
         when(process.stopAndVerify()).thenReturn(CompletableFuture.completedFuture(ProcessExit.TreeTermination.UNVERIFIABLE));
         assertThatThrownBy(() -> runtime.open(worktree)).hasMessageContaining("did not become ready");

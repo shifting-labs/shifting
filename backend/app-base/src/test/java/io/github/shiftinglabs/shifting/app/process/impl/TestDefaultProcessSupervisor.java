@@ -143,6 +143,18 @@ class TestDefaultProcessSupervisor
     }
 
     @Test
+    void handsATextOverOnStandardInputAlone()
+            throws Exception
+    {
+        StringBuilder output = new StringBuilder();
+        ManagedProcess process = supervisor.prepare(spec("cat; ps -o command= -p $$; env"))
+                .start("made-up-secret", (stream, bytes) -> output.append(StandardCharsets.UTF_8.decode(bytes)));
+        // It ends the input too, so a payload that reads all of it goes on.
+        assertThat(process.exit().toCompletableFuture().get(25, TimeUnit.SECONDS).exitCode()).isZero();
+        assertThat(output.toString()).startsWith("made-up-secret").containsOnlyOnce("made-up-secret").contains("PATH=");
+    }
+
+    @Test
     void drainsTheChildWhenTheOutputConsumerIsSlow()
             throws Exception
     {

@@ -495,8 +495,9 @@ public final class DefaultProcessSupervisor
         }
 
         @Override
-        public ManagedProcess start(ProcessOutputSink output)
+        public ManagedProcess start(String input, ProcessOutputSink output)
         {
+            requireNonNull(input, "input is null");
             requireNonNull(output, "output is null");
             checkState(used.compareAndSet(false, true), "Prepared launch was already used");
             intents.attempting(launchId());
@@ -517,8 +518,12 @@ public final class DefaultProcessSupervisor
                 store.write(recorded);
                 released = true;
                 store.writeGate(launchId(), LaunchMarkerStore.RELEASE);
-                launcher.getOutputStream().write((LaunchMarkerStore.RELEASE + "\n").getBytes(StandardCharsets.UTF_8));
+                // The launcher takes its own line alone, so the payload finds the rest.
+                launcher.getOutputStream().write((LaunchMarkerStore.RELEASE + "\n" + input).getBytes(StandardCharsets.UTF_8));
                 launcher.getOutputStream().flush();
+                if (!input.isEmpty()) {
+                    launcher.getOutputStream().close();
+                }
                 recorded = recorded.toBuilder().phase(LaunchPhase.RUNNING).build();
                 store.write(recorded);
                 return new DefaultManagedProcess(store, sessionMembers, recorded, launcher, identity.pid(), group, spec, output);
