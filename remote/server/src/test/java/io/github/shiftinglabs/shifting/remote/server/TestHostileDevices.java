@@ -1478,6 +1478,26 @@ class TestHostileDevices
     }
 
     @Test
+    void onlyADeletionTellsTheAdmins()
+    {
+        String admin = person("admin-example", 1001);
+        accounts.findById(admin).ifPresent(account -> {
+            account.admin(true);
+            accounts.save(account);
+        });
+        String jane = person("jane-example", 1002);
+        String sam = person("sam-example", 1003);
+        befriend(jane, sam);
+        ChatFrame.Send rude = send(talk(jane, sam), "You only waste our time");
+        chats.handle(sam, rude);
+        chats.handle(jane, new ChatFrame.Report(Optional.of(rude.id()), Optional.empty(), ChatFrame.Report.Reason.INSULT, Optional.empty(), false));
+        assertThat(chats.handle(person("kim-example", 1004), new ChatFrame.Delete(rude.id())).changed()).isEmpty();
+        assertThat(chats.handle(jane, new ChatFrame.Delete(rude.id())).changed()).doesNotContain(admin);
+        assertThat(chats.handle(sam, new ChatFrame.Delete(rude.id())).changed()).contains(admin);
+        assertThat(chats.handle(sam, new ChatFrame.Delete(rude.id())).changed()).isEmpty();
+    }
+
+    @Test
     void aBlockHoldsWhateverTheyTry()
     {
         String jane = person("jane-example", 1002);

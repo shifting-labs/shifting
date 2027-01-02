@@ -351,17 +351,23 @@ public class Chats
     public Handled handle(String accountId, ChatFrame frame)
     {
         Out out = new Out();
+        Optional<ChatMessageEntity> going = frame instanceof Delete delete ? messages.findById(delete.id().toString()).filter(message -> !message.isDeleted()) : Optional.empty();
+        handle(accountId, frame, out);
+        // Only once it's gone: anyone may ask to delete anything, and each time an admin's devices would hear of every report again.
+        going.filter(ChatMessageEntity::isDeleted).ifPresent(message -> reports.deleted(UUID.fromString(message.getId()), out));
+        return out.handled();
+    }
+
+    private void handle(String accountId, ChatFrame frame, Out out)
+    {
         Optional<AccountEntity> account = chatting(accountId);
         if (account.isEmpty()) {
-            return out.handled();
+            return;
         }
         long now = clock.millis();
-        if (frame instanceof Delete delete) {
-            reports.deleted(delete.id(), out);
-        }
         if (frame instanceof Send send && (resent(accountId, send, out) || !files.here(accountId, send.files())) || memos.talk(accountId, frame, now, out) ||
                 groups.talk(accountId, frame, now, out)) {
-            return out.handled();
+            return;
         }
         switch (frame) {
             case Repositories repositories -> {
@@ -474,7 +480,6 @@ public class Chats
             case Share ignored -> throw new IllegalArgumentException("Its device says it");
             case FromServer ignored -> throw new IllegalArgumentException("Only the server says this");
         }
-        return out.handled();
     }
 
     /**
