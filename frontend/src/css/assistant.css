@@ -1592,10 +1592,7 @@
 .assistant-cal-link { display: flex; align-items: center; gap: var(--space-1-5); min-width: 0; padding: 0; border: 0; background: transparent; color: var(--brand-text); font: inherit;
   text-align: left; cursor: pointer; }
 .assistant-cal-link > svg { flex: none; color: var(--success-text); }
-.assistant-cal-faces { display: flex; flex: none; }
-.assistant-cal-face { display: grid; place-items: center; width: 24px; height: 24px; box-sizing: border-box; border: 2px solid var(--card); border-radius: var(--radius-full);
-  background: var(--secondary); font-size: var(--font-size-sm); line-height: 16px; }
-.assistant-cal-face + .assistant-cal-face { margin-left: calc(-1 * var(--space-1-5)); }
+.assistant-cal-address { min-width: 0; overflow-wrap: anywhere; }
 .assistant-cal-input { width: 100%; box-sizing: border-box; padding: var(--space-1-5) var(--space-2); border: 1px solid var(--input); border-radius: var(--radius-md); background: var(--background);
   color: var(--foreground); font: inherit; resize: vertical; }
 .assistant-cal-switch { position: relative; flex: none; width: 32px; height: 18px; margin: 0; border-radius: var(--radius-full); background: var(--input); cursor: pointer;

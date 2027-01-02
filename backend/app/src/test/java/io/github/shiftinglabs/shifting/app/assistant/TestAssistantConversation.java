@@ -46,6 +46,7 @@ import io.github.shiftinglabs.shifting.app.agent.runtime.LaneFixtures;
 import io.github.shiftinglabs.shifting.app.brief.BriefRules;
 import io.github.shiftinglabs.shifting.app.calendar.CalendarMeetings;
 import io.github.shiftinglabs.shifting.app.calendar.ReminderService;
+import io.github.shiftinglabs.shifting.app.items.SlackPlaces;
 import io.github.shiftinglabs.shifting.app.jira.JiraContextReader;
 import io.github.shiftinglabs.shifting.app.service.InMemoryAppSettingsStore;
 import io.github.shiftinglabs.shifting.app.service.credentials.CredentialService;
@@ -59,6 +60,7 @@ import io.github.shiftinglabs.shifting.app.service.settings.ModelCatalogs;
 import io.github.shiftinglabs.shifting.app.service.settings.ModelSettingsService;
 import io.github.shiftinglabs.shifting.app.service.settings.SetupPreferences;
 import io.github.shiftinglabs.shifting.app.service.settings.SetupSettingsService;
+import io.github.shiftinglabs.shifting.app.slack.SlackAccount;
 import io.github.shiftinglabs.shifting.app.slack.SlackTurns;
 import io.github.shiftinglabs.shifting.app.utils.ContextText;
 import io.github.shiftinglabs.shifting.app.web.AssistantController;
@@ -271,6 +273,7 @@ class TestAssistantConversation
         setup = new SetupSettingsService(settings, mock(AppSettingsService.class), models, mock(ModelCatalogs.class), agents, AgendaFixtures.mapper());
         AssistantCalendar calendar = new AssistantCalendar(calendarMeetings, mock(GoogleCalendars.class), mailbox, reminders, AgendaFixtures.mapper(), clock);
         assistant = new AssistantService(store, reader, actions, commands, show, rows, work, following, rules, ruleOffers, skills, standards, slackTurns,
+                new AssistantSlack(AgendaFixtures.mapper(), clock, slackTurns, mock(SlackAccount.class), mock(SlackPlaces.class)),
                 handoff, calendar, jiraReader, workspaces, setup, agents, new AssistantFiles(properties), models, AgendaFixtures.mapper(),
                 ImmutableList.of(changes::incrementAndGet), clock, executor);
     }

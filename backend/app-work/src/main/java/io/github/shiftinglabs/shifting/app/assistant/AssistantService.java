@@ -234,8 +234,8 @@ public class AssistantService
 
     AssistantService(AssistantStore store, AssistantReader reader, AssistantActions actions, AssistantCommands commands, AssistantShow show, AssistantRows rows,
             AssistantWork work, AssistantFollowing following, AgentRuleService rules, AssistantRules ruleOffers, AgentSkillService skills, BriefRules standards, SlackTurns slack,
-            AssistantHandoff handoff, AssistantCalendar calendar, JiraContextReader jira, WorkspaceStore workspaces, SetupSettingsService setup, LaneAgents agents,
-            AssistantFiles files, ModelSettingsService models, ObjectMapper mapper, List<AssistantListener> listeners, Clock clock,
+            AssistantSlack slackOffers, AssistantHandoff handoff, AssistantCalendar calendar, JiraContextReader jira, WorkspaceStore workspaces, SetupSettingsService setup,
+            LaneAgents agents, AssistantFiles files, ModelSettingsService models, ObjectMapper mapper, List<AssistantListener> listeners, Clock clock,
             @Qualifier(IO_EXECUTOR) ExecutorService executor)
     {
         this.store = requireNonNull(store, "store is null");
@@ -261,7 +261,7 @@ public class AssistantService
         this.listeners = ImmutableList.copyOf(listeners);
         this.clock = requireNonNull(clock, "clock is null");
         this.executor = requireNonNull(executor, "executor is null");
-        this.slackOffers = new AssistantSlack(mapper, clock, slack::serverId);
+        this.slackOffers = requireNonNull(slackOffers, "slackOffers is null");
         this.files = requireNonNull(files, "files is null");
         this.models = requireNonNull(models, "models is null");
     }

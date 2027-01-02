@@ -75,6 +75,7 @@ export type SlackRequest = { id: string; team: string; expiresAt: number } & (
   | { action: 'THREAD'; channel: string; ts: string }
   | { action: 'HISTORY'; channel: string }
   | { action: 'CHANNELS' }
+  | { action: 'PLACE'; channel: string }
   | { action: 'POST'; channel: string; ts: string | null; text: string });
 /** Why nothing came of it: no page could ask Slack, Slack said no, or nobody knows, and then a post may have landed. */
 export type SlackFailure = 'UNREACHABLE' | 'REFUSED' | 'NO_ANSWER';
@@ -298,6 +299,7 @@ export class SlackGroupReader {
     if (request.action === 'POST') return { posted: (await this.post(team, request.channel, request.ts, request.text, request.expiresAt)).permalink };
     if ((this.pausedUntil.get(team) ?? 0) > this.now()) throw new SlackError('Slack asked to wait.', 'REFUSED', 'ratelimited');
     if (request.action === 'CHANNELS') return { channels: await this.channels(team) };
+    if (request.action === 'PLACE') return { channels: [{ id: request.channel, name: await this.place(team, request.channel) }] };
     return { thread: request.action === 'THREAD' ? await this.thread(team, request.channel, request.ts) : await this.history(team, request.channel) };
   }
 
@@ -398,6 +400,27 @@ export class SlackGroupReader {
   private async history(team: string, channel: string): Promise<GroupThread> {
     const { page, answer } = await this.asked(team, 'conversations.history', { channel, limit: LAST_MESSAGES }, 'Slack didn\'t return the messages. Try again.');
     return this.told(page, team, channel, messagesOf(answer).reverse());
+  }
+
+  /** What Slack calls a place to write in: "#release", the person a DM is with, or the people of a group DM. An id it does not know has no name. */
+  private async place(team: string, id: string): Promise<string> {
+    const failed = 'Slack didn\'t say where this goes. Try again.';
+    let user = id;
+    if (!/^[UW]/.test(id)) {
+      const { answer } = await this.asked(team, 'conversations.info', { channel: id }, failed);
+      const info = answer.channel as { name?: string; is_im?: boolean; is_mpim?: boolean; user?: string } | undefined;
+      if (!info?.is_im) {
+        if (!info?.name) throw new SlackError(failed, 'NO_ANSWER');
+        // Slack names a group DM "mpdm-ana--ben--cara-1".
+        return info.is_mpim ? info.name.replace(/^mpdm-|-\d+$/g, '').split('--').join(', ') : `#${info.name}`;
+      }
+      user = info.user ?? '';
+    }
+    const { answer } = await this.asked(team, 'users.info', { user }, failed);
+    const found = answer.user as { name?: string; real_name?: string; profile?: { display_name?: string } } | undefined;
+    const name = found?.profile?.display_name || found?.real_name || found?.name;
+    if (!name) throw new SlackError(failed, 'NO_ANSWER');
+    return name;
   }
 
   /** What Slack answers to a read that somebody waits for. */

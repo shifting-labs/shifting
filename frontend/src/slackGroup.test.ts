@@ -404,6 +404,23 @@ it('does what the backend asks of Slack in the page, each thing once, and says w
   group.dispose();
 });
 
+it('calls a place by what Slack calls it, and nothing that Slack does not know', async () => {
+  answers['conversations.info'] = ({ channel }) => channel === 'C0RELEASE' ? { ok: true, channel: { name: 'release' } } : channel === 'D0DANA' ? { ok: true, channel: { is_im: true, user: 'U7' } }
+    : channel === 'G0THREE' ? { ok: true, channel: { is_mpim: true, name: 'mpdm-ana--ben--cara-1' } } : { ok: false, error: 'channel_not_found' };
+  answers['users.info'] = ({ user }) => user === 'U7' ? { ok: true, user: { name: 'dana', real_name: 'Dana Reyes', profile: { display_name: '' } } } : { ok: false, error: 'user_not_found' };
+  const { group } = await asking(...['C0RELEASE', 'D0DANA', 'G0THREE', 'U7', 'C0GONE', 'U0GONE'].map(channel => ({ id: channel, action: 'PLACE' as const, team: 'T1', channel, expiresAt: until })));
+
+  expect(answered).toEqual({
+    C0RELEASE: { channels: [{ id: 'C0RELEASE', name: '#release' }] },
+    D0DANA: { channels: [{ id: 'D0DANA', name: 'Dana Reyes' }] },
+    G0THREE: { channels: [{ id: 'G0THREE', name: 'ana, ben, cara' }] },
+    U7: { channels: [{ id: 'U7', name: 'Dana Reyes' }] },
+    C0GONE: { failure: 'REFUSED', reason: 'channel_not_found' },
+    U0GONE: { failure: 'REFUSED', reason: 'user_not_found' },
+  });
+  group.dispose();
+});
+
 it.each<[string, unknown, SlackAnswer]>([
   ['Slack said no', { ok: false, error: 'is_archived' }, { failure: 'REFUSED', reason: 'is_archived' }],
   ['the page is signed out', { ok: false, error: 'invalid_auth' }, { failure: 'UNREACHABLE', reason: 'invalid_auth' }],

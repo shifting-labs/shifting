@@ -2275,10 +2275,11 @@ Assistant's `@Slack` reads only workspaces added with Claude.
 workspace's search and read tools, every Slack write tool denied, on the
 Messages model from then on. Its turns hold no tool that acts on the user's
 work, because Slack text is other people's words. To send, the Assistant offers
-the workspace, the recipient and the exact words as a card. The user's Send posts
-them through the same workspace's Slack page, matched by the workspace's name,
-as a card's Send does, once per offer; a workspace with no Slack page cannot send
-from the card.
+the workspace, the recipient and the exact words as a card. The model gives the
+recipient's id, and the card names it as the workspace's Slack page does, never in
+the model's words; an id that Slack does not know makes no card. The user's Send
+posts the words through the same Slack page, matched by the workspace's name, as a
+card's Send does, once per offer; a workspace with no Slack page gets no card.
 
 A Slack card's question can be handed to an agent. Words sent to the Assistant from
 the card's box start a turn whose only acting tool, `assistant_handoff`, starts one
@@ -2316,12 +2317,12 @@ composer goes on with it. The tool reads the shown calendars' events and one
 event's guests, finds an address among the senders in the user's Gmail, and
 reads a guest's busy times from their own calendar where it is shared with the
 user; a guest whose calendar can't be read is unknown, never free. It offers new
-events, moves and emails as cards in their exact values, with each guest's free
-time at each offered time read by the app, not the model. Only the user's click
-sends one, once per offer, with no model in that path. A move sends only the new
-times, so the guest list and rooms stay, and its email goes only after Google
-took the move. The tool also sets the user's own reminders at once, with Undo,
-and opens a summary.
+events, moves and emails as cards in their exact values, each guest by their
+address, with their free time at each offered time read by the app, not the
+model. Only the user's click sends one, once per offer, with no model in that
+path. A move sends only the new times, so the guest list and rooms stay, and its
+email goes only after Google took the move. The tool also sets the user's own
+reminders at once, with Undo, and opens a summary.
 
 The daily agenda, when the user turns its calendar on, reads that account's busy
 times directly in a background job, never while Today is read, and keeps start

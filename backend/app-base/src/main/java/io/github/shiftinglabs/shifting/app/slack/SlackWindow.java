@@ -60,6 +60,7 @@ public class SlackWindow
     /** Slack's words for a no, as the end of a sentence. */
     private static final Map<String, String> SAYS = ImmutableMap.<String, String>builder()
             .put("channel_not_found", "there is no such conversation, or you are not in it")
+            .put("user_not_found", "there is no such person")
             .put("not_in_channel", "you are not in this channel")
             .put("is_archived", "the channel is archived")
             .put("thread_not_found", "the message is gone")
@@ -89,7 +90,7 @@ public class SlackWindow
 
     public enum Action
     {
-        THREAD, HISTORY, CHANNELS, POST
+        THREAD, HISTORY, CHANNELS, PLACE, POST
     }
 
     /**
@@ -143,7 +144,7 @@ public class SlackWindow
         }
     }
 
-    /** A channel by its name, which is without the number sign here. */
+    /** A channel by its name, which is without the number sign in the list of channels. */
     public record Channel(String id, String name)
     {
         public Channel
@@ -208,6 +209,18 @@ public class SlackWindow
     public List<Channel> channels(String team)
     {
         return ask(Action.CHANNELS, team, Optional.empty(), Optional.empty(), Optional.empty()).channels().orElseThrow(() -> noAnswer(Action.CHANNELS));
+    }
+
+    /**
+     * What Slack calls a place to write in: {@code #release}, or who a conversation is with.
+     *
+     * @param channel also a person's id, for a conversation that nobody began yet
+     * @throws SlackFailure with the reason, also when Slack knows no such place
+     */
+    public String place(String team, String channel)
+    {
+        return ask(Action.PLACE, team, Optional.of(channel), Optional.empty(), Optional.empty()).channels().flatMap(found -> found.stream().findFirst()).map(Channel::name)
+                .orElseThrow(() -> noAnswer(Action.PLACE));
     }
 
     /**

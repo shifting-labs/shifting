@@ -191,7 +191,12 @@ class SlackMessages
     /** Whoever wrote it, by a name that passes for no channel and for no other part of a line. */
     static String author(SlackThread.Post post)
     {
-        String name = plain(post.authorName().replace('#', ' '));
+        return person(post.authorName());
+    }
+
+    static String person(String chosen)
+    {
+        String name = plain(chosen.replace('#', ' '));
         return name.isEmpty() ? "Somebody" : clip(name, NAME);
     }
 

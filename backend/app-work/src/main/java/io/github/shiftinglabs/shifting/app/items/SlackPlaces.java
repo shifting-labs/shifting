@@ -16,6 +16,7 @@ package io.github.shiftinglabs.shifting.app.items;
 import com.google.common.collect.ImmutableList;
 import io.github.shiftinglabs.shifting.app.service.settings.SourceAccess;
 import io.github.shiftinglabs.shifting.app.slack.SlackAddress;
+import io.github.shiftinglabs.shifting.app.slack.SlackFailure;
 import io.github.shiftinglabs.shifting.app.slack.SlackGroup;
 import io.github.shiftinglabs.shifting.app.slack.SlackGroup.Workspace;
 import io.github.shiftinglabs.shifting.app.slack.SlackPrompt;
@@ -30,6 +31,7 @@ import java.util.Optional;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static io.github.shiftinglabs.shifting.app.service.settings.SourceAccess.NOT_ALLOWED;
+import static io.github.shiftinglabs.shifting.app.slack.SlackFailure.Kind.UNREACHABLE;
 import static io.github.shiftinglabs.shifting.app.utils.ContextText.clip;
 import static java.util.Objects.requireNonNull;
 import static java.util.stream.Collectors.joining;
@@ -42,6 +44,7 @@ public class SlackPlaces
     /** How much of a thread's beginning tells it from another. */
     private static final int ABOUT = 60;
     private static final int MESSAGE = 2_000;
+    private static final int PLACE = 200;
 
     private final SlackWindow window;
     private final SlackThreads threads;
@@ -106,6 +109,25 @@ public class SlackPlaces
                 + IN + open.getFirst().name() + "”");
         // One name alone does not say where it goes.
         return open.size() == 1 ? place : new Place(place.workspace(), place.channel(), place.thread(), place.name() + IN + place.workspace().name(), place.about());
+    }
+
+    /**
+     * What Slack itself calls the place a message would go to. An agent names a place by its id, and its own words for it can be what somebody
+     * told it to say.
+     *
+     * @param workspace what the workspace calls itself
+     * @param channel also a person's id, for a conversation that nobody began yet
+     * @throws SlackFailure with the reason, also when Slack knows no such place
+     */
+    public String called(String workspace, String channel, Optional<String> thread)
+    {
+        String team = group.workspaces().stream().filter(each -> each.name().equals(workspace)).findFirst().map(Workspace::team)
+                .orElseThrow(() -> new SlackFailure(UNREACHABLE, "Shifting has no Slack page of this workspace, so it can neither check where the message goes nor send it. "
+                        + "Ask the user to open one"));
+        String name = window.place(team, channel);
+        String place = name.startsWith("#") && !channel.matches("[DUW].*") ? name : SlackMessages.person(name);
+        return clip(thread.map(ts -> window.thread(team, channel, ts)).filter(_ -> !direct(channel))
+                .map(read -> SlackMessages.author(read.posts().getFirst()) + IN + place).orElse(place), PLACE);
     }
 
     /** What a workspace calls itself, by its id. */

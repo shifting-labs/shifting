@@ -197,6 +197,8 @@ class TestAssistantCalendar
         // Soonest first; Dana is free at 10:30 and busy at 15:30, and Robin's calendar can't be read.
         assertThat(offered.times()).extracting(AssistantCalendarOffer.Time::start).containsExactly(Instant.parse("2026-12-10T02:30:00Z"), Instant.parse("2026-12-10T07:30:00Z"));
         assertThat(offered.guests().getFirst().free()).contains(ImmutableList.of(true, false));
+        // The card shows where the invitation goes, not what the agent calls that person.
+        assertThat(offered.guests()).extracting(AssistantCalendarOffer.Guest::name).containsOnly("");
         assertThat(offered.guests().getLast().free()).isEmpty();
         assertThat(offered.meet()).isTrue();
         assertThat(offered.remindMinutes()).contains(10);

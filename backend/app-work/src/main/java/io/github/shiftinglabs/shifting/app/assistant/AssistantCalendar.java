@@ -212,7 +212,7 @@ public class AssistantCalendar
                     arguments -> call(message, items, offered, fields, arguments));
         }
         Map<String, Object> time = object(ImmutableMap.of("start", ImmutableMap.of("type", "string"), "end", ImmutableMap.of("type", "string")), "start", "end");
-        Map<String, Object> guest = object(ImmutableMap.of("email", ImmutableMap.of("type", "string"), "name", ImmutableMap.of("type", "string")), "email");
+        Map<String, Object> guest = object(ImmutableMap.of("email", ImmutableMap.of("type", "string")), "email");
         ImmutableMap<String, Object> text = ImmutableMap.of("type", "string");
         Map<String, Object> schema = object(properties.put("id", ImmutableMap.of("type", "string", "description", "event, offer_change: an event's id from events"))
                 .put("name", ImmutableMap.of("type", "string", "description", "people: the person's name"))
@@ -359,7 +359,8 @@ public class AssistantCalendar
         for (JsonNode each : body.path("guests")) {
             String email = each.path("email").asText("").strip();
             checkArgument(email.contains("@") && email.length() <= 320, "%s is not an email address", email);
-            guests.add(new Guest(each.path("name").asText("").strip(), email, free(email, times)));
+            // Whom the invitation reaches is the address; a name beside it would be only the agent's word for them.
+            guests.add(new Guest("", email, free(email, times)));
         }
         checkArgument(guests.size() <= GUESTS, "Invite at most %s guests", GUESTS);
         String description = text(body, "description");
