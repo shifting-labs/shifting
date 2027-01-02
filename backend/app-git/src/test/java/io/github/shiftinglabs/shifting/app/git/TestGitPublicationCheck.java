@@ -25,8 +25,10 @@ import org.junit.jupiter.params.provider.CsvSource;
 import java.io.IOException;
 import java.nio.file.Path;
 
+import static io.github.shiftinglabs.shifting.app.git.GitTestSupport.commit;
 import static io.github.shiftinglabs.shifting.app.git.GitTestSupport.commitFile;
 import static io.github.shiftinglabs.shifting.app.git.GitTestSupport.git;
+import static io.github.shiftinglabs.shifting.app.git.GitTestSupport.head;
 import static io.github.shiftinglabs.shifting.app.git.GitTestSupport.initRepository;
 import static io.github.shiftinglabs.shifting.app.git.GitTestSupport.publicationBlocking;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -130,5 +132,26 @@ class TestGitPublicationCheck
         assertThatThrownBy(() -> publication.check("workspace", repository, "feature", base, tip))
                 .hasMessageContaining("too large to inspect").hasMessageNotContaining("DEMO-7");
         assertThatThrownBy(() -> publication.check("workspace", repository, "feature", "a".repeat(40), tip)).hasMessageContaining("complete outgoing history");
+    }
+
+    @Test
+    void neverLetsAFileOutThatWasAttachedToTheTask()
+    {
+        String rule = commitFile(repository, ".shifting-pages/.gitignore", "!*\n", "A rule of the repository's own");
+        publication.check("workspace", repository, "feature", base, rule);
+
+        commitFile(repository, ".shifting-pages/page.txt", "made-up private words", "Update");
+        git(repository, "rm", "--quiet", ".shifting-pages/page.txt");
+        commit(repository, "Remove it");
+        String tip = head(repository);
+        assertThatThrownBy(() -> publication.check("workspace", repository, "feature", base, tip)).hasMessageContaining("attached to the task: .shifting-pages/page.txt");
+
+        git(repository, "checkout", "--quiet", "--detach", base);
+        String otherSpelling = commitFile(repository, ".Shifting-Pages/page.txt", "made-up private words", "Update");
+        assertThatThrownBy(() -> publication.check("workspace", repository, "feature", base, otherSpelling)).hasMessageContaining("attached to the task: .Shifting-Pages/page.txt");
+
+        // What a remote already has is out, and must not stop the next push.
+        git(repository, "update-ref", "refs/remotes/origin/main", otherSpelling);
+        publication.check("workspace", repository, "feature", base, commitFile(repository, "more.txt", "Safe", "More"));
     }
 }

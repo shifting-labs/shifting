@@ -15,8 +15,10 @@ package io.github.shiftinglabs.shifting.app.git;
 
 import com.google.common.collect.ImmutableList;
 import io.github.shiftinglabs.shifting.app.access.RepositoryDisclosure;
+import io.github.shiftinglabs.shifting.app.agent.TaskFiles;
 import io.github.shiftinglabs.shifting.app.git.command.GitCommandRunner;
 import io.github.shiftinglabs.shifting.app.git.command.GitCommandRunner.Result;
+import io.github.shiftinglabs.shifting.app.git.command.GitText;
 import org.springframework.stereotype.Component;
 
 import java.io.ByteArrayOutputStream;
@@ -66,6 +68,15 @@ public class GitPublicationCheck
         }
         checkSha(baseSha, "baseSha");
         checkSha(headSha, "headSha");
+        // What was attached to a task is for its agent alone. Git ignores it, but another rule can come with a commit, and force passes any.
+        // A Mac takes another spelling for the same folder, and Git keeps the spelling of the repository.
+        Result attached = git.runLocalBoundedStdout(repository, Duration.ofMinutes(1), GitCommandRunner.MAXIMUM_OUTPUT_BYTES, ImmutableList.of(
+                "log", "--no-show-signature", "--format=", "--name-only", "--no-renames", "--cc", "--diff-filter=d",
+                baseSha + ".." + headSha, "--not", "--remotes", "--", ":(icase)" + TaskFiles.FOLDER));
+        checkArgument(attached.successful() && !attached.truncated(), "Push blocked because the complete outgoing history could not be checked");
+        GitText.lines(attached.output()).stream().filter(path -> !path.isEmpty() && !path.equalsIgnoreCase(TaskFiles.FOLDER + "/.gitignore")).findFirst().ifPresent(path -> {
+            throw new IllegalArgumentException("Push blocked because a commit holds a file that was attached to the task: " + path + ". Take it out of the commits first.");
+        });
         // A later commit may remove a disclosure that remains in history. Include merges and force a text diff
         // even for paths marked binary, without running any configured text converters or external diff drivers.
         Result history = git.streamLocalStdout(repository, Duration.ofMinutes(1), ImmutableList.of(

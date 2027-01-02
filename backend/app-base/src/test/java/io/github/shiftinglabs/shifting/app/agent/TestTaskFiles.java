@@ -48,6 +48,25 @@ class TestTaskFiles
     }
 
     @Test
+    void itsOwnRuleTakesThePlaceOfTheRepositorys(@TempDir Path worktree, @TempDir Path elsewhere)
+            throws Exception
+    {
+        git(worktree, "init", "-q");
+        Path folder = Files.createDirectory(worktree.resolve(TaskFiles.FOLDER));
+        Files.writeString(folder.resolve(".gitignore"), "!*\n");
+        Files.writeString(folder.resolve("earlier.txt"), "attached before");
+        TaskFiles.write(worktree, new TaskFile("run-42.txt", new byte[1]));
+        assertThat(git(worktree, "status", "--porcelain", "--untracked-files=all")).isEmpty();
+
+        Path outside = Files.writeString(elsewhere.resolve("rule"), "!*\n");
+        Files.delete(folder.resolve(".gitignore"));
+        Files.createSymbolicLink(folder.resolve(".gitignore"), outside);
+        TaskFiles.write(worktree, new TaskFile("run-43.txt", new byte[1]));
+        assertThat(git(worktree, "status", "--porcelain", "--untracked-files=all")).isEmpty();
+        assertThat(outside).hasContent("!*");
+    }
+
+    @Test
     void neverFollowsALinkInPlaceOfTheFolder(@TempDir Path worktree, @TempDir Path elsewhere)
             throws IOException
     {

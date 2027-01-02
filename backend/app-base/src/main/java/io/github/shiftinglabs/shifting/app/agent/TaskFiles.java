@@ -22,6 +22,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.util.Optional;
 
@@ -52,10 +53,11 @@ public final class TaskFiles
         checkState(!Files.isSymbolicLink(folder), "%s in this task's folder is a link, so %s wasn't saved", FOLDER, attached.name());
         try {
             Files.createDirectories(folder);
+            // Ours each time: a repository can bring a rule of its own, or a link in its place, which would let git see every file here.
             Path ignore = folder.resolve(".gitignore");
-            if (!Files.exists(ignore, LinkOption.NOFOLLOW_LINKS)) {
-                Files.writeString(ignore, "*\n");
-            }
+            Path ours = Files.createTempFile(folder, "", ".tmp");
+            Files.writeString(ours, "*\n");
+            Files.move(ours, ignore, StandardCopyOption.ATOMIC_MOVE);
             Path file = free(folder, attached.name());
             Files.write(file, attached.bytes(), StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
             return new SavedTaskFile(FOLDER + "/" + file.getFileName(), attached.bytes().length);
