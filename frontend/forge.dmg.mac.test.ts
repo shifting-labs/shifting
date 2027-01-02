@@ -18,7 +18,7 @@ import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import { DiskImage } from './forge.dmg';
 
-it.runIf(process.platform === 'darwin')('makes a verifiable macOS image with the release filename and cleans up staging', async () => {
+it('makes a verifiable macOS image with the release filename and cleans up staging', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'shifting-dmg-'));
   try {
     const contents = join(dir, 'Example.app', 'Contents');

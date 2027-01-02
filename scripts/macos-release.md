@@ -114,8 +114,8 @@ Local checks before pushing:
 
 ```bash
 cd frontend
-npx vitest run forge.signing.test.ts
-npx eslint forge.config.ts forge.signing.ts forge.signing.test.ts
+npx vitest run forge.signing.mac.test.ts
+npx eslint forge.config.ts forge.signing.ts forge.signing.mac.test.ts
 npx tsc --noEmit
 npm run package
 ```

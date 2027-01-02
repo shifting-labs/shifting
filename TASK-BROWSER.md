@@ -171,10 +171,10 @@ npx tsc --noEmit
 npm test -- src/taskBrowser src/main.test.ts src/main.notifications.test.ts \
   src/agents/AgentTaskScreen.test.tsx src/agents/AgentConversation.test.tsx \
   src/agents/browserScenarios.test.ts src/agents/workbenchBrowser.test.ts \
-  src/browserTabsBrowser.test.ts src/browserTabs.test.ts
+  src/browserTabsBrowser.mac.test.ts src/browserTabs.test.ts
 ```
 
-`pageBrowser.test.ts` uses Electron against two real local servers.
+`pageBrowser.mac.test.ts` uses Electron against two real local servers.
 It checks trusted input, form submission, scrolling, isolation, stale
 references, takeover during a click and interruption of a slow navigation.
 `host.test.ts` covers consent, turn ownership, expiry and rejected replays.
