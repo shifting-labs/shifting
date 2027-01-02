@@ -581,8 +581,8 @@ struct MarkdownView: View {
     if let cached = parsed.object(forKey: key) {
       return cached.blocks
     }
-    var cells = mostCells
-    let blocks = bounded(parse(text, repository: repository), &cells)
+    var left = (cells: mostCells, permalinks: mostPermalinks)
+    let blocks = bounded(parse(text, repository: repository), &left)
     parsed.setObject(Parsed(blocks), forKey: key)
     return blocks
   }
@@ -591,14 +591,22 @@ struct MarkdownView: View {
   /// table can take a minute and all the memory. A table with more shows its rows as they're written.
   private static let mostCells = 2000
 
-  private static func bounded(_ blocks: [Block], _ left: inout Int) -> [Block] {
+  /// How many permalinks a text shows with their lines: each is a file to read with this person's sign-in, which GitHub answers only so often an
+  /// hour, and one comment has room for a thousand. The rest are links.
+  private static let mostPermalinks = 10
+
+  private static func bounded(_ blocks: [Block], _ left: inout (cells: Int, permalinks: Int)) -> [Block] {
     blocks.map { block in
       var block = block
       block.children = bounded(block.children, &left)
+      if case .permalink = block.kind {
+        left.permalinks -= 1
+        return left.permalinks < 0 ? Block(kind: .paragraph, text: block.text, quoted: block.quoted) : block
+      }
       guard case let .table(columns) = block.kind else { return block }
       let cells = columns * block.rows.count
-      guard cells > left else {
-        left -= cells
+      guard cells > left.cells else {
+        left.cells -= cells
         return block
       }
       let rows = block.rows.map { $0.map { String($0.characters).replacing("\n", with: " ") }.joined(separator: " | ") }

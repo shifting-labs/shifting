@@ -180,6 +180,23 @@ struct MarkdownViewTests {
     #expect(PermalinkSnippet.cut((1 ... 200).map { "line \($0)" }.joined(separator: "\n"), range: 141 ... 150) == ["line 141", "line 142", "line 143", "line 144"])
   }
 
+  /// Each is a file to read with this person's sign-in, so one comment can't use up what GitHub answers them in an hour.
+  @Test func onlySomePermalinksOfATextEmbedTheirLines() {
+    let links = (1 ... 300).map { "https://github.com/example/project/blob/4f50ae6/file\($0).java#L1" }
+    for text in [links.joined(separator: "\n"), "<details><summary>More</summary>\n\n\(links.joined(separator: "\n"))\n\n</details>"] {
+      let blocks = MarkdownView.blocks(text).flatMap { $0.children.isEmpty ? [$0] : $0.children }
+      #expect(blocks.count == 300)
+      #expect(blocks.count {
+        if case .permalink = $0.kind {
+          true
+        } else {
+          false
+        }
+      } == 10)
+      #expect(blocks.last?.kind == .paragraph && blocks.last?.text.runs.contains { $0.link != nil } == true)
+    }
+  }
+
   /// A line no file has, and more lines than anyone counts, are only a link: `#L0` alone once closed the app.
   @Test func aPermalinkToNoLineIsOnlyALink() throws {
     let page = "https://github.com/example/project/blob/4f50ae66de7af866c8ad354499a2503c93027be5/README.md"
