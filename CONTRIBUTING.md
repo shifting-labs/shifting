@@ -454,6 +454,11 @@ Pushes to `main`, merge groups and manual runs keep the full suite.
 When adding an input shared across projects, update the selection rules
 and run `python3 scripts/test_ci_jobs.py` from the repository root.
 
+A frontend test that needs a Mac, for a window that holds the focus or for one
+of Apple's tools, is named `.mac.test.ts`; Vitest leaves those out elsewhere. A
+unit test of the Mac app's main process imports `src/fixtures/asMac.ts` first
+and then runs anywhere.
+
 The host Vitest run compiles the Tailwind utilities once and shares the CSS
 with its workers. Each browser suite still builds its own bundle, and each
 fixture run gets a fresh Electron profile. Vitest runs one worker for every
