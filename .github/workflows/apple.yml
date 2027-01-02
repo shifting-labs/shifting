@@ -171,12 +171,13 @@ jobs:
           prefs.write_bytes(plistlib.dumps(settings | {'ApplicationAccessibilityEnabled': True}))
           subprocess.run(['xcrun', 'simctl', 'boot', phone['udid']], check=True)
           PY
+      # A generic destination builds for Intel Macs too unless told not to, which took almost a third of the time here.
       - name: Build app and tests for the simulator
         run: >-
           xcodebuild build-for-testing
           -project apple/Shifting.xcodeproj -scheme Shifting
           -configuration Debug -destination 'generic/platform=iOS Simulator'
-          -derivedDataPath /tmp/shifting-iphone-build
+          -derivedDataPath /tmp/shifting-iphone-build ARCHS=arm64
           CODE_SIGNING_ALLOWED=NO SHIFTING_CLOUDKIT_ENABLED=NO
       # A runner can't give the simulator a push certificate, so its push daemon reconnects to Apple's push server about 13 times a
       # second for the whole job, each time with a TLS handshake and keychain reads. The App Store's engagement daemon woke once
