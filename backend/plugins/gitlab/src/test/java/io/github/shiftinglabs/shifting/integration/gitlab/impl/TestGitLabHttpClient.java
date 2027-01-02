@@ -103,6 +103,16 @@ class TestGitLabHttpClient
     }
 
     @Test
+    void stopsAtAServerThatAlwaysPromisesAnotherPage()
+    {
+        reply.set(new Reply(200, "[]", ImmutableMap.of("Link", "<https://gitlab.example/next>; rel=\"next\"")));
+        assertThatThrownBy(() -> client.pages(access, "projects/1/labels", TokenInfo[].class))
+                .isInstanceOfSatisfying(HostingFailure.class, failure -> assertThat(failure.kind()).isEqualTo(INVALID_RESPONSE))
+                .hasMessageContaining("more than 20000 entries");
+        assertThat(requestCount).hasValue(200);
+    }
+
+    @Test
     void readsOAuthPermissionsAtThePrefixedWebAddressWithCredentialsOnlyInTheHeader()
     {
         TokenInfo result = client.getOAuthTokenInfo(access, TokenInfo.class).body().orElseThrow();

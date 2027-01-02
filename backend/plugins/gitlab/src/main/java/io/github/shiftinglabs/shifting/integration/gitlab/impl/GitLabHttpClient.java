@@ -65,6 +65,8 @@ final class GitLabHttpClient
 {
     private static final Pattern AUTHENTICATION_PARAMETER = Pattern.compile(
             "(?:^Bearer\\s+|,\\s*)([a-z][a-z0-9_]*)\\s*=\\s*(?:\"((?:\\\\.|[^\"\\\\])*)\"|([^,\\s]+))", Pattern.CASE_INSENSITIVE);
+    /** A server that always promises another page would be read forever. */
+    private static final int MAX_PAGES = 200;
     private static final Set<String> API_RESOURCES = ImmutableSet.of("projects", "user", "users", "personal_access_tokens", "merge_requests", "issues",
             "pipelines", "jobs", "bridges", "repository", "languages", "notes", "discussions", "diffs", "changes", "commits", "approvals", "approve",
             "merge", "cancel_merge_when_pipeline_succeeds", "award_emoji", "trace", "retry", "todos", "version", "events", "uploads");
@@ -116,13 +118,15 @@ final class GitLabHttpClient
     <T> List<T> pages(HostingAccess access, String path, Class<T[]> type)
     {
         ImmutableList.Builder<T> items = ImmutableList.builder();
-        for (int page = 1; ; page++) {
+        for (int page = 1; page <= MAX_PAGES; page++) {
             Response<T[]> response = get(access, path + (path.contains("?") ? "&" : "?") + "per_page=100&page=" + page, Optional.empty(), type);
             items.add(response.body().orElseThrow());
             if (!response.hasNext()) {
                 return items.build();
             }
         }
+        // A part must not stand for the whole: a check that is left out would read as passed.
+        throw new HostingFailure(INVALID_RESPONSE, "GitLab listed more than " + MAX_PAGES * 100 + " entries. Open this in GitLab.");
     }
 
     GitLabUser user(HostingAccess access, String login)
