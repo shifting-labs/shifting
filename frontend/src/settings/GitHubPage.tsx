@@ -13,6 +13,7 @@
  */
 import { Copy, KeyRound, LogOut } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { isClientWindow } from '../clientWindow';
 import { ConfirmDialog } from '../ConfirmDialog';
 import { say } from '../said';
 import type { AppPreferencesDto, GitHubAccountDto } from '../types';
@@ -56,7 +57,7 @@ export default function GitHubPage({ account: { value: account, keep, error, rea
           whose={!configured ? 'Connect one to see its pull requests, issues and checks here.' : account.source === 'GITHUB_CLI' ? 'Signed in with the GitHub CLI'
             : <>Personal access token{token && <> · <span className="setw-mono">{token}</span></>}</>}>
           {configured && !editing && <MoreMenu label="More for your GitHub account" autoFocus={editing === false} items={[
-            ...token ? [{ label: 'Copy token', icon: <Copy aria-hidden="true" />, unsaved: 'Not copied.', run: () => window.bridge.copyGitHubToken().then(() => say('Token copied')) }] : [],
+            ...token && !isClientWindow() ? [{ label: 'Copy token', icon: <Copy aria-hidden="true" />, unsaved: 'Not copied.', run: () => window.bridge.copyGitHubToken().then(() => say('Token copied')) }] : [],
             { label: 'Use another token…', icon: <KeyRound aria-hidden="true" />, run: () => setEditing(true) },
             { label: 'Disconnect…', icon: <LogOut aria-hidden="true" />, destructive: true, run: () => { disconnect.setError(null); setAsking(true); } },
           ]} />}

@@ -87,6 +87,8 @@ const REFUSED: ReadonlyArray<readonly [RegExp, string]> = [
   [/^lid-closed:/, 'What happens when you close the lid matters only for work on this Mac.'],
   [/^parts:/, 'Parts are for work on this Mac: your server has its own.'],
   [/^provider:|^settings:(claude|codex|antigravity)-accounts:add$/, 'Agents sign in on your server: run shifting-host sign-in there.'],
+  // The server never gives its saved sign-ins to another computer.
+  [/^pat:copy$/, 'The token stays on your server.'],
   // A download reply names a file in the backend's own temporary folder. A remote path has no meaning on this computer.
   [/^google:mail:attachment:(open|save)$/, 'Open or save this attachment in Gmail. Your server can’t save it directly on this computer.'],
   [/^resources:(show-worktree|trash-worktree|disk|clear-editor-data|close-editor)$|^workspaces:old-folders:trash$/, 'Worktrees live on your server.'],

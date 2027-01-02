@@ -79,7 +79,7 @@ public class CredentialController
             Optional<String> login,
             Optional<GitHubRateLimitInterceptor.Snapshot> usage) {}
 
-    /** Full stored token for main-process clipboard copy; the renderer never displays it. */
+    /** Full stored token for main-process clipboard copy; the renderer never displays it, and {@link OtherComputerCalls} keeps it on this computer. */
     @GetMapping("/api/auth/github/token/value")
     public Map<String, String> tokenValue()
     {

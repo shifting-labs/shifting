@@ -131,6 +131,8 @@ describe('where this computer’s work runs', () => {
     const mode = await load({ backend, profile });
     expect([mode.clientBackend, mode.workRuns, mode.firstStart, mode.isClient, mode.clientLink]).toEqual(['http://127.0.0.1:51849', null, false, true, null]);
     expect(setPath).toHaveBeenCalledWith('userData', path.join(userData, 'Cloud host', profile));
+    expect(mode.refusal('pat:copy')).toBe('The token stays on your server.');
+    expect(mode.refusal('pat:account')).toBeNull();
     for (const channel of ['google:mail:attachment:open', 'google:mail:attachment:save']) expect(mode.refusal(channel)).toContain('in Gmail');
     expect(mode.refusal('google:mail:open')).toBeNull();
     expect(calls(mode, ['remote:status', 'app:update-check', 'work:choose', 'provider:signin:open', 'terminal:write', 'prs:list'])).toEqual({

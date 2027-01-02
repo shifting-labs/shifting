@@ -132,6 +132,7 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockReset;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 import java.io.IOException;
 import java.net.URI;
@@ -157,6 +158,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.awaitility.Awaitility.await;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -166,7 +169,10 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.head;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest(properties = "shifting.agent.desktop-session-token=companion-integration-session")
@@ -338,6 +344,34 @@ class TestCompanionCommandIntegration
     }
 
     /** Nothing stands in for the start here, since only the real one refuses what it does not expect. */
+    @Test
+    void anotherComputersCallNeverGetsAStoredSignIn()
+            throws Exception
+    {
+        when(credentialService.gitHubTokenValue()).thenReturn(Optional.of("made-up-token"));
+        // Another spelling of the path reaches the same handler, and so the same answer.
+        for (String path : ImmutableList.of("/api/auth/github/token/value", "/%61pi/auth/github/token/value", "/api/auth;parameter=value/github/token/value")) {
+            mvc.perform(get(URI.create(path)).header("X-Shifting-Session", "companion-integration-session")).andExpect(status().isOk());
+            mvc.perform(ofAnotherComputer(get(URI.create(path)))).andExpect(status().isForbidden()).andExpect(content().string(not(containsString("made-up-token"))));
+            mvc.perform(ofAnotherComputer(head(URI.create(path)))).andExpect(status().isForbidden());
+        }
+        // A phone that it paired itself would be given them.
+        for (String path : ImmutableList.of("enable", "claim", "approve", "account-phones", "requests")) {
+            mvc.perform(ofAnotherComputer(post("/agent/companion/" + path)).content("{}")).andExpect(status().isForbidden());
+        }
+        mvc.perform(ofAnotherComputer(get("/agent/companion/receipts"))).andExpect(status().isForbidden());
+        // Its own status is its to send.
+        String own = mvc.perform(get("/agent/companion/computer-status").header("X-Shifting-Session", "companion-integration-session"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        mvc.perform(ofAnotherComputer(post("/agent/companion/computers")).content(own)).andExpect(status().isOk());
+    }
+
+    private static MockHttpServletRequestBuilder ofAnotherComputer(MockHttpServletRequestBuilder request)
+    {
+        return request.header("X-Shifting-Session", "companion-integration-session").header("X-Shifting-Computer", "6f2b8a5e-0b1c-4a7e-9d55-2f0c6e1d3a77")
+                .contentType("application/json");
+    }
+
     @Test
     void anIssueWhosePageThePhoneShowsIsWhatItsTaskStartsFrom()
             throws Exception
