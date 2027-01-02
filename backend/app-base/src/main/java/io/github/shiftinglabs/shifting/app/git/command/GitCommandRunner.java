@@ -14,6 +14,8 @@
 package io.github.shiftinglabs.shifting.app.git.command;
 
 import com.google.common.base.Suppliers;
+import com.google.common.cache.Cache;
+import com.google.common.cache.CacheBuilder;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
 import com.google.common.collect.ImmutableSet;
@@ -103,7 +105,11 @@ public class GitCommandRunner
             exit "$?"
             """;
 
+    private static final List<String> NO_HOOKS = ImmutableList.of("-c", "core.hooksPath=/dev/null");
+
     private final String executable;
+    // Asked again now and then, as the user may set another place for hooks.
+    private final Cache<Path, List<String>> hooks = CacheBuilder.newBuilder().expireAfterWrite(Duration.ofMinutes(1)).maximumSize(1_000).build();
 
     public GitCommandRunner()
     {
@@ -205,11 +211,17 @@ public class GitCommandRunner
         checkArgument(!timeout.isZero() && !timeout.isNegative(), "timeout is not positive");
         requireNonNull(environment, "environment is null");
         requireNonNull(arguments, "arguments is null");
-        ImmutableList.Builder<String> command = ImmutableList.builderWithExpectedSize(arguments.size() + 6);
+        Optional<Path> ownFiles = WorktreeGitFiles.directory(worktree);
+        Optional<String> unsafe = ownFiles.flatMap(WorktreeGitFiles::withoutLinks);
+        if (unsafe.isPresent()) {
+            return Result.failed(unsafe.orElseThrow());
+        }
+        ImmutableList.Builder<String> command = ImmutableList.builderWithExpectedSize(arguments.size() + 8);
         if (lowPriority) {
             command.addAll(HostTools.CURRENT.lowPriority());
         }
         command.add(executable, "-C", worktree.toString())
+                .addAll(ownFiles.isPresent() ? outsideHooks(worktree) : ImmutableList.of())
                 .addAll(outsideSubmodules(arguments));
         ProcessBuilder builder = new ProcessBuilder(command.build());
         builder.environment().put("GIT_TERMINAL_PROMPT", "0");
@@ -221,6 +233,36 @@ public class GitCommandRunner
         catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             return Result.failed("Git was interrupted");
+        }
+    }
+
+    /**
+     * Keeps Git from running hooks that lie in the worktree itself, as tools that keep a repository's hooks beside its code have them: an agent, or
+     * whoever wrote the code under review, wrote those. Hooks anywhere else are the user's own, and run.
+     */
+    private List<String> outsideHooks(Path worktree)
+    {
+        List<String> known = hooks.getIfPresent(worktree);
+        if (known != null) {
+            return known;
+        }
+        try {
+            Result place = execute(new ProcessBuilder(executable, "-C", worktree.toString(), "rev-parse", "--git-path", "hooks"), COMMAND_TIMEOUT, 4096, "Git", true, 0);
+            if (!place.successful()) {
+                return NO_HOOKS;
+            }
+            Path named = Path.of(place.output().strip());
+            Path folder = Files.exists(worktree.resolve(named)) ? worktree.resolve(named).toRealPath() : worktree.resolve(named).normalize();
+            List<String> options = !named.isAbsolute() || folder.startsWith(worktree.toRealPath()) ? NO_HOOKS : ImmutableList.of();
+            hooks.put(worktree, options);
+            return options;
+        }
+        catch (IOException | RuntimeException unknown) {
+            return NO_HOOKS;
+        }
+        catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return NO_HOOKS;
         }
     }
 

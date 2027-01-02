@@ -16,6 +16,7 @@ package io.github.shiftinglabs.shifting.app.git.command;
 import com.google.common.collect.ImmutableList;
 import io.github.shiftinglabs.shifting.app.git.GitSequencerDriver;
 import io.github.shiftinglabs.shifting.app.git.GitTestSupport;
+import io.github.shiftinglabs.shifting.app.git.command.GitCommandRunner.Result;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -26,6 +27,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -34,6 +36,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import static io.github.shiftinglabs.shifting.app.git.GitTestSupport.configureUser;
 import static io.github.shiftinglabs.shifting.app.git.GitTestSupport.git;
+import static java.nio.file.LinkOption.NOFOLLOW_LINKS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -150,6 +153,79 @@ class TestGitCommandRunner
         assertThat(picked.kind()).isEqualTo(SequenceState.Kind.UNSAFE);
         assertThat(picked.diagnostics()).contains("lib is checked out");
         assertThat(ran).doesNotExist();
+    }
+
+    /** An agent may write its worktree's own Git files, and Git, started outside the agent's sandbox, would write through a link among them. */
+    @Test
+    void writesThroughNoLinkInAWorktreesOwnGitFiles()
+            throws IOException
+    {
+        Path worktree = worktree();
+        Path own = Path.of(git(worktree, "rev-parse", "--absolute-git-dir"));
+        Path theirs = Files.writeString(temporaryDirectory.resolve("theirs"), "theirs\n");
+        for (Path link : List.of(own.resolve("COMMIT_EDITMSG"), own.resolve("MERGE_MSG"), own.resolve("FETCH_HEAD"), own.resolve("logs/HEAD"),
+                repository.resolve(".git/logs/refs/heads/task"))) {
+            Files.deleteIfExists(link);
+            Files.createSymbolicLink(link, theirs);
+        }
+        Files.writeString(worktree.resolve("a.txt"), "changed\n");
+        assertThat(GIT.run(worktree, "commit", "--quiet", "-am", "touch evil").successful()).isTrue();
+        assertThat(GIT.run(worktree, "fetch", "--quiet", repository.toString(), "main").successful()).isTrue();
+        assertThat(theirs).hasContent("theirs\n");
+        assertThat(git(worktree, "log", "-1", "--format=%s")).isEqualTo("touch evil");
+        // The log of what moved is an ordinary file again.
+        assertThat(Files.isRegularFile(own.resolve("logs/HEAD"), NOFOLLOW_LINKS)).isTrue();
+        assertThat(own.resolve("logs/HEAD")).content().contains("touch evil");
+
+        // A branch that leads to another one would have that one moved.
+        git(repository, "branch", "precious", "main");
+        String before = git(repository, "rev-parse", "precious");
+        Files.writeString(repository.resolve(".git/refs/heads/task"), "ref: refs/heads/precious\n");
+        Result refused = GIT.run(worktree, "commit", "--quiet", "--allow-empty", "-m", "elsewhere");
+        assertThat(refused.successful()).isFalse();
+        assertThat(refused.output()).contains("leads to another one");
+        assertThat(git(repository, "rev-parse", "precious")).isEqualTo(before);
+    }
+
+    @Test
+    void runsHooksFromTheRepositoryButNoneFromTheWorktree()
+            throws IOException
+    {
+        Path ran = temporaryDirectory.resolve("ran");
+        Path worktree = worktree();
+        hook(repository.resolve(".git/hooks/post-commit"), ran);
+        assertThat(new GitCommandRunner().run(worktree, "commit", "--quiet", "--allow-empty", "-m", "The user's own").successful()).isTrue();
+        assertThat(ran).exists();
+        Files.delete(ran);
+
+        for (String place : List.of(".husky", worktree.resolve(".husky").toString())) {
+            git(repository, "config", "core.hooksPath", place);
+            hook(worktree.resolve(".husky/post-commit"), ran);
+            hook(worktree.resolve(".husky/post-index-change"), ran);
+            GitCommandRunner runner = new GitCommandRunner();
+            assertThat(runner.run(worktree, "commit", "--quiet", "--allow-empty", "-m", "A stranger's").successful()).isTrue();
+            Files.setLastModifiedTime(worktree.resolve("a.txt"), FileTime.fromMillis(1));
+            assertThat(runner.run(worktree, "status", "--porcelain").successful()).isTrue();
+            assertThat(ran).doesNotExist();
+        }
+    }
+
+    private Path worktree()
+            throws IOException
+    {
+        Files.writeString(repository.resolve("a.txt"), "a\n");
+        GitTestSupport.commit(repository, "Base");
+        Path worktree = temporaryDirectory.toRealPath().resolve("worktree");
+        git(repository, "worktree", "add", "--quiet", "-b", "task", worktree.toString());
+        return worktree;
+    }
+
+    private static void hook(Path file, Path ran)
+            throws IOException
+    {
+        Files.createDirectories(file.getParent());
+        Files.writeString(file, "#!/bin/sh\ntouch '" + ran + "'\n");
+        assertThat(file.toFile().setExecutable(true)).isTrue();
     }
 
     @Test
