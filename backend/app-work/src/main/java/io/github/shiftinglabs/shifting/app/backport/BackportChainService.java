@@ -29,6 +29,7 @@ import io.github.shiftinglabs.shifting.agent.core.store.AgentTurnStore;
 import io.github.shiftinglabs.shifting.agent.spi.AgentLaneId;
 import io.github.shiftinglabs.shifting.app.agent.PullRequestTaskService;
 import io.github.shiftinglabs.shifting.app.agent.RelatedWorkspaceWork;
+import io.github.shiftinglabs.shifting.app.agent.TaskTurnWords;
 import io.github.shiftinglabs.shifting.app.agent.runtime.ReviewFixTurns;
 import io.github.shiftinglabs.shifting.app.cherrypick.CherryPickCommitPreview;
 import io.github.shiftinglabs.shifting.app.cherrypick.CherryPickExecutionService;
@@ -66,6 +67,7 @@ import io.github.shiftinglabs.shifting.core.ci.CiAutofixStore;
 import io.github.shiftinglabs.shifting.core.domain.PullRequest;
 import io.github.shiftinglabs.shifting.core.domain.PullRequestIdentity;
 import io.github.shiftinglabs.shifting.core.domain.PullRequestRef;
+import io.github.shiftinglabs.shifting.core.domain.UserWords;
 import io.github.shiftinglabs.shifting.core.hosting.HostingCapabilities;
 import io.github.shiftinglabs.shifting.core.hosting.HostingFailure;
 import io.github.shiftinglabs.shifting.core.hosting.HostingTarget;
@@ -90,6 +92,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.locks.Lock;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
+import java.util.regex.Pattern;
 import java.util.stream.IntStream;
 
 import static com.google.common.base.Preconditions.checkArgument;
@@ -112,9 +115,11 @@ public class BackportChainService
     private static final Logger log = LoggerFactory.getLogger(BackportChainService.class);
     // How long a pull request read open is trusted while its stored row stays open; a stalled repository sync delays a merge by at most this.
     private static final Duration RECHECK = Duration.ofMinutes(10);
+    private static final Pattern BACKPORT = UserWords.asking("@?back-?port\\b|cherry-?pick\\b|port\\b|(?:save|set up|plan|start|create|make|do)\\b[^.!?;]*\\bback-?ports?\\b");
 
     private final BackportChainStore chains;
     private final EarlyBackportStore early;
+    private final TaskTurnWords words;
     private final WorkspaceStore workspaces;
     private final AgentTaskStore tasks;
     private final AgentTurnStore turns;
@@ -150,8 +155,9 @@ public class BackportChainService
             WorkspaceHostingService hosting, MergedPullRequestResolver landed, CherryPickPreviewService previews,
             CherryPickExecutionService executions, CherryPickExecutionStore executionStore, WorkspacePullRequestService delivery,
             CiAutofixStore ciStore, CiAutofixService ciAutofix, Clock clock, GitCommandRunner git, BackportDrafts drafts, PullRequestStore pullRequests,
-            TaskPullRequestOwnership ownership, PullRequestTaskService pullRequestTasks, AgentEventService events, EarlyBackportStore early)
+            TaskPullRequestOwnership ownership, PullRequestTaskService pullRequestTasks, AgentEventService events, EarlyBackportStore early, TaskTurnWords words)
     {
+        this.words = requireNonNull(words, "words is null");
         this.early = requireNonNull(early, "early is null");
         this.chains = requireNonNull(chains, "chains is null");
         this.workspaces = requireNonNull(workspaces, "workspaces is null");
@@ -878,8 +884,13 @@ public class BackportChainService
         var task = related.eligible(taskId).orElseThrow(() -> new IllegalArgumentException("Requesting conversation is unavailable"));
         var turn = turns.findActive(task.id()).filter(value -> value.id().equals(turnId) && value.cancellationRequestedAt().isEmpty())
                 .orElseThrow(() -> new IllegalArgumentException("The requesting turn is no longer active"));
-        checkArgument(turn.developmentOrigin().isEmpty() && !turn.idempotencyKey().equals("related-work:" + taskId) && !ReviewFixTurns.isFixTurn(turn),
+        checkArgument(turn.developmentOrigin().isEmpty() && !turn.idempotencyKey().equals("related-work:" + taskId) && !ReviewFixTurns.isFixTurn(turn)
+                        && !words.beganWithOthersWords(turn),
                 "An automated turn cannot authorize a chain");
+        // A chain publishes in other repositories. A task that may not even publish its own work often works on what somebody else wrote.
+        checkArgument(task.defaults().developmentAutomation().filter(automation -> !automation.level().includes(AutomationLevel.DRAFT_PR)).isEmpty()
+                        || words.said(task.id()).stream().anyMatch(said -> UserWords.asksFor(said, BACKPORT)),
+                "The user has not asked for a backport in this task. Ask them, and save it once they say so");
         return task;
     }
 

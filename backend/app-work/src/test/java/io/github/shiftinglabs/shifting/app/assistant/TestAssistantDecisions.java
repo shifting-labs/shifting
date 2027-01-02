@@ -48,6 +48,7 @@ import io.github.shiftinglabs.shifting.agent.spi.DevelopmentResultReport;
 import io.github.shiftinglabs.shifting.agent.spi.ProviderAgentEventSource;
 import io.github.shiftinglabs.shifting.agent.spi.ProviderApprovalRequest;
 import io.github.shiftinglabs.shifting.app.agent.PullRequestTools;
+import io.github.shiftinglabs.shifting.app.agent.TaskTurnWords;
 import io.github.shiftinglabs.shifting.app.agent.runtime.LaneAgents;
 import io.github.shiftinglabs.shifting.app.assistant.AssistantDecisions.KindRecord;
 import io.github.shiftinglabs.shifting.app.assistant.AssistantDecisions.Level;
@@ -130,7 +131,20 @@ class TestAssistantDecisions
     private final AgentTask task = mock(AgentTask.class, withSettings().mockMaker(INLINE));
     private final AgentTurn turn = mock(AgentTurn.class, withSettings().mockMaker(INLINE));
     private final AssistantDecisions decisions = new AssistantDecisions(tasks, turns, logs, approvals, picks, approvalService, turnService, notices,
-            mock(LaneAgents.class), textOnly, settings, skills, setup, new ObjectMapper(), Clock.fixed(NOW, ZoneOffset.UTC));
+            mock(LaneAgents.class), textOnly, settings, skills, setup, new ObjectMapper(), Clock.fixed(NOW, ZoneOffset.UTC),
+            new TaskTurnWords(turns, mock(), logs, mock(), mock(), mock(), mock()));
+
+    @Test
+    void readsNoCardOfATurnThatBeganWithSomebodyElsesWords()
+    {
+        reading("{\"pick\":\"ALLOW\",\"answers\":{},\"because\":\"The work needs it.\",\"confident\":true}");
+        for (String key : ImmutableList.of("rule:issue-rule:issue:41:github.com", "slack-handoff:conversation:key")) {
+            when(turn.idempotencyKey()).thenReturn(key);
+            ApprovalRequest push = card(DevelopmentResultReport.PUSH_TOOL_NAME, "Push task branch", "Push bbbbbbbbbbbb");
+            decisions.decide(push);
+            assertThat(picks.find(push.id().toString())).as(key).isEmpty();
+        }
+    }
 
     @BeforeEach
     void setUp()

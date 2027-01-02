@@ -32,10 +32,12 @@ import io.github.shiftinglabs.shifting.agent.core.TitleSource;
 import io.github.shiftinglabs.shifting.agent.core.TurnId;
 import io.github.shiftinglabs.shifting.agent.core.store.AgentTaskStore;
 import io.github.shiftinglabs.shifting.agent.core.store.AgentTurnStore;
+import io.github.shiftinglabs.shifting.agent.core.store.TaskLogStore;
 import io.github.shiftinglabs.shifting.agent.spi.AgentLaneId;
 import io.github.shiftinglabs.shifting.agent.spi.AgentPermissionPolicy;
 import io.github.shiftinglabs.shifting.app.agent.PullRequestTaskService;
 import io.github.shiftinglabs.shifting.app.agent.RelatedWorkspaceWork;
+import io.github.shiftinglabs.shifting.app.agent.TaskTurnWords;
 import io.github.shiftinglabs.shifting.app.backport.BackportChainService.Request;
 import io.github.shiftinglabs.shifting.app.cherrypick.CherryPickCommitPreview;
 import io.github.shiftinglabs.shifting.app.cherrypick.CherryPickExecutionService;
@@ -150,6 +152,7 @@ class TestBackportChainService
     private final AgentTaskStore tasks = mock(AgentTaskStore.class);
     private final AgentTurnStore turns = mock(AgentTurnStore.class);
     private final RelatedWorkspaceWork related = mock(RelatedWorkspaceWork.class);
+    private final TaskLogStore turnLogs = mock(TaskLogStore.class);
     private final WorkspaceRelationships relationships = mock(WorkspaceRelationships.class);
     private final WorkspaceRepositoryService repositories = mock(WorkspaceRepositoryService.class);
     private final WorkspaceRemoteSourceService remotes = mock(WorkspaceRemoteSourceService.class);
@@ -1004,12 +1007,23 @@ class TestBackportChainService
         return new WorkspaceHostingRead(session, repository, "test");
     }
 
+    @Test
+    void aTurnThatARuleStartedSavesNoChain()
+    {
+        var byRule = AgentTurn.accepted(TurnId.random(), source.id(), "rule:issue-rule:issue:41:github.com", new AgentTurnSettings(Optional.empty(), Optional.empty(),
+                AgentPermissionPolicy.AUTO, Duration.ofMinutes(5), ImmutableList.of(), Optional.empty(), Optional.empty()), NOW);
+        when(turns.findActive(source.id())).thenReturn(Optional.of(byRule));
+        assertThatThrownBy(() -> service().save(source.id().toString(), byRule.id(), new Request("x", Optional.empty(), Optional.empty(), ImmutableList.of("p3", "p2"),
+                Optional.of(new BackportChainService.SourcePullRequest("p4", 4)), Optional.of(ImmutableList.of(-1, -1))))).hasMessageContaining("automated turn");
+    }
+
     private BackportChainService service()
     {
         return new BackportChainService(chains, workspaces, tasks, turns, related, relationships, repositories, remotes, models,
                 integrations(pullRequests(GITHUB, prs, mock(PullRequestWriter.class)), pullRequests(GITLAB, mock(PullRequestContentReader.class),
                         mock(PullRequestWriter.class))), hosting, landed, previews, executions, executionStore, delivery, ciStore, ci,
-                Clock.fixed(NOW, ZoneOffset.UTC), git, drafts, pullRequests, ownership, pullRequestTasks, events, early);
+                Clock.fixed(NOW, ZoneOffset.UTC), git, drafts, pullRequests, ownership, pullRequestTasks, events, early,
+                new TaskTurnWords(turns, mock(), turnLogs, mock(), mock(), mock(), mock()));
     }
 
     private static Workspace workspace(int number)

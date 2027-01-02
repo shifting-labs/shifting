@@ -57,6 +57,7 @@ import io.github.shiftinglabs.shifting.app.workspace.WorkspaceRelationships;
 import io.github.shiftinglabs.shifting.app.workspace.WorkspaceRepositoryService;
 import io.github.shiftinglabs.shifting.core.domain.PullRequest;
 import io.github.shiftinglabs.shifting.core.domain.PullRequestDetail;
+import io.github.shiftinglabs.shifting.core.domain.UserWords;
 import io.github.shiftinglabs.shifting.core.domain.Workspace;
 import io.github.shiftinglabs.shifting.core.review.AgentReviewStore;
 import io.github.shiftinglabs.shifting.core.store.AppSettingsStore;
@@ -70,6 +71,7 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.locks.Lock;
+import java.util.regex.Pattern;
 
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.collect.ImmutableList.toImmutableList;
@@ -87,6 +89,10 @@ public class RelatedWorkspaceWork
     private static final String PREFIX = "workspace.linked-work.";
     private static final String SOURCE = "linked-work.source.";
     private static final String READ_FIRST = "This conversation read something that the other repository may not use. Read the request before you start it.";
+
+    /** How the user asks for work of its own, as with the composer's @split-work. */
+    private static final Pattern OWN_TASK = UserWords.asking("@split-work\\b|(?:split|spin)\\b|(?:create|start|open|make)\\b[^.!?;]*\\b(?:tasks?|prs?|pull requests?)\\b"
+            + "|(?:drive|land|take over)\\b");
 
     private final AppSettingsStore settings;
     private final AgentUnitOfWork unitOfWork;
@@ -110,6 +116,7 @@ public class RelatedWorkspaceWork
     private final PullRequestTaskService pullRequestTasks;
     private final ObjectProvider<HeldSources> held;
     private final RepositoryDisclosure disclosure;
+    private final TaskTurnWords words;
     private final Striped<Lock> requests = Striped.lock(64);
 
     public RelatedWorkspaceWork(AppSettingsStore settings, AgentUnitOfWork unitOfWork, ObjectMapper mapper, WorkspaceRelationships relationships,
@@ -117,7 +124,7 @@ public class RelatedWorkspaceWork
             TaskLogStore logs, AgentReviewStore reviews, InteractiveAgentTaskCreator creator, AgentTurnService turnService,
             AgentTaskService taskService, ModelSettingsService models, AppSettingsService appSettings, GitCommandRunner git, InteractiveTaskNaming naming,
             TaskPullRequestOwnership ownership, PullRequestService pullRequests, PullRequestTaskService pullRequestTasks, ObjectProvider<HeldSources> held,
-            RepositoryDisclosure disclosure)
+            RepositoryDisclosure disclosure, TaskTurnWords words)
     {
         this.settings = requireNonNull(settings, "settings is null");
         this.unitOfWork = requireNonNull(unitOfWork, "unitOfWork is null");
@@ -142,6 +149,7 @@ public class RelatedWorkspaceWork
         // What a task came from is told by its links, some of which are kept here.
         this.held = requireNonNull(held, "held is null");
         this.disclosure = requireNonNull(disclosure, "disclosure is null");
+        this.words = requireNonNull(words, "words is null");
     }
 
     public enum Purpose { INVESTIGATE, FIX }
@@ -284,13 +292,24 @@ public class RelatedWorkspaceWork
         String workspaceId = source.workspaceId().orElseThrow();
         Lock requestLock = requests.get(sourceTaskId + ":" + request.operationKey());
         return withLock(requestLock, () -> {
-            boolean ask = !request.workspaceId().equals(workspaceId)
+            boolean ask = publishesMore(source, acceptedTurn, request) || !request.workspaceId().equals(workspaceId)
                     && (held.getObject().refusal(request.workspaceId(), source).isPresent() || disclosure.needsApproval(source, request.workspaceId()));
             Link link = saveOnce(workspaceId, sourceTaskId, acceptedTurn, request, ask ? Optional.of(Instant.now()) : Optional.empty(), waits);
             // A card that the user already sent stays started.
             return ask && turns.findByIdempotencyKey(TaskId.valueOf(link.targetTaskId()), "related-work:" + link.targetTaskId()).isEmpty() ? view(workspaceId, link)
                     : launch(workspaceId, link, false, () -> requireTurn(sourceTaskId, acceptedTurn, true));
         });
+    }
+
+    /**
+     * Whether the work would publish though its source task may not, and the user's words in this turn don't ask for it. Such a task often works on what
+     * somebody else wrote, and that may have led its agent to ask, so the work waits on its card.
+     */
+    private boolean publishesMore(AgentTask source, TurnId turn, Request request)
+    {
+        return request.purpose() == Purpose.FIX
+                && source.defaults().developmentAutomation().filter(automation -> !automation.level().includes(AutomationLevel.DRAFT_PR)).isPresent()
+                && !words.asks(source.id(), turn, OWN_TASK);
     }
 
     /** Offers a split the user did not ask for: the card starts nothing until the user's own click. */
@@ -623,13 +642,15 @@ public class RelatedWorkspaceWork
         return new Destination(related.monitoredRepository().fullName(), Path.of(related.localRepositoryPath()), Optional.of(kind));
     }
 
+    /** The task whose active turn asks, and, to start something, a turn whose words are the user's own. */
     private AgentTask requireTurn(String taskId, TurnId turnId, boolean start)
     {
         AgentTask task = eligible(taskId).orElseThrow(() -> new AgentConflictException("The source conversation is unavailable"));
         AgentTurn active = turns.findActive(task.id()).filter(turn -> turn.id().equals(turnId) && turn.cancellationRequestedAt().isEmpty())
                 .orElseThrow(() -> new AgentConflictException("The requesting turn is no longer active"));
-        checkArgument(!start || (active.developmentOrigin().isEmpty() && !active.idempotencyKey().equals("related-work:" + taskId) && !ReviewFixTurns.isFixTurn(active)),
-                "An automated turn cannot authorize new related work");
+        checkArgument(!start || (active.developmentOrigin().isEmpty() && !active.idempotencyKey().equals("related-work:" + taskId) && !ReviewFixTurns.isFixTurn(active)
+                        && !words.beganWithOthersWords(active)),
+                "An automated turn cannot authorize new work elsewhere. Use SUGGEST for a split in this repository, or tell the user what you would do");
         return task;
     }
 

@@ -88,6 +88,7 @@ import io.github.shiftinglabs.shifting.core.domain.PullRequest;
 import io.github.shiftinglabs.shifting.core.domain.PullRequestDetail;
 import io.github.shiftinglabs.shifting.core.domain.PullRequestRef;
 import io.github.shiftinglabs.shifting.core.domain.RepoRef;
+import io.github.shiftinglabs.shifting.core.domain.TypedPart;
 import io.github.shiftinglabs.shifting.core.domain.Workspace;
 import io.github.shiftinglabs.shifting.core.hosting.HostingServer;
 import io.github.shiftinglabs.shifting.core.review.AgentReviewStore;
@@ -548,10 +549,36 @@ class TestRelatedWorkspaceWork
                 .withDevelopmentAutomation(DevelopmentAutomation.COMMIT_ONLY)));
         var request = new RelatedWorkspaceWork.Request("fix", "warehouse", RelatedWorkspaceWork.Purpose.FIX, "Fix this upstream issue",
                 Optional.empty(), Optional.empty(), Optional.empty());
+        // Such a task often works on what somebody else wrote, so its agent's word is not enough: the user's click or words are.
+        said("Fix what they ask for, and see whether it's a problem upstream");
         service().start(source.id().toString(), sourceTurn.id(), request);
+        verify(taskService, never()).createInteractive(any());
+
+        said("Fix it here. Then make a task for the upstream fix");
+        var asked = new RelatedWorkspaceWork.Request("asked", "warehouse", RelatedWorkspaceWork.Purpose.FIX, "Fix this upstream issue",
+                Optional.empty(), Optional.empty(), Optional.empty());
+        service().start(source.id().toString(), sourceTurn.id(), asked);
         var created = ArgumentCaptor.forClass(CreateInteractiveAgentTaskCommand.class);
         verify(taskService).createInteractive(created.capture());
         assertThat(created.getValue().defaults().developmentAutomation()).contains(new DevelopmentAutomation(true, AutomationLevel.DRAFT_PR, Optional.empty()));
+    }
+
+    @Test
+    void aTurnThatBeganWithSomebodyElsesWordsStartsNothing()
+    {
+        for (String key : ImmutableList.of("rule:issue-rule:issue:41:github.com", "slack-handoff:conversation:key")) {
+            AgentTurn turn = accepted(source.id(), key);
+            when(turns.findActive(source.id())).thenReturn(Optional.of(turn));
+            assertThatThrownBy(() -> service().start(source.id().toString(), turn.id(), split("x"))).as(key).hasMessageContaining("automated turn");
+        }
+        verify(taskService, never()).createInteractive(any());
+    }
+
+    private void said(String words)
+    {
+        when(logs.readMarked(eq(source.id()), any())).thenReturn(ImmutableList.of(new AgentEventEnvelope(AgentEventEnvelope.CURRENT_SCHEMA_VERSION, EventId.random(), 1,
+                source.id(), Optional.of(sourceTurn.id()), AgentEventSource.root(), Instant.EPOCH, new AgentEventPayload.UserMessage(words, ImmutableList.of(),
+                        AgentEventPayload.DeliveryKind.TURN, Optional.of(new TypedPart(0, words.length()))))));
     }
 
     @Test
@@ -1172,7 +1199,7 @@ class TestRelatedWorkspaceWork
     {
         return new RelatedWorkspaceWork(settings, unitOfWork, new ObjectMapper().findAndRegisterModules(), relationships, repositories, tasks, turns,
                 mock(AgentApprovalStore.class), logs, mock(AgentReviewStore.class), creator, turnService, taskService, models, appSettings, git, mock(InteractiveTaskNaming.class),
-                ownership, pullRequests, pullRequestTasks, provider(held), disclosure);
+                ownership, pullRequests, pullRequestTasks, provider(held), disclosure, new TaskTurnWords(turns, mock(), logs, mock(), mock(), mock(), mock()));
     }
 
     private static PullRequest row(String repo, int number, boolean draft)

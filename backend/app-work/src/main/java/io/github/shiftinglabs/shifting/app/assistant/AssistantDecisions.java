@@ -46,6 +46,7 @@ import io.github.shiftinglabs.shifting.agent.spi.ProviderApprovalRequest;
 import io.github.shiftinglabs.shifting.agent.spi.QuestionToolInput;
 import io.github.shiftinglabs.shifting.app.agent.PullRequestTools;
 import io.github.shiftinglabs.shifting.app.agent.ReplacementTools;
+import io.github.shiftinglabs.shifting.app.agent.TaskTurnWords;
 import io.github.shiftinglabs.shifting.app.agent.runtime.LaneAgents;
 import io.github.shiftinglabs.shifting.app.agent.runtime.ReviewFixTurns;
 import io.github.shiftinglabs.shifting.app.notices.AppNoticeService;
@@ -172,12 +173,14 @@ public class AssistantDecisions
     private final SetupSettingsService setup;
     private final ObjectMapper mapper;
     private final Clock clock;
+    private final TaskTurnWords words;
     private final BackgroundWorker worker = new BackgroundWorker("assistant-decisions", log);
 
     public AssistantDecisions(AgentTaskStore tasks, AgentTurnStore turns, TaskLogStore logs, AgentApprovalStore approvals, DelegatedPickStore picks,
             AgentApprovalService approvalService, AgentTurnService turnService, AppNoticeService notices, LaneAgents lanes, TextOnlyHelper textOnly,
-            AssistantSettings settings, AgentSkillService skills, SetupSettingsService setup, ObjectMapper mapper, Clock clock)
+            AssistantSettings settings, AgentSkillService skills, SetupSettingsService setup, ObjectMapper mapper, Clock clock, TaskTurnWords words)
     {
+        this.words = requireNonNull(words, "words is null");
         this.tasks = requireNonNull(tasks, "tasks is null");
         this.turns = requireNonNull(turns, "turns is null");
         this.logs = requireNonNull(logs, "logs is null");
@@ -605,9 +608,10 @@ public class AssistantDecisions
     }
 
     // Turns Shifting started itself carry its own words or other people's, never a request of the user's.
-    private static boolean startedByShifting(AgentTurn turn)
+    private boolean startedByShifting(AgentTurn turn)
     {
-        return turn.developmentOrigin().isPresent() || ReviewFixTurns.isFixTurn(turn) || turn.idempotencyKey().startsWith(AgentTurn.ASSISTANT_CONTINUATION_PREFIX);
+        return turn.developmentOrigin().isPresent() || ReviewFixTurns.isFixTurn(turn) || turn.idempotencyKey().startsWith(AgentTurn.ASSISTANT_CONTINUATION_PREFIX)
+                || words.beganWithOthersWords(turn);
     }
 
     // The one card read in a turn Shifting started: the description edit in the turn that went on with the Assistant's own answer to update
@@ -698,7 +702,7 @@ public class AssistantDecisions
     // Only the user's own words count as theirs: turns Shifting started carry its prompts, including the Assistant's own answers.
     private String conversation(AgentTask task)
     {
-        Set<TurnId> shiftingTurns = turns.list(task.id()).stream().filter(AssistantDecisions::startedByShifting).map(AgentTurn::id).collect(toImmutableSet());
+        Set<TurnId> shiftingTurns = turns.list(task.id()).stream().filter(this::startedByShifting).map(AgentTurn::id).collect(toImmutableSet());
         StringBuilder user = new StringBuilder();
         StringBuilder agent = new StringBuilder();
         // Every turn's words and final answer from the log's index, newest first, however long the task ran.

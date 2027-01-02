@@ -60,6 +60,7 @@ import java.util.stream.StreamSupport;
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static io.github.shiftinglabs.shifting.agent.spi.ToolSchemas.object;
+import static io.github.shiftinglabs.shifting.app.agent.TaskTurnWords.HANDOFF_PREFIX;
 import static io.github.shiftinglabs.shifting.app.assistant.AssistantToolCalls.read;
 import static io.github.shiftinglabs.shifting.app.assistant.AssistantToolCalls.reply;
 import static io.github.shiftinglabs.shifting.core.domain.StableIds.stableId;
@@ -234,7 +235,7 @@ class AssistantHandoff
                 return reply("refused", "This message already started its task");
             }
             String key = message.key().orElseThrow();
-            String input = "slack-handoff:" + message.conversationId() + ":" + key;
+            String input = HANDOFF_PREFIX + message.conversationId() + ":" + key;
             guard.before(key, "handoff", Operation.START_TASK, workspace);
             // The task investigates only: whatever the user's automation does with other tasks, nothing it leaves is committed, pushed or proposed.
             // The questions are the Assistant's words. The user's and the Slack messages are enough where those may not go.

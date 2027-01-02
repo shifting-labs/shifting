@@ -40,6 +40,7 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Predicate;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
@@ -60,8 +61,11 @@ public class TaskTurnWords
     public static final String ASSISTANT_PREFIX = "assistant:";
     /** The key of a task that starts from the Assistant's draft begins with this. */
     public static final String DRAFT_PREFIX = "assistant-draft:";
+    /** The key of a task that answers somebody's question in Slack begins with this. */
+    public static final String HANDOFF_PREFIX = "slack-handoff:";
+    private static final String RULE_PREFIX = "rule:";
     /** The turns that a rule, another task, a merge and a step start. Some of their messages hold words that the user typed elsewhere. */
-    private static final List<String> STARTED_FOR_THE_USER = ImmutableList.of("rule:", "related-work:", "split-resume:", STEP_PREFIX);
+    private static final List<String> STARTED_FOR_THE_USER = ImmutableList.of(RULE_PREFIX, "related-work:", "split-resume:", STEP_PREFIX);
 
     private final AgentTurnStore turns;
     private final QueuedInputStore queue;
@@ -128,6 +132,22 @@ public class TaskTurnWords
     {
         String key = key(turn);
         return attended(turn) && STARTED_FOR_THE_USER.stream().noneMatch(key::startsWith);
+    }
+
+    /**
+     * Whether the turn began with what somebody else wrote: an issue or a review that a rule answers, or a question in Slack. What that says may lead the
+     * agent, so such a turn starts no other work, and nobody but the user answers its cards.
+     */
+    public boolean beganWithOthersWords(AgentTurn turn)
+    {
+        String key = key(turn);
+        return key.startsWith(RULE_PREFIX) || key.startsWith(HANDOFF_PREFIX);
+    }
+
+    /** Whether the user's own words in that turn ask for the deed, as {@link UserWords#asksFor} reads them. */
+    public boolean asks(TaskId taskId, TurnId turnId, Pattern deed)
+    {
+        return typed(taskId, turnId).stream().anyMatch(message -> UserWords.asksFor(message, deed));
     }
 
     /**
