@@ -801,7 +801,8 @@ it('opens a sized window.open as a small window, other targets in place, and den
   const request = view(0).webContents.setWindowOpenHandler.mock.calls[0][0];
   clickIn(view(0).webContents);
   expect(request({ url: 'https://accounts.example.com/sign-in', disposition: 'new-window' })).toMatchObject({
-    action: 'allow', overrideBrowserWindowOptions: { width: 520, height: 680, parent: window },
+    // The page chooses nothing of how it looks: one without a frame, kept on top, could lie over the address bar.
+    action: 'allow', overrideBrowserWindowOptions: { width: 520, height: 680, parent: window, frame: true, titleBarStyle: 'default', alwaysOnTop: false, closable: true, transparent: false },
   });
   expect(tabs.getState().tabs).toEqual([expect.objectContaining({ id: first, url: 'https://example.com/source' })]);
   clickIn(view(0).webContents);

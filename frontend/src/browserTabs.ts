@@ -361,6 +361,12 @@ export function userActivation(contents: WebContents): () => boolean {
   };
 }
 
+/** An ordinary window, with its title bar and its close button, whatever the page asked for. */
+const PLAIN_WINDOW = {
+  frame: true, titleBarStyle: 'default', transparent: false, opacity: 1, hasShadow: true, alwaysOnTop: false, closable: true, movable: true, minimizable: true,
+  focusable: true, modal: false, skipTaskbar: false, kiosk: false, simpleFullscreen: false,
+} satisfies Electron.BrowserWindowConstructorOptions;
+
 /** A window with no address bar names its site in the title bar; the page's own title could name any site. */
 export function titleBySite(window: BrowserWindow): void {
   const showSite = () => { if (!window.isDestroyed()) window.setTitle(siteTitle(window.webContents.mainFrame.origin)); };
@@ -400,6 +406,8 @@ export function turnOnPasskeys(keychainAccessGroup: string): void {
 export function browserPreferences(partition: string, withPasskeys = passkeys): Electron.WebPreferences {
   return {
     contextIsolation: true, nodeIntegration: false, sandbox: true, partition,
+    // A page's alert lies on Shifting's own window and names no site. From the second on, the user can end them; without this the next one always came.
+    safeDialogs: true, safeDialogsMessage: 'This web page keeps showing messages. Stop them?',
     // ponytail: hides the API that sites check for first; a site that skips the check still waits.
     ...(withPasskeys ? {} : { disableBlinkFeatures: 'WebAuth' }),
   };
@@ -2410,7 +2418,9 @@ export class BrowserTabs {
     const parent = this.window();
     // Over a full-screen Shifting, a fullscreenable child opens full screen too, and closing it drops Shifting out of its Space
     // still screen-sized, with its window buttons under the menu bar.
-    return { width: 520, height: 680, minWidth: 320, minHeight: 320, fullscreenable: false, ...(parent && !parent.isDestroyed() ? { parent } : {}), show: true };
+    // Electron takes what a window looks like from the page's own words, unless it's said here: one without a frame, kept on top, could lie over
+    // the address bar and show another site's name.
+    return { width: 520, height: 680, minWidth: 320, minHeight: 320, fullscreenable: false, ...(parent && !parent.isDestroyed() ? { parent } : {}), show: true, ...PLAIN_WINDOW };
   }
 
   /** A sign-in window's own links: a new window again, or a page in the rail in its opener's space. */
