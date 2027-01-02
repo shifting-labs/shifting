@@ -11,6 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+import './fixtures/asMac';
 import type { IpcMain } from 'electron';
 import fs from 'node:fs';
 import os from 'node:os';
