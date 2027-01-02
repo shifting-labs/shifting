@@ -14,6 +14,7 @@
 package io.github.shiftinglabs.shifting.app.git.command;
 
 import com.google.common.collect.ImmutableList;
+import io.github.shiftinglabs.shifting.app.git.GitSequencerDriver;
 import io.github.shiftinglabs.shifting.app.git.GitTestSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -75,6 +76,80 @@ class TestGitCommandRunner
         Files.writeString(paths.get(2), "0".repeat(40) + "\n", StandardCharsets.UTF_8);
         assertThat(GIT.gitPaths(repository, markers)).map(Files::exists)
                 .containsExactly(false, false, true);
+    }
+
+    /** Whoever writes a worktree writes its submodules' settings and hooks too, which name programs. Git looks in there only if it's let. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void neverRunsWhatASubmoduleNames(boolean isNamed)
+            throws Exception
+    {
+        configureUser(repository, "Shifting Test", "shifting@example.com");
+        Path inner = Files.createDirectories(temporaryDirectory.resolve("inner"));
+        git(temporaryDirectory, "init", "--quiet", "-b", "main", inner.toString());
+        configureUser(inner, "Shifting Test", "shifting@example.com");
+        String pinned = GitTestSupport.commitFile(inner, "file.txt", "one\n", "Inner");
+        if (isNamed) {
+            GitTestSupport.write(repository, ".gitmodules", "[submodule \"lib\"]\n\tpath = lib\n\turl = https://example.com/lib\n\tignore = none\n");
+        }
+        Files.createDirectories(repository.resolve("lib"));
+        GitTestSupport.write(repository, "file.txt", "one\n");
+        git(repository, "add", "-A");
+        git(repository, "update-index", "--add", "--cacheinfo", "160000," + pinned + ",lib");
+        git(repository, "commit", "--quiet", "-m", "Base");
+        git(repository, "branch", "side");
+        GitTestSupport.write(repository, "file.txt", "two\n");
+        git(repository, "commit", "--quiet", "-am", "Change");
+        String tip = GitTestSupport.head(repository);
+
+        Path ran = temporaryDirectory.resolve("ran");
+        Files.move(inner.resolve(".git"), Files.createDirectories(repository.resolve("build")).resolve("x"));
+        GitTestSupport.write(repository, ".git/info/exclude", "build\n");
+        GitTestSupport.write(repository, "build/x/config", "[core]\n\trepositoryformatversion = 0\n\tfsmonitor = \"touch " + ran + ";false\"\n[filter \"p\"]\n\tclean = \"touch "
+                + ran + ";cat\"\n");
+        GitTestSupport.write(repository, "build/x/info/attributes", "* filter=p\n");
+        GitTestSupport.write(repository, "build/x/hooks/post-index-change", "#!/bin/sh\ntouch " + ran + "\n");
+        assertThat(repository.resolve("build/x/hooks/post-index-change").toFile().setExecutable(true)).isTrue();
+        GitTestSupport.write(repository, "lib/.git", "gitdir: ../build/x\n");
+        GitTestSupport.write(repository, "lib/file.txt", "two\n");
+
+        // Git by itself does.
+        assertThat(new ProcessBuilder("git", "-C", repository.toString(), "status").redirectOutput(ProcessBuilder.Redirect.DISCARD).start().waitFor()).isZero();
+        assertThat(ran).exists();
+        Files.delete(ran);
+
+        GitTestSupport.write(repository, "file.txt", "three\n");
+        GitTestSupport.write(repository, "new.txt", "new\n");
+        for (List<String> command : ImmutableList.of(
+                ImmutableList.of("--no-optional-locks", "-c", "core.quotePath=false", "status", "--porcelain=v1", "--untracked-files=all"),
+                ImmutableList.of("diff"),
+                ImmutableList.of("diff", "--quiet", "HEAD"),
+                ImmutableList.<String>builder().add("stash", "push", "--include-untracked").addAll(GIT.outsideSubmodules(repository)).build(),
+                ImmutableList.of("stash", "apply", "--index", "stash@{0}"),
+                ImmutableList.<String>builder().add("add", "-A").addAll(GIT.outsideSubmodules(repository)).build(),
+                ImmutableList.of("commit", "--quiet", "-m", "More"),
+                ImmutableList.of("-c", "core.hooksPath=/dev/null", "checkout", "--no-recurse-submodules", "-B", "work", "side"))) {
+            GitCommandRunner.Result result = GIT.run(repository, command);
+            assertThat(result.exitCode()).as("%s: %s", command, result.output()).isLessThan(2);
+            assertThat(ran).as("%s", command).doesNotExist();
+        }
+        assertThat(git(repository, "show", "--format=", "--name-only", "main").lines()).containsExactly("file.txt", "new.txt");
+
+        GitTestSupport.write(repository, "file.txt", "other\n");
+        git(repository, "add", "file.txt");
+        git(repository, "commit", "--quiet", "-m", "Other");
+        assertThat(GIT.run(repository, "rebase", tip).successful()).isFalse();
+        GitTestSupport.write(repository, "file.txt", "both\n");
+        git(repository, "add", "file.txt");
+        git(repository, "-c", "core.editor=true", "rebase", "--continue");
+        assertThat(ran).doesNotExist();
+
+        // One that comes out empty shows the worktree's status, which nothing keeps from looking.
+        String head = GitTestSupport.head(repository);
+        SequenceState picked = new GitSequencerDriver(GIT).beginCherryPick(repository, head, tip);
+        assertThat(picked.kind()).isEqualTo(SequenceState.Kind.UNSAFE);
+        assertThat(picked.diagnostics()).contains("lib is checked out");
+        assertThat(ran).doesNotExist();
     }
 
     @Test

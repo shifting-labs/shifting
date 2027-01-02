@@ -16,6 +16,7 @@ package io.github.shiftinglabs.shifting.app.git.command;
 import com.google.common.base.Suppliers;
 import com.google.common.collect.ImmutableList;
 import com.google.common.collect.ImmutableMap;
+import com.google.common.collect.ImmutableSet;
 import io.github.shiftinglabs.shifting.app.git.command.SequenceState.ConflictedPath;
 import io.github.shiftinglabs.shifting.app.git.command.SequenceState.ConflictedPath.IndexStage;
 import io.github.shiftinglabs.shifting.app.process.Executables;
@@ -37,6 +38,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Scanner;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
@@ -44,8 +46,10 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 
 import static com.google.common.base.Preconditions.checkArgument;
+import static com.google.common.base.Preconditions.checkState;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static io.github.shiftinglabs.shifting.core.domain.Checks.isSha;
 import static io.github.shiftinglabs.shifting.core.domain.Failures.message;
@@ -206,7 +210,7 @@ public class GitCommandRunner
             command.addAll(HostTools.CURRENT.lowPriority());
         }
         command.add(executable, "-C", worktree.toString())
-                .addAll(arguments);
+                .addAll(outsideSubmodules(arguments));
         ProcessBuilder builder = new ProcessBuilder(command.build());
         builder.environment().put("GIT_TERMINAL_PROMPT", "0");
         builder.environment().put("LC_ALL", "C");
@@ -218,6 +222,57 @@ public class GitCommandRunner
             Thread.currentThread().interrupt();
             return Result.failed("Git was interrupted");
         }
+    }
+
+    /**
+     * Keeps Git out of a worktree's submodules. Each has settings and hooks of its own, written by whoever writes the worktree: an agent, or code
+     * that it tried. To say what changed inside, Git starts another one there, which runs the programs those name, outside every sandbox. No setting
+     * stops that for each submodule, so each command that would look is told not to. Three take no such word: {@code add} and {@code stash push} get
+     * {@link #outsideSubmodules(Path) the paths} instead, and a cherry-pick may not start once one is {@link #checkedOutSubmodule checked out}.
+     */
+    private static List<String> outsideSubmodules(List<String> arguments)
+    {
+        int command = 0;
+        while (command < arguments.size() && arguments.get(command).startsWith("-")) {
+            command += arguments.get(command).equalsIgnoreCase("-c") ? 2 : 1;
+        }
+        if (command >= arguments.size()) {
+            return arguments;
+        }
+        return switch (arguments.get(command)) {
+            case "status", "diff", "diff-index", "diff-files" -> with(arguments, command + 1, "--ignore-submodules=dirty");
+            case "checkout" -> with(arguments, command + 1, "--quiet");
+            case "stash" -> arguments.subList(command, arguments.size()).contains("apply") ? with(arguments, command + 2, "--quiet") : arguments;
+            case "rebase" -> with(arguments, command, "-c", "commit.status=false");
+            default -> arguments;
+        };
+    }
+
+    private static List<String> with(List<String> arguments, int index, String... more)
+    {
+        return ImmutableList.<String>builder().addAll(arguments.subList(0, index)).add(more).addAll(arguments.subList(index, arguments.size())).build();
+    }
+
+    /** All of a worktree but its submodules, as the last arguments of a command that would look inside them. */
+    public List<String> outsideSubmodules(Path worktree)
+    {
+        return Stream.concat(Stream.of("--", "."), submodules(worktree).stream().map(path -> ":(top,exclude,literal)" + path)).collect(toImmutableList());
+    }
+
+    /** A submodule that's checked out in a worktree, so that Git would look inside it. */
+    public Optional<String> checkedOutSubmodule(Path worktree)
+    {
+        return submodules(worktree).stream().filter(path -> Files.exists(worktree.resolve(path).resolve(".git"), LinkOption.NOFOLLOW_LINKS)).findFirst();
+    }
+
+    private List<String> submodules(Path worktree)
+    {
+        ImmutableSet.Builder<String> paths = ImmutableSet.builder();
+        // Read as it comes: a large repository lists more files than are kept of any output.
+        Result listed = streamLocalStdout(worktree, COMMAND_TIMEOUT, ImmutableList.of("ls-files", "--stage", "-z"), input -> new Scanner(input, StandardCharsets.UTF_8)
+                .useDelimiter("\0").tokens().filter(entry -> entry.startsWith("160000 ")).forEach(entry -> paths.add(entry.substring(entry.indexOf('\t') + 1))));
+        checkState(listed.successful(), "Cannot list the submodules: %s", listed.output().strip());
+        return paths.build().asList();
     }
 
     /** Runs a bounded local object read without replacement objects or on-demand fetching from a promisor remote. */

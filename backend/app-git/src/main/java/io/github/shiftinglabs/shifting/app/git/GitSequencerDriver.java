@@ -73,6 +73,11 @@ public final class GitSequencerDriver
         if (!before.head().equals(expectedHead)) {
             return unsafe(before.head(), "Worktree moved before the sequence started");
         }
+        // One that comes out empty prints the worktree's status, and no option keeps that out of its submodules.
+        Optional<String> submodule = git.checkedOutSubmodule(worktree);
+        if (submodule.isPresent()) {
+            return unsafe(before.head(), "The submodule " + submodule.get() + " is checked out; delete what's in it before the cherry-pick");
+        }
         git.run(worktree, "cherry-pick", "-x", sourceSha);
         return observe(worktree);
     }

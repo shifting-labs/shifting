@@ -147,7 +147,8 @@ public class ReviewExperiments
         }
         checkState(ownedStashes(worktree).isEmpty(), "A temporary experiment stash already exists; the update was stopped");
         String marker = prefix(worktree) + "sync:" + UUID.randomUUID();
-        output(worktree, "-c", "core.hooksPath=/dev/null", "stash", "push", "--include-untracked", "--message", marker);
+        output(worktree, ImmutableList.<String>builder().add("-c", "core.hooksPath=/dev/null", "stash", "push", "--include-untracked", "--message", marker)
+                .addAll(git.outsideSubmodules(worktree.canonicalWorktree())).build().toArray(String[]::new));
         return Optional.of(ownedStashes(worktree).stream().filter(stash -> stash.subject().endsWith(": " + marker)).findFirst()
                 .orElseThrow(() -> new IllegalStateException("Cannot identify the saved review experiment; the update was stopped")));
     }

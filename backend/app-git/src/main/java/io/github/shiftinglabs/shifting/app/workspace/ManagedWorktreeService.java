@@ -417,7 +417,7 @@ public final class ManagedWorktreeService
         }
         String head = requireOutput(git.run(canonical, "rev-parse", "--verify", "HEAD^{commit}"), "read task worktree HEAD");
         String status = requireOutput(
-                git.run(canonical, "status", "--porcelain=v1", "--untracked-files=all", "--ignored=matching", "--ignore-submodules=none"),
+                git.run(canonical, "status", "--porcelain=v1", "--untracked-files=all", "--ignored=matching"),
                 "read task worktree status");
         boolean operationInProgress = !git.openMarkers(canonical, GIT_OPERATION_PATHS).orElseThrow(() -> invalid("Cannot read task worktree operation state")).isEmpty();
         boolean uncommitted = status.lines().anyMatch(line -> !line.startsWith("!!"));

@@ -281,7 +281,7 @@ final class ReviewWorktreeSync
         Path checkout = worktrees.ownedCheckout(worktree);
         GitCommandRunner.Result status = git.runLocalBoundedStdout(checkout, Duration.ofSeconds(2), 128 * 1024, ImmutableList.of(
                 "--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false", "status", "--porcelain=v2", "--branch", "-z",
-                "--untracked-files=all", "--ignore-submodules=none"));
+                "--untracked-files=all"));
         checkState(status.successful() && !status.truncated(), "Cannot inspect the working copy: %s", status.output().strip());
         String head = "";
         String branch = "";

@@ -78,7 +78,9 @@ public class WorktreeDiffReader
                 Path currentIndex = checkout.resolve(require(checkout, "rev-parse", "--git-path", "index").strip());
                 Files.copy(currentIndex, index, StandardCopyOption.REPLACE_EXISTING);
                 Map<String, String> environment = ImmutableMap.of("GIT_INDEX_FILE", index.toString(), "GIT_NO_LAZY_FETCH", "1", "GIT_NO_REPLACE_OBJECTS", "1");
-                snapshotCommand(checkout, environment, "-c", "core.fsmonitor=false", "-c", "core.splitIndex=false", "add", "-A", "--", ".");
+                // ponytail: a submodule moved to another commit shows here once that's staged.
+                snapshotCommand(checkout, environment, ImmutableList.<String>builder().add("-c", "core.fsmonitor=false", "-c", "core.splitIndex=false", "add", "-A")
+                        .addAll(git.outsideSubmodules(checkout)).build().toArray(String[]::new));
                 return snapshotCommand(checkout, environment, "write-tree").strip();
             }
             finally {
