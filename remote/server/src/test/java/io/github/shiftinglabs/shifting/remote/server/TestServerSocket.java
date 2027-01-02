@@ -2566,6 +2566,8 @@ class TestServerSocket
             chats.handle(sam, new ChatFrame.Hide(topic));
             ChatFrame.Send reply = inThread(topic, "Passed", root.id());
             Chats.Handled back = chats.handle(jane, reply);
+            // Read for each device as its turn comes: made for a whole group at once, such pages would take all the memory.
+            assertThat(back.tells()).contains(new Chats.Tell(sam, new ChatFrame.Older(topic, Optional.empty(), latest + 1)));
             List<ChatFrame.Messages> pages = told(back, sam, ChatFrame.Messages.class);
             assertThat(pages).hasSize(2);
             ChatFrame.Messages history = pages.getFirst();
@@ -2823,6 +2825,35 @@ class TestServerSocket
         // Only the server says how a group stands.
         jane.send(new Chat(new ChatFrame.Gone(group)));
         assertThat(jane.closeCode()).isEqualTo(4400);
+    }
+
+    @Test
+    void aTopicThatComesBackBringsItsPageBeforeTheReplyThroughTheSocket()
+            throws Exception
+    {
+        admin();
+        TestDevice jane = chatter(JANE, JANE_GITHUB);
+        TestDevice sam = chatter(SAM, SAM_GITHUB);
+        befriend(chatId(JANE_GITHUB), chatId(SAM_GITHUB));
+        UUID group = UUID.randomUUID();
+        UUID topic = UUID.randomUUID();
+        jane.send(new Chat(new ChatFrame.NewGroup(group, "example/harbor", ImmutableList.of(SAM_GITHUB.id()))));
+        jane.send(new Chat(new ChatFrame.NewTopic(topic, group, "Tests")));
+        ChatFrame.Send root = send(topic, "How did it go?");
+        jane.send(new Chat(root));
+        ChatFrame.Send later = send(topic, "@" + SAM_GITHUB.login() + " look");
+        jane.send(new Chat(later));
+        sam.talk(ChatFrame.Messages.class, heard -> heard.messages().getLast().id().equals(later.id()));
+        sam.send(new Chat(new ChatFrame.Hide(topic)));
+        sam.talk(ChatFrame.Conversation.class, view -> view.id().equals(topic) && view.status() == Status.HIDDEN);
+
+        ChatFrame.Send reply = inThread(topic, "Passed", root.id());
+        jane.send(new Chat(reply));
+        ChatFrame.Messages page = sam.talk(ChatFrame.Messages.class, any -> true);
+        assertThat(page.before()).isPresent();
+        assertThat(page.messages()).extracting(ChatFrame.Message::id).containsExactly(root.id(), later.id());
+        assertThat(page.messages().getLast().reaches()).containsExactly(SAM_GITHUB.id());
+        assertThat(sam.talk(ChatFrame.Messages.class, any -> true).messages()).extracting(ChatFrame.Message::id).containsExactly(root.id(), reply.id());
     }
 
     @Test
@@ -3509,7 +3540,8 @@ class TestServerSocket
     private <T extends ChatFrame> List<T> told(Chats.Handled handled, String accountId, Class<T> kind)
     {
         return Stream.concat(
-                        handled.tells().stream().filter(tell -> tell.accountId().equals(accountId)).map(Chats.Tell::frame),
+                        handled.tells().stream().filter(tell -> tell.accountId().equals(accountId)).map(Chats.Tell::frame)
+                                .flatMap(frame -> frame instanceof ChatFrame.Older ? chats.handle(accountId, frame).answers().stream() : Stream.of(frame)),
                         handled.brings().get(accountId).stream().flatMap(id -> chats.catchUp(accountId, id, Optional.empty()).stream()))
                 .filter(kind::isInstance)
                 .map(kind::cast)

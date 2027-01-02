@@ -326,7 +326,7 @@ class ChatGroups
                 messages.threadsChanged(id, accountId, change);
                 messages.takeBack(id, accountId, change);
                 List<ChatMemberEntity> seats = members.findByConversationId(id);
-                out.tells.addAll(talk.news(id, change, seats.stream().filter(ChatMemberEntity::isListed).map(ChatMemberEntity::getAccountId).toList()));
+                talk.news(id, change, seats.stream().filter(ChatMemberEntity::isListed).map(ChatMemberEntity::getAccountId).toList(), out);
                 tellViews(conversation, seats, out);
                 tellPins(conversation, seats, out);
             }
@@ -552,7 +552,8 @@ class ChatGroups
         tellViews(topic, seats, out);
         if (first.isPresent() && !back.isEmpty()) {
             // A hidden topic lost its history. Its thread's first message alone would leave a hole between it and the newest messages.
-            out.tells.addAll(talk.topicBefore(topic.getId(), kept.getNumber(), back.stream().map(ChatMemberEntity::getAccountId).toList()));
+            ChatFrame.Older page = new ChatFrame.Older(UUID.fromString(topic.getId()), Optional.empty(), kept.getNumber());
+            back.forEach(seat -> out.tells.add(new Tell(seat.getAccountId(), page)));
         }
         tell(topic, seats, Stream.concat(first.stream(), Stream.of(kept)).toList(), out);
         tellPins(topic, back, out);

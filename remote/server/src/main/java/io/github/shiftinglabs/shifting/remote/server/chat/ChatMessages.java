@@ -205,37 +205,27 @@ class ChatMessages
     /** Messages as they were sent or changed, for each of these people. */
     List<Tell> news(String conversationId, List<ChatMessageEntity> changed, Collection<String> accountIds)
     {
-        return news(conversationId, changed, false, Optional.empty(), accountIds);
-    }
-
-    /** The newest page of a topic that a thread reply brings back. As with any older page, this doesn't advance a device's change cursor. */
-    List<Tell> topicBefore(String conversationId, long before, Collection<String> accountIds)
-    {
-        List<ChatMessageEntity> page = messages.before(conversationId, "", before, Limit.of(ChatFrame.MAX_PAGE));
-        return news(conversationId, page.reversed(), false, Optional.of(before), accountIds);
-    }
-
-    /** What one change of a conversation did to many messages, for each of these people: all of them, or past a page the newest page, in place of what their devices hold. */
-    List<Tell> news(String conversationId, long change, Collection<String> accountIds)
-    {
-        List<ChatMessageEntity> changed = messages.changedSince(conversationId, "", change - 1, Limit.of(ChatFrame.MAX_PAGE + 1));
-        boolean gap = changed.size() > ChatFrame.MAX_PAGE;
-        List<ChatMessageEntity> page = gap ? messages.before(conversationId, "", Long.MAX_VALUE, Limit.of(ChatFrame.MAX_PAGE)) : changed;
-        return news(conversationId, page.stream().sorted(Comparator.comparingLong(ChatMessageEntity::getNumber)).collect(toImmutableList()), gap, Optional.empty(), accountIds);
-    }
-
-    private List<Tell> news(String conversationId, List<ChatMessageEntity> changed, boolean gap, Optional<Long> before, Collection<String> accountIds)
-    {
         List<ChatFrame.Message> heard = heard(changed);
         Map<String, ImmutableSet<String>> reached = reaches.findByMessageIdIn(changed.stream().map(ChatMessageEntity::getId).toList()).stream()
                 .collect(Collectors.groupingBy(ChatReachEntity::getAccountId, Collectors.mapping(ChatReachEntity::getMessageId, toImmutableSet())));
         UUID id = UUID.fromString(conversationId);
-        ChatFrame.Messages news = new ChatFrame.Messages(id, Optional.empty(), heard, gap, before);
+        ChatFrame.Messages news = new ChatFrame.Messages(id, Optional.empty(), heard, false, Optional.empty());
         return accountIds.stream()
                 .map(account -> new Tell(account, reached.containsKey(account)
-                        ? new ChatFrame.Messages(id, Optional.empty(), reaching(account, reached.get(account), heard), gap, before)
+                        ? new ChatFrame.Messages(id, Optional.empty(), reaching(account, reached.get(account), heard), false, Optional.empty())
                         : news))
                 .collect(toImmutableList());
+    }
+
+    /** What one change of a conversation did to many messages, for each of these people: all of them, or past a page what their devices then catch up on. */
+    void news(String conversationId, long change, Collection<String> accountIds, Out out)
+    {
+        List<ChatMessageEntity> changed = messages.changedSince(conversationId, "", change - 1, Limit.of(ChatFrame.MAX_PAGE + 1));
+        if (changed.size() > ChatFrame.MAX_PAGE) {
+            accountIds.forEach(id -> out.brings.put(id, UUID.fromString(conversationId)));
+            return;
+        }
+        out.tells.addAll(news(conversationId, changed.stream().sorted(Comparator.comparingLong(ChatMessageEntity::getNumber)).collect(toImmutableList()), accountIds));
     }
 
     /** The page a device asked for: what comes right before a message, in the conversation or in one of its threads. */

@@ -1127,6 +1127,10 @@ public class ServerSocket
         long told = 0;
         for (Chats.Tell tell : handled.tells()) {
             for (Connection to : chatting.get(tell.accountId())) {
+                if (tell.frame() instanceof ChatFrame.Older asked) {
+                    to.outgoing.execute(() -> older(to, accountId, asked));
+                    continue;
+                }
                 String text = texts.computeIfAbsent(tell.frame(), frame -> text(new Chat(frame)));
                 sendPrivate(to, text, to.device);
                 told += text.length();
@@ -1186,6 +1190,26 @@ public class ServerSocket
             }
             finally {
                 limits.workedInChat(share, Duration.ofNanos(System.nanoTime() - before));
+            }
+        });
+    }
+
+    /**
+     * A page that what this person did brings a device, on its own queue between what it heard before and what comes next. Each may be one of the
+     * longest and has marks of its own, so those for a whole group would take all the memory if they were made at once.
+     */
+    private void older(Connection connection, String accountId, ChatFrame.Older asked)
+    {
+        if (connection.closing) {
+            return;
+        }
+        orClose(connection, () -> {
+            Admitted recipient = connection.device;
+            for (ChatFrame page : working(recipient, accountId, () -> chats.handle(recipient.accountId(), asked)).answers()) {
+                String text = text(new Chat(page));
+                if (writeNow(connection, text)) {
+                    limits.toldInChat(accountId, text.length());
+                }
             }
         });
     }

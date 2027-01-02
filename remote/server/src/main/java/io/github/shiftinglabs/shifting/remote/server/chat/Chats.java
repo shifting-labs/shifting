@@ -208,7 +208,7 @@ public class Chats
         }
     }
 
-    /** A frame for every chat device of a person. */
+    /** A frame for every chat device of a person, or a page that each of them gets as if it had asked for it, which is read only once its turn comes. */
     public record Tell(String accountId, ChatFrame frame)
     {
         public Tell
