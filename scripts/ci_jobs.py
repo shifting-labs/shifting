@@ -2,24 +2,30 @@
 
 import json
 import os
+import re
 import subprocess
 
 
 BACKEND = {"base", "services", "app"}
-ALL = BACKEND | {"frontend", "package", "scripts"}
+ALL = BACKEND | {"frontend", "mac", "package", "scripts"}
+
+# Hosted Macs are few, and a pull request can wait longer for one than all its other checks take. So it gets one only for what Linux
+# cannot show: what the .mac.test.ts files cover, a new Electron, and how macOS runs processes, power and Git. main runs every job.
+MAC = re.compile(r"\.mac\.test\."
+                 r"|^frontend/(package-lock\.json|forge\.(dmg|signing)|src/(artifact|browserTabs|ide/|parts\.ts|taskBrowser/|fixtures/electronFixtureLifecycle))"
+                 r"|^backend/.*/shifting/app/(git/command|power|process|utils)/")
 
 
 def checks(path):
+    jobs = linux_checks(path)
+    return jobs | {"mac"} if MAC.search(path) else jobs
+
+
+def linux_checks(path):
     # The browser fixtures exercise code across feature folders. Keep the frontend suites together.
-    if path.startswith("frontend/src/") and path.endswith((".ts", ".tsx", ".css")):
-        source = path.removeprefix("frontend/src/")
-        # Forge and the HTML pages refer to entry points that TypeScript alone cannot check.
-        if source.startswith(("ide/", "updates/")) or source.endswith("Preload.ts") or source in {
-            "main.ts", "preload.ts", "renderer.tsx", "diagramPage.ts", "notices/entry.tsx", "css/opening.css",
-            "backendProcess.ts", "parts.ts", "startCache.ts",
-        }:
-            return {"frontend", "package"}
-        return {"frontend"}
+    if path.startswith(("frontend/src/", "frontend/plugins/", "frontend/packages/")) and path.endswith((".ts", ".tsx", ".css")):
+        # The release scripts build updates with the app's own code.
+        return {"frontend", "package"} if path.startswith("frontend/src/updates/") else {"frontend"}
     if path.startswith(("frontend/", "build/")):
         return {"frontend", "package"}
     if path == ".nvmrc" or path == "scripts/audit_npm.py":
