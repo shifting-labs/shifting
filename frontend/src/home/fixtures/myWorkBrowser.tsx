@@ -1833,7 +1833,7 @@ function installAsk(notice: AppNotice, options: string[], bridge: Partial<Bridge
       report: 'The wait now stops at 30 seconds, and the log names the client.\n\nThe tests pass.', answer: 'The wait now stops at 30 seconds, and the log names the client.\n\nThe tests pass.' }],
     readAgentHistory: async () => ({ events: [], firstSequence: null, lastSequence: null, beforeCursor: null, afterCursor: null, latestSequence: 0 }),
     readAgentPendingApprovals: async () => [{ approvalId: 'a1', taskId: 'task-47', turnId: 'turn-1', occurredAt: ago(1), expiresAt: new Date(Date.now() + 12 * 60_000).toISOString(), title: 'Pull a test image',
-      detail: '{"command":"docker pull registry.example.com/mirror-test:12","description":"It needs the network to download one test image."}', approvalKind: 'COMMAND', scope: [], sandboxed: false,
+      detail: 'docker pull registry.example.com/mirror-test:12', approvalKind: 'COMMAND', scope: [], sandboxed: false,
       availableDecisions: ['ALLOW_ONCE', 'ALLOW_FOR_TASK', 'DENY'], actionable: true }],
     getAssistantSuggestion: async () => null,
     sendWordsToTask: async (...args: unknown[]) => { calls.push({ operation: 'send', args }); return { queued: false }; },
@@ -1945,7 +1945,7 @@ async function answersWithItsChoicesOrAnApproval(): Promise<void> {
     try {
       const asked = await openAsked(view);
       await until(() => asked.querySelector('.home-approval__what') !== null, 'It shows what would run');
-      assert(said47(asked) === 'Let Claude run a command outside the sandbox? | It needs the network to download one test image.', `An approval asks in one line, with why: ${said47(asked)}`);
+      assert(said47(asked) === 'Let Claude run a command outside the sandbox?', `An approval asks in one line: ${said47(asked)}`);
       button('Allow once', asked).click();
       await settle();
       assert(calls.length === 0 && asked.querySelector('.small-card textarea, .small-card .is-primary') === null, 'It waits with Undo, and nothing else can be clicked');

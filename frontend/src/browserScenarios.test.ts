@@ -79,7 +79,7 @@ testBrowserScenarios([
   },
   {
     name: 'turns the service on through the browser, from Settings and from Chats, or signs in where a link says, joins a server of your own with a code, a clicked invite link or by asking, starts the account over, signs out or deletes it, and lets a device approve the next one and an admin manage people and invite codes in Chromium',
-    expected: 18, timeout: 70_000,
+    expected: 19, timeout: 70_000,
     fixture: { prefix: 'shifting-remote-server-', entry: 'src/settings/fixtures/remoteServerBrowser.tsx', global: 'RemoteServerTests', styles: true, width: 1000, height: 800, timeoutMs: 60_000 },
   },
   {

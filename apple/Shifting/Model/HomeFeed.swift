@@ -773,7 +773,9 @@ extension Feed {
                     since: decision.entry.occurredAt, verdict: approval?.command == nil ? decision.title : String(localized: "\(agent) wants to run a command."),
                     command: approval?.command, facts: facts,
                     options: [
-                      HomeOption(id: "allowOnce", label: String(localized: "Allow once"), done: String(localized: "Allowed once"), confirm: nil, opens: false),
+                      // The Mac takes this answer only for a command its status holds whole.
+                      decision.entry.approval?.command == nil ? HomeOption(id: "open", label: String(localized: "Open"), done: "", confirm: nil, opens: true)
+                        : HomeOption(id: "allowOnce", label: String(localized: "Allow once"), done: String(localized: "Allowed once"), confirm: nil, opens: false),
                       HomeOption(id: "deny", label: String(localized: "Deny"), done: String(localized: "Denied"), confirm: nil, opens: false),
                     ], dismiss: dismiss, context: [], asked: asked, draft: nil, reviewID: nil, findings: [], thread: nil)
   }

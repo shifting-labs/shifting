@@ -11,7 +11,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-import { Button } from '@shifting/ui/slate';
+import { Button, TimelineQuote } from '@shifting/ui/slate';
 import { Hand, ShieldCheck } from 'lucide-react';
 import { Fragment, type ReactNode } from 'react';
 import { withHiddenMarks } from '../hiddenMarks';
@@ -19,6 +19,31 @@ import type { AgentApprovalDecision } from '../types';
 import { approvalDecisions } from './model';
 import { agentDisplayName, ROOT_AGENT, type ApprovalBlock } from './transcript';
 import '../css/write-card.css';
+
+// What shows nothing: blanks of any width, control characters, and the empty one of the Braille patterns.
+const EMPTY = /^[\p{Zs}\p{Cc}\u2800]*$/u;
+// Code indents and lines up by less.
+const GAP = /([\p{Zs}\p{Cc}\u2800]{40,})/u;
+
+type Shown = { text: string; gap?: boolean };
+
+/**
+ * The text by its lines, with what could hide the rest of it said in words: a hidden character by its number, three empty lines or more and a long
+ * gap by their length. `HiddenMarks` in the backend does the same for an iPhone.
+ */
+export function shownRows(text: string): Shown[][] {
+  const lines = withHiddenMarks(text).split('\n'), rows: Shown[][] = [];
+  for (let at = 0; at < lines.length; at++) {
+    let empty = 0;
+    while (at + empty < lines.length && EMPTY.test(lines[at + empty])) empty++;
+    if (empty >= 3) {
+      rows.push([{ text: `… ${empty} empty lines …`, gap: true }]);
+      at += empty - 1;
+    }
+    else rows.push(lines[at].split(GAP).map((part, index) => index % 2 === 0 ? { text: part } : { text: ` … ${[...part].length} spaces … `, gap: true }).filter(part => part.text !== ''));
+  }
+  return rows;
+}
 
 /** A shell's word: what stands in quotation marks belongs to it, blanks and all. */
 const WORDS = /\s+|(?:"(?:\\.|[^"\\])*"|'[^']*'|\\.|\S)+/g;
@@ -38,10 +63,21 @@ export function commandParts(line: string): string[][] {
   return parts;
 }
 
-/** The command as it would run. A line breaks between two words, and after what ends a command. Those breaks are only drawn, so a copy of it still runs. */
-function Command({ text }: { text: string }): React.JSX.Element {
-  return <pre className="agt-code approval-card__command">{withHiddenMarks(text).split('\n').map((line, row) => <Fragment key={row}>{row > 0 && '\n'}{commandParts(line).map((words, at) =>
-    <span className="approval-card__part" key={at}>{words.map((word, index) => word.trim() === '' ? word : <span key={index}>{word}</span>)}</span>)}</Fragment>)}</pre>;
+const plain = (row: Shown[]): ReactNode => row.map(({ text, gap }, at) => gap === true ? <span className="asked-text__gap" key={at}>{text}</span> : text);
+
+/** A line of a command as it would run. It breaks between two words, and after what ends a command. Those breaks are only drawn, so a copy of it still runs. */
+const command = (row: Shown[]): ReactNode => row.some(({ gap }) => gap) ? <span className="asked-text__part">{plain(row)}</span>
+  : commandParts(row.map(({ text }) => text).join('')).map((words, at) =>
+    <span className="asked-text__part" key={at}>{words.map((word, index) => word.trim() === '' ? word : <span key={index}>{word}</span>)}</span>);
+
+/**
+ * What an agent asks to run or to send, on every card that answers it. Nobody may allow what they weren't shown, so text too long to show at once
+ * fades and says how many lines follow, right over the answer, and opens.
+ */
+export function AskedText({ kind, text }: { kind: 'command' | 'input' | 'words'; text: string }): React.JSX.Element {
+  return <TimelineQuote lines={10} more="Show all of it" className={`asked-text is-${kind}`}>
+    {shownRows(text).map((row, at) => <Fragment key={at}>{at > 0 && '\n'}{kind === 'command' ? command(row) : plain(row)}</Fragment>)}
+  </TimelineQuote>;
 }
 
 /** Asks before an agent does what it may not do by itself: what it is about, what would run, then the answer. */
@@ -68,7 +104,8 @@ export function ApprovalCard({ block, left, sent, failure, children, onDecide }:
       {block.agent !== ROOT_AGENT && <small>{agentDisplayName(block.agent)}</small>}
       {left}
     </header>
-    {block.detail !== '' && <Command text={block.detail} />}
+    {block.detail !== '' && <AskedText kind="command" text={block.detail} />}
+    {block.detail === '' && block.approvalKind === 'FILE_CHANGE' && <p>It doesn’t say which files; the step above may show them.</p>}
     {block.scope.length > 0 && <p>Needs {block.scope.join(', ')}</p>}
     {children}
     {decisions.length > 0 && <footer>

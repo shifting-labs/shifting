@@ -31,6 +31,7 @@ import io.github.shiftinglabs.shifting.app.home.PullDecisions;
 import io.github.shiftinglabs.shifting.app.notices.AppNotice;
 import io.github.shiftinglabs.shifting.app.notices.AppNoticeService;
 import io.github.shiftinglabs.shifting.app.notices.HomeNotices;
+import io.github.shiftinglabs.shifting.app.utils.HiddenMarks;
 import io.github.shiftinglabs.shifting.core.domain.Workspace;
 import io.github.shiftinglabs.shifting.core.store.WorkspaceStore;
 import org.springframework.stereotype.Service;
@@ -60,6 +61,9 @@ import static java.util.Objects.requireNonNull;
 public class CompanionAttentionReader
 {
     static final int MAX_ENTRIES = 200;
+    // A notification shows the command right over Allow once. It may show no more than fits on a small iPhone, or the end of it is out of sight.
+    private static final int NOTIFICATION_ROWS = 16;
+    private static final int NOTIFICATION_COLUMNS = 36;
     static final int MAX_BYTES = 64 * 1024;
     private static final Duration RETENTION = Duration.ofDays(7);
 
@@ -156,16 +160,28 @@ public class CompanionAttentionReader
         }
     }
 
-    /** An approval's command and where it runs; one too long to carry waits for the task read, which never shows it without its command. */
+    /** Whether a phone that knows this approval only from here, as its notification does, shows all it would allow. */
+    static boolean shows(ProviderApprovalRequest card)
+    {
+        return approval(card).flatMap(Approval::command).isPresent();
+    }
+
+    private static int rows(String command)
+    {
+        return command.lines().mapToInt(line -> Math.max(1, (line.length() + NOTIFICATION_COLUMNS - 1) / NOTIFICATION_COLUMNS)).sum();
+    }
+
+    /** An approval's command and where it runs; one too long to carry is left out, and what asks for no command says so by having none. */
     private static Optional<Approval> approval(ProviderApprovalRequest card)
     {
+        Optional<String> command = card.command().map(HiddenMarks::drawn);
         Optional<Scope> scope = CompanionTaskReader.scope(card);
         Optional<String> repository = scope.flatMap(Scope::repository);
         List<String> hosts = scope.map(Scope::hosts).orElse(ImmutableList.of());
-        boolean fits = card.command().stream().allMatch(command -> !command.isBlank() && CompanionReadBounds.complete(command, 2048))
+        boolean fits = command.stream().allMatch(line -> !line.isBlank() && CompanionReadBounds.complete(line, 2048) && rows(line) <= NOTIFICATION_ROWS)
                 && repository.stream().allMatch(value -> CompanionReadBounds.complete(value, 256))
                 && hosts.size() <= 32 && hosts.stream().allMatch(host -> CompanionReadBounds.complete(host, 256));
-        return fits ? Optional.of(new Approval(card.command(), repository, hosts)) : Optional.empty();
+        return fits ? Optional.of(new Approval(command, repository, hosts)) : Optional.empty();
     }
 
     /**
@@ -216,9 +232,11 @@ public class CompanionAttentionReader
         boolean pending = status.equals("pending");
         Optional<ProviderApprovalRequest> card = source.filter(ignored -> pending);
         boolean asks = card.filter(value -> value.requestedPermissions().contains(ProviderApprovalRequest.QUESTION_TOOL)).isPresent();
+        Optional<Question> question = card.filter(ignored -> asks).flatMap(value -> question(value.detail()));
         return new Entry(row.id(), "decision", row.workspaceId(), row.taskId().toString(), row.turnId().map(Object::toString), Optional.of(row.id()),
                 title, row.occurredAt().toEpochMilli(), revision, status, expires, Optional.of(deadline.toEpochMilli()),
-                Optional.of(asks ? "question" : "approval").filter(ignored -> pending), card.filter(ignored -> asks).flatMap(value -> question(value.detail())),
-                card.filter(ignored -> !asks).flatMap(CompanionAttentionReader::approval), verdict.filter(ignored -> pending), Optional.empty());
+                Optional.of(asks ? "question" : "approval").filter(ignored -> pending), question,
+                // A question is its own sentence, and whole here; the Home card cuts a long one.
+                card.filter(ignored -> !asks).flatMap(CompanionAttentionReader::approval), verdict.filter(ignored -> pending && question.isEmpty()), Optional.empty());
     }
 }

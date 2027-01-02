@@ -64,6 +64,7 @@ import io.github.shiftinglabs.shifting.app.companion.CompanionTaskContract.Subag
 import io.github.shiftinglabs.shifting.app.notices.AppNotice;
 import io.github.shiftinglabs.shifting.app.notices.AppNoticeService;
 import io.github.shiftinglabs.shifting.app.utils.ContextText;
+import io.github.shiftinglabs.shifting.app.utils.HiddenMarks;
 import io.github.shiftinglabs.shifting.core.domain.AssistantReport;
 import io.github.shiftinglabs.shifting.core.review.AgentReview;
 import io.github.shiftinglabs.shifting.core.review.AgentReviewStore;
@@ -466,8 +467,8 @@ public class CompanionTaskReader
             List<String> choices = card.availableDecisions().stream().filter(value -> value != ProviderApprovalRequest.Decision.ALLOW_FOR_TASK)
                     .map(value -> value == ProviderApprovalRequest.Decision.ALLOW_ONCE ? "allowOnce" : "deny").collect(toImmutableList());
             return Optional.of(new Decision(approval.request().id().toString(), approval.request().taskId().toString(), approval.request().turnId().toString(),
-                    questions.isEmpty() ? "approval" : "question", card.title(), card.detail(), card.requestedPermissions(), scope(card), card.sandboxed(), card.command(),
-                    choices, approval.request().expiresAt().toEpochMilli(), questions));
+                    questions.isEmpty() ? "approval" : "question", card.title(), card.detail(), card.requestedPermissions(), scope(card), card.sandboxed(),
+                    card.command().map(HiddenMarks::drawn), choices, approval.request().expiresAt().toEpochMilli(), questions));
         }
         catch (IOException | IllegalArgumentException invalid) {
             return Optional.empty();

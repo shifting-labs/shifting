@@ -51,6 +51,8 @@ import static java.util.stream.Collectors.joining;
 public final class ApiApprovals
 {
     private static final ObjectMapper JSON = new ObjectMapper();
+    // The agent API cuts a tool's arguments here without a word.
+    private static final int ARGUMENTS = 16 * 1024;
     private static final Pattern GITHUB_READ = Pattern.compile(
             "gh (?:pr (?:view|diff|checks)|issue view) [1-9][0-9]* --repo github\\.com/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)(?: --(?:comments|json [A-Za-z][A-Za-z0-9,]*))?");
 
@@ -70,11 +72,29 @@ public final class ApiApprovals
                     decisions, Optional.empty(), command.sandboxed(), source, requestedAt, commandScope(command), Optional.of(command.command()));
             case Approval.FileChange change -> new ProviderApprovalRequest(ProviderApprovalRequest.Kind.FILE_CHANGE, change.reason(),
                     change.paths().stream().map(Path::toString).collect(joining("\n")), ImmutableList.of(), decisions, false, source, requestedAt);
+            // Cut arguments are shown whole nowhere, so nobody can allow them.
+            case Approval.ToolUse use when cut(use.arguments()) -> new ProviderApprovalRequest(ProviderApprovalRequest.Kind.TOOL, use.reason(),
+                    use.arguments() + "…\n\nThis is too long to show whole, so it can't be allowed.", ImmutableList.of(use.tool()),
+                    ImmutableList.of(ProviderApprovalRequest.Decision.DENY), false, source, requestedAt);
             case Approval.ToolUse use -> new ProviderApprovalRequest(ProviderApprovalRequest.Kind.TOOL, use.reason(), use.arguments(), ImmutableList.of(use.tool()),
                     decisions, Optional.empty(), false, source, requestedAt, webFetch(use), Optional.empty());
             case Approval.Other other -> new ProviderApprovalRequest(ProviderApprovalRequest.Kind.OTHER, other.reason(), other.detail(), ImmutableList.of(), decisions,
                     false, source, requestedAt);
         };
+    }
+
+    private static boolean cut(String arguments)
+    {
+        if (arguments.length() < ARGUMENTS) {
+            return false;
+        }
+        try {
+            JSON.readTree(arguments);
+            return false;
+        }
+        catch (JsonProcessingException cut) {
+            return true;
+        }
     }
 
     /** A question as the card reads it: Claude's AskUserQuestion input, whose answers come back keyed by each question's text. */

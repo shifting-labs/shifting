@@ -620,7 +620,7 @@ extension HomeHold {
   /// What a held action says while it counts down: "Sending: Only the 4 recent tables", or the option's own verb.
   static func present(_ option: HomeOption) -> String {
     switch option.id {
-    case "allowOnce", "allowForTask": String(localized: "Allowing")
+    case "allowOnce", "allowShown", "allowForTask": String(localized: "Allowing")
     case "deny": String(localized: "Denying")
     case "dismiss": option.label == String(localized: "Mark read") ? String(localized: "Marking read")
       : option.label == String(localized: "Got it") ? String(localized: "Clearing") : String(localized: "Dismissing")
@@ -663,7 +663,7 @@ extension HomeHold {
   /// The folded line's tile.
   static func look(_ option: String) -> (icon: String, hue: Hue) {
     switch option {
-    case "allowOnce", "allowForTask": ("shield-check", .green)
+    case "allowOnce", "allowShown", "allowForTask": ("shield-check", .green)
     case "deny": ("shield-x", .red)
     case "dismiss": ("eye-off", .grey)
     case "tomorrow": ("sunrise", .grey)

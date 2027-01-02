@@ -248,6 +248,8 @@ class CompanionTaskCommands
         if (reply.answer() instanceof ApprovalAnswer answer) {
             allow = answer.decision().equals("allowOnce");
             require(!question || !allow, "Answer the questions shown on the decision card");
+            // A phone that answers this way showed only what the Mac's status carries.
+            require(!allow || CompanionAttentionReader.shows(card), "Your phone didn't show all of this; allow it on your computer");
         }
         else {
             require(question, "This decision does not ask a question");

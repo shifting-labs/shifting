@@ -18,7 +18,6 @@
 .write-card > header > svg { flex: none; color: var(--muted-foreground); }
 .write-card > header > span:first-of-type { min-width: 0; overflow-wrap: anywhere; }
 .write-card small { margin-left: auto; }
-.write-card__words { padding: 7px var(--space-2-5); border: 1px solid var(--input); border-radius: var(--radius-md); overflow-wrap: anywhere; white-space: pre-wrap; }
 :root .write-card > footer > [data-variant="ghost"] { color: var(--muted-foreground); }
 :root .write-card > footer > [data-variant="ghost"]:hover { color: var(--foreground); }
 
@@ -29,7 +28,17 @@
 .approval-card > .agt-appr__pick { margin-top: 0; }
 .approval-card > footer { gap: var(--space-1-5); }
 .approval-card > p + footer { margin-top: var(--space-0-5); }
+
+/* What it asks to run or to send, wherever it is answered. */
+.asked-text > .slate-tl-quote-box { padding: var(--space-2-5) var(--space-3); line-height: 20px; }
+.asked-text:not(.is-words) > .slate-tl-quote-box { border: 0; background: var(--muted); font: var(--code-font-size)/20px var(--font-mono); tab-size: 4; }
+.asked-text.is-words > .slate-tl-quote-box { border-color: var(--input); }
+.asked-text .slate-tl-quote-text { overflow-wrap: anywhere; text-wrap: wrap; white-space: pre-wrap; }
+/* One long line of a command counts as one, however often it wraps, so its height is what is cut. */
+.asked-text .slate-tl-quote-text[data-clamped=''] { max-height: calc(var(--lines) * 20px); }
+.asked-text:not(.is-words) .slate-tl-pill { background: var(--card); font-family: var(--font-sans); }
+.asked-text__gap { color: var(--muted-foreground); }
 /* Every argument in one piece, and what wraps set in under its command. */
-.approval-card > .approval-card__command { margin: 0; padding: var(--space-2-5) var(--space-3); border: 0; border-radius: var(--radius-md); line-height: 20px; word-break: normal; }
-.approval-card__part { display: inline-block; width: 100%; box-sizing: border-box; padding-left: 4ch; text-indent: -4ch; vertical-align: top; }
-.approval-card__part > span { display: inline-block; max-width: 100%; text-indent: 0; overflow-wrap: anywhere; }
+.asked-text__part { display: inline-block; width: 100%; box-sizing: border-box; padding-left: 4ch; text-indent: -4ch; vertical-align: top; }
+.asked-text__part > span { display: inline-block; max-width: 100%; text-indent: 0; }
+.asked-text__part > .asked-text__gap { display: inline; }

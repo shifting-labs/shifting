@@ -108,7 +108,7 @@ struct AssistantCard: View {
       VStack(alignment: .leading, spacing: 8) {
         contextRow
         if contextOpen {
-          ContextBox(lines: card.context, ownWords: card.kind == .question ? ownWordsField : nil,
+          ContextBox(lines: card.context, whole: card.kind == .approval, ownWords: card.kind == .question ? ownWordsField : nil,
                      conversation: card.taskID.map { task in { actions.openTask(task, mac: item.mac) } })
         }
       }
@@ -345,24 +345,40 @@ struct LineOne: Layout {
   }
 }
 
-/// The command in full width: two lines, then an ellipsis; a tap shows the rest.
+/// The command in full width: two lines, then an ellipsis and how many lines follow; a tap shows the rest.
 struct CommandBox: View {
   let command: String
   @Binding var open: Bool
+  /// How tall it is whole, and as it shows now.
+  @State private var whole: CGFloat = 0
+  @State private var shown: CGFloat = 0
 
   var body: some View {
     let shape = RoundedRectangle(cornerRadius: Slate.insetRadius)
+    // Folded it shows two lines. Allow is right under it, so it says how many follow.
+    let more = open || shown == 0 ? 0 : Int(((whole - shown) / (shown / 2)).rounded())
     Button { open.toggle() } label: {
-      (Text(command).foregroundStyle(Slate.foreground))
-        .slateText(.diff)
-        .lineLimit(open ? nil : 2)
-        .multilineTextAlignment(.leading)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 12).padding(.vertical, 8)
-        .frame(minHeight: 44)
-        .background(Slate.muted, in: shape)
-        .overlay { shape.strokeBorder(Slate.border, lineWidth: 1) }
-        .contentShape(Rectangle())
+      VStack(alignment: .leading, spacing: 4) {
+        Text(command).foregroundStyle(Slate.foreground)
+          .slateText(.diff)
+          .lineLimit(open ? nil : 2)
+          .multilineTextAlignment(.leading)
+          .frame(maxWidth: .infinity, alignment: .leading)
+          .onGeometryChange(for: CGFloat.self, of: \.size.height) { shown = $0 }
+          .background(alignment: .top) {
+            Text(command).slateText(.diff).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+              .frame(maxWidth: .infinity, alignment: .leading).hidden()
+              .onGeometryChange(for: CGFloat.self, of: \.size.height) { whole = $0 }
+          }
+        if more > 0 {
+          Text(more == 1 ? "1 more line" : "\(more) more lines").slateCaption()
+        }
+      }
+      .padding(.horizontal, 12).padding(.vertical, 8)
+      .frame(minHeight: 44)
+      .background(Slate.muted, in: shape)
+      .overlay { shape.strokeBorder(Slate.border, lineWidth: 1) }
+      .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
     .frame(maxWidth: .infinity)
@@ -441,6 +457,8 @@ struct DraftField: View {
 /// own-words answer, then View conversation when the card has one.
 struct ContextBox: View {
   let lines: [String]
+  /// What an approval would send, which stands right over Allow: none of it is out of sight.
+  var whole = false
   var ownWords: AnyView?
   var conversation: (() -> Void)?
 
@@ -455,7 +473,7 @@ struct ContextBox: View {
           }
           .slateText(.muted).foregroundStyle(Slate.foreground)
         }
-        .frame(maxHeight: 120)
+        .frame(maxHeight: whole ? nil : 120)
         .fixedSize(horizontal: false, vertical: true)
       }
       ownWords

@@ -633,6 +633,29 @@ class TestCompanionCommandExecutor
     }
 
     @Test
+    void allowsByTheOlderAnswerOnlyACommandThatTheStatusShowedWhole()
+            throws Exception
+    {
+        CompanionRequestsFixture test = new CompanionRequestsFixture();
+        ProviderApprovalRequest card = mock(ProviderApprovalRequest.class, withSettings().mockMaker(MockMakers.INLINE));
+        when(card.requestedPermissions()).thenReturn(ImmutableList.of());
+        when(card.availableDecisions()).thenReturn(ImmutableList.of(ProviderApprovalRequest.Decision.ALLOW_ONCE, ProviderApprovalRequest.Decision.DENY));
+        when(card.scope()).thenReturn(Optional.empty());
+        ApprovalRequest source = new ApprovalRequest(ApprovalId.valueOf(ID), TaskId.valueOf(MAC), TurnId.valueOf(PHONE), card, Instant.ofEpochMilli(NOW));
+        when(approvals.find(any())).thenReturn(Optional.of(AgentApproval.pending(source)));
+        Request request = request(new ReplyToDecision(ID, MAC, PHONE, source.expiresAt().toEpochMilli(), new ApprovalAnswer("allowOnce")));
+        test.service.accept(CompanionRequestsFixture.signed(request));
+        for (Optional<String> unseen : ImmutableList.of(Optional.<String>empty(), Optional.of("echo " + "x".repeat(3000)))) {
+            when(card.command()).thenReturn(unseen);
+            assertThatThrownBy(() -> executor(test).execute(request, test.rows.get(ID))).isInstanceOf(CompanionRefused.class);
+        }
+        verifyNoInteractions(decisions);
+        when(card.command()).thenReturn(Optional.of("npm test"));
+        executor(test).execute(request, test.rows.get(ID));
+        verify(decisions).resolve(any());
+    }
+
+    @Test
     void rejectsIncompleteQuestionsBeforeResolvingAnything()
             throws Exception
     {

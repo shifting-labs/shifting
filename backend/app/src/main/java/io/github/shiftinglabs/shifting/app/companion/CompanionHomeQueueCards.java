@@ -498,11 +498,15 @@ class CompanionHomeQueueCards
         // The phone takes the cards of two Macs about one pull request for the same when their names begin alike, up to the colon, so that part
         // names the step. It keeps a card that it answered away for the day. The revision brings back a step that failed again, and has a tap on
         // what the card said before refused.
-        return Card.saying("step-" + step.id() + ":" + step.revision(), "question", work, asked.question())
+        String id = "step-" + step.id() + ":" + step.revision();
+        List<String> words = CompanionHomeTaskCards.sentWords(asked.words());
+        // Nobody sends words that the card has no room to show.
+        Option send = CompanionHomeTaskCards.fits(words) ? Option.of("send", asked.button(), asked.done(), new AnswerStep(step.workspaceId(), step.id(), step.revision(), true))
+                : opens("Open");
+        return Card.saying(id, "question", work, asked.question())
                 .since((step.state() == State.ASKS ? asked.since() : Optional.of(step.updatedAt())).map(Instant::toEpochMilli))
                 .facts(step.detail().stream().map(why -> new Fact("triangle-alert", text(why, 300), "warn", false)).collect(toImmutableList()))
-                .context(CompanionHomeTaskCards.sentWords(asked.words(), "There is more. Read all of it on the Mac before you send it.")).options(ImmutableList.of(
-                        Option.of("send", asked.button(), asked.done(), new AnswerStep(step.workspaceId(), step.id(), step.revision(), true)),
+                .context(words).options(ImmutableList.of(send,
                         Option.of("leave", "Leave out", "Left out", new AnswerStep(step.workspaceId(), step.id(), step.revision(), false)))).build();
     }
 

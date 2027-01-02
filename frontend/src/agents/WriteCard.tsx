@@ -15,7 +15,9 @@ import { JiraIcon } from '@shifting/jira/renderer';
 import { Button } from '@shifting/ui/slate';
 import { Mail, Ticket } from 'lucide-react';
 import type { ReactNode } from 'react';
+import { withHiddenMarks } from '../hiddenMarks';
 import { SlackMark } from '../slack/SlackMark';
+import { AskedText } from './ApprovalCard';
 import type { ApprovalBlock } from './transcript';
 import '../css/write-card.css';
 
@@ -23,7 +25,8 @@ import '../css/write-card.css';
 export type WriteAsked = { icon: ReactNode; question: string; facts?: string; words: string; does: string; as: string };
 
 /** Reads the card of a tool of Shifting's own that writes to people or into Jira. Any other card is not one, and shows as it is. */
-export function writeAsked({ title, detail }: Pick<ApprovalBlock, 'title' | 'detail'>): WriteAsked | null {
+export function writeAsked({ title, detail: written }: Pick<ApprovalBlock, 'title' | 'detail'>): WriteAsked | null {
+  const detail = withHiddenMarks(written);
   switch (title) {
     case 'Comment on Jira ticket': {
       const [, key, site, user, words] = /^(\S+) · https?:\/\/([^/\s]+)\S* as ([^\n]+)\n\n([^]+)$/.exec(detail) ?? [];
@@ -69,7 +72,7 @@ export function WriteCard({ asked, label, left, sent, failure, children, onAllow
   const { icon, question, facts, words, does, as } = asked;
   return <div className="write-card" role="group" aria-label={`Approval: ${label}`}>
     <header>{icon}<span>{question}</span>{facts !== undefined && <small>{facts}</small>}{left}</header>
-    <div className="write-card__words">{words}</div>
+    <AskedText kind="words" text={words} />
     {children}
     <footer>
       <Button type="button" pending={sent === 'allow'} disabled={sent === 'deny'} onClick={onAllow}>{does}</Button>

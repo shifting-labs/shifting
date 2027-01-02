@@ -35,20 +35,6 @@
 .comment-excerpt .pull-diff-code > tbody > tr.is-covered > .is-line { background: color-mix(in oklab, var(--warning) 25%, var(--background)); }
 .home-approval__what { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: var(--space-3); }
 
-.home-approval__what > code {
-  display: block;
-  max-height: 132px;
-  padding: var(--card-pad-y) var(--space-4);
-  overflow-y: auto;
-  border-radius: var(--radius-lg);
-  background: var(--muted);
-  font-family: var(--font-mono);
-  font-size: var(--font-size-sm);
-  line-height: 20px;
-  overflow-wrap: anywhere;
-  white-space: pre-wrap;
-}
-
 .home-approval__need { display: flex; align-items: flex-start; gap: var(--space-2-5); line-height: 20px; overflow-wrap: anywhere; }
 .home-approval__need > svg { flex: none; margin-top: var(--space-0-5); color: var(--warning-text); }
 .home-approval__why { margin: 0; color: var(--muted-foreground); line-height: 20px; overflow-wrap: anywhere; }

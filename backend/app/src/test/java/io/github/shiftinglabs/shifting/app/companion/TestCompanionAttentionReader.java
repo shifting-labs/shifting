@@ -154,6 +154,7 @@ class TestCompanionAttentionReader
         assertThat(entry.ask()).contains("approval");
         assertThat(entry.question()).isEmpty();
         assertThat(entry.approval()).contains(new Approval(Optional.of("npm install"), Optional.of("owner/repo"), ImmutableList.of("example.com")));
+        assertThat(pendingDecision(ImmutableList.of(), "", Optional.of("echo \u202Ehs"), Optional.empty()).approval().orElseThrow().command()).contains("echo ⟨U+202E⟩hs");
         // A command too long to carry waits for the task read, which shows it whole; the card still names an approval.
         Entry oversized = pendingDecision(ImmutableList.of(), "", Optional.of("x".repeat(2049)), Optional.empty());
         assertThat(oversized.ask()).contains("approval");

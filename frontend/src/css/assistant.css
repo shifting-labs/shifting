@@ -826,19 +826,6 @@
 
 .assistant-finding-done > svg { color: var(--success-text); }
 
-.assistant-command {
-  display: block;
-  margin: 0;
-  padding: var(--space-1) var(--space-2);
-  border-radius: var(--radius-sm);
-  background: var(--fill);
-  font-family: var(--font-mono);
-  font-size: var(--font-size-sm);
-  overflow-wrap: anywhere;
-}
-
-.assistant-command.is-block { white-space: pre-wrap; }
-
 /* The agent's own next steps, each one click: a row each, the full width, like a question's answers. */
 .assistant-options {
   display: flex;

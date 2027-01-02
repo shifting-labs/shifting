@@ -31,8 +31,8 @@ public final class CompanionAttentionContract
      * @param question a pending question card's lone question, so the phone can answer before its task read arrives; left out when absent
      * @param approval a pending approval card's command and where it runs, so the phone can answer before its task read arrives; left out when
      * absent
-     * @param verdict the sentence the Home card shows, for the unlocked notification; a pending decision's or a result's only, left out
-     * when absent
+     * @param verdict the sentence the Home card shows, for the unlocked notification; a pending decision's without its question, or a result's,
+     * left out when absent
      * @param clearedAt when Home cleared a result, on the Mac or a phone, so the phone takes its notification away; left out until then
      */
     public record Entry(String id, String kind, @JsonProperty("workspaceID") String workspaceId, @JsonProperty("taskID") String taskId,

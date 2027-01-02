@@ -75,7 +75,8 @@ public struct AlertContent: Codable, Equatable, Sendable {
     let agent = snapshot.tasks.first { $0.id.lowercased() == entry.taskID }?.agent ?? "The agent"
     return AlertContent(verdict: entry.verdict ?? (entry.approval?.command == nil ? entry.title : "\(agent) wants to run a command."),
                         command: entry.approval?.command, facts: facts,
-                        option: Option(id: "allowOnce", label: "Allow once"), card: card, secondary: nil)
+                        // Nobody may allow what they weren't shown, such as a command too long for the status or the words of an email.
+                        option: entry.approval?.command == nil ? nil : Option(id: "allowOnce", label: "Allow once"), card: card, secondary: nil)
   }
 }
 

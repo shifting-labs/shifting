@@ -14,8 +14,8 @@
 import { Button, CodeRef, Failure, Loading, Spinner, TimelineItem, WaitButton, WorkLineage } from '@shifting/ui/slate';
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import {
-  Activity, AlarmClock, ArrowDown, ArrowUpRight, Check, ChevronDown, ChevronRight, ChevronUp, Circle, CircleArrowUp, CircleCheck, CircleDot, CirclePause, CircleQuestionMark, Clock, CodeXml, Eye, EyeOff, FileDiff, FolderPen, GitCommitHorizontal, GitPullRequest, Globe, ListTodo, MessageCircle,
-  MessageCircleQuestion, MessageSquareReply, Search, Send, ShieldAlert, ShieldCheck, ShieldOff, Sparkle, Square, Terminal, TriangleAlert, Upload, X, XCircle,
+  Activity, AlarmClock, ArrowDown, ArrowUpRight, Check, ChevronDown, ChevronRight, ChevronUp, Circle, CircleArrowUp, CircleCheck, CircleDot, CirclePause, CircleQuestionMark, Clock, CodeXml, Eye, EyeOff, FileDiff, GitCommitHorizontal, GitPullRequest, ListTodo, MessageCircle,
+  MessageCircleQuestion, MessageSquareReply, Search, Send, ShieldAlert, ShieldCheck, ShieldOff, Sparkle, Square, TriangleAlert, Upload, X, XCircle,
   type LucideIcon,
 } from 'lucide-react';
 import BotFace from '../BotFace';
@@ -27,6 +27,7 @@ import type { PinnedRequest } from '../home/DecisionTimeline';
 import { HoldSign } from '../home/HoldSign';
 import { Stopped, useHoldScope, useKept, type Acting, type HeldRun, type HoldSubject, type HoldWords } from '../home/hold';
 import { zoomReference } from '../githubReference';
+import { withHiddenMarks } from '../hiddenMarks';
 import { clock, exactTime, plural, refText } from '@shifting/ui/displayText';
 import { relativeTime } from '@shifting/ui/relativeTime';
 import { pressedAway } from '@shifting/ui/usePopoverDismiss';
@@ -35,6 +36,7 @@ import { DECIDE_FOR_ME } from '../agents/contracts';
 import { useAssistantSuggestion } from '../agents/assistantSuggestion';
 import { approvalDecisions, approvalQuestions } from '../agents/model';
 import { AttachButton } from '../agents/AddWork';
+import { AskedText } from '../agents/ApprovalCard';
 import { TO_AGENT } from '../agents/pasted';
 import { useQuestionFiles } from './questionFiles';
 import { useComposerLesson } from '../pulls/guide/useComposerLesson';
@@ -925,44 +927,35 @@ export function useTaskCommits(notice: AppNotice, wanted: boolean): number | nul
 }
 
 
-/** What an approval runs, the agent's own words for why, and what it needs; a line with nothing is left out. */
-export type ApprovalLines = { runs: string | null; why: string | null; needs: { icon: LucideIcon; text: string }[] };
+/**
+ * What an approval runs, the agent's own words for why, what it needs, and all else it asks for; a line with nothing is left out. Nobody may allow
+ * what they weren't shown, so between them these hold the whole request.
+ */
+export type ApprovalLines = { runs: string | null; why: string | null; needs: { icon: LucideIcon; text: string }[]; rest: string | null };
 
 const OUTSIDE = 'Outside the sandbox';
 
 export function approvalLines(approval: Pick<AgentPendingApprovalDto, 'approvalKind' | 'detail' | 'sandboxed'>): ApprovalLines {
-  const needs: { icon: LucideIcon; text: string }[] = [];
-  if (!approval.sandboxed && approval.approvalKind === 'COMMAND') needs.push({ icon: ShieldOff, text: OUTSIDE });
-  // Claude's request is its tool's input, after a sentence when it would leave the sandbox.
-  const outside = "Runs outside Claude's filesystem sandbox with host file access.\n";
-  const json = approval.detail.startsWith(outside) ? approval.detail.slice(outside.length) : approval.detail;
-  try {
-    const input: unknown = JSON.parse(json);
-    if (typeof input === 'object' && input !== null && !Array.isArray(input)) {
-      const fields = input as Record<string, unknown>;
-      const said = (name: string) => typeof fields[name] === 'string' && fields[name] !== '' ? fields[name] as string : null;
-      if (approval.detail.startsWith(outside) && needs.length === 0) needs.push({ icon: ShieldOff, text: OUTSIDE });
-      const path = said('file_path') ?? said('notebook_path');
-      if (path !== null) needs.push({ icon: FolderPen, text: `Write to ${path}` });
-      return { runs: said('command') ?? said('url'), why: said('description'), needs };
+  const detail = withHiddenMarks(approval.detail);
+  // The detail is the command, every line of it, whatever a line in it looks like.
+  if (approval.approvalKind === 'COMMAND') return { runs: detail, why: null, needs: approval.sandboxed ? [] : [{ icon: ShieldOff, text: OUTSIDE }], rest: null };
+  if (approval.approvalKind === 'TOOL') {
+    try {
+      const input: unknown = JSON.parse(approval.detail);
+      if (typeof input === 'object' && input !== null && !Array.isArray(input)) {
+        const fields = input as Record<string, unknown>;
+        const said = (name: string) => typeof fields[name] === 'string' && fields[name] !== '' ? fields[name] as string : null;
+        const runs = said('command') ?? said('url'), why = runs === null ? null : said('description');
+        const rest = Object.entries(fields).filter(([, value]) => value !== runs && value !== why)
+          .map(([name, value]) => `${name}: ${typeof value === 'string' ? value : JSON.stringify(value)}`).join('\n');
+        return { runs: runs === null ? null : withHiddenMarks(runs), why: why === null ? null : withHiddenMarks(why), needs: [], rest: rest === '' ? null : withHiddenMarks(rest) };
+      }
+    }
+    catch {
+      // Not a tool's input but the words one of Shifting's own tools sends.
     }
   }
-  catch {
-    // Not a tool's input: Codex's own lines, the command first, then what it asked for.
-  }
-  // Shifting's own tools: the words are what gets sent, so the card shows them whole, whatever a line in them looks like.
-  if (approval.approvalKind === 'TOOL') return { runs: null, why: null, needs };
-  const lines = approval.detail.split('\n');
-  const tagged = (tag: string) => lines.find(line => line.startsWith(tag))?.slice(tag.length).trim() || null;
-  const network = tagged('Network approval:');
-  if (network !== null) needs.push({ icon: Globe, text: 'Network access' });
-  const permissions = tagged('Additional permissions:');
-  if (permissions !== null) needs.push({ icon: ShieldOff, text: permissions });
-  const root = tagged('Requested write root:');
-  if (root !== null) needs.push({ icon: FolderPen, text: `Write to ${root}` });
-  const command = approval.approvalKind === 'COMMAND' ? lines[0]?.trim() || null : null;
-  const reason = tagged('Reason:') ?? (approval.approvalKind !== 'COMMAND' && lines[0] !== undefined && !lines[0].includes(':') ? lines[0].trim() || null : null);
-  return { runs: command, why: reason, needs };
+  return { runs: null, why: null, needs: [], rest: detail === '' ? null : detail };
 }
 
 /** The approval's verdict: who asks to do what, and where. */
@@ -975,7 +968,7 @@ function approvalVerdict(agent: string, approval: AgentPendingApprovalDto, lines
 function approvalWants(approval: AgentPendingApprovalDto, lines: ApprovalLines): string | null {
   const outside = lines.needs.some(need => need.icon === ShieldOff);
   if (approval.approvalKind === 'COMMAND') return `run a command${outside ? ' outside the sandbox' : ''}`;
-  if (approval.approvalKind === 'FILE_CHANGE' || lines.needs.some(need => need.icon === FolderPen)) return 'write outside the project folder';
+  if (approval.approvalKind === 'FILE_CHANGE') return 'write outside the project folder';
   return null;
 }
 
@@ -1083,17 +1076,19 @@ export function ApprovalCard({ notice, conversation, onAnswered, onOpen }: {
   const asked = approval?.approvalKind === 'TOOL' ? writeAsked(approval) : null;
   const nameOf = ({ decision, label }: (typeof decisions)[number]) => asked === null ? label : decision === 'ALLOW' ? asked.does : decision === 'DENY' ? 'Not now' : label;
   const outside = approval !== undefined && !approval.sandboxed;
-  // The command and what it needs as chips, the reason in the card's tooltip; its decisions in the footer, Allow last as the primary.
+  // The command whole and what it needs as chips, the reason in the card's tooltip; its decisions in the footer, Allow last as the primary.
   const why = lines?.why ?? null;
-  const allows = decisions.filter(choice => choice.decision === 'ALLOW');
+  // Without its files a change is allowed only in the conversation, under the step that makes it.
+  const filesUnsaid = approval?.approvalKind === 'FILE_CHANGE' && approval.detail === '';
+  const allows = decisions.filter(choice => choice.decision === 'ALLOW' && !filesUnsaid);
   const others = decisions.filter(choice => choice.decision !== 'ALLOW');
   // Home's main button comes first and Deny last; elsewhere Allow ends the row.
   const ordered = scope === null ? [...others, ...allows]
     : [...allows, ...others.filter(choice => choice.decision !== 'DENY'), ...others.filter(choice => choice.decision === 'DENY')];
-  // Codex's own lines that name nothing a card reads are shown as they are.
-  const raw = asked !== null ? <div className="write-card__words">{asked.words}</div>
-    : approval !== undefined && lines !== null && lines.runs === null && why === null && lines.needs.length === 0 && approval.detail !== ''
-      && <pre className="assistant-command is-block">{approval.detail}</pre>;
+  // What no line of its own shows is shown as it is.
+  const raw = asked !== null ? <AskedText kind="words" text={asked.words} />
+    : filesUnsaid ? <p className="home-approval__why">It doesn’t say which files. Open the task to see them.</p>
+    : lines !== null && lines.rest !== null && <AskedText kind="input" text={lines.rest} />;
   const wants = approval === undefined || lines === null ? null : approvalWants(approval, lines);
   // The question already says that it leaves the sandbox.
   const needed = (lines?.needs ?? []).filter(need => wants === null || need.text !== OUTSIDE);
@@ -1106,7 +1101,7 @@ export function ApprovalCard({ notice, conversation, onAnswered, onOpen }: {
     needs: approval === undefined ? undefined : asked !== null ? [asked.as, asked.facts].filter(Boolean).join(' · ') : small ? why ?? undefined : 'No allow rule covers it.',
     event: { icon: ShieldAlert, actor: who, action: 'needs your approval', at: notice.occurredAt, body: lines === null ? undefined : <>
       {(lines.runs !== null || why !== null && !small || needed.length > 0) && <div className="home-approval__what">
-        {lines.runs !== null && <code title="The exact command it asks to run">{lines.runs}</code>}
+        {lines.runs !== null && <AskedText kind="command" text={lines.runs} />}
         {why !== null && !small && <p className="home-approval__why">“{why}”</p>}
         {needed.map(need => <span key={need.text} className="home-approval__need"><need.icon size={16} aria-hidden="true" />{need.text}</span>)}
       </div>}
@@ -1116,17 +1111,17 @@ export function ApprovalCard({ notice, conversation, onAnswered, onOpen }: {
     <CardRow strip="decide" id={notice.id} urgent={urgent} tip={outside ? approval?.title : why ?? undefined} request={request}
       verdict={approval === undefined || lines === null ? heading(notice) : asked?.question ?? approvalVerdict(agent, approval, lines)} source={source} agent={notice.laneId} subject={<NoticeSubject notice={notice} />}
       state={<StatePill text={outside ? 'Outside sandbox' : 'Approval'} />} expiresAt={expiresAt}
-      evidence={lines !== null && (lines.runs !== null || lines.needs.length > 0) ? <>
-        {lines.runs !== null && <Chip mono icon={<Terminal size={12} aria-hidden="true" />} title={why === null ? 'The exact command it asks to run' : `“${why}”`}>{lines.runs}</Chip>}
+      evidence={lines !== null && lines.needs.length > 0 ? <>
         {lines.needs.map(need => <Chip key={need.text} icon={<need.icon size={12} aria-hidden="true" />} title={need.text}>{need.text}</Chip>)}
       </> : undefined}
       actions={approval !== undefined && decisions.length > 0
-        ? <ActionRow start={!small && <ViewConversation onOpen={onOpen} />}
+        ? <ActionRow start={(!small || filesUnsaid) && <ViewConversation onOpen={onOpen} />}
           end={ordered.map(choice => <WaitButton variant={choice.decision === 'ALLOW' ? 'default' : scope === null ? 'outline' : 'ghost'} size="sm" key={choice.offered} className={`assistant-button${choice.decision === 'ALLOW' ? ' is-primary' : ''}`} busy={answering}
             aria-label={`${nameOf(choice)}: ${approval.title}`} onClick={() => answer(decisionWords(choice.decision, choice.label), approval.approvalId, choice.decision)}>
             {choice.decision === 'ALLOW' && <Check size={14} aria-hidden="true" />}{nameOf(choice)}
           </WaitButton>)} /> : undefined}>
       {approval === undefined && <Loading className="p-0 text-xs">Loading…</Loading>}
+      {scope === null && lines !== null && lines.runs !== null && <AskedText kind="command" text={lines.runs} />}
       {scope === null && raw}
       {suggestion?.pick === 'ALLOW' && <EvidenceLine icon={Sparkle}>
         <RuleSource history={decideHistory('Would allow it once', suggestion.because)} />{suggestion.because}

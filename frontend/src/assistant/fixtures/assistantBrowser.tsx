@@ -3732,7 +3732,7 @@ async function answersAnApprovalOnHome(): Promise<void> {
   const view = upFrontFixture({ question: false, notices: [NOTICES[0]] });
   try {
     const card = () => element<HTMLElement>('.assistant-card.is-request[data-card="approval:a1"]', view.host, 'Decide shows the approval as a request');
-    await until(() => card().querySelector('.slate-tl-current .home-approval__what code')?.textContent === APPROVAL.detail, 'The command sits in the event the card ends in');
+    await until(() => card().querySelector('.slate-tl-current .asked-text .slate-tl-quote-text')?.textContent === APPROVAL.detail, 'The command sits in the event the card ends in');
     assert(card().querySelector('.decision-card__question')?.textContent === 'Dev agent wants to run a command.', `It asks: ${card().querySelector('.decision-card__question')?.textContent}`);
     const allow = () => element<HTMLButtonElement>(`button[aria-label="Allow once: ${APPROVAL.title}"]`, card(), 'It offers Allow once');
     const deny = () => element<HTMLButtonElement>(`button[aria-label="Deny: ${APPROVAL.title}"]`, card(), 'It offers Deny');
@@ -3750,12 +3750,21 @@ async function answersAnApprovalOnHome(): Promise<void> {
     assert(timers.tick() > 0, 'Allow runs after its Undo window');
     await until(() => resolved.length === 1, 'Allow answers the approval');
     assert(JSON.stringify(resolved[0]?.slice(0, 2)) === JSON.stringify(['a1', 'ALLOW']), `Allow allows it once: ${JSON.stringify(resolved)}`);
+    window.bridge = { ...window.bridge, readAgentPendingApprovals: async () => [{ ...APPROVAL, detail: Array.from({ length: 80 }, (_, at) => `echo ${at}`).join('\n') }] } as unknown as Bridge;
+    const long = upFrontFixture({ question: false, notices: [NOTICES[0]] });
+    try {
+      const more = () => long.host.querySelector<HTMLButtonElement>('.asked-text .slate-tl-pill');
+      await until(() => more()?.textContent === '70 more lines', 'A long command says how many lines follow, right over Allow');
+      more()?.click();
+      await until(() => more()?.textContent === 'Show less' && (long.host.querySelector<HTMLElement>('.asked-text .slate-tl-quote-text')?.clientHeight ?? 0) >= 1600, 'It opens whole');
+    }
+    finally { long.dispose(); }
     window.bridge = { ...window.bridge, readAgentPendingApprovals: async () => [{ ...APPROVAL, title: 'Write in Slack', detail: 'ana in #uploads · Demo\n\nIt works with 20 MB now.', approvalKind: 'TOOL',
       availableDecisions: ['ALLOW_ONCE', 'DENY'] }] } as unknown as Bridge;
     const message = upFrontFixture({ question: false, notices: [NOTICES[0]] });
     try {
       await until(() => message.host.querySelector('.decision-card__question')?.textContent === 'Tell ana in #uploads?', 'A message is asked for as in the conversation');
-      assert(message.host.querySelector('.write-card__words')?.textContent === 'It works with 20 MB now.' && message.host.textContent?.includes('As you, in Slack · Demo') === true, 'Its words stand alone');
+      assert(message.host.querySelector('.asked-text .slate-tl-quote-text')?.textContent === 'It works with 20 MB now.' && message.host.textContent?.includes('As you, in Slack · Demo') === true, 'Its words stand alone');
       assert(['Post message', 'Not now'].every(name => buttonIn(message.host, name) !== undefined) && buttonIn(message.host, 'Allow once') === undefined, 'The button says what it does');
     }
     finally { message.dispose(); }

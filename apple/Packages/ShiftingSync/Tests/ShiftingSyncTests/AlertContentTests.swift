@@ -20,11 +20,11 @@ private let taskID = "1b7e9a52-6d4c-4b8e-9a51-2f0c6e1d3a77"
 private let turnID = "2b7e9a52-6d4c-4b8e-9a51-2f0c6e1d3a77"
 private let occurred: Int64 = 1_000_000
 
-private func approval(verdict: String?) throws -> SnapshotProjection {
+private func approval(verdict: String?, command: String? = "./mvnw test -pl :catalog") throws -> SnapshotProjection {
   let entry = try SnapshotProjection.Attention(id: decisionID, kind: .decision, workspaceID: "app", taskID: taskID, turnID: turnID, decisionID: decisionID,
                                                title: "Decision", occurredAt: occurred, revision: 0, status: .pending,
                                                expiresAt: occurred + 300_000 + 7 * 86_400_000, deadline: occurred + 300_000, ask: .approval,
-                                               approval: SnapshotProjection.Attention.Approval(command: "./mvnw test -pl :catalog", repository: "owner/repo",
+                                               approval: SnapshotProjection.Attention.Approval(command: command, repository: "owner/repo",
                                                                                                hosts: ["repo.example.org"]),
                                                verdict: verdict)
   let task = try SnapshotProjection.Task(id: taskID, workspaceID: "app", title: "Parallelize manifest reads", repository: "owner/repo", kind: .task,
@@ -41,6 +41,12 @@ private func approval(verdict: String?) throws -> SnapshotProjection {
   #expect(content.facts == [AlertContent.Fact(icon: "globe", text: "network: repo.example.org", tone: .warn), AlertContent.Fact(icon: "timer", text: "0:45 left", tone: .risk)])
   #expect(content.option == AlertContent.Option(id: "allowOnce", label: "Allow once"))
   #expect(content.card == "decision:\(decisionID)")
+}
+
+/// A command too long for the status, or the words of an email, aren't there to read, so there's nothing to allow: the notification only opens.
+@Test func anApprovalThatShowsNoCommandOffersNoAnswer() throws {
+  let content = try #require(AlertContent.make(alertID: decisionID, snapshot: approval(verdict: "Send email.", command: nil), now: occurred))
+  #expect(content.verdict == "Send email." && content.command == nil && content.option == nil)
 }
 
 /// A Mac that doesn't say a verdict yet still gives one from its status; an answered or unknown alert gives none.

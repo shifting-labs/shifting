@@ -98,13 +98,15 @@ public final class CompanionHomeContract
     {
         static final int OPTIONS = 3;
         static final int CONTEXT = 6;
+        static final int VERDICT = 400;
+        static final int COMMAND = 4096;
         private static final int FACTS = 3;
 
         public Card
         {
             links = ImmutableList.copyOf(links);
-            verdict = text(verdict, 400);
-            command = command.map(line -> text(line, 4096));
+            verdict = text(verdict, VERDICT);
+            command = command.map(line -> text(line, COMMAND));
             facts = facts.stream().limit(FACTS).collect(toImmutableList());
             options = options.stream().limit(OPTIONS).collect(toImmutableList());
             requireNonNull(dismiss, "dismiss is null");

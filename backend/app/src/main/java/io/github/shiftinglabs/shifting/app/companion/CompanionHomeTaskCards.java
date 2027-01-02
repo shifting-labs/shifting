@@ -60,6 +60,7 @@ import io.github.shiftinglabs.shifting.app.notices.ResultDigestService;
 import io.github.shiftinglabs.shifting.app.notices.TaskWatchdog;
 import io.github.shiftinglabs.shifting.app.service.credentials.CredentialService;
 import io.github.shiftinglabs.shifting.app.service.pr.PullRequestService;
+import io.github.shiftinglabs.shifting.app.utils.HiddenMarks;
 import io.github.shiftinglabs.shifting.core.domain.AssistantReport;
 import io.github.shiftinglabs.shifting.core.domain.DelegatedPick;
 import io.github.shiftinglabs.shifting.core.domain.PullRequest;
@@ -92,6 +93,7 @@ import java.util.stream.Stream;
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static io.github.shiftinglabs.shifting.app.companion.CompanionHomeSubjects.isLogin;
 import static io.github.shiftinglabs.shifting.app.companion.CompanionHomeSubjects.taskId;
+import static io.github.shiftinglabs.shifting.app.companion.CompanionReadBounds.complete;
 import static io.github.shiftinglabs.shifting.app.companion.CompanionReadBounds.path;
 import static io.github.shiftinglabs.shifting.app.companion.CompanionReadBounds.text;
 import static io.github.shiftinglabs.shifting.app.companion.CompanionTaskReader.firstSentence;
@@ -109,6 +111,7 @@ import static java.util.stream.Collectors.joining;
 class CompanionHomeTaskCards
 {
     private static final int FINDINGS = 10;
+    private static final int LABEL = 200;
     private static final int MESSAGES = 6;
     // A question the reviewer has not answered in this long is no longer shown as being answered.
     private static final Duration REPLY_WAIT = Duration.ofMinutes(10);
@@ -252,7 +255,7 @@ class CompanionHomeTaskCards
 
     private static Option choice(int index, String label, Act act)
     {
-        return Option.of("choice." + index, text(label, 200), text("Answered: " + label, 200), act);
+        return Option.of("choice." + index, text(label, LABEL), text("Answered: " + label, 200), act);
     }
 
     /**
@@ -308,20 +311,26 @@ class CompanionHomeTaskCards
         }
     }
 
-    /** An approval as the Mac's card reads it: what runs, what it needs, the risky facts first; then Allow once, for the task, or Deny. */
+    /**
+     * An approval as the Mac's card reads it: what runs, what it needs, the risky facts first; then Allow once, for the task, or Deny. Nobody may
+     * allow what they weren't shown, so Allow is there only while the card holds the whole request.
+     */
     private Card approval(String id, AgentApproval approval, ProviderApprovalRequest card, String agent, Subject subject, String taskId, Optional<DelegatedPick> pick)
     {
         String detail = card.detail();
         boolean wrapped = detail.startsWith(OUTSIDE);
         Optional<JsonNode> input = json(wrapped ? detail.substring(OUTSIDE.length()) : detail);
-        // Shifting's own tools: the words are what gets sent, so the card shows them, and no line in them is read as a fact.
+        // Shifting's own tools: the words are what gets sent, so the card shows them. No line in them, or in a command, is read as a fact.
         boolean sends = card.kind() == ProviderApprovalRequest.Kind.TOOL && input.isEmpty();
-        List<String> lines = sends ? ImmutableList.of() : detail.lines().toList();
+        List<String> lines = sends || card.command().isPresent() ? ImmutableList.of() : detail.lines().toList();
         Optional<String> command = card.command().or(() -> input.flatMap(fields -> said(fields, "command").or(() -> said(fields, "url"))))
-                .or(() -> card.kind() == ProviderApprovalRequest.Kind.COMMAND && input.isEmpty()
-                        ? lines.stream().findFirst().map(String::strip).filter(line -> !line.isEmpty()) : Optional.empty());
+                .or(() -> Optional.of(detail).filter(line -> card.kind() == ProviderApprovalRequest.Kind.COMMAND && input.isEmpty() && !line.isBlank()))
+                .map(HiddenMarks::drawn);
         Optional<String> why = input.flatMap(fields -> said(fields, "description")).or(() -> tagged(lines, "Reason:"));
-        Optional<String> path = input.flatMap(fields -> said(fields, "file_path").or(() -> said(fields, "notebook_path"))).or(() -> tagged(lines, "Requested write root:"));
+        boolean writes = card.kind() == ProviderApprovalRequest.Kind.FILE_CHANGE;
+        Optional<String> path = input.flatMap(fields -> said(fields, "file_path").or(() -> said(fields, "notebook_path"))).or(() -> tagged(lines, "Requested write root:"))
+                // A lone file is the whole detail.
+                .or(() -> Optional.of(detail).filter(_ -> writes && input.isEmpty() && lines.size() == 1)).map(HiddenMarks::drawn).filter(value -> complete(value, 300));
         boolean outside = wrapped || !card.sandboxed() && card.kind() == ProviderApprovalRequest.Kind.COMMAND;
         boolean deletes = command.filter(line -> DELETES.matcher(line).find()).isPresent();
         List<String> hosts = card.scope().map(scope -> scope.hosts()).orElse(ImmutableList.of());
@@ -337,26 +346,49 @@ class CompanionHomeTaskCards
         if (!hosts.isEmpty() || tagged(lines, "Network approval:").isPresent()) {
             facts.add(new Fact("globe", text(hosts.isEmpty() ? "network access" : "network: " + String.join(", ", hosts), 300), "warn", false));
         }
-        path.ifPresent(value -> facts.add(new Fact("folder", text(value, 300), "neutral", true)));
+        path.ifPresent(value -> facts.add(new Fact("folder", value, "neutral", true)));
 
         String verdict;
         if (card.kind() == ProviderApprovalRequest.Kind.COMMAND) {
-            verdict = why.map(value -> agent + " wants to " + lowerFirst(stripped(value)) + ".")
+            verdict = why.map(value -> agent + " wants to " + lowerFirst(stripped(HiddenMarks.drawn(value))) + ".")
                     .orElse(agent + " wants to run a command" + (outside ? " outside the sandbox." : "."));
         }
-        else if (card.kind() == ProviderApprovalRequest.Kind.FILE_CHANGE || path.isPresent()) {
+        else if (writes || path.isPresent()) {
             verdict = agent + " wants to write outside the project folder.";
         }
         else {
             verdict = card.title().endsWith(".") ? card.title() : card.title() + ".";
         }
+        String words = HiddenMarks.drawn(sends ? detail : unshown(card, input, Stream.of(command, path).flatMap(Optional::stream).toList()));
+        List<String> context = sentWords(words);
+        boolean whole = fits(context) && command.stream().allMatch(line -> complete(line, Card.COMMAND));
+        if (writes && detail.isBlank()) {
+            whole = false;
+            facts.addFirst(new Fact("circle-alert", "doesn't say which files", "warn", false));
+        }
+        else if (!whole) {
+            facts.addFirst(new Fact("circle-alert", "too long to show here; allow it on your computer", "warn", false));
+        }
+        else if (!words.isEmpty()) {
+            // The phone folds them over the answer.
+            facts.add(new Fact("file-text", plural(words.lines().count(), "line") + " in Context", "neutral", false));
+        }
         Optional<Confirm> confirm = command.filter(_ -> deletes)
                 .map(line -> new Confirm(text("This command deletes files" + (outside ? " outside the sandbox" : "") + ": " + line, 600), "Allow the delete"));
         String approvalId = approval.request().id().toString();
+        // A notification, and a phone that has no Home yet, know a request only from the Mac's status and answer allowOnce whatever that left out.
+        // What only this card shows has another name to allow it by, so such an answer is refused.
+        String allow = CompanionAttentionReader.shows(card) ? "allowOnce" : "allowShown";
         List<Option> options = new ArrayList<>();
+        if (!whole) {
+            options.add(Option.onPhone("open", "Open", "Opened"));
+        }
         for (ProviderApprovalRequest.Decision offered : card.availableDecisions()) {
+            if (!whole && offered != ProviderApprovalRequest.Decision.DENY) {
+                continue;
+            }
             options.add(switch (offered) {
-                case ALLOW_ONCE -> Option.of("allowOnce", "Allow once", "Allowed once", new Decide(approvalId, true, false, ImmutableMap.of())).withConfirm(confirm);
+                case ALLOW_ONCE -> Option.of(allow, "Allow once", "Allowed once", new Decide(approvalId, true, false, ImmutableMap.of())).withConfirm(confirm);
                 case ALLOW_FOR_TASK -> Option.of("allowForTask", "Allow for this task", "Allowed for this task", new Decide(approvalId, true, true, ImmutableMap.of()))
                         .withConfirm(confirm);
                 case DENY -> Option.of("deny", "Deny", "Denied", new Decide(approvalId, false, false, ImmutableMap.of()))
@@ -364,16 +396,28 @@ class CompanionHomeTaskCards
             });
         }
         // The Assistant's own pick for this card goes first.
-        pick.filter(found -> found.pick() == DelegatedPick.Pick.ALLOW).ifPresent(_ -> recommend(options, "allowOnce"));
-        List<String> context = sends ? sentWords(detail, "There is more. Read all of it in the conversation before you allow it.")
-                : Stream.of(why.filter(value -> !verdict.contains(lowerFirst(stripped(value)))), Optional.of(card.title()).filter(title -> !title.equals(verdict)))
-                .flatMap(Optional::stream).toList();
+        pick.filter(found -> found.pick() == DelegatedPick.Pick.ALLOW).ifPresent(_ -> recommend(options, allow));
+        if (context.isEmpty()) {
+            context = Stream.of(why.filter(value -> !verdict.contains(lowerFirst(stripped(value)))), Optional.of(card.title()).filter(title -> !title.equals(verdict)))
+                    .flatMap(Optional::stream).toList();
+        }
         return card(id, "approval", subject, taskId, approval.request().requestedAt(), verdict).deadline(Optional.of(approval.request().expiresAt().toEpochMilli()))
                 .command(command).facts(facts).options(options).context(context).build();
     }
 
-    /** What a card would send, in as many context lines as it takes. Words that do not fit are never dropped silently: {@code more} says so. */
-    static List<String> sentWords(String detail, String more)
+    /** What a request asks for that its card has no place of its own for: a tool's other arguments, several files, or words that name no tool. */
+    private static String unshown(ProviderApprovalRequest card, Optional<JsonNode> input, List<String> shown)
+    {
+        if (card.kind() == ProviderApprovalRequest.Kind.COMMAND) {
+            return "";
+        }
+        return input.map(fields -> fields.properties().stream().filter(field -> !shown.contains(HiddenMarks.drawn(field.getValue().asText())))
+                        .map(field -> field.getKey() + ": " + (field.getValue().isTextual() ? field.getValue().asText() : field.getValue())).collect(joining("\n")))
+                .orElseGet(() -> shown.contains(HiddenMarks.drawn(card.detail())) ? "" : card.detail());
+    }
+
+    /** What a card would send, in as many context lines as it takes. Words that do not fit are never dropped silently: the last line says so. */
+    static List<String> sentWords(String detail)
     {
         ImmutableList.Builder<String> lines = ImmutableList.builder();
         String rest = detail.strip();
@@ -386,7 +430,13 @@ class CompanionHomeTaskCards
             lines.add(piece);
             rest = rest.substring(piece.length()).strip();
         }
-        return rest.isEmpty() ? lines.build() : lines.add(more).build();
+        return rest.isEmpty() ? lines.build() : lines.add("There is more. Read all of it on your computer.").build();
+    }
+
+    /** Whether {@link #sentWords} fit, as its last line is kept for saying that they did not. */
+    static boolean fits(List<String> sentWords)
+    {
+        return sentWords.size() < Card.CONTEXT;
     }
 
     /** A question a task asks mid-turn: one question's offered answers, one tap each, or the user's own words. */
@@ -403,6 +453,14 @@ class CompanionHomeTaskCards
                     .deadline(deadline).context(questions.stream().map(QuestionToolInput.Question::question).toList()).build();
         }
         QuestionToolInput.Question only = questions.getFirst();
+        // A question or an answer longer than its place on the card is in the Context whole. What doesn't fit there either is answered on the computer.
+        List<String> cut = Stream.concat(Stream.of(only.question()).filter(asked -> !complete(asked, Card.VERDICT)),
+                only.options().stream().map(QuestionToolInput.Option::label).filter(label -> !complete(label, LABEL))).toList();
+        List<String> context = sentWords(String.join("\n\n", cut));
+        if (!fits(context)) {
+            return card(id, "question", subject, taskId, approval.request().requestedAt(), only.question()).deadline(deadline)
+                    .options(ImmutableList.of(Option.onPhone("open", "Open", "Opened"))).context(context).build();
+        }
         List<Option> options = new ArrayList<>();
         if (!only.multiSelect()) {
             List<QuestionToolInput.Option> offered = only.options();
@@ -414,7 +472,9 @@ class CompanionHomeTaskCards
                     .flatMap(answer -> IntStream.range(0, offered.size()).filter(index -> offered.get(index).label().equals(answer)).boxed().findFirst())
                     .ifPresent(index -> recommend(options, "choice." + index)));
         }
-        List<String> context = options.size() > Card.OPTIONS ? ImmutableList.of((options.size() - Card.OPTIONS) + " more answers on the Mac") : ImmutableList.of();
+        if (options.size() > Card.OPTIONS) {
+            context = Stream.concat(context.stream(), Stream.of((options.size() - Card.OPTIONS) + " more answers on the Mac")).toList();
+        }
         Option words = Option.of("answer", "Answer", "Answered", new Decide(approvalId, true, false, ImmutableMap.of(only.question(), "")));
         return card(id, "question", subject, taskId, approval.request().requestedAt(), only.question()).deadline(deadline).options(options).context(context)
                 .answer(Optional.of(words)).build();
