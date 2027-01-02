@@ -32,6 +32,15 @@ const random = () => randomBytes(32).toString('base64url');
 const equal = (a, b) => typeof a === 'string' && typeof b === 'string' && Buffer.byteLength(a) === Buffer.byteLength(b)
   && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
+// Whom an attempt counts against: behind the TLS proxy everyone comes from its address, so the last one it forwards. An IPv6 customer has a whole /64.
+const network = forwarded => {
+  const address = forwarded?.replace(/^::ffff:(?=[\d.]+$)/i, '') ?? '';
+  if (isIP(address) !== 6) return address;
+  const [head, tail] = new URL(`http://[${address.split('%')[0]}]`).hostname.slice(1, -1).split('::');
+  const groups = [head, tail].map(part => part ? part.split(':') : []);
+  return [...groups[0], ...Array(8 - groups[0].length - groups[1].length).fill('0'), ...groups[1]].slice(0, 4).join(':');
+};
+
 class Problem extends Error {
   constructor(status, code, message) { super(message); this.status = status; this.code = code; }
 }
@@ -172,7 +181,7 @@ export async function createBroker(config, { now = Date.now } = {}) {
   };
   const failAuthorization = (record, message) => fail(record, message, true);
   const expired = record => now() - record.updatedAt > RETENTION
-    || (!record.tokens && record.state !== 'connected' && now() > record.authExpiresAt + 24 * 60 * 60_000);
+    || (!record.tokens && record.state !== 'connected' && now() > record.authExpiresAt + AUTH_TTL);
   await store.start();
   try {
     for (const id of store.ids) {
@@ -280,7 +289,7 @@ export async function createBroker(config, { now = Date.now } = {}) {
       if (url.pathname === '/v1/connections' && request.method === 'POST') {
         const body = await jsonBody(request);
         if (Object.keys(body).length || url.search) throw invalid();
-        const address = request.socket.remoteAddress;
+        const address = network(config.secure ? request.headers['x-forwarded-for']?.split(',').at(-1).trim() : request.socket.remoteAddress);
         for (const [key, value] of rate) if (value.until <= now()) rate.delete(key);
         const limit = rate.get(address) ?? { count: 0, until: now() + AUTH_TTL };
         if (++limit.count > 20 || rate.size > 10_000) throw new Problem(429, 'RATE_LIMITED', 'Too many connection attempts. Try again later.');

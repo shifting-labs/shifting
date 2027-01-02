@@ -13,7 +13,7 @@
  */
 import assert from 'node:assert/strict';
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
-import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -339,6 +339,28 @@ test('production requires trusted HTTPS termination and uses secure browser cook
   assert.match(page.headers.get('content-security-policy'), /frame-ancestors 'none'/);
   assert.ok(page.headers.get('content-security-policy').includes(`form-action 'self' ${f.config.authOrigin} https://id.atlassian.com;`));
   assert.equal(page.headers.get('referrer-policy'), 'same-origin');
+});
+
+test('one visitor behind the proxy cannot use up the attempts or the room of the others', async t => {
+  const f = await fixture(t);
+  f.config.secure = true;
+  const create = async from => (await f.request('/v1/connections', {
+    method: 'POST', headers: { 'X-Forwarded-Proto': 'https', 'X-Forwarded-For': from, 'Content-Type': 'application/json' }, body: '{}',
+  })).status;
+  for (let i = 0; i < 20; i++) assert.equal(await create(`198.51.100.${i}, 203.0.113.7`), 201);
+  assert.equal(await create('198.51.100.99, 203.0.113.7'), 429);
+  assert.equal(await create('203.0.113.8'), 201);
+  // An IPv6 customer has a whole /64.
+  for (let i = 0; i < 20; i++) assert.equal(await create(`2001:db8:1:2::${i}`), 201);
+  assert.equal(await create('2001:db8:1:2:3::1'), 429);
+  assert.equal(await create('2001:db8:1:3::1'), 201);
+  assert.equal(await create('::ffff:203.0.113.9'), 201);
+  // What nobody finished leaves soon, not after a day.
+  const kept = async () => (await readdir(f.directory)).filter(name => name !== '.lock').length;
+  assert.equal(await kept(), 43);
+  f.advance(21 * 60_000);
+  assert.equal(await create('203.0.113.8'), 201);
+  assert.equal(await kept(), 1);
 });
 
 test('API requires the paired desktop credential, rejects browser origins and bounds input', async t => {

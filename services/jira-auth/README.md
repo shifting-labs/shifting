@@ -56,11 +56,12 @@ stored. Keep the encryption key outside the data directory and back it up
 separately. Changing or losing it requires reconnecting every account; there
 is no key migration API. Storage corruption or the wrong key prevents startup.
 
-The broker limits creation to 20 attempts per socket address in ten minutes,
-caps stored connections at 10,000, and caps bodies and upstream responses.
-Apply suitable global/per-client rate limits at the reverse proxy as well.
-Forwarded client-IP headers are not trusted; a shared proxy address shares
-the built-in limit. Pending/error connections are reclaimed one day after
+The broker limits creation to 20 attempts per client address (for IPv6, per
+/64) in ten minutes, caps stored connections at 10,000, and caps bodies and
+upstream responses. In production the client address is the last one in
+`X-Forwarded-For`, which the proxy must set itself; without that header all
+clients share one limit. Apply suitable global/per-client rate limits at the
+reverse proxy as well. Pending/error connections are reclaimed ten minutes after
 pairing expiry, and connections unused for 90 days are reclaimed. Reclamation
 runs at startup and during connection creation, not on a background timer.
 
