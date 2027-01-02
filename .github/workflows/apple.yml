@@ -113,7 +113,14 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
+      # Building the formatter takes three minutes, so its program is kept for this commit of it.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: formatter
+        with:
+          path: .tools/swiftformat/.build/release/swiftformat
+          key: swiftformat-${{ runner.os }}-${{ runner.arch }}-1bd6e843cfeb89b42088f663d9ae4c7ebcb3c143
       - name: Fetch SwiftFormat 0.64.6
+        if: steps.formatter.outputs.cache-hit != 'true'
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
@@ -121,6 +128,7 @@ jobs:
           ref: 1bd6e843cfeb89b42088f663d9ae4c7ebcb3c143
           path: .tools/swiftformat
       - name: Build formatter
+        if: steps.formatter.outputs.cache-hit != 'true'
         run: swift build --package-path .tools/swiftformat -c release --product swiftformat
       - name: Check formatting
         run: .tools/swiftformat/.build/release/swiftformat apple remote/apple --config apple/.swiftformat --lint
