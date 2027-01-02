@@ -13,10 +13,17 @@
  */
 package io.github.shiftinglabs.shifting.remote.server;
 
+import com.google.common.collect.ImmutableMap;
 import io.github.shiftinglabs.shifting.remote.server.RemoteServerProperties.Signup;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.context.properties.bind.Binder;
+import org.springframework.boot.context.properties.source.MapConfigurationPropertySource;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -46,6 +53,20 @@ class TestRemoteServerProperties
         assertThat(properties(Signup.INVITE, 90, "", "", "", "").keptDays()).hasValue(90);
         assertThatThrownBy(() -> properties(Signup.INVITE, 9, "", "", "", "")).hasMessageContaining("SHIFTING_SERVER_CHAT_DAYS");
         assertThatThrownBy(() -> properties(Signup.INVITE, -90, "", "", "", "")).hasMessageContaining("SHIFTING_SERVER_CHAT_DAYS");
+    }
+
+    /** What comes too slowly has to end here first: Caddy says "504" of it or, by chance, "499", after which the apps give a file up. */
+    @Test
+    void aRequestHasLessTimeThanCaddyGivesIt()
+            throws Exception
+    {
+        Binder binder = new Binder(new MapConfigurationPropertySource(ImmutableMap.of(
+                "shifting.server.host", "test.example",
+                "shifting.server.admin", "admin@example.com",
+                "shifting.server.download", "https://example.com/")));
+        Matcher caddys = Pattern.compile("read_body (\\d+)s").matcher(Files.readString(Path.of("../deploy/Caddyfile")));
+        assertThat(caddys.find()).isTrue();
+        assertThat(binder.bind("shifting.server", RemoteServerProperties.class).get().bodyTimeout()).isLessThan(Duration.ofSeconds(Long.parseLong(caddys.group(1))));
     }
 
     private static RemoteServerProperties signUp(Signup signup, String googleId, String googleSecret, String githubId, String githubSecret)
