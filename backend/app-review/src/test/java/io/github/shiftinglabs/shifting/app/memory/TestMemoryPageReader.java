@@ -18,6 +18,7 @@ import com.google.common.collect.ImmutableList;
 import io.github.shiftinglabs.shifting.agent.core.store.AgentTurnStore;
 import io.github.shiftinglabs.shifting.app.context.ContextBaseline;
 import io.github.shiftinglabs.shifting.app.context.ContextBuildService;
+import io.github.shiftinglabs.shifting.app.context.OthersPullRequests;
 import io.github.shiftinglabs.shifting.app.context.RepositoryGuidelineReader;
 import io.github.shiftinglabs.shifting.app.git.command.GitCommandRunner;
 import io.github.shiftinglabs.shifting.app.service.InMemoryAppSettingsStore;
@@ -61,7 +62,8 @@ class TestMemoryPageReader
     private final MemoryFolds folds = new MemoryFolds(mock(WorkspaceStore.class), builds, memories, learning, new InMemoryAppSettingsStore(), new ObjectMapper(),
             Clock.fixed(NOW, ZoneOffset.UTC));
     private final MemoryPageReader reader = new MemoryPageReader(memories, builds, workspaces, git,
-            new RepositoryGuidelineReader(git, mock(AgentReviewStore.class), mock(AgentTurnStore.class)), harvests, guides, folds, learning, findings, changes, growth);
+            new RepositoryGuidelineReader(git, mock(AgentReviewStore.class), mock(AgentTurnStore.class), mock(OthersPullRequests.class), workspaces), harvests, guides, folds,
+            learning, findings, changes, growth);
 
     @BeforeEach
     void harvests()

@@ -131,8 +131,8 @@ class TestMemoryDelivery
 
         Reference first = delivery.reference(task, turn(true));
         assertThat(first.memories()).extracting(TurnMemory::id).containsExactly("m2", "m1");
-        assertThat(first.text()).contains("----- BEGIN REPOSITORY MEMORY -----\n[m2] Recurring rule seen in three PRs. (PR #1 @alice · 3 PRs, asked often)\n[m1] ")
-                .contains("READ that memory with repository_memory").contains("cite its id, such as [m2]").endsWith("----- END REPOSITORY MEMORY -----");
+        assertThat(marked(first)).contains("[mark begins]\n[m2] Recurring rule seen in three PRs. (PR #1 @alice · 3 PRs, asked often)\n[m1] ")
+                .contains("READ that memory with repository_memory").contains("cite its id, such as [m2]").endsWith("\n[mark ends]");
         assertThat(first.guidelines()).isEmpty();
         assertThat(first.text()).doesNotContain("Showing ");
 
@@ -168,15 +168,20 @@ class TestMemoryDelivery
         // Before it changes a file, the repository's note: two of the latest five needed a fix; and where the user is growing.
         Reference first = delivery.reference(task, turn(true));
         assertThat(first.memories()).extracting(TurnMemory::id).containsExactly("outcome-repository", "outcome-grow-catalog");
-        assertThat(first.text()).startsWith("From outcomes: how the user's merged changes went in this repository")
-                .contains("----- BEGIN OUTCOMES -----\nChange · this repository: 2 of the last 5 changes needed 2 or more extra review rounds or a failed check fixed")
+        assertThat(marked(first)).startsWith("From outcomes: how the user's merged changes went in this repository")
+                .contains("[mark begins]\nChange · this repository: 2 of the last 5 changes needed 2 or more extra review rounds or a failed check fixed")
                 .endsWith("leave design decisions to the user; the code at your commit and the user's requests still come first.\n"
-                        + "----- BEGIN OUTCOMES -----\nGrow · catalog: Contributor, rising.\n----- END OUTCOMES -----");
+                        + "[mark begins]\nGrow · catalog: Contributor, rising.\n[mark ends]");
 
         // Once it changes the storage plugin, that area's note, and no growth note: it works where the user is not growing.
         write("plugin/storage/src/TableWriter.java", "class TableWriter {}\n");
         assertThat(delivery.reference(task, turn(true)).memories()).containsExactly(new TurnMemory("outcome-plugin/storage",
                 "Keep doing · plugin/storage: 3 of the last 3 changes merged after the first review round, with no failed check to fix."));
+    }
+
+    private static String marked(Reference reference)
+    {
+        return reference.text().replaceAll("\\[[0-9a-f]{8} (begins|ends)]", "[mark $1]");
     }
 
     private static GainRecord merged(String area, int daysAgo, int repairs)
@@ -199,13 +204,13 @@ class TestMemoryDelivery
         // With no memory saved, the notes make the block on their own.
         Reference alone = delivery.reference(review, turn(true));
         assertThat(alone.memories()).containsExactly(new TurnMemory("outcome-medium", "Keep doing · medium findings: the user used 5 of 5."));
-        assertThat(alone.text()).startsWith("From outcomes: how the user handled agent review findings")
-                .endsWith("----- BEGIN OUTCOMES -----\nKeep doing · medium findings: the user used 5 of 5.\n----- END OUTCOMES -----");
+        assertThat(marked(alone)).startsWith("From outcomes: how the user handled agent review findings")
+                .endsWith("[mark begins]\nKeep doing · medium findings: the user used 5 of 5.\n[mark ends]");
 
         store.save(rule("m1", "workspace", "Repository rule.", ImmutableList.of()));
         Reference both = delivery.reference(review, turn(true));
         assertThat(both.memories()).extracting(TurnMemory::id).containsExactly("m1", "outcome-medium");
-        assertThat(both.text()).contains("----- END REPOSITORY MEMORY -----\n\nFrom outcomes: ");
+        assertThat(marked(both)).contains("\n[mark ends]\n\nFrom outcomes: ");
 
         notes.hide("workspace", "findings:medium:KEEP", true);
         assertThat(delivery.reference(review, turn(true)).memories()).extracting(TurnMemory::id).containsExactly("m1");
@@ -295,7 +300,7 @@ class TestMemoryDelivery
 
         // The block is sent again once it changes or a compaction may have summarized it away.
         when(turns.list(taskId)).thenReturn(ImmutableList.of(delivered.withMetrics(new AgentMetrics(0, 0, 0, Optional.empty(), Duration.ZERO, new ToolCounters(0, 0, 1)))));
-        assertThat(delivery.reference(task, turn(true))).isEqualTo(block);
+        assertThat(marked(delivery.reference(task, turn(true)))).isEqualTo(marked(block));
         when(turns.list(taskId)).thenReturn(ImmutableList.of(delivered));
         store.save(rule("m2", "workspace", "Run the module's tests before committing.", ImmutableList.of()));
         assertThat(delivery.reference(task, turn(true)).memories()).extracting(TurnMemory::id).contains("m1", "m2");

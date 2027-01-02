@@ -19,6 +19,7 @@ import io.github.shiftinglabs.shifting.core.context.ContextLimits;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.util.Optional;
+import java.util.UUID;
 
 import static com.google.common.base.Preconditions.checkArgument;
 import static java.nio.charset.StandardCharsets.UTF_8;
@@ -89,6 +90,13 @@ public final class ContextText
         }
         boolean splitsPair = maximumLength > 0 && Character.isSurrogatePair(text.charAt(maximumLength - 1), text.charAt(maximumLength));
         return text.substring(0, splitsPair ? maximumLength - 1 : maximumLength);
+    }
+
+    /** A text that other people wrote, between two lines that it cannot imitate. */
+    public static String fenced(String text)
+    {
+        String mark = UUID.randomUUID().toString().substring(0, 8);
+        return "[" + mark + " begins]\n" + text + "\n[" + mark + " ends]";
     }
 
     /** Models may wrap an otherwise complete JSON response in a Markdown code fence. */

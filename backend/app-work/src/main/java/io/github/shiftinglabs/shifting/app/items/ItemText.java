@@ -23,7 +23,6 @@ import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.UUID;
 import java.util.regex.Pattern;
 
 import static io.github.shiftinglabs.shifting.app.utils.ContextText.clip;
@@ -110,12 +109,5 @@ final class ItemText
     static String ago(Duration age)
     {
         return age.toHours() >= 48 ? age.toDays() + " days" : age.toMinutes() >= 120 ? age.toHours() + " hours" : Math.max(1, age.toMinutes()) + " min";
-    }
-
-    /** A text that other people wrote, between two lines that it cannot imitate. */
-    static String fenced(String text)
-    {
-        String mark = UUID.randomUUID().toString().substring(0, 8);
-        return "[" + mark + " begins]\n" + text + "\n[" + mark + " ends]";
     }
 }

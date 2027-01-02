@@ -22,10 +22,10 @@ import java.util.Optional;
 import java.util.stream.Stream;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
-import static io.github.shiftinglabs.shifting.app.items.ItemText.fenced;
 import static io.github.shiftinglabs.shifting.app.items.ItemText.quoted;
 import static io.github.shiftinglabs.shifting.app.utils.ContextText.clip;
 import static io.github.shiftinglabs.shifting.app.utils.ContextText.cut;
+import static io.github.shiftinglabs.shifting.app.utils.ContextText.fenced;
 import static java.util.stream.Collectors.joining;
 
 /** The start list as an agent reads it: a few lines, then the texts of what the work started from. */

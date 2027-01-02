@@ -49,6 +49,7 @@ import java.util.stream.Stream;
 
 import static com.google.common.collect.ImmutableList.toImmutableList;
 import static com.google.common.collect.ImmutableSet.toImmutableSet;
+import static io.github.shiftinglabs.shifting.app.utils.ContextText.fenced;
 import static java.util.Objects.requireNonNull;
 
 /**
@@ -230,7 +231,7 @@ public class MemoryDelivery
                 + "requests win, and a flagged memory may be wrong.\n"
                 + (count < ordered.size() ? "Showing " + count + " of " + ordered.size() + " matching memories. SEARCH repository_memory for your paths and "
                         + "page through the matching titles or narrow the query to find relevant memories outside this list.\n" : "")
-                + "----- BEGIN REPOSITORY MEMORY -----\n" + lines + "----- END REPOSITORY MEMORY -----");
+                + fenced(lines.toString().strip()));
     }
 
     /** A review's notes on findings, or a development turn's on merged changes; a note that cannot be read never costs the memories. */
@@ -262,7 +263,7 @@ public class MemoryDelivery
         if (lines.isEmpty()) {
             return memory;
         }
-        String text = about + "\n----- BEGIN OUTCOMES -----\n" + String.join("\n", lines.stream().map(TurnMemory::line).toList()) + "\n----- END OUTCOMES -----";
+        String text = about + "\n" + fenced(String.join("\n", lines.stream().map(TurnMemory::line).toList()));
         return new Reference(memory.guidelines(), ImmutableList.<TurnMemory>builder().addAll(memory.memories()).addAll(lines).build(),
                 memory.text().isEmpty() ? text : memory.text() + "\n\n" + text);
     }
