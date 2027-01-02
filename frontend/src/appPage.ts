@@ -35,6 +35,12 @@ export function registerAppPage(contents: WebContents, address: string, surface:
   const page = new URL(address).href.split('#', 1)[0];
   pages.set(contents, { address: page, surface });
   contents.on('will-redirect', event => { if (event.isMainFrame) event.preventDefault(); });
+  // A mail's frame shows what it was given. A link in it that names its own frame would put a page of the sender's in its place, or open another app unasked.
+  contents.on('will-frame-navigate', event => {
+    if (surface !== 'main' || event.isMainFrame || event.url === 'about:srcdoc') return;
+    event.preventDefault();
+    if (/^https?:/i.test(event.url)) openLink?.(event.url);
+  });
   contents.on('will-navigate', event => {
     if (surface === 'main' && event.url.split('#', 1)[0] === page) return;
     event.preventDefault();

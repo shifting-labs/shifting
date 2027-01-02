@@ -332,6 +332,14 @@ it('keeps the privileged window on its own page through navigations and server r
   }
   contents.emit('will-redirect', { url: 'https://example.com/', isMainFrame: true, preventDefault });
   expect(preventDefault).toHaveBeenCalledTimes(4);
+  // A mail's frame keeps what it was given, and a link in it opens no other app.
+  contents.emit('will-frame-navigate', { url: 'about:srcdoc', isMainFrame: false, preventDefault });
+  expect(preventDefault).toHaveBeenCalledTimes(4);
+  contents.emit('will-frame-navigate', { url: 'https://example.com/sign-in', isMainFrame: false, preventDefault });
+  expect(open).toHaveBeenLastCalledWith('https://example.com/sign-in');
+  contents.emit('will-frame-navigate', { url: 'ssh://example.com', isMainFrame: false, preventDefault });
+  expect(preventDefault).toHaveBeenCalledTimes(6);
+  expect(open).toHaveBeenLastCalledWith('https://example.com/sign-in');
 });
 
 it.each([

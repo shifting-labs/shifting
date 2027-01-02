@@ -2930,6 +2930,8 @@ function registerIpc(): void {
   });
   session.defaultSession.protocol.handle('shifting-chat', request => chatFeed.files.answer(request.url));
   browserTabs.downloads.watch(session.defaultSession);
+  // Shifting opens other apps itself. Left to Chromium's default, a link in a mail could open any, with what its sender wrote.
+  session.defaultSession.setPermissionRequestHandler((_contents, permission, callback) => callback(permission !== 'openExternal'));
   registerRemoteIpc({ ipc: ipcMain, invites: remoteInvites, gitHub: gitHubLink, helper: remoteHelper, chat: chatFeed,
     openHost: host => cloudHostWindows.show(host), openBrowser: openOutside });
   registerSharedWork(ipcMain, sharedWork);

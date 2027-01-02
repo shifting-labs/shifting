@@ -25,6 +25,12 @@ export function cleanMail(html: string): { body: string; remoteImages: boolean; 
       if (/^on/i.test(attribute.name) || /^\s*javascript:/i.test(attribute.value)) element.removeAttribute(attribute.name);
     }
   }
+  // Its words may name another address than it opens, and it opens beside the mail, never in its place.
+  for (const link of doc.querySelectorAll('a, area')) {
+    link.removeAttribute('target');
+    const address = link.getAttribute('href') ?? link.getAttribute('xlink:href');
+    if (address !== null) link.setAttribute('title', address);
+  }
   const remoteImages = [...doc.querySelectorAll('img[src], [background]')]
     .some(node => /^\s*https?:/i.test(node.getAttribute('src') ?? node.getAttribute('background') ?? '')) || /url\(\s*['"]?https?:/i.test(html);
   const styles = [...doc.head.querySelectorAll('style')].map(style => style.outerHTML).join('');

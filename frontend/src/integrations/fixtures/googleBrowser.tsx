@@ -103,7 +103,7 @@ const TALKS = new Set(ROWS.map(each => each.threadId)).size;
 const LOGO = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
 const HTML_MAIL: GoogleMessage = {
   id: 'm1', threadId: 't1', from: RILEY, to: [person('Jamie Lee', 'jamie@example.com'), SAM], cc: [], replyTo: [], subject: ROWS[0].subject, date: ROWS[0].date,
-  html: '<p onclick="window.parent.hacked = true">Notes from today.</p><img src="https://example.test/tracker.png"><script>window.parent.hacked = true</script>'
+  html: '<p onclick="window.parent.hacked = true">Notes from today. <a target="_self" href="https://elsewhere.example/">github.com</a></p><img src="https://example.test/tracker.png"><script>window.parent.hacked = true</script>'
     + '<div class="gmail_quote">On Fri, Sam wrote: pin the tag?</div>',
   text: '', quoted: '', starred: false,
   attachments: [{ id: 'a1', name: 'release-notes-2026-12-thursday-final.pdf', type: 'application/pdf', size: 188_416 }, { id: 'a2', name: 'run.command', type: 'text/plain', size: 12 }],
@@ -377,6 +377,8 @@ export async function run() {
       [...document.querySelectorAll('button')].find(item => item.textContent === 'Show images')?.click(); await settle();
       assert(/img-src data: https: http:/.test(element<HTMLIFrameElement>('.gw-html').srcdoc), 'Show images allows them');
       assert((window as unknown as { hacked?: boolean }).hacked !== true, 'Nothing in the mail ran');
+      const link = element<HTMLAnchorElement>('a', element<HTMLIFrameElement>('.gw-html').contentDocument ?? document);
+      assert(link.title === 'https://elsewhere.example/' && !link.hasAttribute('target'), 'A link says where it goes, and opens beside the mail');
       assert(text().includes('2 attachments') && text().includes('184 KB'), 'Attachments show name and size');
       let fetched = () => {};
       beforeFile = new Promise(resolve => { fetched = resolve; });

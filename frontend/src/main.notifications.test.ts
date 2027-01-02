@@ -80,7 +80,7 @@ vi.mock('electron', async () => {
       close = vi.fn();
     },
     protocol: { registerSchemesAsPrivileged: vi.fn() },
-    session: { defaultSession: { on: vi.fn(), protocol: { handle: vi.fn() }, webRequest: { onHeadersReceived: vi.fn(), onBeforeRedirect: vi.fn(), onBeforeRequest: vi.fn() } } },
+    session: { defaultSession: { on: vi.fn(), setPermissionRequestHandler: vi.fn(), protocol: { handle: vi.fn() }, webRequest: { onHeadersReceived: vi.fn(), onBeforeRedirect: vi.fn(), onBeforeRequest: vi.fn() } } },
     globalShortcut: { register: () => true },
     ipcMain: {},
     Menu: { setApplicationMenu: vi.fn(), buildFromTemplate: vi.fn() },

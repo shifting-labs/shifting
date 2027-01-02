@@ -74,7 +74,7 @@ vi.mock('electron', () => ({
   },
   protocol: { registerSchemesAsPrivileged: vi.fn() },
   powerMonitor: { on: vi.fn() },
-  session: { defaultSession: { on: vi.fn(), protocol: { handle: vi.fn() }, webRequest: { onHeadersReceived: vi.fn(), onBeforeRedirect: vi.fn(), onBeforeRequest: vi.fn() } } },
+  session: { defaultSession: { on: vi.fn(), setPermissionRequestHandler: vi.fn(), protocol: { handle: vi.fn() }, webRequest: { onHeadersReceived: vi.fn(), onBeforeRedirect: vi.fn(), onBeforeRequest: vi.fn() } } },
   globalShortcut: { register: () => true },
   ipcMain: { handle: (channel: string, handler: (...args: unknown[]) => Promise<unknown>) =>
     desktop.handlers.set(channel, (event, ...args) => handler(appEvent(event), ...args)), on: vi.fn() },
