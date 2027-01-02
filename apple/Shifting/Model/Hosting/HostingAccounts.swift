@@ -164,10 +164,15 @@ final class HostingAccounts {
   /// Tokens already read this run; every pull request read asks, and the Keychain is slow to.
   @ObservationIgnored private var remembered: [String: String] = [:]
 
-  init(defaults: UserDefaults = .standard, tokens: any HostingTokenStore = KeychainHostingTokens(), session: URLSession = .shared) {
+  init(defaults: UserDefaults = .standard, tokens: any HostingTokenStore = KeychainHostingTokens(), session: URLSession = HostingHTTP.session) {
     self.defaults = defaults
     self.tokens = tokens
     self.session = session
+    if !defaults.bool(forKey: "hostingLeftDiskCache") {
+      // What earlier versions left in the system's cache: answers, each with the token they were asked with.
+      URLCache.shared.removeAllCachedResponses()
+      defaults.set(true, forKey: "hostingLeftDiskCache")
+    }
     if let data = defaults.data(forKey: "hostingAccounts"), data.count <= 64 * 1024,
        let saved = try? JSONDecoder().decode([HostingAccount].self, from: data)
     {

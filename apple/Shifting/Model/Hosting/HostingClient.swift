@@ -483,6 +483,10 @@ actor HostingResponseCache {
 }
 
 enum HostingHTTP {
+  /// Keeps nothing on disk. The system's shared session writes answers there, each with the request and so the token in it, in a file that opens while
+  /// the iPhone is locked and that signing out doesn't touch.
+  static let session = URLSession(configuration: .ephemeral)
+
   /// GitHub and GitLab both accept a personal access token as a bearer token. A read sends back the ETag of the answer kept for
   /// its address, and an unchanged answer reuses that one.
   static func send(_ request: URLRequest, token: String, session: URLSession, cache: HostingResponseCache = .shared) async throws -> (Data, HTTPURLResponse) {

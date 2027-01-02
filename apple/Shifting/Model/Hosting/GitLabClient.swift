@@ -17,7 +17,7 @@ import Foundation
 struct GitLabClient: HostingClient {
   let account: HostingAccount
   let token: String
-  var session: URLSession = .shared
+  var session: URLSession = HostingHTTP.session
 
   func pullRequests(repository: String, after: String?) async throws -> HostingPullRequestPage {
     let (data, response) = try await get(repository, "merge_requests", page: after, ["state": "all", "order_by": "updated_at", "sort": "desc"])

@@ -18,7 +18,7 @@ import os
 struct GitHubClient: HostingClient {
   let account: HostingAccount
   let token: String
-  var session: URLSession = .shared
+  var session: URLSession = HostingHTTP.session
   /// The repositories the user watches, on any host.
   var watched: [ReadWorkspace] = []
 
