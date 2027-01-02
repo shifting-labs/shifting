@@ -2249,7 +2249,7 @@ export class BrowserTabs {
     });
     // A pull request or issue link on a page goes to Shifting's page instead of GitHub's.
     contents.on('will-navigate', event => {
-      if (!current() || !this.leavesPage(tab, event.url, tab.committedUrl)) return;
+      if (!current() || !this.leavesPage(tab, event.url, tab.committedUrl) || !this.pressed(tab, contents)) return;
       event.preventDefault();
       this.sendGitHubLink(event.url, tab.state.id);
     });
@@ -2257,7 +2257,7 @@ export class BrowserTabs {
     contents.on('did-navigate-in-page', (_event, url, isMainFrame) => {
       const from = tab.committedUrl;
       committed();
-      if (!current() || !isMainFrame || !this.leavesPage(tab, url, from)) return;
+      if (!current() || !isMainFrame || !this.leavesPage(tab, url, from) || !this.pressed(tab, contents)) return;
       this.sendGitHubLink(url, tab.state.id);
       if (contents.navigationHistory.canGoBack()) contents.navigationHistory.goBack();
     });
@@ -2412,6 +2412,11 @@ export class BrowserTabs {
       return { action: 'deny' };
     });
     contents.on('did-create-window', popup => this.watchPopup(popup, tab));
+  }
+
+  /** The user just clicked or typed in this page, in front of them. Without that a page could bring up a pull request of its choice over and over. */
+  private pressed(tab: Tab, contents: WebContents): boolean {
+    return this.activeTabId === tab.state.id && Date.now() - (lastInput.get(contents) ?? Number.NEGATIVE_INFINITY) < ACTIVATION_MS;
   }
 
   private popupOptions(): Electron.BrowserWindowConstructorOptions {

@@ -202,6 +202,9 @@ it('protects real page drafts, searches native page content and creates empty pa
           const prPage = tabs.getState().activeTabId;
           await tabs.navigate(prPage, 'https://fixture.test/links');
           const prContents = await until(() => webContents.getAllWebContents().find(entry => entry.getURL() === 'https://fixture.test/links' && !entry.isLoading()), 'the page with a pull request link');
+          // Only a press in the page leads there: a page's own script can't.
+          for (const type of ['mouseDown', 'mouseUp']) prContents.sendInputEvent({ type, x: 10, y: 10, button: 'left', clickCount: 1 });
+          await new Promise(resolve => setTimeout(resolve, 100));
           await prContents.executeJavaScript("const link = document.querySelector('a'); link.href = 'https://github.com/owner/repo/pull/7'; link.click(); true", true);
           await until(() => messages.some(message => message.channel === 'inapp:github-link' && message.args[0].url === 'https://github.com/owner/repo/pull/7'), 'the pull request link reaching the app');
           await new Promise(resolve => setTimeout(resolve, 200));

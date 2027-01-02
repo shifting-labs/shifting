@@ -1875,6 +1875,7 @@ it('keeps an issue page open while GitHub repeats its address, and the form for 
   expect(contents.navigationHistory.goBack).not.toHaveBeenCalled();
   move('https://github.com/other/repo/issues/4');
   expect(links()).toEqual([]);
+  clickIn(contents);
   move('https://github.com/o/r/issues/5');
   expect(links()).toEqual(['https://github.com/o/r/issues/5']);
   expect(contents.navigationHistory.goBack).toHaveBeenCalledOnce();
@@ -1888,6 +1889,10 @@ it('sends pull request links to the app, unless a page was opened to show GitHub
   const id = open('https://github.com/o/r');
   const contents = view(0).webContents;
   const click = { url: 'https://github.com/o/r/pull/2', preventDefault: vi.fn() };
+  // A page that goes there by itself is a web page like any other.
+  contents.emit('will-navigate', click);
+  expect(click.preventDefault).not.toHaveBeenCalled();
+  clickIn(contents);
   contents.emit('will-navigate', click);
   expect(click.preventDefault).toHaveBeenCalledOnce();
   contents.emit('did-navigate-in-page', {}, 'https://github.com/o/r/pull/3', true);
