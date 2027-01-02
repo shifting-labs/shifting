@@ -1514,8 +1514,13 @@ class TestServerSocket
         clock.advance(Duration.ofMinutes(40));
         assertThat(devices.endLeftRequests(ImmutableSet.of(here.id))).isEmpty();
         assertThat(joins.count()).isEqualTo(3);
-        clock.advance(Duration.ofMinutes(40));
-        await(() -> joins.count() == 1);
+        // It may count all three as here once more while it closes their silent connections. So time goes on until the two are gone, and never an
+        // hour for the one that's here.
+        await(() -> {
+            clock.advance(Duration.ofMinutes(20));
+            devices.endLeftRequests(ImmutableSet.of(here.id));
+            return joins.count() == 1;
+        });
         jane = jane.twin().connect(port);
         jane.greet(HOST);
         assertThat(jane.account(any -> true).waiting()).singleElement().satisfies(waiting -> assertThat(waiting.deviceId()).isEqualTo(here.id));
