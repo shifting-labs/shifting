@@ -559,7 +559,7 @@ public class LaneAgents
     {
         checkWorkspaceAccess(task.laneId(), task.workspaceId());
         access.checkTask(task, false);
-        SessionOptions.Builder options = closedFiles.in(task.taskWorktree().orElseThrow().canonicalWorktree()).instructions(instructions);
+        SessionOptions.Builder options = closedFiles.in(task.taskWorktree().orElseThrow().canonicalWorktree(), task.laneId()).instructions(instructions);
         tools.forEach(options::tool);
         model.ifPresent(options::model);
         return answer(task.laneId(), options.build(), resume, input, limit, started, _ -> {});

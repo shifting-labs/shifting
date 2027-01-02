@@ -13,6 +13,7 @@
  */
 package io.github.shiftinglabs.shifting.app.agent.runtime;
 
+import com.google.common.collect.ImmutableList;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -20,6 +21,9 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
+import static io.github.shiftinglabs.shifting.agent.spi.AgentLaneId.ANTIGRAVITY_CLI;
+import static io.github.shiftinglabs.shifting.agent.spi.AgentLaneId.CLAUDE_CLI;
+import static io.github.shiftinglabs.shifting.agent.spi.AgentLaneId.CODEX_CLI;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class TestClosedFiles
@@ -29,9 +33,20 @@ class TestClosedFiles
             throws IOException
     {
         ClosedFiles closed = new ClosedFiles(data.resolve("credentials.key").toString(), "jdbc:sqlite:" + data.resolve("shifting.db") + "?foreign_keys=ON");
-        assertThat(closed.paths()).contains(data.resolve("credentials.key"), data.resolve("shifting.db-wal"), data.resolve("codex-home/auth.json"), data.resolve("claude-token"));
-        Path account = Files.createDirectories(data.resolve("codex-home/accounts/11111111-1111-4111-8111-111111111111"));
-        assertThat(closed.paths()).contains(account.resolve("auth.json")).doesNotContain(account);
-        assertThat(closed.in(data).build().deniedReads()).containsAll(closed.paths());
+        assertThat(closed.paths(CODEX_CLI))
+                .contains(data.resolve("credentials.key"), data.resolve("shifting.db-wal"), data.resolve("codex-home/auth.json"), data.resolve("claude-token"));
+        for (String folder : ImmutableList.of("codex-home/accounts", "codex-home/deepseek", "claude-home/accounts")) {
+            Path account = Files.createDirectories(data.resolve(folder).resolve("11111111-1111-4111-8111-111111111111"));
+            // The sign-in and those of its tool servers, but not what the agent's tools work with there.
+            assertThat(closed.paths(CODEX_CLI)).as(folder).contains(account.resolve("auth.json"), account.resolve(".credentials.json")).doesNotContain(account);
+        }
+        assertThat(closed.in(data, CODEX_CLI).build().deniedReads()).containsAll(closed.paths(CODEX_CLI));
+
+        Path antigravity = data.resolve("agent-runtime/agent-sdk/antigravity");
+        assertThat(closed.paths(CODEX_CLI)).contains(antigravity, antigravity.resolveSibling("antigravity-accounts"));
+        assertThat(closed.paths(CLAUDE_CLI)).contains(antigravity, antigravity.resolveSibling("antigravity-accounts"));
+        // Its sandbox holds the agent itself, which would lose its own sign-in.
+        assertThat(closed.paths(ANTIGRAVITY_CLI)).noneMatch(path -> path.startsWith(antigravity.getParent()))
+                .contains(data.resolve("codex-home/auth.json"));
     }
 }

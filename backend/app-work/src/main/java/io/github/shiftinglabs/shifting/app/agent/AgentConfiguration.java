@@ -379,7 +379,7 @@ public class AgentConfiguration
                 taskId -> ciAutofix.getObject().stopWriters(taskId),
                 task -> branches.getObject().recover(task),
                 System.getenv(),
-                closedFiles.paths());
+                closedFiles::paths);
     }
 
     @Bean

@@ -1403,7 +1403,7 @@ class TestSqliteAgentStores
                 ignored -> {},
                 task -> task,
                 ImmutableMap.of(),
-                ImmutableList.of(Path.of("/data/credentials.key")));
+                _ -> ImmutableList.of(Path.of("/data/credentials.key")));
     }
 
     private static QueuedAgentInput queuedInput(TaskId taskId, long position, String idempotencyKey, Instant now)

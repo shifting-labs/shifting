@@ -47,6 +47,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.StreamSupport;
 
+import static io.github.shiftinglabs.shifting.agent.spi.AgentLaneId.CODEX_CLI;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.Mockito.when;
@@ -256,9 +257,10 @@ class TestAgentInputHttpApi
         assertThat(driver.heldProviderTurn().input().text()).contains("Same as").doesNotContain("work item", "The largest upload is 10 MB.");
         assertThat(driver.heldProviderTurn().session().options().deniedCommands()).doesNotContain("gh");
         // The key, the database, what speaks for the person and what a task host is known by are for no session.
-        assertThat(closedFiles.paths()).extracting(path -> path.getFileName().toString()).anyMatch(name -> name.endsWith(".db")).anyMatch(name -> name.endsWith(".db-wal"))
+        assertThat(closedFiles.paths(CODEX_CLI)).extracting(path -> path.getFileName().toString())
+                .anyMatch(name -> name.endsWith(".db")).anyMatch(name -> name.endsWith(".db-wal"))
                 .anyMatch(name -> name.endsWith(".db-shm")).contains("session-token", "desktop-session-token", "host-link");
-        assertThat(driver.heldProviderTurn().session().options().deniedReads()).containsAll(closedFiles.paths());
+        assertThat(driver.heldProviderTurn().session().options().deniedReads()).containsAll(closedFiles.paths(CODEX_CLI));
         driver.completeHeldTurn();
         awaitContinuationSettled(taskId);
 

@@ -5209,7 +5209,7 @@ class TestDefaultAgentTurnService
                 stoppedTask -> stopChildren.accept(stoppedTask),
                 task -> idleWorktreePreparation.apply(task),
                 ImmutableMap.of("HOME", temporaryDirectory.toString()),
-                ImmutableList.of(temporaryDirectory.resolve("credentials.key")));
+                _ -> ImmutableList.of(temporaryDirectory.resolve("credentials.key")));
     }
 
     private TestLanes useScopedLanes()

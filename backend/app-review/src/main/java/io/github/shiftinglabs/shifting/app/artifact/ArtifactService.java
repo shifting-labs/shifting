@@ -562,7 +562,7 @@ public class ArtifactService
     {
         AgentLaneId lane = new AgentLaneId(model.configId());
         agents.checkWorkspaceRead(artifact.workspaceId());
-        SessionOptions.Builder options = closedFiles.in(checkout.folder())
+        SessionOptions.Builder options = closedFiles.in(checkout.folder(), lane)
                 .model(model.model())
                 .instructions(INSTRUCTIONS)
                 .tool(ArtifactTools.offer(offer -> offer(run, artifact, offer)))

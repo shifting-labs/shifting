@@ -72,6 +72,7 @@ import io.github.shiftinglabs.shifting.agent.core.store.QueuedInputStore;
 import io.github.shiftinglabs.shifting.agent.core.store.SteerDeliveryStore;
 import io.github.shiftinglabs.shifting.agent.core.store.TaskLogStore;
 import io.github.shiftinglabs.shifting.agent.spi.AgentAttachment;
+import io.github.shiftinglabs.shifting.agent.spi.AgentLaneId;
 import io.github.shiftinglabs.shifting.agent.spi.AgentPermissionPolicy;
 import io.github.shiftinglabs.shifting.agent.spi.AgentProviderStatus;
 import io.github.shiftinglabs.shifting.agent.spi.AgentProviderUnavailableException;
@@ -164,7 +165,7 @@ public final class DefaultAgentTurnService
     private final UnaryOperator<AgentTask> idleWorktreePreparation;
     /** The backend's own environment, which locates the user's build caches and temporary folders. */
     private final Map<String, String> environment;
-    private final List<Path> closedFiles;
+    private final Function<AgentLaneId, List<Path>> closedFiles;
     /**
      * Each turn from its launch until its terminal state is saved, with the log sequence of its first event. A provider
      * event for a turn missing here came too late, and counting a turn's tools reads back no further than its first event.
@@ -246,7 +247,7 @@ public final class DefaultAgentTurnService
             Consumer<TaskId> stopChildren,
             UnaryOperator<AgentTask> idleWorktreePreparation,
             Map<String, String> environment,
-            List<Path> closedFiles)
+            Function<AgentLaneId, List<Path>> closedFiles)
     {
         this.taskStore = requireNonNull(taskStore, "taskStore is null");
         this.turnStore = requireNonNull(turnStore, "turnStore is null");
@@ -273,7 +274,7 @@ public final class DefaultAgentTurnService
         this.stopChildren = requireNonNull(stopChildren, "stopChildren is null");
         this.idleWorktreePreparation = requireNonNull(idleWorktreePreparation, "idleWorktreePreparation is null");
         this.environment = ImmutableMap.copyOf(environment);
-        this.closedFiles = ImmutableList.copyOf(closedFiles);
+        this.closedFiles = requireNonNull(closedFiles, "closedFiles is null");
         this.sessionPolicy = new AgentSessionPolicy(codeQueries, managedInstructions, taskTools, this.environment);
         this.eventRouter = new AgentTurnEventRouter(turnStore, eventService, eventCommitter, metricsService, runtimeRegistry, launchedTurns::containsKey, clock);
         this.retryWait = (delay, retry) -> CompletableFuture.delayedExecutor(delay.toMillis(), TimeUnit.MILLISECONDS, this.queueStarter).execute(retry);
@@ -857,7 +858,7 @@ public final class DefaultAgentTurnService
                 task = requireAcceptedLaunch(turn);
                 existing = runtimeRegistry.session(taskId);
             }
-            TaskSessions.SessionPlan plan = TaskSessions.plan(sessionContext(task, turn), environment, closedFiles);
+            TaskSessions.SessionPlan plan = TaskSessions.plan(sessionContext(task, turn), environment, closedFiles.apply(task.laneId()));
             Optional<TaskSessions.TaskSession> prepared = prepareExistingSession(task, turn, plan, existing);
             synchronized (runtimeRegistry.taskLock(taskId)) {
                 task = requireAcceptedLaunch(turn);
@@ -2494,7 +2495,8 @@ public final class DefaultAgentTurnService
         }
         AgentTurn turn = turnStore.require(turnId);
         AgentTurnSettings settings = turn.settings().orElseThrow();
-        TaskSessions.SessionPlan plan = TaskSessions.plan(sessionContext(taskStore.require(taskId), turn), environment, closedFiles);
+        AgentTask task = taskStore.require(taskId);
+        TaskSessions.SessionPlan plan = TaskSessions.plan(sessionContext(task, turn), environment, closedFiles.apply(task.laneId()));
         runtimeRegistry.closeSession(taskId);
         synchronized (runtimeRegistry.taskLock(taskId)) {
             if (!retryAllowed(taskId, turnId, Duration.ZERO)) {
