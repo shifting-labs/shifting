@@ -73,6 +73,7 @@ import java.util.function.Supplier;
 
 import static com.google.common.base.Preconditions.checkState;
 import static com.google.common.collect.ImmutableMap.toImmutableMap;
+import static com.google.common.collect.ImmutableSet.toImmutableSet;
 import static java.util.Comparator.comparing;
 import static java.util.Comparator.naturalOrder;
 import static java.util.Objects.requireNonNull;
@@ -510,7 +511,8 @@ public class AutoMergeService
 
     /**
      * Approved on {@code head} by somebody who can push, with no change asked for, from a complete stored detail; a rule's ready event reads
-     * it the same way. Anyone with an account may approve in a public repository, which GitHub doesn't count either.
+     * it the same way. Anyone with an account may approve in a public repository, which GitHub doesn't count either, so who can push has to be known:
+     * that's read apart from the reviews, and may fail. GitLab's approvals have no ID and name only who may give them.
      */
     public static boolean approvedHead(StoredPrDetail detail, String head)
     {
@@ -518,8 +520,13 @@ public class AutoMergeService
             return false;
         }
         var verdicts = PrReviewState.countedVerdicts(detail.reviews(), detail.timeline());
+        Set<Long> byWriters = detail.timeline().stream()
+                .filter(event -> "reviewed".equals(event.event()) && event.remoteId() != null && Boolean.TRUE.equals(event.payload().authorCanPush()))
+                .map(PrTimelineEvent::remoteId)
+                .collect(toImmutableSet());
         return verdicts.stream().noneMatch(review -> "CHANGES_REQUESTED".equals(review.state()))
-                && verdicts.stream().anyMatch(review -> "APPROVED".equals(review.state()) && head.equals(review.commitId()));
+                && verdicts.stream().anyMatch(review -> "APPROVED".equals(review.state()) && head.equals(review.commitId())
+                        && (review.remoteId() == null || byWriters.contains(review.remoteId())));
     }
 
     private AutoMerge merge(AutoMerge ready, PullRequest pr, PrRawDetail raw, PullRequestRead route, BooleanSupplier authorized)

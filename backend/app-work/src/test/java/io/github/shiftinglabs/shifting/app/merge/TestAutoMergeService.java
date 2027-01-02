@@ -122,6 +122,9 @@ import static org.mockito.Mockito.withSettings;
 class TestAutoMergeService
 {
     private static final Instant CREATED = Instant.parse("2026-10-01T00:00:00Z");
+    /** What GitHub's timeline says of the approval that these tests give. */
+    private static final PrTimelineEvent BY_WRITER = new PrTimelineEvent(1L, "reviewed", "reviewer", CREATED, "",
+            PrTimelinePayload.builder().authorCanPush(true).build(), Optional.empty());
     private static final String REPO = "owner/repo";
     private static final String HEAD = "c".repeat(40);
     private static final String MERGE_TEXT = """
@@ -175,10 +178,13 @@ class TestAutoMergeService
     {
         PullRequestRead route = ruleReady(HEAD);
         StoredPrDetail stored = pullRequests.findStoredDetail(route).orElseThrow();
-        PrTimelineEvent stranger = new PrTimelineEvent(1L, "reviewed", "reviewer", CREATED, "", PrTimelinePayload.builder().authorCanPush(false).build(), Optional.empty());
-        when(pullRequests.findStoredDetail(route)).thenReturn(Optional.of(
-                new StoredPrDetail(stored.raw(), stored.reviews(), ImmutableList.of(stranger), ImmutableList.of(), ImmutableList.of(), true)));
-        assertThat(service.mergeAuthorized(route, pullRequest(), HEAD, "rule-run", fresh -> true, () -> true).startedAt()).isEmpty();
+        // GitHub says it apart from the reviews, and that read may have failed.
+        for (PrTimelinePayload rights : ImmutableList.of(PrTimelinePayload.builder().authorCanPush(false).build(), PrTimelinePayload.builder().build())) {
+            PrTimelineEvent stranger = new PrTimelineEvent(1L, "reviewed", "reviewer", CREATED, "", rights, Optional.empty());
+            when(pullRequests.findStoredDetail(route)).thenReturn(Optional.of(
+                    new StoredPrDetail(stored.raw(), stored.reviews(), ImmutableList.of(stranger), ImmutableList.of(), ImmutableList.of(), true)));
+            assertThat(service.mergeAuthorized(route, pullRequest(), HEAD, "rule-run", fresh -> true, () -> true).startedAt()).isEmpty();
+        }
         verify(pullRequests, never()).mergePullRequest(eq(route), anyLong(), anyString(), anyString());
     }
 
@@ -355,7 +361,8 @@ class TestAutoMergeService
         StoredPrDetail cached = pullRequests.findStoredDetail(taskRoute).orElseThrow();
         when(pullRequests.findStoredDetail(route)).thenReturn(Optional.of(new StoredPrDetail(cached.raw(),
                 ImmutableList.of(new PrReviewState(1L, "reviewer", null, false, "APPROVED", CREATED, "", "", approvedHead)),
-                ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), true)));
+                ImmutableList.of(BY_WRITER),
+                ImmutableList.of(), ImmutableList.of(), true)));
         return route;
     }
 
@@ -450,7 +457,7 @@ class TestAutoMergeService
     private void approvedAt(StoredPrDetail detail, String head)
     {
         PrReviewState approval = new PrReviewState(1L, "reviewer", null, false, "APPROVED", CREATED, "", "", head);
-        when(pullRequests.findStoredDetail(taskRoute)).thenReturn(Optional.of(new StoredPrDetail(detail.raw(), ImmutableList.of(approval), ImmutableList.of(),
+        when(pullRequests.findStoredDetail(taskRoute)).thenReturn(Optional.of(new StoredPrDetail(detail.raw(), ImmutableList.of(approval), ImmutableList.of(BY_WRITER),
                 ImmutableList.of(), ImmutableList.of(), true)));
     }
 

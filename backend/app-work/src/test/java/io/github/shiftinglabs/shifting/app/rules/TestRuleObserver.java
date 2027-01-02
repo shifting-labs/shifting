@@ -47,6 +47,8 @@ import io.github.shiftinglabs.shifting.core.domain.HostedIssueSource;
 import io.github.shiftinglabs.shifting.core.domain.IssueTask;
 import io.github.shiftinglabs.shifting.core.domain.PrRawDetail;
 import io.github.shiftinglabs.shifting.core.domain.PrReviewState;
+import io.github.shiftinglabs.shifting.core.domain.PrTimelineEvent;
+import io.github.shiftinglabs.shifting.core.domain.PrTimelinePayload;
 import io.github.shiftinglabs.shifting.core.domain.PullRequest;
 import io.github.shiftinglabs.shifting.core.domain.PullRequestDetail;
 import io.github.shiftinglabs.shifting.core.domain.RepoRef;
@@ -106,6 +108,9 @@ import static org.mockito.Mockito.withSettings;
 class TestRuleObserver
 {
     private static final Instant SAVED = Instant.parse("2026-11-03T08:00:00Z");
+    /** What GitHub's timeline says of that approval. */
+    private static final PrTimelineEvent BY_WRITER = new PrTimelineEvent(1L, "reviewed", "reviewer", SAVED, "",
+            PrTimelinePayload.builder().authorCanPush(true).build(), Optional.empty());
     private static final Workspace WAREHOUSE = workspace();
 
     private final MutableClock clock = new MutableClock(SAVED);
@@ -274,7 +279,7 @@ class TestRuleObserver
         PrRawDetail raw = mock(PrRawDetail.class, withSettings().mockMaker(MockMakers.INLINE));
         when(raw.headSha()).thenReturn("head-1");
         StoredPrDetail detail = new StoredPrDetail(raw, ImmutableList.of(new PrReviewState(1L, "reviewer", null, false, "APPROVED", SAVED, "", "", "head-1")),
-                ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), true);
+                ImmutableList.of(BY_WRITER), ImmutableList.of(), ImmutableList.of(), true);
         when(details.find(anyLong())).thenReturn(Optional.of(detail));
         when(details.find(9L)).thenReturn(Optional.of(new StoredPrDetail(raw, ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), true)));
 
@@ -1242,7 +1247,7 @@ class TestRuleObserver
         when(raw.headSha()).thenReturn("head-1");
         when(details.find(id)).thenReturn(Optional.of(new StoredPrDetail(raw,
                 ImmutableList.of(new PrReviewState(1L, "reviewer", null, false, "APPROVED", SAVED, "", "", "head-1")),
-                ImmutableList.of(), ImmutableList.of(), ImmutableList.of(), writes)));
+                ImmutableList.of(BY_WRITER), ImmutableList.of(), ImmutableList.of(), writes)));
     }
 
     private static Workspace workspace()
